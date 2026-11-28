@@ -93,7 +93,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
       <p className="text-xs text-[#475569]">
         {`${(list.data?.total ?? 0).toLocaleString("en-US")} emails have no company name. Type in the Company box: a company already on file shows as you type — pick it and Add. A new one: Create company.`}
       </p>
-      <input type="search" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
+      <input type="search" aria-label="Search email, name or phone" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
         aria-label="Search emails without a company name" data-testid="perfume-noname-search" />
       <ParityTable<PerfumeNoNameRow>
         rows={rows}
@@ -106,11 +106,11 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
         columns={[
           { key: "email", label: "Email", sortable: true, render: (r) => <span className="font-semibold text-[#14314F]">{r.email ?? r.name}</span>, exportValue: (r) => r.email ?? r.name },
           { key: "person", label: "Name", sortable: true, render: (r) => r.person ?? DASH, exportValue: (r) => r.person ?? "" },
-          { key: "phones", label: "Phone", render: (r) => (r.phones ?? [])[0] ?? DASH, exportValue: (r) => (r.phones ?? []).join(", ") },
+          { key: "phones", label: "Phone", sortable: true, render: (r) => (r.phones ?? [])[0] ?? DASH, exportValue: (r) => (r.phones ?? []).join(", ") },
           { key: "role", label: "Role now", sortable: true, render: (r) => r.role ?? DASH },
           { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
           { key: "last_email_on", label: "Last email", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.last_email_on) },
-          { key: "company", label: "Company", render: (r) => <CompanyCell row={r} onDone={done} />, exportValue: () => "" },
+          { key: "company", label: "Company", sortable: false, render: (r) => <CompanyCell row={r} onDone={done} />, exportValue: () => "" },
         ]}
       />
     </div>
