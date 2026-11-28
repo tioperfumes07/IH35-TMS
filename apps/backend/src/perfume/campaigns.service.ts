@@ -14,7 +14,7 @@ import type pg from "pg";
 import { logEvent } from "./leads.events.js";
 import { z } from "zod";
 import { withCurrentUser } from "../auth/db.js";
-import { contactWhere, type ContactListQuery } from "./contacts.service.js";
+import { contactWhere, MINE_SQL, type ContactListQuery } from "./contacts.service.js";
 import { deskOwnerUid } from "./mail/engine.js";
 import {
   createSendBatch, DAILY_SEND_CAP, MAX_ATTACHMENT_BYTES, MAX_RECIPIENTS_PER_SEND, parseRecipients, PERFUME_SENDER, runSend, SendError,
@@ -31,6 +31,8 @@ export const campaignFiltersSchema = z.object({
   categories: z.array(z.string().max(160)).max(100).optional(),
   sources: z.array(z.string().max(160)).max(50).optional(),
   hows: z.array(z.string().max(160)).max(50).optional(),
+  audience_section: z.enum(["all", "my_contacts", "research", "customers", "vendors", "bought_in_year"]).optional(),
+  bought_year: z.coerce.number().int().min(2000).max(2099).optional(),
 });
 export type CampaignFilters = z.infer<typeof campaignFiltersSchema>;
 
@@ -73,8 +75,8 @@ function toQuery(f: CampaignFilters): ContactListQuery {
 }
 
 export type Audience = {
-  companies: number; people: number; with_email: number; phone_only: number; opted_out: number; invalid: number;
-  recipients: Array<{ email: string; language: "en" | "es" }>; en: number; es: number;
+  companies: number; people: number; with_email: number; phone_only: number; opted_out: number; invalid: number; bounced: number; deleted: number; left_out: number;
+  recipients: Array<{ email: string; language: "en" | "es"; company_id: string | null }>; en: number; es: number;
 };
 
 /** Who a campaign reaches with these filters right now — one row per email address, the opted-out and phone-only left out. */
@@ -85,18 +87,42 @@ export async function audienceOf(c: pg.PoolClient, f: CampaignFilters, language:
     const parts = [named.length ? `co.role = ANY($${args.push(named)}::text[])` : null, f.roles.includes("none") ? "co.role IS NULL" : null].filter(Boolean);
     where.push(`(${parts.join(" OR ")})`);
   }
-  const companies = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_companies co WHERE ${where.join(" AND ")}`, args)).rows[0]?.n ?? 0;
-  const people = await c.query<{ email: string | null; country: string | null; opted: boolean }>(
-    `SELECT lower(btrim(p.email)) AS email, co.country, (p.opted_out_at IS NOT NULL) AS opted
-       FROM perfume.contact_companies co JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
-      WHERE ${where.join(" AND ")}
-      ORDER BY co.name, p.email`, args);
-  const optouts = new Set((await c.query<{ email: string }>(`SELECT lower(email) AS email FROM perfume.mail_optouts WHERE removed_at IS NULL`)).rows.map((r) => r.email));
+  // The same sections as the contacts lists (one rule, contacts.service MINE_SQL): Leads › My contacts / Research are leads not yet
+  // approved; Customers / Vendors are approved companies only (owner 14:30 CT: a lead is not a customer until approved).
+  if (f.audience_section === "my_contacts") {
+    where.push(`co.approved_at IS NULL`, MINE_SQL);
+  } else if (f.audience_section === "research") {
+    where.push(`co.approved_at IS NULL`, `NOT ${MINE_SQL}`);
+  } else if (f.audience_section === "customers") {
+    where.push(`co.approved_at IS NOT NULL AND co.role IN ('customer', 'both')`);
+  } else if (f.audience_section === "vendors") {
+    where.push(`co.approved_at IS NOT NULL AND co.role IN ('vendor', 'both')`);
+  } else if (f.audience_section === "bought_in_year" && f.bought_year) {
+    args.push(f.bought_year);
+    where.push(`co.id IN (SELECT DISTINCT company_id FROM perfume.customer_purchase_history WHERE extract(year FROM period_start) = $${args.length} AND company_id IS NOT NULL)`);
+  }
+  const deletedWhere = [...where];
+  deletedWhere[0] = "co.archived_at IS NOT NULL";
+  const [companiesRes, deletedRes, people, optoutsRes] = await Promise.all([
+    c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_companies co WHERE ${where.join(" AND ")}`, args),
+    c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_companies co WHERE ${deletedWhere.join(" AND ")}`, args),
+    c.query<{ email: string | null; country: string | null; company_id: string; opted: boolean; bounced: boolean }>(
+      `SELECT lower(btrim(p.email)) AS email, co.country, co.id::text AS company_id,
+              (p.opted_out_at IS NOT NULL) AS opted, (p.bounced_at IS NOT NULL) AS bounced
+         FROM perfume.contact_companies co JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
+        WHERE ${where.join(" AND ")}
+        ORDER BY co.name, p.email`, args),
+    c.query<{ email: string }>(`SELECT lower(email) AS email FROM perfume.mail_optouts WHERE removed_at IS NULL`),
+  ]);
+  const companies = companiesRes.rows[0]?.n ?? 0;
+  const deleted = deletedRes.rows[0]?.n ?? 0;
+  const optouts = new Set(optoutsRes.rows.map((r) => r.email));
   const seen = new Set<string>();
-  const out: Audience = { companies, people: people.rows.length, with_email: 0, phone_only: 0, opted_out: 0, invalid: 0, recipients: [], en: 0, es: 0 };
+  const out: Audience = { companies, people: people.rows.length, with_email: 0, phone_only: 0, opted_out: 0, invalid: 0, bounced: 0, deleted, left_out: 0, recipients: [], en: 0, es: 0 };
   for (const p of people.rows) {
     if (!p.email) { out.phone_only++; continue; }
     out.with_email++;
+    if (p.bounced) { out.bounced++; continue; }
     if (p.opted || optouts.has(p.email)) { out.opted_out++; continue; }
     const ok = parseRecipients(p.email);
     if (!ok.emails.length) { out.invalid++; continue; }
@@ -104,9 +130,10 @@ export async function audienceOf(c: pg.PoolClient, f: CampaignFilters, language:
     if (seen.has(email)) continue;
     seen.add(email);
     const lang = language === "auto" ? languageOf(p.country) : language;
-    out.recipients.push({ email, language: lang });
+    out.recipients.push({ email, language: lang, company_id: p.company_id ?? null });
     out[lang]++;
   }
+  out.left_out = out.deleted + out.phone_only + out.opted_out + out.bounced + out.invalid;
   return out;
 }
 
@@ -319,6 +346,15 @@ export async function runCampaign(uid: string, campaignId: string, fetchImpl?: P
         await withCurrentUser(uid, (c) => c.query(`INSERT INTO perfume.campaign_batches (campaign_id, batch_id, language, seq) VALUES ($1, $2, $3, $4)`, [campaignId, batchId, lang, seq]));
         await runSend(uid, batchId, input, fetchImpl, gapMs);
         await rollUp(uid, campaignId);
+        // Log one lead_event per company in this batch (append-only; shows up in company history).
+        const batchEmailSet = new Set(list.slice(i, i + MAX_RECIPIENTS_PER_SEND));
+        const batchCoIds = [...new Set(todo.filter((r) => r.language === lang && batchEmailSet.has(r.email)).map((r) => r.company_id).filter(Boolean) as string[])];
+        if (batchCoIds.length) {
+          await withCurrentUser(uid, async (c) => { for (const coId of batchCoIds) await logEvent(c, uid, { entity: "campaign", entity_id: campaignId, company_id: coId, action: "campaign_sent", detail: { campaign_name: cmp.name } }); }).catch((e) => {
+            // The mail went out; a history row that fails to write is reported, never swallowed (no silent failure).
+            console.error(`[perfume campaign ${campaignId}] campaign_sent history not written for ${batchCoIds.length} companies: ${(e as Error).message}`);
+          });
+        }
         const b = await withCurrentUser(uid, async (c) => (await c.query<{ status: string; error: string | null }>(`SELECT status, error FROM perfume.mail_send_batches WHERE id = $1`, [batchId])).rows[0]);
         if (b?.status === "failed") throw new Error(b.error ?? "The send failed.");
         if (b?.status === "stopped") { final = "stopped"; return; }
@@ -375,4 +411,14 @@ export function startCampaignTicker(): void {
   if (ticker || process.env.NODE_ENV === "test" || process.env.VITEST) return;
   ticker = setInterval(() => { void campaignTick().catch(() => undefined); }, 60_000);
   ticker.unref?.();
+}
+
+/** Companies that received this campaign, deduped, most recent first (from lead_events). */
+export async function campaignCompanies(c: pg.PoolClient, campaignId: string) {
+  return (await c.query<{ company_id: string; name: string; sent_at: string }>(
+    `SELECT DISTINCT ON (e.company_id) e.company_id::text, co.name, e.created_at::text AS sent_at
+       FROM perfume.lead_events e
+       JOIN perfume.contact_companies co ON co.id = e.company_id
+      WHERE e.entity = 'campaign' AND e.entity_id = $1::uuid AND e.action = 'campaign_sent'
+      ORDER BY e.company_id, e.created_at DESC`, [campaignId])).rows;
 }

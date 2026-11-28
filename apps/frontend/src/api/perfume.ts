@@ -478,9 +478,10 @@ export const updatePerfumeShowContact = (id: string, b: { status?: PerfumeShowCo
 
 /* ------------------------------------------------------------------ campaigns + traders (design boards 4 and 3) */
 
-export type PerfumeCampaignFilters = PerfumeContactPicks & { roles?: Array<PerfumeContactRole | "none">; q?: string };
+export type PerfumeCampaignFilters = PerfumeContactPicks & { roles?: Array<PerfumeContactRole | "none">; q?: string; audience_section?: "all" | "my_contacts" | "research" | "customers" | "vendors" | "bought_in_year"; bought_year?: number };
 export type PerfumeSegment = { id: string; name: string; filters: PerfumeCampaignFilters; created_at: string; updated_at: string };
 export type PerfumeAudience = { companies: number; people: number; with_email: number; phone_only: number; opted_out: number; invalid: number;
+  bounced: number; deleted: number; left_out: number;
   recipients: number; en: number; es: number; sample: Array<{ email: string; language: "en" | "es" }> };
 export type PerfumeCampaignStatus = "draft" | "scheduled" | "sending" | "sent" | "stopped" | "failed";
 export type PerfumeCampaign = { id: string; name: string; segment_id: string | null; segment_name?: string | null; filters: PerfumeCampaignFilters;
@@ -510,6 +511,7 @@ export const testPerfumeCampaign = (id: string, language: "en" | "es") =>
 export const sendPerfumeCampaign = (id: string, when?: string | null) =>
   apiRequest<{ status: "sending" | "scheduled"; recipients: number; scheduled_for?: string }>(`/api/v1/perfume/campaigns/${encodeURIComponent(id)}/send`, { method: "POST", body: { when: when ?? null } });
 export const stopPerfumeCampaign = (id: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/campaigns/${encodeURIComponent(id)}/stop`, { method: "POST", body: {} });
+export const getPerfumeCampaignCompanies = (id: string) => apiRequest<{ companies: Array<{ company_id: string; name: string; sent_at: string }> }>(`/api/v1/perfume/campaigns/${encodeURIComponent(id)}/companies`);
 
 export type PerfumeTradeStage = "offer_received" | "buyers_matched" | "offer_sent" | "negotiating" | "closed" | "lost";
 export type PerfumeTradeBuyer = { id: string; company_id: string; company: string; status: "matched" | "offered" | "negotiating" | "won" | "lost"; offer_cents: number | null; note: string | null };

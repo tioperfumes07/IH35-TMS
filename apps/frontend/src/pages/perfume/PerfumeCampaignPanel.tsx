@@ -17,9 +17,9 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  addPerfumeCampaignAttachment, archivePerfumeSegment, fetchPerfumeOfferExcel, getPerfumeAudience, getPerfumeCampaign, listPerfumeCampaigns,
-  listPerfumeContacts, listPerfumeSegments, removePerfumeCampaignAttachment, savePerfumeCampaign, savePerfumeSegment, sendPerfumeCampaign,
-  stopPerfumeCampaign, testPerfumeCampaign,
+  addPerfumeCampaignAttachment, archivePerfumeSegment, fetchPerfumeOfferExcel, getPerfumeAudience, getPerfumeCampaign, getPerfumeCampaignCompanies,
+  listPerfumeCampaigns, listPerfumeContacts, listPerfumeSegments, removePerfumeCampaignAttachment, savePerfumeCampaign, savePerfumeSegment,
+  sendPerfumeCampaign, stopPerfumeCampaign, testPerfumeCampaign,
   type PerfumeCampaign, type PerfumeCampaignFilters, type PerfumeCampaignInput, type PerfumeContactFacet, type PerfumeContactRole,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
@@ -204,6 +204,19 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
             <option value="">{tr("perfume.cmp.no_segment", "Filters below (no saved segment)")}</option>
             {(segments.data?.segments ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+          <select aria-label="Audience section" className={ctl} value={f.audience_section ?? "all"} disabled={!editable} data-testid="perfume-cmp-section"
+            onChange={(e) => setFilters({ audience_section: e.target.value as PerfumeCampaignFilters["audience_section"], bought_year: undefined })}>
+            <option value="all">All contacts</option>
+            <option value="my_contacts">Leads › My contacts</option>
+            <option value="research">Leads › Research</option>
+            <option value="customers">Customers</option>
+            <option value="vendors">Vendors</option>
+            <option value="bought_in_year">Customers who bought in year…</option>
+          </select>
+          {f.audience_section === "bought_in_year" ? (
+            <input type="number" min={2000} max={2099} className={`${ctl} w-[90px]`} placeholder="Year" disabled={!editable} data-testid="perfume-cmp-bought-year"
+              value={f.bought_year ?? new Date().getFullYear()} onChange={(e) => setFilters({ bought_year: Number(e.target.value) })} />
+          ) : null}
           {d.segment_id ? <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy}
             onClick={() => void run(tr("perfume.cmp.segment_archived", "Segment archived"), async () => { await archivePerfumeSegment(d.segment_id!); setD((x) => ({ ...x, segment_id: null })); await segments.refetch(); })}>
             {tr("perfume.cmp.segment_archive", "Archive segment")}</Button> : null}
@@ -236,6 +249,7 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
           <KpiCard label={tr("perfume.cmp.a_out", "Opted out / bad address")} number={`${(a?.opted_out ?? 0).toLocaleString()} / ${(a?.invalid ?? 0).toLocaleString()}`}
             disabled disabledReason={tr("perfume.cmp.a_out_why", "Counted only: an opted-out or malformed address is never sent to.")} />
         </div>
+        {a && a.left_out > 0 ? <div className="text-xs text-[#64748B]" data-testid="perfume-cmp-left-out">left out: {a.left_out.toLocaleString()} (deleted / opted out / bounced / no email)</div> : null}
         {a?.sample?.length ? <div id="perfume-cmp-sample" className="text-xs text-[#64748B]">{tr("perfume.cmp.sample", "First addresses")}: {a.sample.map((s) => `${s.email} (${s.language.toUpperCase()})`).join(" · ")}</div> : null}
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${ctl} w-[260px] max-w-full`} placeholder={tr("perfume.cmp.segment_name", "Save these filters as a segment — name")} value={segName}
@@ -340,7 +354,26 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
           />
         ) : null}
       </div>
+      {/* Campaign companies — EntityLinks to each profile that received this campaign */}
+      {id && (cmp?.status === "sent" || cmp?.status === "sending") ? <CampaignCompaniesTable campaignId={id} /> : null}
       {id ? <PerfumeHistoryTable events={history.data?.events ?? []} loading={history.isLoading} storageKey="perfume-campaign-history-v1" exportName="TIO campaign history" /> : null}
     </section>
+  );
+}
+
+function CampaignCompaniesTable({ campaignId }: { campaignId: string }) {
+  const q = useQuery({ queryKey: ["perfume-campaign-companies", campaignId], queryFn: () => getPerfumeCampaignCompanies(campaignId), staleTime: 60_000 });
+  const rows = q.data?.companies ?? [];
+  if (!rows.length && !q.isLoading) return null;
+  return (
+    <ParityTable selectable cardTitle title="Companies reached"
+      rows={rows} rowKey={(r) => r.company_id} storageKey="perfume-campaign-companies-v1"
+      exportFilename="TIO campaign companies" exportExcel suppressToolbarSearch
+      emptyText={q.isLoading ? "Loading…" : "No companies recorded yet."}
+      columns={[
+        { key: "name", label: "Company", sortable: true, render: (r) => <a href={`/perfume/contacts/${r.company_id}`} className="text-[#1B2333] underline hover:text-[#16A34A]">{r.name}</a> },
+        { key: "sent_at", label: "Sent", sortable: true, render: (r) => new Date(r.sent_at).toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "short", timeStyle: "short" }) + " CT" },
+      ]}
+    />
   );
 }

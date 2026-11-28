@@ -64,7 +64,11 @@ describeIntegration("campaigns and traders (real Postgres, rolled back)", () => 
 
     const customers = await audienceOf(db as never, { sources: ["CMPTEST"], roles: ["customer"] });
     expect([customers.companies, customers.with_email, customers.phone_only, customers.opted_out, customers.invalid]).toEqual([2, 4, 1, 1, 1]);
-    expect(customers.recipients).toEqual([{ email: "bob@cmptest-ny.com", language: "en" }, { email: "ana@cmptest-rosa.mx", language: "es" }]);
+    expect(customers.recipients.map(({ email, language }) => ({ email, language }))).toEqual([{ email: "bob@cmptest-ny.com", language: "en" }, { email: "ana@cmptest-rosa.mx", language: "es" }]);
+    expect(customers.recipients.every((r) => r.company_id)).toBe(true); // every send can write the company's History
+    expect(customers.left_out).toBe(customers.phone_only + customers.opted_out + customers.bounced + customers.invalid + customers.deleted);
+    // Sections share the contacts lists' rule: an imported "customer" is still a lead, so Customers (approved only) reaches none.
+    expect((await audienceOf(db as never, { sources: ["CMPTEST"], audience_section: "customers" })).recipients).toHaveLength(0);
     expect([customers.en, customers.es]).toEqual([1, 1]);
 
     const everyone = await audienceOf(db as never, { sources: ["CMPTEST"] }, "en");

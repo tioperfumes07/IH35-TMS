@@ -75,7 +75,7 @@ export async function tradersOverview(c: pg.PoolClient, opts: { brands?: string[
   const exposedLists = (await c.query(
     `SELECT substr(o.source, 11) AS sender, count(DISTINCT o.company_id)::int AS buyers,
             min(o.occurred_on) AS first_on, max(o.occurred_on) AS last_on,
-            min(v.company_id) AS company_id
+            min(v.company_id::text) AS company_id
        FROM perfume.contact_origins o
        LEFT JOIN perfume.vendors v ON v.name = substr(o.source, 11)
       WHERE ${EXPOSED}
