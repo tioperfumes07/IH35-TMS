@@ -58,8 +58,8 @@ export const emailDocSchema = z.object({
 /** The ScentsX invoices made from this order (scentsx.document_links), newest first. */
 export async function orderInvoices(c: pg.PoolClient, orderId: string) {
   await scopeToScentsx(c);
-  return (await c.query<{ id: string; display_id: string | null; status: string; total_cents: string | null; issue_date: string }>(
-    `SELECT i.id::text, i.display_id, i.status, i.total_cents::text, i.issue_date::text
+  return (await c.query<{ id: string; display_id: string | null; status: string; total_cents: string | null; issue_date: string; customer_id: string | null }>(
+    `SELECT i.id::text, i.display_id, i.status, i.total_cents::text, i.issue_date::text, i.customer_id::text AS customer_id
        FROM scentsx.document_links d JOIN accounting.invoices i ON i.id = d.invoice_id
       WHERE d.sales_order_id = $1::uuid AND i.voided_at IS NULL ORDER BY i.issue_date DESC, i.created_at DESC`, [orderId])).rows;
 }

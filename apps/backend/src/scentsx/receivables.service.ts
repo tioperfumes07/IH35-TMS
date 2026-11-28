@@ -131,9 +131,11 @@ export async function customerAccount(c: Q, customerId: string, f: z.infer<typeo
             (SELECT a.credit_limit_cents::text FROM perfume.customer_accounts a JOIN scentsx.customer_links l ON l.contact_company_id = a.company_id AND l.voided_at IS NULL WHERE l.customer_id = cu.id LIMIT 1) AS credit_limit_cents
        FROM mdata.customers cu WHERE cu.id = $1::uuid AND cu.operating_company_id = $2::uuid`, [customerId, co])).rows[0];
   if (!cust) throw new ScentsxLinkNotFound("That customer is not on ScentsX's books.");
-  const inv = (await c.query<{ id: string; number: string | null; status: string; issue_date: string; due_date: string | null; days: number; total_cents: string; open_cents: string }>(
+  const inv = (await c.query<{ id: string; number: string | null; status: string; issue_date: string; due_date: string | null; days: number; total_cents: string; open_cents: string; so_id: string | null; so_number: string | null }>(
     `SELECT i.id::text, i.display_id AS number, i.status, i.issue_date::text, i.due_date::text, ($2::date - i.issue_date)::int AS days,
-            i.total_cents::text, ${OPEN_SQL("i")}::text AS open_cents
+            i.total_cents::text, ${OPEN_SQL("i")}::text AS open_cents,
+            (SELECT dl.sales_order_id::text FROM scentsx.document_links dl WHERE dl.invoice_id = i.id LIMIT 1) AS so_id,
+            (SELECT o.number FROM perfume.sales_orders o JOIN scentsx.document_links dl ON dl.sales_order_id = o.id WHERE dl.invoice_id = i.id LIMIT 1) AS so_number
        FROM accounting.invoices i
       WHERE ${ON_BOOKS("i")} AND i.customer_id = $3::uuid
       ORDER BY i.issue_date, i.display_id`, [co, asOf, customerId])).rows;
@@ -148,6 +150,7 @@ export async function customerAccount(c: Q, customerId: string, f: z.infer<typeo
     const total = Number(x.total_cents), open = Number(x.open_cents);
     return { id: x.id, number: x.number, status: x.status, issue_date: x.issue_date, due_date: x.due_date, days: x.days, total_cents: total,
       paid_cents: total - open, open_cents: open, bucket: open > 0 ? bucketOf(x.days, f.d1, f.d2, f.d3) : null,
+      so_id: x.so_id, so_number: x.so_number,
       payments: apps.filter((a) => a.invoice_id === x.id).map((a) => ({ payment_id: a.payment_id, payment_no: a.payment_no, date: a.payment_date, method: a.method,
         reference: a.reference, amount_cents: Number(a.amount_cents), counted: !a.voided && !a.unapplied, voided: a.voided, unapplied: a.unapplied })) };
   });

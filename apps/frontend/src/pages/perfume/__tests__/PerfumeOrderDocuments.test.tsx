@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 /** M22: the order's documents — print the packing slip / the invoice, e-mail either as a PDF to the customer. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -16,7 +17,7 @@ describe("PerfumeOrderDocuments", () => {
     api.mockImplementation(async (url: string) => (url.endsWith("/invoices")
       ? { invoices: [{ id: "inv1", display_id: "INV-000101", status: "draft", total_cents: "10000", issue_date: "2026-11-27" }], operating_company_id: "sx" }
       : { ok: true, batch_id: "b1", recipients: 1, file: "Invoice INV-000101 SO-000001.pdf" }) as never);
-    render(<ToastProvider><QueryClientProvider client={new QueryClient()}><PerfumeOrderDocuments orderId="o1" number="SO-000001" customerEmail="buyer@zz.com" /></QueryClientProvider></ToastProvider>);
+    render(<ToastProvider><QueryClientProvider client={new QueryClient()}><MemoryRouter><PerfumeOrderDocuments orderId="o1" number="SO-000001" customerEmail="buyer@zz.com" /></MemoryRouter></QueryClientProvider></ToastProvider>);
     fireEvent.click(screen.getByTestId("perfume-order-print-slip"));
     expect(printDoc.openPrintableDocument).toHaveBeenCalledWith("/api/v1/perfume/orders/o1/packing-slip.html");
     await waitFor(() => expect(screen.getByTestId("perfume-order-print-invoice-inv1")).toBeTruthy());
