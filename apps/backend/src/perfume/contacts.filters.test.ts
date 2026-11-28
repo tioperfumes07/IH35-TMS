@@ -56,4 +56,27 @@ describeIntegration("contacts filter boxes (real Postgres, rolled back)", () => 
     expect((await listContacts(db as never, { shows: ["ZZ Expo"] })).rows.map((r) => r.name)).toEqual(["ZZ Rosa"]);
     expect((await listContacts(db as never, { reach: ["No email or phone"] })).rows.map((r) => r.name)).toEqual(["ZZ Luna"]);
   });
+
+  it("owner 17:46 CT: Leads source tabs — Tel Contacts, TIO Emails, Leaked, Research; a company from two sources is in both; approved is in none", async () => {
+    const mk = async (name: string, hows: string[], approved = false) => {
+      const id = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, role, approved_at) VALUES ($1, 'ORIGINTEST', 'customer', $2) RETURNING id::text`,
+        [name, approved ? new Date() : null])).rows[0]!.id;
+      for (const how of hows) await db.query(`INSERT INTO perfume.contact_origins (company_id, how, source) VALUES ($1, $2, 'ORIGINTEST')`, [id, how]);
+      return id;
+    };
+    await mk("ZZO Phone Only", ["Phone contacts"]);
+    await mk("ZZO Phone And Mail", ["Phone contacts", "Email"]);
+    await mk("ZZO Signature", ["Email signature"]);
+    await mk("ZZO Leaked", ["Copied on vendor email"]);
+    await mk("ZZO Kumar", ["Kumar list"]);
+    await mk("ZZO Research", ["BBB", "Contact info lookup"]);
+    await mk("ZZO Approved Phone", ["Phone contacts"], true);
+    const names = async (origin: "phone" | "email" | "leaked" | "research") =>
+      (await listContacts(db as never, { stage: "lead", origin, sources: ["ORIGINTEST"], limit: 50 })).rows.map((r) => r.name).sort();
+    expect(await names("phone")).toEqual(["ZZO Phone And Mail", "ZZO Phone Only"]);
+    expect(await names("email")).toEqual(["ZZO Phone And Mail", "ZZO Signature"]);
+    expect(await names("leaked")).toEqual(["ZZO Kumar", "ZZO Leaked"]);
+    expect(await names("research")).toEqual(["ZZO Research"]);
+  });
 });
+

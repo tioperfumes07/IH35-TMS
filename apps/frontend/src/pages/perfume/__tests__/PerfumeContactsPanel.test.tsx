@@ -178,14 +178,17 @@ describe("Contacts", () => {
     fireEvent.click(await screen.findByTestId("perfume-contacts-sendback-confirm"));
     await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/contacts/unapprove", { ids: ["c1"] }]));
   });
-  it("owner 15:17 / 15:45 CT: Leads opens on My contacts, Research and Deleted are their own tabs; Deleted offers only Put back", async () => {
+  it("owner 17:46 CT: Leads opens on Tel Contacts; TIO Emails, Leaked, Research and Deleted are their own tabs; Deleted offers only Put back", async () => {
     gets.length = 0;
     mount();
     const panel = await screen.findByTestId("perfume-contacts-panel");
     await waitFor(() => expect(within(panel).getAllByText("Perfume Center").length).toBeGreaterThan(0));
-    expect(gets.some((g) => g.includes("stage=lead") && g.includes("origin=mine"))).toBe(true);
-    fireEvent.click(screen.getByTestId("perfume-leads-section-research"));
-    await waitFor(() => expect(gets.some((g) => g.includes("origin=research"))).toBe(true));
+    expect(gets.some((g) => g.includes("stage=lead") && g.includes("origin=phone"))).toBe(true);
+    for (const k of ["email", "leaked", "research"]) {
+      fireEvent.click(screen.getByTestId(`perfume-leads-section-${k}`));
+      await waitFor(() => expect(gets.some((g) => g.includes(`origin=${k}`))).toBe(true));
+    }
+    expect(screen.getByTestId("perfume-leads-rule").textContent).toContain("moves to Vendors or Customers");
     fireEvent.click(screen.getByTestId("perfume-leads-section-deleted"));
     await waitFor(() => expect(gets.some((g) => g.includes("stage=deleted"))).toBe(true));
     await waitFor(() => expect(screen.getByTestId("perfume-contacts-putback")).toBeTruthy());

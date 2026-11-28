@@ -89,9 +89,9 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   // Owner 2026-11-28 14:30 CT: Leads = not approved; Customers / Vendors = approved only (one record, it changes list when approved).
   // Owner 2026-11-28 15:17 CT (approved 15:40): Leads splits into "My contacts" (his phones, emails, leaked lists, Kumar list) and
   // "Research" (BBB, Google, Sección Amarilla, customs, LinkedIn, metro areas). 15:45 CT: deleted contacts go to their own "Deleted" tab.
-  const [section, setSection] = useState<"mine" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools">("mine");
+  const [section, setSection] = useState<"phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools">("phone");
   const stage: "lead" | "approved" | "deleted" = !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
-  const origin = isLeads && (section === "mine" || section === "research") ? section : undefined;
+  const origin = isLeads && (section === "phone" || section === "email" || section === "leaked" || section === "research") ? section : undefined;
   const isDeleted = stage === "deleted";
   const noName = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName, enabled: isLeads });
   // Owner 2026-11-28 17:17 / 17:24 CT: every review lives in Leads, one tab each, with its real count (no 500 cap).
@@ -205,9 +205,13 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.contacts.contacts", "Contacts")}>
         {isLeads ? (
           <div className="flex flex-wrap items-center gap-0 border-b border-[#D8E0E8]" role="tablist" aria-label="Lead sections" data-testid="perfume-leads-sections">
-            {([["mine", "My contacts", c?.leads_mine, "Your phones, your emails, the leaked vendor lists and the Kumar list"],
-               ["research", "Research", c?.leads_research, "Found by research: BBB, Google, Sección Amarilla, customs import / export, LinkedIn, Miami / NJ / NY / CA"],
-               ["all", "All leads", c?.leads, "Both sections"],
+            {/* Owner 2026-11-28 17:46 CT: one tab per source "SO I CAN KNOW WHAT COMES FROM WHAT"; approved companies are in Vendors /
+                Customers, never here. A company that came from two sources is in both tabs. */}
+            {([["phone", "Tel Contacts", c?.leads_phone, "From your two phones' contacts — not approved yet"],
+               ["email", "TIO Emails", c?.leads_email, "From your 5 TIO mailboxes (emails sent / received, invoices, signatures) — not approved yet"],
+               ["leaked", "Leaked", c?.leads_leaked, "From the vendor lists other people sent (copied on a vendor email) and the shared Kumar list — not approved yet"],
+               ["research", "Research", c?.leads_research, "Found by research only: BBB, Google, Sección Amarilla, customs import / export, LinkedIn, duty free — nothing of your own"],
+               ["all", "All leads", c?.leads, "Every lead, any source — not approved yet"],
                ["phones", "Phone contacts to assign", phoneCounts.data?.counts.unassigned, "Your phone contacts on no company yet — assign or delete, one or several"],
                ["noname", "Emails without a company", noName.data?.total, "Emails with no company name — type a company on file to add each one, or create the company"],
                ["similar", "Similar names", similar.data, "Companies that may be the same — merge (keeps all data) or mark not the same"],
@@ -220,6 +224,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
             ))}
           </div>
         ) : null}
+        {isLeads ? <p className="text-left text-xs text-[#475569]" data-testid="perfume-leads-rule">Leads are companies you have not approved yet. Approve one and it moves to Vendors or Customers — it does not stay here. Nothing is ever lost: Delete goes to Deleted (Put back), Merge keeps every person, phone and note on the company that stays.</p> : null}
         {isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} />
           : isLeads && section === "phones" ? <PerfumePhoneContactsReview onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
           : isLeads && section === "similar" ? (
