@@ -10,7 +10,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { getPerfumeCompanyCenter, savePerfumeCompanyNotes, type PerfumeCenterTxn } from "../../api/perfume";
+import { getPerfumeCompanyCenter, savePerfumeCompanyNotes, type PerfumeCenterTxn, type PerfumeHistoryTxnRow } from "../../api/perfume";
 import { CustomerStatement } from "./PerfumeReturnsParts";
 import { DASH, DocLink, money, usDate } from "./perfumeDocParts";
 
@@ -87,6 +87,22 @@ export function PerfumeCompanyCenter({ companyId, view }: { companyId: string; v
               { key: "open_cents", sortable: true, label: "Open", kind: "money", cellClass: "text-right tabular-nums", render: (t) => (t.open_cents == null ? DASH : money(t.open_cents)), exportValue: (t) => (t.open_cents == null ? "" : t.open_cents / 100) },
             ]}
           />
+          {(d.history_rows ?? []).length > 0 ? (
+            <ParityTable<PerfumeHistoryTxnRow> selectable
+              cardTitle title="Purchase history (before ScentsX books)" rows={d.history_rows}
+              rowKey={(r) => `${r.source}-${r.period_start}-${r.currency}`}
+              storageKey="perfume-company-center-history-v1"
+              exportFilename={`${d.company.name} purchase history`} exportExcel emptyText=""
+              columns={[
+                { className: "text-left", key: "period_start", label: "Period", sortable: true, render: (r) => r.period_start.slice(0, 7), exportValue: (r) => r.period_start },
+                { className: "text-left", key: "period_kind", label: "Freq", sortable: true, render: (r) => r.period_kind, exportValue: (r) => r.period_kind },
+                { key: "invoices", label: "Invoices", kind: "number", cellClass: "text-right tabular-nums", sortable: true, render: (r) => (r.invoices ?? DASH), exportValue: (r) => r.invoices ?? "" },
+                { key: "amount_cents", label: "Amount", kind: "money", cellClass: "text-right tabular-nums", sortable: true, render: (r) => money(r.amount_cents), exportValue: (r) => r.amount_cents / 100 },
+                { className: "text-left", key: "currency", label: "Cur", sortable: true, render: (r) => r.currency, exportValue: (r) => r.currency },
+                { className: "text-left", key: "source", label: "Source", sortable: true, render: (r) => r.source, exportValue: (r) => r.source },
+              ]}
+            />
+          ) : null}
         </>
       ) : null}
       {tab === "statement" ? (

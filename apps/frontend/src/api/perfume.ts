@@ -781,9 +781,10 @@ export type PerfumeCenterTxn = { key: string; type: "Quote" | "Sales order" | "I
   side: "customer" | "vendor"; id: string; number: string | null; date: string | null; due_date: string | null; status: string | null; amount_cents: number; open_cents: number | null;
   tab: string | null; path: string | null };
 type PerfumeAging = { current: number; b1: number; b2: number; b3: number; total: number };
+export type PerfumeHistoryTxnRow = { period_start: string; period_kind: string; invoices: number | null; amount_cents: number; currency: string; source: string };
 export type PerfumeCompanyCenter = { company: { id: string; name: string } & Record<string, unknown>; notes: string | null; customer_ids: string[]; vendor_ids: string[];
   open_ar_cents: number; open_ap_cents: number; ar_aging: PerfumeAging; ap_aging: PerfumeAging; quoted_cents: number; ordered_cents: number; bought_cents: number;
-  transactions: PerfumeCenterTxn[]; operating_company_id: string };
+  transactions: PerfumeCenterTxn[]; history_rows: PerfumeHistoryTxnRow[]; operating_company_id: string };
 export const getPerfumeCompanyCenter = (companyId: string) => apiRequest<PerfumeCompanyCenter>(`/api/v1/perfume/companies/${companyId}/center`);
 export const savePerfumeCompanyNotes = (companyId: string, notes: string | null) =>
   apiRequest<{ updated: number }>(`/api/v1/perfume/companies/${companyId}/notes`, { method: "PUT", body: { notes } });
@@ -1104,6 +1105,16 @@ export type PerfumeRankRow = { key: string; company_id: string | null; customer:
 export const getPerfumeCustomerRanking = (currency: "USD" | "MXN") =>
   apiRequest<{ currency: string; total_cents: number; customers: number; tiers: { A: number; B: number; C: number }; linked: number; rows: PerfumeRankRow[] }>(
     `/api/v1/perfume/customers/ranking?currency=${currency}`);
+
+/** L.43.1 — sales by customer by month / year. */
+export type PerfumeByMonthRow = { key: string; company_id: string | null; customer: string; amounts: Record<string, number>; books: Record<string, number>; total: number; total_books: number; last_period?: string | null };
+export type PerfumeByYearRow = { key: string; company_id: string | null; customer: string; years: Record<string, number>; total: number; growth_pct: number | null; last_period?: string | null };
+export const getPerfumeSalesByMonth = (year: number, currency: "USD" | "MXN") =>
+  apiRequest<{ year: number; currency: string; months: string[]; rows: PerfumeByMonthRow[]; grand_totals: PerfumeByMonthRow }>(
+    `/api/v1/perfume/customers/sales-by-month?year=${year}&currency=${currency}`);
+export const getPerfumeSalesByYear = (currency: "USD" | "MXN") =>
+  apiRequest<{ currency: string; years: string[]; rows: PerfumeByYearRow[]; grand_totals: PerfumeByYearRow }>(
+    `/api/v1/perfume/customers/sales-by-year?currency=${currency}`);
 
 /** ROUND L.31 M27 — vendor ranking: ScentsX bills per buying vendor (the books), POs ordered / received, ABC on billed. */
 export type PerfumeVendorRankRow = { vendor_id: string; vendor: string; company_id: string | null; billed_cents: number; billed12_cents: number; bills: number;

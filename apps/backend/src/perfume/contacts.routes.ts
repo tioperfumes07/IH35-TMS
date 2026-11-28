@@ -26,7 +26,7 @@ import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
-import { companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory } from "./customer-ranking.service.js";
+import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -132,6 +132,18 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = rankingQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
     return withCurrentUser(uid, (c) => customerRanking(c, q.data));
+  });
+  // L.43.1 — sales by customer by month (source: customer_purchase_history + ScentsX books when present).
+  app.get("/api/v1/perfume/customers/sales-by-month", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = byMonthQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, (c) => salesByCustomerByMonth(c, q.data));
+  });
+  // L.43.1 — sales by customer by year — last 5 calendar years side by side + growth %.
+  app.get("/api/v1/perfume/customers/sales-by-year", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = byYearQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, (c) => salesByCustomerByYear(c, q.data));
   });
   // ROUND L.31 M27: vendor ranking — ScentsX bills per vendor (the books), then POs ordered / received, ABC on billed. Read only.
   app.get("/api/v1/perfume/vendors/ranking", RL_READ, async (req, reply) => {
