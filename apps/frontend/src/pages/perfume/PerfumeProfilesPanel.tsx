@@ -254,8 +254,8 @@ function ItemProfile({ id }: { id: string }) {
   const vendors = new Set(p.vendor_lines.map((l) => l.vendor_id)).size;
   return (
     <section className="space-y-3 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-item-profile" aria-label={p.item.display_name}>
-      <div className="text-card-title">{p.item.display_name}{p.item.internal_code ? ` · ${p.item.internal_code}` : ""}{p.item.flags.length ? ` · ${p.item.flags.join(", ")}` : ""}</div>
-      <div className="grid grid-cols-2 gap-[10px] md:grid-cols-6" data-testid="perfume-item-kpis">
+      <div className="text-card-title">{p.item.display_name}{p.item.internal_code ? ` · ${p.item.internal_code}` : ""}{p.hk_codes.length ? ` · ${p.hk_codes.map((h) => h.sku).join(" · ")}` : ""}{p.upcs.length ? ` · ${p.upcs.join(" · ")}` : ""}{p.item.flags.length ? ` · ${p.item.flags.join(", ")}` : ""}</div>
+      <div className="grid grid-cols-2 gap-[10px] bg-[var(--surface-unselected)] rounded p-2 md:grid-cols-6" data-testid="perfume-item-kpis">
         <KpiCard label={tr("perfume.profiles.kpi_upcs", "Barcodes")} number={p.upcs.length.toLocaleString("en-US")} disabled />
         <KpiCard label={tr("perfume.profiles.kpi_vendors", "Vendors carrying it")} number={vendors.toLocaleString("en-US")} disabled />
         <KpiCard label={tr("perfume.profiles.kpi_best", "Best supplier cost")} number={money(p.best_cost_cents)} disabled />
@@ -270,11 +270,20 @@ function ItemProfile({ id }: { id: string }) {
       {p.item.flags.includes("TESTER") ? <RegularVersionLine itemId={id} regularId={p.item.regular_item_id ?? null} regularName={p.item.regular_name ?? null} onChanged={() => void prof.refetch()} /> : null}
       <ScentsxItemAccountLine itemId={id} />
       <ItemSitesBlock itemId={id} />
-      <div className="text-xs" data-testid="perfume-item-upcs"><span className="text-[#64748B]">{tr("perfume.profiles.upcs", "Barcodes:")}</span> {p.upcs.length ? p.upcs.join(" · ") : DASH}</div>
+      <ParityTable<PerfumeItemProfile["upc_sources"][number]> selectable cardTitle
+        title={tr("perfume.profiles.upcs", "Barcodes")} rows={p.upc_sources} rowKey={(r) => `${r.upc}-${r.vendor_id ?? ""}`}
+        storageKey="perfume-item-upc-sources-v1" exportFilename="TIO item barcodes" exportExcel
+        emptyText="No UPCs on this item." data-testid="perfume-item-upcs"
+        columns={[
+          { className: "text-left", key: "upc", sortable: true, label: "UPC", render: (r) => r.upc, exportValue: (r) => r.upc },
+          { className: "text-left", key: "vendor", sortable: true, label: "Who carries it", render: (r) => r.vendor_id ? <DocLink tab="suppliers" id={r.vendor_id}>{r.vendor ?? ""}</DocLink> : DASH, exportValue: (r) => r.vendor ?? "" },
+          { className: "text-left", key: "source_list", sortable: true, label: "List", render: (r) => r.source_list ?? DASH, exportValue: (r) => r.source_list ?? "" },
+          { key: "list_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => r.list_date ? usDate(r.list_date) : DASH },
+        ]} />
       <ParityTable<PerfumeItemVendorLine> selectable cardTitle title={tr("perfume.profiles.vendor_lines", "Every vendor's line for it (their code, their words, their price)")} rows={p.vendor_lines} rowKey={(l) => l.id}
         storageKey="perfume-item-vendor-lines-v1" exportFilename="TIO item vendor lines" exportExcel emptyText="No current list carries it."
         columns={[
-          { key: "vendor", label: "Vendor", render: (l) => <DocLink tab="suppliers" id={l.vendor_id}>{l.vendor}</DocLink>, exportValue: (l) => l.vendor },
+          { className: "text-left", key: "vendor", label: "Vendor", render: (l) => <DocLink tab="suppliers" id={l.vendor_id}>{l.vendor}</DocLink>, exportValue: (l) => l.vendor },
           { key: "kind", sortable: true, label: "Kind", render: (l) => KIND_TEXT[l.kind] ?? l.kind, exportValue: (l) => KIND_TEXT[l.kind] ?? l.kind },
           { key: "sku", sortable: true, label: "Their code", render: (l) => l.sku ?? DASH, exportValue: (l) => l.sku ?? "" },
           { key: "description", sortable: true, label: "Their words", render: (l) => [l.brand, l.description, l.size_text].filter(Boolean).join(" ") },
@@ -286,9 +295,9 @@ function ItemProfile({ id }: { id: string }) {
       <ParityTable<PerfumeItemProfile["remembered"][number]> selectable cardTitle title={tr("perfume.profiles.remembered", "Remembered — any of these links to this item by itself")} rows={p.remembered} rowKey={(a) => a.id}
         storageKey="perfume-item-remembered-v1" exportFilename="TIO item remembered names" exportExcel emptyText="Nothing remembered yet."
         columns={[
-          { key: "vendor", sortable: true, label: "Vendor", render: (a) => a.vendor },
+          { className: "text-left", key: "vendor", sortable: true, label: "Vendor", render: (a) => <DocLink tab="suppliers" id={a.vendor_id}>{a.vendor}</DocLink>, exportValue: (a) => a.vendor },
           { key: "what", sortable: true, label: "What", render: (a) => (a.sku ? "Their code" : "Their words"), exportValue: (a) => (a.sku ? "Their code" : "Their words") },
-          { key: "value", sortable: true, label: "Code / words", render: (a) => a.sku ?? a.text_key ?? DASH, exportValue: (a) => a.sku ?? a.text_key ?? "" },
+          { className: "text-left", key: "value", sortable: true, label: "Code / words", render: (a) => <DocLink tab="suppliers" id={a.vendor_id}>{a.sku ?? a.text_key ?? DASH}</DocLink>, exportValue: (a) => a.sku ?? a.text_key ?? "" },
           { key: "method", sortable: true, label: "From", render: (a) => (a.method === "confirmed" ? "Confirmed by me" : "Linked by the desk"), exportValue: (a) => (a.method === "confirmed" ? "Confirmed by me" : "Linked by the desk") },
         ]} />
       <ParityTable<PerfumeLot> selectable cardTitle title={tr("perfume.profiles.lots", "Stock and lots (FIFO — each lot keeps its vendor and PO)")} rows={lots.data?.lots ?? []} rowKey={(l) => l.id}
