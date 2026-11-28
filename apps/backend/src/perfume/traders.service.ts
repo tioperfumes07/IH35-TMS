@@ -101,10 +101,10 @@ export async function brandMatrix(c: pg.PoolClient, picked: string[]) {
   for (const p of pairs) { const s = vendorsPerBrand.get(p.brand) ?? new Set(); s.add(p.vendor_id); vendorsPerBrand.set(p.brand, s); }
   const allBrands = [...vendorsPerBrand.entries()].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0])).map(([b, s]) => ({ brand: b, vendors: s.size }));
   const want = picked.length ? picked.map((b) => b.trim().toUpperCase()).filter(Boolean) : allBrands.slice(0, 8).map((b) => b.brand);
-  const rows = new Map<string, { vendor_id: string; vendor: string; brands: Record<string, number>; carried: number }>();
+  const rows = new Map<string, { vendor_id: string; vendor: string; company_id: string | null; brands: Record<string, number>; carried: number }>();
   for (const p of pairs) {
     if (!want.includes(p.brand)) continue;
-    const r = rows.get(p.vendor_id) ?? { vendor_id: p.vendor_id, vendor: p.vendor, company_id: p.company_id as string | null, brands: {}, carried: 0 };
+    const r = rows.get(p.vendor_id) ?? { vendor_id: p.vendor_id, vendor: p.vendor, company_id: p.company_id as string | null, brands: {} as Record<string, number>, carried: 0 };
     if (!r.brands[p.brand]) r.carried += 1;
     r.brands[p.brand] = (r.brands[p.brand] ?? 0) + p.lines;
     rows.set(p.vendor_id, r);
