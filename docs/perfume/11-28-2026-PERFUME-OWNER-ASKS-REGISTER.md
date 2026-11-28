@@ -33,12 +33,14 @@ Status: DONE (merged + live proof) · LIVE-CHECK (merged, live screen still to c
 | 27 | 17:10 Purchase · compare vendors › My inventory: costs with no description | DONE | #30110 — live 3,854 rows, 0 blank (was 3,389 blank / 1,399 with cost) |
 | 28 | 17:10 Coordinate with the other Claude (P1) and the coders | DONE | Shared board 17:25 CT block: P1 = contact data lane, LEAD = money / desk / rounds |
 | 29 | 17:10 Yesterday's price-desk changes (P1 list 1–11) | DONE 1–10 (#29961 #29965 #29968 #29971 #29973 #29974 #29976 #29979 #30042); 11 OPEN | 11 "confirm comparison prices into my lists" → CC2 L.46.2 |
-| 30 | 17:17 Customers / Vendors pages cluttered; 918 vs 500 "Make ScentsX customer"; names centered / not proper | IN PROGRESS | LEAD L.46.0: lists show only the list; review tools move into Leads review tabs; names left + clickable |
+| 30 | 17:17 Customers / Vendors pages cluttered; 918 vs 500 "Make ScentsX customer"; names centered / not proper | DONE (live) | #30115 lists show only the list + New, tools in Leads tabs; #30117 names left; proper-format names = P1 name-format pass |
 | 31 | 17:24 Only confirmed companies leave Leads; select 1 or several → confirm → moves to Customers / Vendors, Leads count drops | DONE (logic #30081) + LIVE-CHECK | LEAD re-proves on the live screen with the new review layout |
-| 32 | 17:24 Phone contacts not assigned: own review tab, select one / several, assign or delete | IN PROGRESS | LEAD L.46.0 — migration 202617360100 (archive), Leads › Phone contacts tab |
-| 33 | 17:17 New vendor / customer creator: name / contact / email boxes are search boxes over unassigned leads, phone contacts, emails without company | IN PROGRESS | LEAD L.46.0 |
+| 32 | 17:24 Phone contacts not assigned: own review tab, select one / several, assign or delete | DONE (live) | #30115 migration 202617360100 — live: To assign 908 · Assigned 276 · Deleted 0, by section |
+| 33 | 17:17 New vendor / customer creator: name / contact / email boxes are search boxes over unassigned leads, phone contacts, emails without company | DONE | #30116 — lead on file → Approve instead of a second record; picks assigned / moved on save |
 | 34 | 17:20 "Make ScentsX customer" → on the books automatically at the first quote / order / invoice (customer) or PO / bill (vendor); card removed | IN PROGRESS | CC1 L.46.1 |
 | 35 | 17:24 Wire all the data from the lists / files (inventory, costs, avg cost, items, description engine) correctly | IN PROGRESS | CC2 L.46.2 audit + fixes (after L.45.2) |
+| 36 | 17:47 LAW: every request in the repo so nothing is lost; LEAD and every coder never pause — there is always something to do | STANDING | This register is updated with every owner message; coders get the next box before the current one ends |
+| 37 | 17:17 Similar names reviewed one pair at a time (Merge / Not the same / Skip) | IN PROGRESS | LEAD — Leads › Similar names |
 
 ## Rule for every seat (owner law, restated 17:03 CT)
 FAST MERGE LAW — the 4-minute weekend method: targeted tests + the guards you touched pass locally → merge at once. Backend tests run on a
