@@ -172,4 +172,23 @@ describe("Contacts", () => {
     fireEvent.click(await screen.findByTestId("perfume-contacts-sendback-confirm"));
     await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/contacts/unapprove", { ids: ["c1"] }]));
   });
+  it("owner 15:17 / 15:45 CT: Leads opens on My contacts, Research and Deleted are their own tabs; Deleted offers only Put back", async () => {
+    gets.length = 0;
+    mount();
+    const panel = await screen.findByTestId("perfume-contacts-panel");
+    await waitFor(() => expect(within(panel).getAllByText("Perfume Center").length).toBeGreaterThan(0));
+    expect(gets.some((g) => g.includes("stage=lead") && g.includes("origin=mine"))).toBe(true);
+    fireEvent.click(screen.getByTestId("perfume-leads-section-research"));
+    await waitFor(() => expect(gets.some((g) => g.includes("origin=research"))).toBe(true));
+    fireEvent.click(screen.getByTestId("perfume-leads-section-deleted"));
+    await waitFor(() => expect(gets.some((g) => g.includes("stage=deleted"))).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("perfume-contacts-putback")).toBeTruthy());
+    expect(screen.queryByTestId("perfume-contacts-delete")).toBeNull();
+    expect(screen.queryByTestId("perfume-contacts-approve-customer")).toBeNull();
+    const row = (name: string) => within(panel).getAllByText(name).map((el) => el.closest("tr")).find(Boolean)!;
+    await waitFor(() => expect(within(panel).getAllByText("Perfume Center").length).toBeGreaterThan(0));
+    fireEvent.click(within(row("Perfume Center")).getByRole("checkbox"));
+    fireEvent.click(screen.getByTestId("perfume-contacts-putback"));
+    await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/contacts/restore", { ids: ["c1"] }]));
+  });
 });

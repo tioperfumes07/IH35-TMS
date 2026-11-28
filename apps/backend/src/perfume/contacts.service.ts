@@ -14,7 +14,7 @@ export type ContactRole = "vendor" | "customer" | "both";
 
 /* ------------------------------------------------------------------ list / profile */
 
-export type ContactListQuery = { role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "all"; q?: string; source?: string; country?: string; limit?: number; offset?: number;
+export type ContactListQuery = { role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: "mine" | "research"; q?: string; source?: string; country?: string; limit?: number; offset?: number;
   /** Owner 2026-11-26 15:56 CT: "the boxes are not drop down filter combobox so i can typ city etc." — each one any of several values. */
   countries?: string[]; states?: string[]; cities?: string[]; categories?: string[]; sources?: string[]; hows?: string[];
   /** Owner 2026-11-26 16:59 CT "get this all completely done" — the rest of the designed boxes: region, customer type (Duty
@@ -34,6 +34,14 @@ export const REACH_SQL = `CASE WHEN EXISTS (SELECT 1 FROM perfume.contact_people
 export const CONTACT_FACETS = ["country", "state", "city", "category", "relationship", "industry", "tag", "source", "how", "region", "ctype", "vtype", "segment", "status", "show", "reach", "kind"] as const;
 export type ContactFacet = typeof CONTACT_FACETS[number];
 
+/** Owner 2026-11-28 15:17 CT: the contacts from his phones, his emails and the leaked lists are "My contacts"; everything gathered by
+ *  research (export / import data, Google, BBB, the border towns, Miami / NJ / NY / CA) is "Research" — two sections of Leads.
+ *  A company is "mine" when any of its origins came from him; a company with no origin row falls back on its own source kind. */
+export const MINE_KINDS = ["Email", "Leaked email", "Shared list (Kumar)", "Phone contact", "Trade show"];
+export const MINE_SQL = `(EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.source_kind = ANY('{${MINE_KINDS.map((k) => `"${k}"`).join(",")}}'::text[]))
+  OR (NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id)
+      AND coalesce(co.source_kind, '') NOT LIKE 'Research%' AND coalesce(co.source_kind, '') <> 'Google'))`;
+
 export async function contactCounts(c: pg.PoolClient) {
   const r = await c.query(
     `SELECT count(*)::int AS companies,
@@ -42,6 +50,9 @@ export async function contactCounts(c: pg.PoolClient) {
             count(*) FILTER (WHERE role = 'both')::int AS both,
             count(*) FILTER (WHERE role IS NULL)::int AS unclassified,
             count(*) FILTER (WHERE approved_at IS NULL)::int AS leads,
+            count(*) FILTER (WHERE approved_at IS NULL AND ${MINE_SQL})::int AS leads_mine,
+            count(*) FILTER (WHERE approved_at IS NULL AND NOT ${MINE_SQL})::int AS leads_research,
+            (SELECT count(*)::int FROM perfume.contact_companies d WHERE d.archived_at IS NOT NULL AND d.merged_into_id IS NULL) AS deleted,
             count(*) FILTER (WHERE approved_at IS NOT NULL AND role IN ('customer', 'both'))::int AS approved_customers,
             count(*) FILTER (WHERE approved_at IS NOT NULL AND role IN ('vendor', 'both'))::int AS approved_vendors,
             count(*) FILTER (WHERE source = 'Google')::int AS from_google,
@@ -55,7 +66,8 @@ export async function contactCounts(c: pg.PoolClient) {
 }
 
 export function contactWhere(q: ContactListQuery): { where: string[]; args: unknown[] } {
-  const where: string[] = ["co.archived_at IS NULL"];
+  // Owner 2026-11-28 15:45 CT "add in another tab named deleted": the Deleted tab lists archived companies (restorable).
+  const where: string[] = [q.stage === "deleted" ? "co.archived_at IS NOT NULL AND co.merged_into_id IS NULL" : "co.archived_at IS NULL"];
   const args: unknown[] = [];
   const add = (sql: string, v: unknown) => { args.push(v); where.push(sql.replace("?", `$${args.length}`)); };
   if (q.role && q.role !== "all") {
@@ -67,6 +79,8 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   // Owner 2026-11-28 14:30 CT: a lead is not a customer or vendor until approved (migration 202617320100).
   if (q.stage === "lead") where.push("co.approved_at IS NULL");
   if (q.stage === "approved") where.push("co.approved_at IS NOT NULL");
+  if (q.origin === "mine") where.push(MINE_SQL);
+  if (q.origin === "research") where.push(`NOT ${MINE_SQL}`);
   if (q.source) add("co.source = ?", q.source);
   if (q.country) add("co.country = ?", q.country);
   if (q.countries?.length) add("co.country = ANY(?::text[])", q.countries);

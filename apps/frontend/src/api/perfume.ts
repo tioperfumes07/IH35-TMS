@@ -390,7 +390,7 @@ export type PerfumeContactRole = "vendor" | "customer" | "both";
 export type PerfumeContactCounts = { companies: number; vendors: number; customers: number; both: number; unclassified: number; from_google: number;
   needs_email: number; people: number; with_email: number; phone_only: number;
   /** Owner 2026-11-28 14:30 CT (migration 202617320100): not approved yet = a lead; approved customers / vendors. */
-  leads?: number; approved_customers?: number; approved_vendors?: number };
+  leads?: number; leads_mine?: number; leads_research?: number; deleted?: number; approved_customers?: number; approved_vendors?: number };
 export type PerfumeContactRow = { id: string; name: string; domain: string | null; role: PerfumeContactRole | null; vendor_type: string | null;
   customer_type: string | null; main_category: string | null; categories: string[]; city: string | null; state: string | null; country: string | null;
   phone: string | null; website: string | null; maps_uri: string | null; google_rating: string | null; google_rating_count: number | null;
@@ -402,7 +402,7 @@ export type PerfumeContactList = { counts: PerfumeContactCounts; total: number; 
   facets?: Record<PerfumeContactFacet, Array<{ value: string; count: number }>> };
 /** Several values per filter box ("|"-separated on the wire — a city name can hold a comma). */
 export type PerfumeContactPicks = Partial<Record<"countries" | "states" | "cities" | "categories" | "sources" | "hows" | "regions" | "ctypes" | "vtypes" | "segments" | "statuses" | "shows" | "reach" | "kinds" | "relationships" | "industries" | "tags", string[]>>;
-export function listPerfumeContacts(q: { role?: PerfumeContactRole | "none" | "all"; stage?: "lead" | "approved" | "all"; q?: string; source?: string; limit?: number; offset?: number } & PerfumeContactPicks) {
+export function listPerfumeContacts(q: { role?: PerfumeContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: "mine" | "research"; q?: string; source?: string; limit?: number; offset?: number } & PerfumeContactPicks) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) {
     if (Array.isArray(v)) { if (v.length) p.set(k, v.join("|")); }
@@ -752,11 +752,20 @@ export const getPerfumeCompanyNameCheck = () => apiRequest<{ rows: PerfumeNameCh
 export const renamePerfumeCompany = (companyId: string, name: string) =>
   apiRequest<{ changed: boolean; name: string }>(`/api/v1/perfume/companies/${companyId}/name`, { method: "PATCH", body: { name } });
 /** Owner 2026-11-28 14:05 CT: the people of a company — add, change, remove (archive) from its profile. */
-export type PerfumePersonInput = { name?: string | null; title?: string | null; email?: string | null; other_emails?: string[]; phones?: string[]; role?: PerfumeContactRole | null };
+export type PerfumePersonInput = { name?: string | null; title?: string | null; email?: string | null; other_emails?: string[]; phones?: string[]; role?: PerfumeContactRole | null; phone_contact_id?: string | null };
 export const addPerfumePerson = (companyId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string } }>(`/api/v1/perfume/companies/${encodeURIComponent(companyId)}/people`, { method: "POST", body: b });
 export const updatePerfumePerson = (personId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string }; changed: string[] }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}`, { method: "PATCH", body: b });
+/** Owner 2026-11-28 15:12 CT: one search box over every person on file and the phone contacts of both phones (migration 202617340100). */
+export type PerfumePickerPerson = { id: string; name: string | null; title: string | null; email: string | null; phones: string[]; company_id: string; company: string };
+export type PerfumePickerPhone = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null; section: string | null; books: string | null; assigned_company_id: string | null; assigned_company: string | null };
+export const getPerfumeContactPicker = (q: { q?: string; section?: string; source?: "all" | "people" | "phone"; limit?: number }) => {
+  const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
+  return apiRequest<{ people: PerfumePickerPerson[]; phone: PerfumePickerPhone[]; sections: Array<{ section: string | null; total: number; assigned: number }> }>(`/api/v1/perfume/contact-picker?${p.toString()}`);
+};
+export const movePerfumePerson = (personId: string, companyId: string) =>
+  apiRequest<{ moved: boolean }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}/move`, { method: "POST", body: { company_id: companyId } });
 export const removePerfumePerson = (personId: string, reason?: string) =>
   apiRequest<{ removed: boolean }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}/remove`, { method: "POST", body: { reason } });
 export const confirmPerfumeCompanyName = (companyId: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/companies/${companyId}/name-ok`, { method: "POST", body: {} });
