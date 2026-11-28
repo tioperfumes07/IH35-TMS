@@ -312,12 +312,13 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
           emptyText={q || role !== "all" || source || anyPick ? "No contact matches these filters." : "No contacts yet — the Master Database import fills this list."}
           onRowClick={(r) => setSelected(r.id)}
           columns={[
-            { key: "name", label: "Company", sortable: true, render: (r) => <span className="font-semibold text-[#14314F]">{r.name}</span> },
-            { key: "main_contact", label: "Contact", sortable: true, render: (r) => (r.main_contact ? <span>{r.main_contact}{r.people > 1 ? <span className="text-[#64748B]">{` +${r.people - 1}`}</span> : null}</span> : DASH), exportValue: (r) => r.main_contact ?? "" },
-            { key: "main_email", label: "Email", sortable: true, render: (r) => (r.main_email ? <a className="underline" href={`mailto:${r.main_email}`} onClick={(e) => e.stopPropagation()}>{r.main_email}</a> : <span className="text-[#8A4208]">{tr("perfume.contacts.needs_email", "needs email")}</span>), exportValue: (r) => r.main_email ?? "" },
+            // Owner 2026-11-28 17:17 CT: names on the left like Excel / QuickBooks, never centered; the row opens the profile.
+            { key: "name", label: "Company", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <span className="font-semibold text-[#14314F] underline-offset-2 hover:underline">{r.name}</span>, exportValue: (r) => r.name },
+            { key: "main_contact", label: "Contact", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_contact ? <span>{r.main_contact}{r.people > 1 ? <span className="text-[#64748B]">{` +${r.people - 1}`}</span> : null}</span> : DASH), exportValue: (r) => r.main_contact ?? "" },
+            { key: "main_email", label: "Email", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_email ? <a className="underline" href={`mailto:${r.main_email}`} onClick={(e) => e.stopPropagation()}>{r.main_email}</a> : <span className="text-[#8A4208]">{tr("perfume.contacts.needs_email", "needs email")}</span>), exportValue: (r) => r.main_email ?? "" },
             { key: "main_phone", label: "Phone", sortable: true, render: (r) => r.main_phone ?? DASH, exportValue: (r) => r.main_phone ?? "" },
             { key: "role", label: "Role", sortable: true, render: (r) => <RoleBadge role={r.role} /> },
-            { key: "city", label: "City · state · country", sortable: true, render: (r) => [r.city, r.state, r.country].filter(Boolean).join(" · ") || DASH },
+            { key: "city", label: "City · state · country", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => [r.city, r.state, r.country].filter(Boolean).join(" · ") || DASH },
             { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
             { key: "website", label: "Website", sortable: true, render: (r) => (r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="text-[#14314F] underline">{r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : DASH) },
             { key: "people", label: "People", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
