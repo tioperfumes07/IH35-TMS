@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmPricesButton } from "./PerfumeConfirmPrices";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { ParityTable, type ParityColumn } from "../../components/parity/ParityTable";
 import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
@@ -84,6 +84,30 @@ function TioLogo() {
   );
 }
 
+export function BackButton({ firstTab }: { firstTab: string }) {
+  const navigate = useNavigate();
+  const handleBack = () => {
+    // history.state.idx > 0 means we navigated here from within the app
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) {
+      navigate(-1);
+    } else {
+      navigate(`/perfume?tab=${firstTab}`);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={handleBack}
+      aria-label={tr("perfume.back.aria", "Go back")}
+      data-testid="perfume-back-btn"
+      className="flex h-[34px] items-center gap-1 rounded-sm border border-gray-300 bg-[var(--surface-unselected)] px-2 text-xs font-semibold text-gray-700 hover:bg-[var(--surface-hover)] shrink-0"
+    >
+      ← {tr("perfume.back.label", "Back")}
+    </button>
+  );
+}
+
 export default function PerfumeDeskPage() {
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find(([k]) => k === params.get("tab"))?.[0] ?? "buy") as Tab;
@@ -118,6 +142,7 @@ export default function PerfumeDeskPage() {
   return (
     <div className="space-y-3 p-3" data-testid="perfume-desk">
       <div className="flex flex-wrap items-center gap-3">
+        <BackButton firstTab={mod.tabs[0]!} />
         <TioLogo />
         <div className="min-w-0">
           <h1 className="text-page-title font-semibold text-[#1F2A44]">{`TIO Perfumes · ${tr(`perfume.module.${mod.id}`, mod.label)}`}</h1>

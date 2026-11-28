@@ -520,9 +520,9 @@ export type PerfumeTraders = {
   kpis: { both: number; both_with_email: number; sent_lists: number; exposed_lists: number; common_buyers: number; open_trades: number; closed_trades: number };
   trades: PerfumeTrade[];
   common_buyers: Array<{ id: string; name: string; role: PerfumeContactRole | null; city: string | null; country: string | null; lists: number; senders: string[] }>;
-  exposed_lists: Array<{ sender: string; buyers: number; first_on: string | null; last_on: string | null }>;
+  exposed_lists: Array<{ sender: string; buyers: number; first_on: string | null; last_on: string | null; company_id: string | null }>;
   matrix_brands: string[];
-  matrix: Array<{ vendor_id: string; vendor: string; brands: Record<string, number>; carried: number }>;
+  matrix: Array<{ vendor_id: string; vendor: string; brands: Record<string, number>; carried: number; company_id: string | null }>;
   brand_options: Array<{ brand: string; vendors: number }>;
 };
 export type PerfumeTradeInput = { id?: string; item: string; brand?: string | null; upc?: string | null; from_company_id?: string | null;
@@ -788,6 +788,8 @@ export const getPerfumeCompanyCenter = (companyId: string) => apiRequest<Perfume
 export const savePerfumeCompanyNotes = (companyId: string, notes: string | null) =>
   apiRequest<{ updated: number }>(`/api/v1/perfume/companies/${companyId}/notes`, { method: "PUT", body: { notes } });
 export const getPerfumeCompanyActivity = (companyId: string) => apiRequest<PerfumeCompanyActivity>(`/api/v1/perfume/contacts/${companyId}/activity`);
+export type PerfumeCompanyBrandRow = { brand: string; vendor_lines: number; customer_units: number; customer_last_bought: string | null; open_trades: number };
+export const getPerfumeCompanyBrands = (companyId: string) => apiRequest<{ brands: PerfumeCompanyBrandRow[] }>(`/api/v1/perfume/companies/${companyId}/brands`);
 /* ------------------------------------------------------------------ lead history + reverse links (fully-wired items f + g, owner 2026-11-26 18:13 CT) */
 export type PerfumeLeadEvent = { id: string; entity: string; entity_id: string; action: string; detail: Record<string, unknown>; upload_id: string | null; created_at: string; by_name: string | null };
 export const perfumeContactHistory = (id: string) => apiRequest<{ events: PerfumeLeadEvent[] }>(`/api/v1/perfume/contacts/${encodeURIComponent(id)}/history`);

@@ -20,6 +20,7 @@ import {
   type PerfumeTrade, type PerfumeTradeBuyer, type PerfumeTradeStage, type PerfumeTraders,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
+import { DocLink } from "./perfumeDocParts";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { perfumeHistoryOf } from "../../api/perfume";
 
@@ -74,7 +75,10 @@ export function PerfumeTradersPanel() {
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.trd.board", "Trade board")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-card-title">{tr("perfume.trd.board", "Trade board")}</div>
-          <Button type="button" className="h-[34px] px-3 text-xs" data-testid="perfume-trd-add" onClick={() => setAdding(true)}>{tr("perfume.trd.add", "Add a trade")}</Button>
+          <div className="text-right">
+            <Button type="button" className="h-[34px] px-3 text-xs" data-testid="perfume-trd-add" onClick={() => setAdding(true)}>{tr("perfume.trd.add", "Add a trade")}</Button>
+            <div className="mt-0.5 text-xs text-[#64748B]">{tr("perfume.trd.add_hint", "A trade = one item a vendor offers you that you want to place with buyers; the buyers column tracks who you offered it to and the stage.")}</div>
+          </div>
         </div>
         {adding ? <TradeForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); void data.refetch(); }} /> : null}
         <div id="perfume-trd-stages" className="grid gap-2 md:grid-cols-3 xl:grid-cols-6" data-testid="perfume-trd-stages">
@@ -126,7 +130,7 @@ export function PerfumeTradersPanel() {
           suppressToolbarSearch
           emptyText="No current price list carries these brands."
           columns={[
-            { key: "vendor", label: "Vendor", sortable: true, render: (r) => <span className="font-semibold">{r.vendor}</span> },
+            { key: "vendor", label: "Vendor", sortable: true, render: (r) => r.company_id ? <DocLink tab="vendors" id={r.company_id}>{r.vendor}</DocLink> : <span className="font-semibold">{r.vendor}</span> },
             { key: "carried", label: "Brands carried", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => `${r.carried} / ${o?.matrix_brands.length ?? 0}` },
             ...(o?.matrix_brands ?? []).map((b) => ({
               key: `b_${b}`, sortable: true, label: b, cellClass: "text-right tabular-nums", render: (r: MatrixRow) => (r.brands[b] ? r.brands[b]!.toLocaleString() : DASH),
@@ -149,7 +153,7 @@ export function PerfumeTradersPanel() {
             exportExcel
             emptyText="No buyer has been copied on two vendors' emails yet."
             columns={[
-              { key: "name", label: "Buyer", sortable: true, render: (r) => <span className="font-semibold">{r.name}</span> },
+              { key: "name", label: "Buyer", sortable: true, render: (r) => <DocLink tab="contacts" id={r.id}>{r.name}</DocLink> },
               { key: "lists", label: "Lists", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => r.lists.toLocaleString() },
               { key: "senders", sortable: true, label: "Copied by", render: (r) => r.senders.join(", ") },
               { key: "city", label: "City", sortable: true, render: (r) => [r.city, r.country].filter(Boolean).join(", ") || DASH },
@@ -170,7 +174,7 @@ export function PerfumeTradersPanel() {
             exportExcel
             emptyText="No vendor email with its customers copied has been read yet."
             columns={[
-              { key: "sender", label: "Whose list", sortable: true, render: (r) => <span className="font-semibold">{r.sender}</span> },
+              { key: "sender", label: "Whose list", sortable: true, render: (r) => r.company_id ? <DocLink tab="vendors" id={r.company_id}>{r.sender}</DocLink> : <span className="font-semibold">{r.sender}</span> },
               { key: "buyers", label: "Buyers shown", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => r.buyers.toLocaleString() },
               { key: "first_on", label: "First list date", sortable: true, render: (r) => usDate(r.first_on) },
               { key: "last_on", label: "Last list date", sortable: true, render: (r) => usDate(r.last_on) },
