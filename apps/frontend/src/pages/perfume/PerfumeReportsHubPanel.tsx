@@ -3,7 +3,8 @@
  * of that type"). One page with 6 type tabs; hover on a tab = drop-down listing every report of that type; click opens it inline.
  */
 import { useState, useRef, useCallback, type ComponentType } from "react";
-import { PerfumeFamilyReportPanel, PerfumeInventoryStatusPanel, PerfumeItemInquiryPanel, PerfumePaymentsOnAccountPanel, PerfumePriceBookPanel, PerfumeReturnsPanel, PerfumeSalesInquiryPanel, PerfumeVendorTiersPanel } from "./PerfumeReportsPanel";
+import { PerfumeFamilyReportPanel, PerfumeInventoryStatusPanel, PerfumeItemInquiryPanel, PerfumeOpenOrdersPanel, PerfumeCustomerStatementPanel, PerfumePaymentsOnAccountPanel, PerfumePriceBookPanel, PerfumeReturnsPanel, PerfumeSalesInquiryPanel, PerfumeVendorTiersPanel } from "./PerfumeReportsPanel";
+import { ScentsxSalesReport } from "./ScentsxSalesReport";
 import { PerfumeReceivablesPanel } from "./PerfumeReceivablesPanel";
 import { PerfumeRankingPanel } from "./PerfumeRankingPanel";
 import { PerfumeAccountsPanel } from "./PerfumeAccountsPanel";
@@ -31,10 +32,13 @@ const REPORTS: ReportDef[] = [
   { key: "salesinquiry", label: "Sales inquiry", type: "sales", Panel: PerfumeSalesInquiryPanel },
   { key: "salespeople", label: "Salespeople", type: "sales", Panel: PerfumeSalespeoplePanel },
   { key: "returns", label: "Returns", type: "sales", Panel: PerfumeReturnsPanel },
+  { key: "openorders", label: "Open orders by customer", type: "sales", Panel: PerfumeOpenOrdersPanel },
+  { key: "salesbyitem", label: "Sales by item / brand", type: "sales", Panel: ScentsxSalesReport },
   { key: "receivables", label: "Receivables (A/R aging)", type: "ar", Panel: PerfumeReceivablesPanel },
   { key: "ranking", label: "Customer ranking", type: "ar", Panel: PerfumeRankingPanel },
   { key: "accounts", label: "Customer accounts", type: "ar", Panel: PerfumeAccountsPanel },
   { key: "payments", label: "Payments on account", type: "ar", Panel: PerfumePaymentsOnAccountPanel },
+  { key: "statement", label: "Customer statement", type: "ar", Panel: PerfumeCustomerStatementPanel },
   { key: "payables", label: "Payables (A/P aging)", type: "ap", Panel: PerfumePayablesPanel },
   { key: "vendorranking", label: "Vendor ranking", type: "ap", Panel: PerfumeVendorRankingPanel },
   { key: "vendortiers", label: "Vendor price tiers", type: "ap", Panel: PerfumeVendorTiersPanel },
