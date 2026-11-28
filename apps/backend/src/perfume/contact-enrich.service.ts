@@ -184,8 +184,13 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
     await c.query(
       `UPDATE perfume.contact_companies SET
           google_place_id = CASE WHEN $13 THEN google_place_id ELSE coalesce(google_place_id, $2) END,
-          address = coalesce(address, $3), city = coalesce(city, $4), state = coalesce(state, $5), zip = coalesce(zip, $6),
-          country = coalesce(country, $7), phone = coalesce(nullif(phone, ''), $8), phone_intl = coalesce(nullif(phone_intl, ''), $9),
+          -- The address block comes from one place (owner 2026-11-28 16:40 CT "correctly"): with no street address on file, Google's
+          -- street, city, state, ZIP and country go in together; with one on file, nothing of the block is touched.
+          address = coalesce(address, $3),
+          city = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN $4 ELSE city END,
+          state = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN $5 ELSE state END,
+          zip = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN $6 ELSE zip END,
+          country = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN coalesce($7, country) ELSE coalesce(country, $7) END, phone = coalesce(nullif(phone, ''), $8), phone_intl = coalesce(nullif(phone_intl, ''), $9),
           website = coalesce(nullif(website, ''), $10), maps_uri = coalesce(maps_uri, $11), google_business_status = $12,
           google_fetched_at = now(), updated_at = now()
         WHERE id = $1::uuid`,
