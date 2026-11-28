@@ -37,6 +37,9 @@ beforeEach(() => {
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (path.startsWith("/api/v1/perfume/contacts?")) { gets.push(path); return list; }
     if (path === "/api/v1/perfume/prospects/google-plan") return plan;
+    if (path.startsWith("/api/v1/perfume/phone-contacts?")) return { total: 0, rows: [], counts: { unassigned: 908, assigned: 276, deleted: 0 }, sections: [] };
+    if (path === "/api/v1/perfume/contacts/duplicate-recommendations") return { open: 232, found: 232, scanned: true, rows: [] };
+    if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 211, rows: [] };
     if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 0, rows: [] };
     if (opts?.method === "POST" && path === "/api/v1/perfume/contacts/import") {
       posts.push([path, opts.body]);
@@ -66,13 +69,14 @@ describe("Contacts", () => {
     const panel = await screen.findByTestId("perfume-contacts-panel");
     await waitFor(() => expect(within(panel).getAllByText("Perfume Center").length).toBeGreaterThan(0));
     expect(within(panel).getAllByText("Vendor + customer").length).toBeGreaterThan(0);
-    expect(within(panel).getAllByText("Google business search").length).toBe(2); // the card title and the row's how-it-started
+    expect(within(panel).getAllByText("Google business search").length).toBe(1); // the row's how-it-started (the Google card lives under Import & research tools)
     expect(within(panel).getAllByText("needs email").length).toBeGreaterThan(0);
     expect(within(panel).getByText("08/19/2014")).toBeTruthy();
   });
 
   it("first Google batch is Nuevo Laredo, shows its request count, and starts only on the second click; all cities stays locked", async () => {
     mount();
+    fireEvent.click(await screen.findByTestId("perfume-leads-section-tools"));
     const first = await screen.findByTestId("perfume-google-first");
     await waitFor(() => expect((first as HTMLButtonElement).disabled).toBe(false));
     expect((screen.getByTestId("perfume-google-all") as HTMLButtonElement).disabled).toBe(true);
@@ -86,6 +90,7 @@ describe("Contacts", () => {
 
   it("imports a contacts file in batches and shows new vs already in the list", async () => {
     mount();
+    fireEvent.click(await screen.findByTestId("perfume-leads-section-tools"));
     const input = await screen.findByTestId("perfume-contacts-import-file");
     const line = (n: string) => JSON.stringify({ company: { name: n, source: "Master Database" }, people: [], origins: [] });
     const file = new File([[line("A"), line("B"), line("C")].join("\n")], "master.jsonl", { type: "application/json" });
@@ -191,5 +196,22 @@ describe("Contacts", () => {
     fireEvent.click(within(row("Perfume Center")).getByRole("checkbox"));
     fireEvent.click(screen.getByTestId("perfume-contacts-putback"));
     await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/contacts/restore", { ids: ["c1"] }]));
+  });
+  it("owner 17:17 / 17:24 CT: Leads holds every review as its own tab with its count; Customers shows only its list and + New", async () => {
+    mount();
+    const tabs = await screen.findByTestId("perfume-leads-sections");
+    await waitFor(() => expect(within(tabs).getByTestId("perfume-leads-section-phones").textContent).toContain("908"));
+    expect(within(tabs).getByTestId("perfume-leads-section-noname").textContent).toContain("211");
+    await waitFor(() => expect(within(tabs).getByTestId("perfume-leads-section-similar").textContent).toContain("232"));
+    expect(screen.queryByTestId("perfume-google-first")).toBeNull(); // tools are not on the list page
+    fireEvent.click(within(tabs).getByTestId("perfume-leads-section-phones"));
+    expect(await screen.findByTestId("perfume-phone-review")).toBeTruthy();
+  });
+  it("Customers: no import / bulk ScentsX / duplicate cards on the page", async () => {
+    mount("customer");
+    await screen.findByTestId("perfume-contacts-panel");
+    expect(screen.queryByTestId("perfume-leads-sections")).toBeNull();
+    expect(screen.queryByText(/Make ScentsX customer/i)).toBeNull();
+    expect(screen.queryByText(/Duplicate recommendations/i)).toBeNull();
   });
 });

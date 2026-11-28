@@ -109,7 +109,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
           { key: "phones", label: "Phone", sortable: true, render: (r) => (r.phones ?? [])[0] ?? DASH, exportValue: (r) => (r.phones ?? []).join(", ") },
           { key: "role", label: "Role now", sortable: true, render: (r) => r.role ?? DASH },
           { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
-          { key: "last_email_on", label: "Last email", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.last_email_on) },
+          { key: "last_email_on", label: "Last email date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.last_email_on) },
           { key: "company", label: "Company", sortable: false, render: (r) => <CompanyCell row={r} onDone={done} />, exportValue: () => "" },
         ]}
       />
