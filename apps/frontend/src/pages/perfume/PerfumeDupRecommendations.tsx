@@ -53,11 +53,66 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
       setPicked(new Set()); await q.refetch(); onDone();
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
   };
+  // Owner 2026-11-28 17:17 CT: review one pair at a time — both companies side by side, pick which stays, Merge / Not the same / Skip.
+  const [oneByOne, setOneByOne] = useState(true);
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const queue = rows.filter((r) => !skipped.has(r.id));
+  const cur = queue[0] ?? null;
+  const decideOne = async (kind: "confirm" | "dismiss") => {
+    if (!cur) return;
+    setBusy(true);
+    try {
+      if (kind === "confirm") { await confirmPerfumeDuplicates([cur.id], { [cur.id]: keep[cur.id] ?? cur.keep }); pushToast(`Merged — ${(keep[cur.id] ?? cur.keep) === "a" ? cur.a.name : cur.b.name} stays, all data kept`, "success"); }
+      else { await dismissPerfumeDuplicates([cur.id]); pushToast(`${cur.a.name} / ${cur.b.name}: not the same — never suggested again`, "success"); }
+      await q.refetch(); onDone();
+    } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
+  };
+  if (oneByOne && !q.isError) {
+    const stays = cur ? (keep[cur.id] ?? cur.keep) : "a";
+    const Card = ({ c, side }: { c: PerfumeDupCard; side: "a" | "b" }) => (
+      <label className={`block cursor-pointer space-y-1 rounded-[3px] border p-3 ${stays === side ? "border-[#14314F] bg-[#EEF4FB]" : "border-[#D8E0E8] bg-[var(--surface-unselected)]"}`} data-testid={`perfume-duprec-one-${side}`}>
+        <span className="flex items-center gap-2">
+          <input type="radio" name="perfume-duprec-stays" checked={stays === side} onChange={() => cur && setKeep({ ...keep, [cur.id]: side })} aria-label={`${c.name} stays`} />
+          <span className="text-card-title">{c.name}</span>{stays === side ? <span className="text-xs font-semibold text-[#14314F]">stays</span> : null}
+        </span>
+        <span className="block text-xs text-[#334155]">{[c.role, where(c)].filter(Boolean).join(" · ") || "—"}</span>
+        <span className="block text-xs text-[#334155]">{[c.phone, c.domain].filter(Boolean).join(" · ") || "no phone / website"}</span>
+        <span className="block text-xs text-[#64748B]">{`${c.people ?? 0} people`}</span>
+        <span className="block text-xs"><DocLink tab={HereTab()} id={c.id}>Open profile</DocLink></span>
+      </label>
+    );
+    return (
+      <section className="space-y-3 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-dup-recs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-card-title">{`Similar names · ${(q.data?.open ?? 0).toLocaleString("en-US")} to review${skipped.size ? ` · ${skipped.size} skipped` : ""}`}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" className={`${ctl} w-[220px]`} aria-label="Find a company in the pairs" placeholder="Find a company" value={find} onChange={(e) => setFind(e.target.value)} />
+            <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOneByOne(false)} data-testid="perfume-duprec-show-list">Show all as a list</Button>
+          </div>
+        </div>
+        {q.isLoading ? <div className="text-xs text-[#64748B]">Loading…</div> : !cur ? (
+          <div className="text-xs text-[#14532D]" data-testid="perfume-duprec-done">{skipped.size ? "Only skipped pairs are left — reload to see them again." : "Nothing left to review — every company is one record."}</div>
+        ) : (
+          <div className="space-y-2" data-testid="perfume-duprec-one">
+            <div className="text-xs text-[#475569]">{`Why: ${cur.reasons.map((x) => REASON[x] ?? x).join(" · ")} · match ${Math.round(cur.score * 100)}%. Pick the one that stays — merging keeps every person, phone, email, note and history.`}</div>
+            <div className="grid gap-3 md:grid-cols-2"><Card c={cur.a} side="a" /><Card c={cur.b} side="b" /></div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("confirm")} data-testid="perfume-duprec-one-merge">Merge</Button>
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("dismiss")} data-testid="perfume-duprec-one-not">Not the same</Button>
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => setSkipped(new Set([...skipped, cur.id]))} data-testid="perfume-duprec-one-skip">Skip</Button>
+              <span className="self-center text-xs text-[#64748B]">{`${queue.length.toLocaleString("en-US")} left`}</span>
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-dup-recs" aria-label={tr("perfume.duprec.title", "Duplicate recommendations")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-card-title">{`${tr("perfume.duprec.title", "Duplicate recommendations")}${q.data ? ` · ${q.data.open.toLocaleString("en-US")} ${tr("perfume.duprec.open", "to review")}` : ""}`}</div>
         <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOneByOne(true)} data-testid="perfume-duprec-show-one">Review one at a time</Button>
           <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !ids.length} onClick={() => void act("confirm")} data-testid="perfume-duprec-confirm">{`${tr("perfume.duprec.confirm", "Confirm — merge")} (${ids.length})`}</Button>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy || !ids.length} onClick={() => void act("dismiss")} data-testid="perfume-duprec-dismiss">{`${tr("perfume.duprec.dismiss", "Not a duplicate")} (${ids.length})`}</Button>
         </div>

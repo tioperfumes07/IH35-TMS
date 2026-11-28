@@ -40,7 +40,7 @@ Status: DONE (merged + live proof) · LIVE-CHECK (merged, live screen still to c
 | 34 | 17:20 "Make ScentsX customer" → on the books automatically at the first quote / order / invoice (customer) or PO / bill (vendor); card removed | IN PROGRESS | CC1 L.46.1 |
 | 35 | 17:24 Wire all the data from the lists / files (inventory, costs, avg cost, items, description engine) correctly | IN PROGRESS | CC2 L.46.2 audit + fixes (after L.45.2) |
 | 36 | 17:47 LAW: every request in the repo so nothing is lost; LEAD and every coder never pause — there is always something to do | STANDING | This register is updated with every owner message; coders get the next box before the current one ends |
-| 37 | 17:17 Similar names reviewed one pair at a time (Merge / Not the same / Skip) | IN PROGRESS | LEAD — Leads › Similar names |
+| 37 | 17:17 Similar names reviewed one pair at a time (Merge / Not the same / Skip) | DONE | LEAD — Leads › Similar names opens one pair at a time; "Show all as a list" keeps the bulk table |
 
 ## Rule for every seat (owner law, restated 17:03 CT)
 FAST MERGE LAW — the 4-minute weekend method: targeted tests + the guards you touched pass locally → merge at once. Backend tests run on a
