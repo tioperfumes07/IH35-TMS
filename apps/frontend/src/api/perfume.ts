@@ -766,6 +766,20 @@ export const getPerfumeContactPicker = (q: { q?: string; section?: string; sourc
   const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
   return apiRequest<{ people: PerfumePickerPerson[]; phone: PerfumePickerPhone[]; sections: Array<{ section: string | null; total: number; assigned: number }> }>(`/api/v1/perfume/contact-picker?${p.toString()}`);
 };
+/** Owner 2026-11-28 17:24 CT: Leads › Phone contacts review (migration 202617360100). */
+export type PerfumePhoneReviewRow = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null;
+  section: string | null; books: string | null; why: string | null; assigned_company_id: string | null; assigned_company: string | null; assigned_at: string | null;
+  archived_at: string | null; archive_reason: string | null };
+export const getPerfumePhoneReview = (q: { status: "unassigned" | "assigned" | "deleted"; q?: string; section?: string; limit?: number; offset?: number }) => {
+  const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
+  return apiRequest<{ total: number; rows: PerfumePhoneReviewRow[]; counts: { unassigned: number; assigned: number; deleted: number }; sections: Array<{ section: string | null; n: number }> }>(`/api/v1/perfume/phone-contacts?${p.toString()}`);
+};
+export const deletePerfumePhoneContacts = (ids: string[], reason?: string) =>
+  apiRequest<{ deleted: number }>("/api/v1/perfume/phone-contacts/delete", { method: "POST", body: { ids, reason } });
+export const restorePerfumePhoneContacts = (ids: string[]) =>
+  apiRequest<{ restored: number }>("/api/v1/perfume/phone-contacts/restore", { method: "POST", body: { ids } });
+export const assignPerfumePhoneContacts = (ids: string[], companyId: string) =>
+  apiRequest<{ assigned: number; skipped: number; email_kept: Array<{ name: string | null; email: string; at: string }> }>("/api/v1/perfume/phone-contacts/assign", { method: "POST", body: { ids, company_id: companyId } });
 export const movePerfumePerson = (personId: string, companyId: string) =>
   apiRequest<{ moved: boolean }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}/move`, { method: "POST", body: { company_id: companyId } });
 export const removePerfumePerson = (personId: string, reason?: string) =>

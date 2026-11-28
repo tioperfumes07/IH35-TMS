@@ -4,8 +4,8 @@
 import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
-import { addPerson, CompanyPeopleError, movePerson, movePersonSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
-import { contactPicker, importPhoneContacts, phoneImportSchema, pickerQuery } from "./phone-contacts.service.js";
+import { addPerson, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
+import { archivePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -101,6 +101,28 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = pickerQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
     return withCurrentUser(uid, (c) => contactPicker(c, q.data));
+  });
+  // Owner 2026-11-28 17:24 CT: Leads › Phone contacts review — list (unassigned / assigned / deleted), delete (archive), put back,
+  // assign one or several to a company.
+  app.get("/api/v1/perfume/phone-contacts", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = reviewQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, (c) => reviewPhoneContacts(c, q.data));
+  });
+  app.post("/api/v1/perfume/phone-contacts/delete", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = idsSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => archivePhoneContacts(c, uid, b.data.ids, b.data.reason));
+  });
+  app.post("/api/v1/perfume/phone-contacts/restore", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = idsSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => restorePhoneContacts(c, b.data.ids));
+  });
+  app.post("/api/v1/perfume/phone-contacts/assign", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = assignSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => assignPhoneContacts(c, uid, b.data.ids, b.data.company_id)); } catch (e) { return peopleFail(reply, e); }
   });
   app.post("/api/v1/perfume/phone-contacts/import", { bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
