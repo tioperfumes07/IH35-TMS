@@ -93,7 +93,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
       <p className="text-xs text-[#475569]">
         {`${(list.data?.total ?? 0).toLocaleString("en-US")} emails have no company name. Type in the Company box: a company already on file shows as you type — pick it and Add. A new one: Create company.`}
       </p>
-      <input type="search" aria-label="Search email, name or phone" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
+      <input type="search" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
         aria-label="Search emails without a company name" data-testid="perfume-noname-search" />
       <ParityTable<PerfumeNoNameRow>
         rows={rows}
