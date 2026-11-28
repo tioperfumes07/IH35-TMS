@@ -11,6 +11,7 @@ import { companyActivity } from "./profiles.service.js";
 import { customerAccount, agingQuery } from "../scentsx/receivables.service.js";
 import { vendorAccount, payablesQuery } from "../scentsx/payables.service.js";
 import { scopeToScentsx } from "../scentsx/links.service.js";
+import { companyPurchaseHistory } from "./customer-ranking.service.js";
 
 export type CenterTxn = {
   key: string; type: "Quote" | "Sales order" | "Invoice" | "Payment" | "Credit memo" | "Purchase order" | "Bill" | "Bill payment" | "Vendor credit";
@@ -80,12 +81,13 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
       path: `/accounting/vendor-credits?id=${vc.id}` });
   }
   txns.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.type.localeCompare(b.type));
+  const history_rows = await companyPurchaseHistory(c, companyId);
   return {
     company: act.company, notes,
     customer_ids: custIds, vendor_ids: vendIds,
     open_ar_cents: arOpen, open_ap_cents: apOpen, ar_aging: ar, ap_aging: ap,
     quoted_cents: act.quoted_cents, ordered_cents: act.ordered_cents, bought_cents: act.bought_cents,
-    transactions: txns,
+    transactions: txns, history_rows,
     operating_company_id: await scopeToScentsx(c),
   };
 }

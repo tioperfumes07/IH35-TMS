@@ -1,5 +1,5 @@
 /**
- * PERFUME customer ranking — ROUND P1.31 L1 (owner 2026-11-27 15:45 CT item 10: "rank on purchase capacity or quantity").
+ * PERFUME customer ranking + sales history reports — L.43.1.
  *
  * Import: the old systems' purchase history into perfume.customer_purchase_history (migration 202617160100) — what each customer
  * BOUGHT per month (USA store) / per year (Mexico, MXN). Never a balance (owner law 14:12 CT). Each row is matched to its contact company
@@ -8,6 +8,8 @@
  * Rank: ABC (Pareto) per currency on lifetime purchases — A = the customers that together make the first 80 % of the purchases,
  * B = the next 15 %, C = the rest — with 12-month purchases, invoices, months bought and the last month beside it. ScentsX's own
  * issued invoices (when there are any) count in USD for the same customer.
+ *
+ * Sales by month / by year: USD and MXN always kept in separate rows; never summed.
  */
 import type pg from "pg";
 import { z } from "zod";
@@ -136,4 +138,126 @@ export async function relinkPurchaseHistory(c: Q) {
       WHERE h.company_id IS NULL AND m.name_key = perfume.name_key(h.customer_name)`);
   const left = (await c.query<{ n: number }>(`SELECT count(DISTINCT (source, customer_no))::int n FROM perfume.customer_purchase_history WHERE company_id IS NULL`)).rows[0]!.n;
   return { followed_merge: merged.rowCount ?? 0, linked: linked.rowCount ?? 0, unlinked_customers: left };
+}
+
+/* ── Sales by month / by year (L.43.1) ─────────────────────────────────────── */
+
+export const byMonthQuery = z.object({
+  year: z.coerce.number().int().min(2000).max(2099).default(() => new Date().getFullYear()),
+  currency: z.enum(["USD", "MXN"]).default("USD"),
+});
+
+export type ByMonthRow = {
+  key: string; company_id: string | null; customer: string;
+  amounts: Record<string, number>;
+  books: Record<string, number>;
+  total: number; total_books: number; last_period?: string | null;
+};
+
+/** Sales by customer by month for a year. USD and MXN are always separate queries — never mixed. */
+export async function salesByCustomerByMonth(c: Q, f: z.infer<typeof byMonthQuery>) {
+  const rows = (await c.query<{ key: string; company_id: string | null; customer: string; month: string; amount: string }>(
+    `SELECT coalesce(h.company_id::text, h.source || ':' || h.customer_no) AS key,
+            (array_agg(h.company_id::text ORDER BY h.company_id IS NOT NULL DESC))[1] AS company_id,
+            (array_agg(h.customer_name ORDER BY h.period_start DESC))[1] AS customer,
+            to_char(h.period_start, 'YYYY-MM') AS month,
+            sum(h.amount_cents)::text AS amount
+       FROM perfume.customer_purchase_history h
+      WHERE h.period_kind = 'month' AND h.currency = $1 AND extract(year FROM h.period_start) = $2
+      GROUP BY 1, to_char(h.period_start, 'YYYY-MM')
+      ORDER BY sum(h.amount_cents) DESC, 1`, [f.currency, f.year])).rows;
+
+  const bookRows = f.currency === "USD" ? (await c.query<{ company_id: string; month: string; amount: string }>(
+    `SELECT l.contact_company_id::text AS company_id, to_char(i.issue_date, 'YYYY-MM') AS month, sum(i.total_cents)::text AS amount
+       FROM accounting.invoices i JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
+      WHERE i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
+        AND extract(year FROM i.issue_date) = $1
+        AND i.status NOT IN ('void', 'voided', 'draft') AND i.voided_at IS NULL AND coalesce(i.is_sample_data, false) = false
+      GROUP BY l.contact_company_id, to_char(i.issue_date, 'YYYY-MM')`, [f.year])).rows : [];
+
+  const months = Array.from({ length: 12 }, (_, i) => `${f.year}-${String(i + 1).padStart(2, "0")}`);
+  const byKey = new Map<string, ByMonthRow>();
+  for (const r of rows) {
+    if (!byKey.has(r.key)) byKey.set(r.key, { key: r.key, company_id: r.company_id, customer: r.customer, amounts: {}, books: {}, total: 0, total_books: 0 });
+    const row = byKey.get(r.key)!;
+    if (r.company_id && !row.company_id) row.company_id = r.company_id;
+    const amt = Number(r.amount);
+    row.amounts[r.month] = (row.amounts[r.month] ?? 0) + amt; row.total += amt;
+  }
+  const byCompany = new Map([...byKey.values()].filter((r) => r.company_id).map((r) => [r.company_id!, r]));
+  for (const b of bookRows) {
+    const row = byCompany.get(b.company_id);
+    if (!row) continue;
+    const amt = Number(b.amount);
+    row.books[b.month] = (row.books[b.month] ?? 0) + amt; row.total_books += amt;
+  }
+  const sorted = [...byKey.values()].sort((a, b) => b.total - a.total);
+  for (const r of sorted) r.last_period = Object.keys(r.amounts).filter((m) => r.amounts[m]).sort().pop() ?? null;
+  const grand: ByMonthRow = { key: "TOTAL", company_id: null, customer: "TOTAL", amounts: {}, books: {}, total: 0, total_books: 0 };
+  for (const r of sorted) {
+    grand.total += r.total; grand.total_books += r.total_books;
+    for (const m of months) { grand.amounts[m] = (grand.amounts[m] ?? 0) + (r.amounts[m] ?? 0); grand.books[m] = (grand.books[m] ?? 0) + (r.books[m] ?? 0); }
+  }
+  return { year: f.year, currency: f.currency, months, rows: sorted, grand_totals: grand };
+}
+
+export const byYearQuery = z.object({ currency: z.enum(["USD", "MXN"]).default("USD") });
+
+export type ByYearRow = {
+  key: string; company_id: string | null; customer: string;
+  years: Record<string, number>;
+  total: number; growth_pct: number | null; last_period?: string | null;
+};
+
+/** Sales by customer by year — last 5 calendar years side by side + growth %. USD and MXN never mixed. */
+export async function salesByCustomerByYear(c: Q, f: z.infer<typeof byYearQuery>) {
+  const thisYear = new Date().getFullYear();
+  const startYear = thisYear - 4;
+  const rows = (await c.query<{ key: string; company_id: string | null; customer: string; yr: string; amount: string }>(
+    `SELECT coalesce(h.company_id::text, h.source || ':' || h.customer_no) AS key,
+            (array_agg(h.company_id::text ORDER BY h.company_id IS NOT NULL DESC))[1] AS company_id,
+            (array_agg(h.customer_name ORDER BY h.period_start DESC))[1] AS customer,
+            extract(year FROM h.period_start)::int::text AS yr,
+            sum(h.amount_cents)::text AS amount
+       FROM perfume.customer_purchase_history h
+      WHERE h.currency = $1 AND extract(year FROM h.period_start) >= $2
+      GROUP BY 1, extract(year FROM h.period_start)
+      ORDER BY sum(h.amount_cents) DESC, 1`, [f.currency, startYear])).rows;
+
+  const years = Array.from({ length: 5 }, (_, i) => String(startYear + i));
+  const byKey = new Map<string, ByYearRow>();
+  for (const r of rows) {
+    if (!byKey.has(r.key)) byKey.set(r.key, { key: r.key, company_id: r.company_id, customer: r.customer, years: {}, total: 0, growth_pct: null });
+    const row = byKey.get(r.key)!;
+    if (r.company_id && !row.company_id) row.company_id = r.company_id;
+    const amt = Number(r.amount);
+    row.years[r.yr] = (row.years[r.yr] ?? 0) + amt; row.total += amt;
+  }
+  const prevYear = String(thisYear - 1), curYear = String(thisYear);
+  const sorted = [...byKey.values()].sort((a, b) => b.total - a.total);
+  for (const r of sorted) {
+    r.last_period = Object.keys(r.years).filter((y) => r.years[y]).sort().pop() ?? null;
+    const prev = r.years[prevYear] ?? 0, cur = r.years[curYear] ?? 0;
+    r.growth_pct = prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null;
+  }
+  const grand: ByYearRow = { key: "TOTAL", company_id: null, customer: "TOTAL", years: {}, total: 0, growth_pct: null };
+  for (const r of sorted) {
+    grand.total += r.total;
+    for (const y of years) grand.years[y] = (grand.years[y] ?? 0) + (r.years[y] ?? 0);
+  }
+  const pt = grand.years[prevYear] ?? 0, ct = grand.years[curYear] ?? 0;
+  grand.growth_pct = pt > 0 ? Math.round(((ct - pt) / pt) * 1000) / 10 : null;
+  return { currency: f.currency, years, rows: sorted, grand_totals: grand };
+}
+
+/** Per-company purchase history rows for the customer profile Transactions tab. */
+export async function companyPurchaseHistory(c: Q, companyId: string) {
+  return (await c.query<{ period_start: string; period_kind: string; invoices: number | null; amount_cents: string; currency: string; source: string }>(
+    `SELECT period_start::text, period_kind, invoices, amount_cents::text, currency, source
+       FROM perfume.customer_purchase_history
+      WHERE company_id = $1::uuid
+      ORDER BY period_start DESC, currency`, [companyId])).rows.map((r) => ({
+    period_start: r.period_start, period_kind: r.period_kind,
+    invoices: r.invoices, amount_cents: Number(r.amount_cents), currency: r.currency, source: r.source,
+  }));
 }
