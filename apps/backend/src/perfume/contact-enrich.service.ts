@@ -23,6 +23,9 @@ export const findContactInfoSchema = z.object({
   limit: z.number().int().min(1).max(25).default(10),
   /** Look up again every company not looked up since this moment (a run passes its own start, so a fixed matcher can re-check). */
   since: z.string().datetime({ offset: true }).optional(),
+  /** Owner 2026-11-28 16:40 CT "or get the addresses for vendors in google": the vendors (and vendor + customer) with no street
+   *  address on file, instead of the companies with no email or phone. */
+  missing: z.enum(["contact", "vendor_address"]).default("contact"),
 });
 
 export type EnrichOutcome = { id: string; name: string; result: "phone" | "website" | "email" | "nothing" | "no_match" | "error";
@@ -134,7 +137,7 @@ type Co = { id: string; name: string; address: string | null; city: string | nul
 /** `db` runs one short database step — Google and the websites are read BETWEEN steps, never while a transaction is open. */
 export type Db = <T>(fn: (c: Q) => Promise<T>) => Promise<T>;
 
-export async function findContactInfo(db: Db, uid: string, input: z.infer<typeof findContactInfoSchema>,
+export async function findContactInfo(db: Db, uid: string, input: z.input<typeof findContactInfoSchema>,
   deps: { search?: typeof searchText; fetchImpl?: typeof fetch } = {}) {
   const search = deps.search ?? searchText;
   const fetchImpl = deps.fetchImpl ?? fetch;
@@ -142,10 +145,11 @@ export async function findContactInfo(db: Db, uid: string, input: z.infer<typeof
     ? `SELECT co.id::text, co.name, co.address, co.city, co.state, co.country, co.name_key FROM perfume.contact_companies co
         WHERE co.id = ANY($1::uuid[]) AND co.archived_at IS NULL AND co.merged_into_id IS NULL`
     : `SELECT co.id::text, co.name, co.address, co.city, co.state, co.country, co.name_key FROM perfume.contact_companies co
-        WHERE co.archived_at IS NULL AND co.merged_into_id IS NULL AND ${NO_REACH}
+        WHERE co.archived_at IS NULL AND co.merged_into_id IS NULL
+          AND ${(input.missing ?? "contact") === "vendor_address" ? `co.address IS NULL AND co.role IN ('vendor', 'both') AND co.name NOT LIKE '%@%'` : NO_REACH}
           AND NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.how = 'Contact info lookup'
                            AND o.created_at > coalesce($2::timestamptz, now() - interval '30 days'))
-        ORDER BY co.created_at, co.id LIMIT $1`, input.ids?.length ? [input.ids] : [input.limit, input.since ?? null])).rows);
+        ORDER BY co.created_at, co.id LIMIT $1`, input.ids?.length ? [input.ids] : [input.limit ?? 10, input.since ?? null])).rows);
   const out: EnrichOutcome[] = [];
   for (const co of cos) {
     try { out.push(await lookupOne(db, uid, co, search, fetchImpl)); }
