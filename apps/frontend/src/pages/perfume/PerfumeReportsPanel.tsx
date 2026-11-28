@@ -18,7 +18,7 @@ import {
   downloadPerfumeFile, getPerfumeFamilyReport, getPerfumeInventoryStatus, getPerfumeItemInquiry, getPerfumePriceBook, listPerfumePriceLevels, perfumeReportQs,
   searchPerfumeQuoteItems, getPerfumeVendorTiers, type PerfumeVendorTierRow, type PerfumeFamilyReportRow, type PerfumeItemInquiry, type PerfumePriceBookRow, type PerfumeReportFilter, type PerfumeStatusRow,
 } from "../../api/perfume";
-import { getScentsxInquiryCustomers, getScentsxSalesInvoices, getScentsxSalesLines, scentsxInquiryXlsxPath, type ScentsxInquiryFilter, type ScentsxSaleInvoice, type ScentsxSaleLine } from "../../api/scentsx";
+import { getScentsxInquiryCustomers, getScentsxPaymentsList, getScentsxSalesInvoices, getScentsxSalesLines, listScentsxReturns, scentsxInquiryXlsxPath, type ScentsxInquiryFilter, type ScentsxPaymentRow, type ScentsxReturnRow, type ScentsxSaleInvoice, type ScentsxSaleLine } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { FamilySelect } from "./PerfumeFamiliesPanel";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
@@ -419,6 +419,79 @@ export function PerfumeVendorTiersPanel() {
               { key: "cheapest_pct", label: "Cheapest on", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.cheapest_pct == null ? DASH : `${r.cheapest_pct.toFixed(1)}%`), exportValue: (r) => r.cheapest_pct ?? "" },
               { key: "priciest_pct", label: "Most expensive on", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.priciest_pct == null ? DASH : `${r.priciest_pct.toFixed(1)}%`), exportValue: (r) => r.priciest_pct ?? "" },
             ]} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Returns (CONTROL "Returns") */
+
+export function PerfumeReturnsPanel() {
+  const q = useQuery({ queryKey: ["scentsx", "returns-list"], queryFn: listScentsxReturns });
+  const rows = q.data?.returns ?? [];
+  return (
+    <div className="space-y-3" data-testid="perfume-returns">
+      {q.isError ? <ListErrorState title={tr("perfume.returns.error", "Couldn't load returns")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} /> : null}
+      {q.data ? (
+        <>
+          <Strip testId="perfume-returns-kpis">
+            <KpiCard label={tr("perfume.returns.count", "Returns")} number={n(rows.length)} disabled />
+            <KpiCard label={tr("perfume.returns.merch", "Merchandise credited")} number={money(rows.reduce((s, r) => s + r.merchandise_cents, 0))} disabled />
+            <KpiCard label={tr("perfume.returns.tax", "Tax credited")} number={money(rows.reduce((s, r) => s + r.tax_cents, 0))} disabled />
+            <KpiCard label={tr("perfume.returns.units", "Units returned")} number={n(rows.reduce((s, r) => s + (r.units as unknown as number), 0))} disabled />
+          </Strip>
+          <ParityTable<ScentsxReturnRow> selectable cardTitle title={tr("perfume.returns.title", "Sales returns")} rows={rows} rowKey={(r) => r.id} storageKey="perfume-returns-v1"
+            exportFilename="ScentsX returns" exportExcel emptyText="No returns."
+            columns={[
+              { className: "text-left", key: "return_no", label: "Return #", sortable: true, render: (r) => r.return_no, exportValue: (r) => r.return_no },
+              { className: "text-left", key: "return_date", label: "Date", sortable: true, render: (r) => usDate(r.return_date), exportValue: (r) => r.return_date },
+              { className: "text-left", key: "customer", label: "Customer", sortable: true, render: (r) => r.customer ?? DASH, exportValue: (r) => r.customer ?? "" },
+              { className: "text-left", key: "invoice_no", label: "Invoice", sortable: true, render: (r) => r.invoice_no ?? DASH, exportValue: (r) => r.invoice_no ?? "" },
+              { className: "text-left", key: "reason", label: "Reason", sortable: true, render: (r) => r.reason.replace(/_/g, " "), exportValue: (r) => r.reason },
+              { key: "merchandise_cents", label: "Merchandise", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.merchandise_cents), exportValue: (r) => r.merchandise_cents / 100 },
+              { key: "tax_cents", label: "Tax", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.tax_cents), exportValue: (r) => r.tax_cents / 100 },
+            ]} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Payments on account (CONTROL "Payments on account") */
+
+export function PerfumePaymentsOnAccountPanel() {
+  const [from, setFrom] = useState(monthStart());
+  const [to, setTo] = useState(today());
+  const q = useQuery({ queryKey: ["scentsx", "payments-list", from, to], queryFn: () => getScentsxPaymentsList(from, to), enabled: !!from && !!to });
+  return (
+    <div className="space-y-3" data-testid="perfume-payments-on-account">
+      <div className="flex flex-wrap items-end gap-2 text-xs">
+        <label>{tr("perfume.reports.from", "From")}<DatePicker aria-label="From" value={from} onChange={setFrom} /></label>
+        <label>{tr("perfume.reports.to", "To")}<DatePicker aria-label="To" value={to} onChange={setTo} /></label>
+      </div>
+      {q.isError ? <ListErrorState title={tr("perfume.payments.error", "Couldn't load payments")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} /> : null}
+      {q.data ? (
+        <>
+          <Strip testId="perfume-payments-kpis">
+            <KpiCard label={tr("perfume.payments.count", "Payments")} number={n(q.data.total.payments)} disabled />
+            <KpiCard label={tr("perfume.payments.amount", "Amount received")} number={money(q.data.total.amount_cents)} disabled />
+            <KpiCard label={tr("perfume.payments.applied", "Applied")} number={money(q.data.total.applied_cents)} disabled />
+            <KpiCard label={tr("perfume.payments.unapplied", "Unapplied")} number={money(q.data.total.amount_cents - q.data.total.applied_cents)} disabled />
+          </Strip>
+          <ParityTable<ScentsxPaymentRow> selectable cardTitle title={tr("perfume.payments.title", "Payments on account")} rows={q.data.rows} rowKey={(r) => r.payment_id} storageKey="perfume-payments-v1"
+            exportFilename="ScentsX payments on account" exportExcel emptyText="No payments in this period."
+            columns={[
+              { className: "text-left", key: "number", label: "Payment #", sortable: true, render: (r) => r.number ?? DASH, exportValue: (r) => r.number ?? "" },
+              { className: "text-left", key: "date", label: "Date", sortable: true, render: (r) => usDate(r.date), exportValue: (r) => r.date },
+              { className: "text-left", key: "customer", label: "Customer", sortable: true, render: (r) => r.customer, exportValue: (r) => r.customer },
+              { className: "text-left", key: "method", label: "Method", sortable: true, render: (r) => r.method, exportValue: (r) => r.method },
+              { className: "text-left", key: "reference", label: "Reference", sortable: true, render: (r) => r.reference ?? DASH, exportValue: (r) => r.reference ?? "" },
+              { key: "amount_cents", label: "Amount", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.amount_cents), exportValue: (r) => r.amount_cents / 100 },
+              { key: "applied_cents", label: "Applied", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.applied_cents), exportValue: (r) => r.applied_cents / 100 },
+              { key: "unapplied_cents", label: "Unapplied", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.unapplied_cents), exportValue: (r) => r.unapplied_cents / 100 },
+            ]} />
+          {q.data.truncated ? <div className="text-xs text-[#5B6B82]">{tr("perfume.payments.truncated", "First 2,000 shown — narrow the date range.")}</div> : null}
         </>
       ) : null}
     </div>

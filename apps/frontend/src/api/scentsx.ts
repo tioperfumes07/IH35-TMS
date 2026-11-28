@@ -251,6 +251,9 @@ export const getScentsxSalesInvoices = (f: ScentsxInquiryFilter) =>
   apiRequest<{ from: string; to: string; rows: ScentsxSaleInvoice[]; total: { invoices: number; units: number; sales_cents: number; tax_cents: number; total_cents: number }; truncated: boolean }>(`/api/v1/scentsx/inquiry/sales-invoices?${inquiryQs(f)}`);
 export const getScentsxInquiryCustomers = () => apiRequest<{ customers: Array<{ customer_id: string; customer: string; invoices: number }> }>("/api/v1/scentsx/inquiry/customers");
 export const scentsxInquiryXlsxPath = (kind: "sales-lines" | "sales-invoices", f: ScentsxInquiryFilter) => `/api/v1/scentsx/inquiry/${kind}/export.xlsx?${inquiryQs(f)}`;
+export type ScentsxPaymentRow = { payment_id: string; number: string | null; date: string; method: string; reference: string | null; customer_id: string | null; customer: string; amount_cents: number; applied_cents: number; unapplied_cents: number };
+export const getScentsxPaymentsList = (from: string, to: string) =>
+  apiRequest<{ from: string; to: string; rows: ScentsxPaymentRow[]; total: { payments: number; amount_cents: number; applied_cents: number }; truncated: boolean }>(`/api/v1/scentsx/inquiry/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
 
 /** Payables — A/P aging by vendor + vendor account (read only; bills are paid / voided through /api/v1/accounting/bills/:id/pay | void). */
 /** credits = unapplied vendor credits (shown negative); total = open bills − credits = the A/P control account. */

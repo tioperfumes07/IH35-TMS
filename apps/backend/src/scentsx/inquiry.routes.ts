@@ -8,7 +8,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "../perfume/desk.routes.js";
 import { ScentsxLinkInvalid, ScentsxNotSetUp } from "./links.service.js";
-import { inquiryCustomers, salesInvoices, salesLines, type InquiryFilter } from "./sales-inquiry.service.js";
+import { inquiryCustomers, listPayments, salesInvoices, salesLines, type InquiryFilter } from "./sales-inquiry.service.js";
 import { dailyReport, dailyReportQuery, drawerCount, drawerCountBody } from "./daily-report.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -46,6 +46,13 @@ export async function registerScentsxInquiryRoutes(app: FastifyInstance) {
   app.get("/api/v1/scentsx/inquiry/customers", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     try { return { customers: await withCurrentUser(uid, (c) => inquiryCustomers(c)) }; } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/scentsx/inquiry/payments", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = req.query as Record<string, string>;
+    const from = q["from"] ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+    const to = q["to"] ?? new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    try { return await withCurrentUser(uid, (c) => listPayments(c, from, to)); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/scentsx/inquiry/sales-lines", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
