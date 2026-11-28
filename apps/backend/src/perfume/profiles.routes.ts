@@ -1,6 +1,7 @@
 /**
  * PERFUME-PROFILES routes (owner 2026-11-26 19:12 CT). Desk owner only. Reads, plus linking a vendor to its Contacts company.
  */
+import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { addPerson, CompanyPeopleError, movePerson, movePersonSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
@@ -149,5 +150,10 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => companyActivity(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/perfume/companies/:id/brands", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => companyBrands(c, id.data)); } catch (e) { return fail(reply, e); }
   });
 }

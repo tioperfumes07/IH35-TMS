@@ -74,8 +74,11 @@ export async function tradersOverview(c: pg.PoolClient, opts: { brands?: string[
 
   const exposedLists = (await c.query(
     `SELECT substr(o.source, 11) AS sender, count(DISTINCT o.company_id)::int AS buyers,
-            min(o.occurred_on) AS first_on, max(o.occurred_on) AS last_on
-       FROM perfume.contact_origins o WHERE ${EXPOSED}
+            min(o.occurred_on) AS first_on, max(o.occurred_on) AS last_on,
+            min(v.company_id) AS company_id
+       FROM perfume.contact_origins o
+       LEFT JOIN perfume.vendors v ON v.name = substr(o.source, 11)
+      WHERE ${EXPOSED}
       GROUP BY o.source ORDER BY buyers DESC, sender LIMIT 200`)).rows;
 
   const matrix = await brandMatrix(c, opts.brands ?? []);
@@ -87,13 +90,13 @@ export async function tradersOverview(c: pg.PoolClient, opts: { brands?: string[
  * Rows: every vendor with a current list carrying at least one of those brands, most brands first.
  */
 export async function brandMatrix(c: pg.PoolClient, picked: string[]) {
-  const pairs = (await c.query<{ vendor_id: string; vendor: string; brand: string; lines: number }>(
-    `SELECT v.id AS vendor_id, v.name AS vendor, upper(btrim(i.brand)) AS brand, count(*)::int AS lines
+  const pairs = (await c.query<{ vendor_id: string; vendor: string; brand: string; lines: number; company_id: string | null }>(
+    `SELECT v.id AS vendor_id, v.name AS vendor, v.company_id, upper(btrim(i.brand)) AS brand, count(*)::int AS lines
        FROM perfume.price_list_rows r
        JOIN perfume.price_lists l ON l.id = r.list_id AND l.voided_at IS NULL AND l.is_current
        JOIN perfume.vendors v ON v.id = l.vendor_id
        JOIN perfume.items i ON i.id = r.item_id AND btrim(i.brand) <> ''
-      GROUP BY 1, 2, 3`)).rows;
+      GROUP BY 1, 2, 3, 4`)).rows;
   const vendorsPerBrand = new Map<string, Set<string>>();
   for (const p of pairs) { const s = vendorsPerBrand.get(p.brand) ?? new Set(); s.add(p.vendor_id); vendorsPerBrand.set(p.brand, s); }
   const allBrands = [...vendorsPerBrand.entries()].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0])).map(([b, s]) => ({ brand: b, vendors: s.size }));
@@ -101,7 +104,7 @@ export async function brandMatrix(c: pg.PoolClient, picked: string[]) {
   const rows = new Map<string, { vendor_id: string; vendor: string; brands: Record<string, number>; carried: number }>();
   for (const p of pairs) {
     if (!want.includes(p.brand)) continue;
-    const r = rows.get(p.vendor_id) ?? { vendor_id: p.vendor_id, vendor: p.vendor, brands: {}, carried: 0 };
+    const r = rows.get(p.vendor_id) ?? { vendor_id: p.vendor_id, vendor: p.vendor, company_id: p.company_id as string | null, brands: {}, carried: 0 };
     if (!r.brands[p.brand]) r.carried += 1;
     r.brands[p.brand] = (r.brands[p.brand] ?? 0) + p.lines;
     rows.set(p.vendor_id, r);

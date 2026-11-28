@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
@@ -21,9 +22,9 @@ beforeEach(() => {
     kpis: { both: 204, both_with_email: 150, sent_lists: 80, exposed_lists: 3, common_buyers: 1, open_trades: 1, closed_trades: 0 },
     trades: [trade("t1", "Armani Code 4.2 oz", "offer_received")],
     common_buyers: [{ id: "c1", name: "Perfumeria Rosa", role: "customer", city: "Laredo", country: "US", lists: 2, senders: ["Pca", "Mtz"] }],
-    exposed_lists: [{ sender: "Pca", buyers: 14, first_on: "2026-01-02", last_on: "2026-11-20" }],
+    exposed_lists: [{ sender: "Pca", buyers: 14, first_on: "2026-01-02", last_on: "2026-11-20", company_id: null }],
     matrix_brands: ["ARMANI", "DIOR"],
-    matrix: [{ vendor_id: "v1", vendor: "PCA", brands: { ARMANI: 31 }, carried: 1 }],
+    matrix: [{ vendor_id: "v1", vendor: "PCA", brands: { ARMANI: 31 }, carried: 1, company_id: "cc1" }],
     brand_options: [{ brand: "ARMANI", vendors: 4 }, { brand: "DIOR", vendors: 3 }],
   };
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
@@ -68,5 +69,29 @@ describe("traders board", () => {
     expect((await screen.findAllByText("Perfumeria Rosa")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("31").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Pca").length).toBeGreaterThan(0);
+  });
+
+  it("click a matrix vendor navigates with open=company_id", async () => {
+    let search = "";
+    function SearchSpy() {
+      const [p] = useSearchParams();
+      useEffect(() => { search = p.toString(); }, [p]);
+      return null;
+    }
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ToastProvider>
+            <SearchSpy />
+            <PerfumeTradersPanel />
+          </ToastProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId("perfume-traders-panel");
+    const vendorBtn = await screen.findByRole("button", { name: "PCA" });
+    fireEvent.click(vendorBtn);
+    expect(search).toContain("open=cc1");
+    expect(search).toContain("tab=vendors");
   });
 });
