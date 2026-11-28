@@ -44,8 +44,10 @@ export const importRecordSchema = z.object({
   })).max(200).optional(),
 });
 export type ImportRecord = z.infer<typeof importRecordSchema>;
-export type ImportTally = { records: number; inserted: number; matched: number; by: Record<string, number>; people_inserted: number; people_existing: number; origins: number };
-export const emptyTally = (): ImportTally => ({ records: 0, inserted: 0, matched: 0, by: {}, people_inserted: 0, people_existing: 0, origins: 0 });
+export type ImportTally = { records: number; inserted: number; matched: number; by: Record<string, number>; people_inserted: number; people_existing: number; origins: number;
+  /** Records left out because the owner deleted that contact (every email on the record belongs only to deleted people). */
+  skipped_deleted?: number };
+export const emptyTally = (): ImportTally => ({ records: 0, inserted: 0, matched: 0, by: {}, people_inserted: 0, people_existing: 0, origins: 0, skipped_deleted: 0 });
 
 export const FREE_MAIL = new Set(["gmail.com", "hotmail.com", "yahoo.com", "outlook.com", "aol.com", "icloud.com", "me.com", "live.com", "msn.com", "prodigy.net.mx",
   "hotmail.es", "yahoo.com.mx", "live.com.mx", "outlook.es", "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "mail.com", "protonmail.com", "usa.com"]);
@@ -95,6 +97,16 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
   const split = splitImportedCategories(rec0.company.main_category, rec0.company.categories ?? []);
   const rec: ImportRecord = { ...rec0, company: { ...rec0.company, main_category: split.main, categories: split.categories } };
   const co = rec.company;
+  // A contact the owner deleted (owner 2026-11-28: Echo, Multisys, insurance, funding came back from a later import) is never
+  // brought back: when every email on the record belongs only to deleted people, the record is left out.
+  const emails = rec.people.map((p) => p.email).filter((e): e is string => Boolean(e));
+  if (emails.length) {
+    const r = await c.query<{ live: number; dead: number }>(
+      `SELECT count(*) FILTER (WHERE archived_at IS NULL)::int AS live, count(*) FILTER (WHERE archived_at IS NOT NULL)::int AS dead
+         FROM perfume.contact_people WHERE email = ANY($1::text[])`, [emails]);
+    const covered = (await c.query<{ n: number }>(`SELECT count(DISTINCT email)::int AS n FROM perfume.contact_people WHERE email = ANY($1::text[])`, [emails])).rows[0]!.n;
+    if (r.rows[0]!.live === 0 && r.rows[0]!.dead > 0 && covered === new Set(emails).size) { t.skipped_deleted = (t.skipped_deleted ?? 0) + 1; return; }
+  }
   let [id, how] = findCompany(m, rec, nameKey);
   if (id) {
     t.matched += 1; t.by[how!] = (t.by[how!] ?? 0) + 1;
