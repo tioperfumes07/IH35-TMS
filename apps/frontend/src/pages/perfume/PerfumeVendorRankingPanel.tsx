@@ -53,7 +53,10 @@ export function PerfumeVendorRankingPanel() {
           { key: "ordered_cents", label: "Ordered (POs)", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.ordered_cents), exportValue: (r) => r.ordered_cents / 100 },
           { key: "received_cents", label: "Received", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.received_cents), exportValue: (r) => r.received_cents / 100 },
           { key: "pos", label: "POs", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => String(r.pos) },
-          { key: "price_rows", label: "Price-list items", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.price_rows.toLocaleString("en-US") },
+          { key: "price_rows", label: "Price-list items", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.price_rows.toLocaleString("en-US"), exportValue: (r) => r.price_rows },
+          { key: "brands_carried", label: "Brands", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.brands_carried > 0 ? String(r.brands_carried) : DASH, exportValue: (r) => r.brands_carried },
+          { key: "cheapest_at_count", label: "Cheapest at", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.cheapest_at_count > 0 ? String(r.cheapest_at_count) : DASH, exportValue: (r) => r.cheapest_at_count },
+          { key: "last_list_date", label: "Last list", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.last_list_date ? usDate(r.last_list_date) : DASH, exportValue: (r) => r.last_list_date ?? "" },
           { key: "last_bill_date", label: "Last bill", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.last_bill_date ? usDate(r.last_bill_date) : DASH), exportValue: (r) => r.last_bill_date ?? "" },
           { key: "last_po_date", label: "Last PO", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.last_po_date ? usDate(r.last_po_date) : DASH), exportValue: (r) => r.last_po_date ?? "" },
         ]}

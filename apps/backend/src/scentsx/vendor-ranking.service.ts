@@ -15,6 +15,7 @@ type Q = Pick<pg.PoolClient, "query">;
 
 export type VendorRankRow = { vendor_id: string; vendor: string; company_id: string | null; billed_cents: number; billed12_cents: number; bills: number;
   ordered_cents: number; received_cents: number; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
+  brands_carried: number; cheapest_at_count: number; last_list_date: string | null;
   tier: Tier | null; rank: number | null; share: number };
 
 export async function vendorRanking(c: Q) {
@@ -22,7 +23,8 @@ export async function vendorRanking(c: Q) {
   const co = await scopeToScentsx(c);
   const today = (await c.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text AS d`)).rows[0]!.d;
   const rows = (await c.query<{ vendor_id: string; vendor: string; company_id: string | null; billed: string; billed12: string; bills: number;
-    ordered: string; received: string; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number }>(
+    ordered: string; received: string; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
+    brands_carried: number; cheapest_at_count: number; last_list_date: string | null }>(
     `WITH bl AS (
        SELECT l.perfume_vendor_id, b.amount_cents, b.bill_date
          FROM accounting.bills b JOIN scentsx.vendor_links l ON l.vendor_id = ${VENDOR_OF("b")} AND l.voided_at IS NULL
@@ -42,7 +44,21 @@ export async function vendorRanking(c: Q) {
             (SELECT count(*)::int FROM bl WHERE bl.perfume_vendor_id = v.id) AS bills,
             (SELECT max(bill_date)::text FROM bl WHERE bl.perfume_vendor_id = v.id) AS last_bill_date,
             coalesce(po.ordered, 0)::text AS ordered, coalesce(po.received, 0)::text AS received, coalesce(po.pos, 0) AS pos, po.last_po_date::text,
-            coalesce(pr.rows_saved, 0)::int AS price_rows
+            coalesce(pr.rows_saved, 0)::int AS price_rows,
+            (SELECT count(DISTINCT r2.brand)::int
+               FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
+              WHERE l3.vendor_id = v.id AND l3.is_current AND l3.voided_at IS NULL
+                AND r2.brand IS NOT NULL AND r2.brand <> '') AS brands_carried,
+            (SELECT count(*)::int
+               FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
+              WHERE l3.vendor_id = v.id AND l3.is_current AND l3.voided_at IS NULL AND r2.price_cents > 0
+                AND NOT EXISTS (
+                  SELECT 1 FROM perfume.price_list_rows r3 JOIN perfume.price_lists l4 ON l4.id = r3.list_id
+                   WHERE r3.item_id = r2.item_id AND l4.vendor_id <> v.id
+                     AND l4.is_current AND l4.voided_at IS NULL
+                     AND r3.price_cents > 0 AND r3.price_cents < r2.price_cents)) AS cheapest_at_count,
+            (SELECT max(l3.list_date)::text FROM perfume.price_lists l3
+              WHERE l3.vendor_id = v.id AND l3.voided_at IS NULL) AS last_list_date
        FROM perfume.vendors v LEFT JOIN po ON po.vendor_id = v.id LEFT JOIN pr ON pr.vendor_id = v.id
       WHERE v.archived_at IS NULL AND v.kind = 'buy'`, [co, today])).rows;
   rows.sort((a, b) => Number(b.billed) - Number(a.billed) || Number(b.ordered) - Number(a.ordered) || b.price_rows - a.price_rows || a.vendor.localeCompare(b.vendor));
@@ -53,6 +69,7 @@ export async function vendorRanking(c: Q) {
     const i = bought.indexOf(r);
     return { vendor_id: r.vendor_id, vendor: r.vendor, company_id: r.company_id, billed_cents: Number(r.billed), billed12_cents: Number(r.billed12), bills: r.bills,
       ordered_cents: Number(r.ordered), received_cents: Number(r.received), pos: r.pos, last_po_date: r.last_po_date, last_bill_date: r.last_bill_date, price_rows: r.price_rows,
+      brands_carried: r.brands_carried ?? 0, cheapest_at_count: r.cheapest_at_count ?? 0, last_list_date: r.last_list_date ?? null,
       tier: i >= 0 ? tiers[i]! : null, rank: i >= 0 ? i + 1 : null, share: i >= 0 && total > 0 ? Number(r.billed) / total : 0 };
   });
   const count = (t: Tier) => out.filter((r) => r.tier === t).length;

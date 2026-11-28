@@ -10,6 +10,7 @@ import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js
 import { createBillInClientTx } from "../accounting/bills.service.js";
 import { createLink } from "./links.service.js";
 import { vendorRanking } from "./vendor-ranking.service.js";
+import { reorderToPurchaseOrders } from "../perfume/replenishment.service.js";
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("vendor ranking (real Postgres, rolled back)", () => {
   let db: pg.Client;
@@ -49,5 +50,111 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("vendor ranking (real Pos
     expect(by[none.pv]).toMatchObject({ billed_cents: 0, bills: 0, tier: null, rank: null });
     expect(by[big.pv]!.rank!).toBeLessThan(by[mid.pv]!.rank!);
     expect(r.rows.findIndex((x) => x.vendor_id === big.pv)).toBeLessThan(r.rows.findIndex((x) => x.vendor_id === none.pv));
+  });
+
+  it("cheapest_at_count — vendor with lowest price on each item is counted exactly", async () => {
+    const suffix = `-ca-${Date.now()}`;
+    const mkItem = async (code: string) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ($1, 'CA Brand', $1, $1, $2, $3) RETURNING id::text`,
+      [code, `${code}-ident`, `${code}-loose`])).rows[0]!.id;
+
+    const vA = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ($1, 'buy') RETURNING id::text`, [`ZZ CA Vendor A${suffix}`])).rows[0]!.id;
+    const vB = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ($1, 'buy') RETURNING id::text`, [`ZZ CA Vendor B${suffix}`])).rows[0]!.id;
+    const iX = await mkItem(`CA-X${suffix}`);
+    const iY = await mkItem(`CA-Y${suffix}`);
+    const iZ = await mkItem(`CA-Z${suffix}`);
+
+    const mkList = async (vendorId: string, listLabel: string) => {
+      const l = (await db.query<{ id: string }>(
+        `INSERT INTO perfume.price_lists (vendor_id, label, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current, imported_at) VALUES ($1::uuid, $2, '2026-11-01', $2, 'manual', 3, 3, 0, 0, 0, true, now()) RETURNING id::text`,
+        [vendorId, listLabel])).rows[0]!.id;
+      return l;
+    };
+    let rowNo = 0;
+    const addRow = async (listId: string, itemId: string, priceCents: number, brand = "CA Brand") => {
+      rowNo++;
+      await db.query(
+        `INSERT INTO perfume.price_list_rows (list_id, row_no, item_id, brand, description, raw, identity_key, loose_key, match_status, suggestions, price_cents) VALUES ($1::uuid, $2, $3::uuid, $4, 'test', '{"d":"test"}'::jsonb, $5, $6, 'matched', '[]'::jsonb, $7)`,
+        [listId, rowNo, itemId, brand, `ca-ident-${rowNo}`, `ca-loose-${rowNo}`, priceCents]);
+    };
+
+    const lA = await mkList(vA, `CA-List-A${suffix}`);
+    const lB = await mkList(vB, `CA-List-B${suffix}`);
+    // Item X: A=$100, B=$200 → A is cheapest
+    await addRow(lA, iX, 10000);
+    await addRow(lB, iX, 20000);
+    // Item Y: A=$300, B=$150 → B is cheapest
+    await addRow(lA, iY, 30000);
+    await addRow(lB, iY, 15000);
+    // Item Z: A=$100, B=$100 → both are cheapest (tied)
+    await addRow(lA, iZ, 10000);
+    await addRow(lB, iZ, 10000);
+
+    const r = await vendorRanking(db);
+    const by = Object.fromEntries(r.rows.map((x) => [x.vendor_id, x]));
+    expect(by[vA]).toBeDefined();
+    expect(by[vB]).toBeDefined();
+    // A is cheapest on X (100 < 200) and Z (tied at 100 == 100, neither other is cheaper)
+    expect(by[vA]!.cheapest_at_count).toBe(2);
+    // B is cheapest on Y (150 < 300) and Z (tied)
+    expect(by[vB]!.cheapest_at_count).toBe(2);
+    // brands_carried: both have "CA Brand"
+    expect(by[vA]!.brands_carried).toBeGreaterThanOrEqual(1);
+    expect(by[vB]!.brands_carried).toBeGreaterThanOrEqual(1);
+    // last_list_date populated
+    expect(by[vA]!.last_list_date).toBe("2026-11-01");
+    expect(by[vB]!.last_list_date).toBe("2026-11-01");
+  });
+
+  it("reorderToPurchaseOrders — 2 vendors produce 2 POs with correct item lines", async () => {
+    const suffix = `-reo-${Date.now()}`;
+    const mkItem = async (code: string) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ($1, 'REO Brand', $1, $1, $2, $3) RETURNING id::text`,
+      [code, `${code}-ident`, `${code}-loose`])).rows[0]!.id;
+
+    const vC = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ($1, 'buy') RETURNING id::text`, [`ZZ REO Vendor C${suffix}`])).rows[0]!.id;
+    const vD = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ($1, 'buy') RETURNING id::text`, [`ZZ REO Vendor D${suffix}`])).rows[0]!.id;
+    const iA = await mkItem(`REO-A${suffix}`);
+    const iB = await mkItem(`REO-B${suffix}`);
+
+    const mkList = async (vendorId: string, label: string) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.price_lists (vendor_id, label, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current, imported_at) VALUES ($1::uuid, $2, '2026-11-01', $2, 'manual', 1, 1, 0, 0, 0, true, now()) RETURNING id::text`,
+      [vendorId, label])).rows[0]!.id;
+
+    const lC = await mkList(vC, `REO-List-C${suffix}`);
+    const lD = await mkList(vD, `REO-List-D${suffix}`);
+    await db.query(
+      `INSERT INTO perfume.price_list_rows (list_id, row_no, item_id, brand, description, raw, identity_key, loose_key, match_status, suggestions, price_cents) VALUES ($1::uuid, 1, $2::uuid, 'REO Brand', 'REO Item A', '{"d":"REO Item A"}'::jsonb, $3, $4, 'matched', '[]'::jsonb, 5000)`,
+      [lC, iA, `reo-ident-a${suffix}`, `reo-loose-a${suffix}`]);
+    await db.query(
+      `INSERT INTO perfume.price_list_rows (list_id, row_no, item_id, brand, description, raw, identity_key, loose_key, match_status, suggestions, price_cents) VALUES ($1::uuid, 1, $2::uuid, 'REO Brand', 'REO Item B', '{"d":"REO Item B"}'::jsonb, $3, $4, 'matched', '[]'::jsonb, 7500)`,
+      [lD, iB, `reo-ident-b${suffix}`, `reo-loose-b${suffix}`]);
+
+    // Location for the POs
+    const loc = `REO${suffix.slice(-6).replace(/-/g, "")}`;
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own) VALUES ($1, $1, 999, true, 'warehouse', true) ON CONFLICT (code) DO NOTHING`, [loc]);
+    // Items must be below their minimum stock level for reorder to pick them up
+    for (const itemId of [iA, iB]) {
+      await db.query(
+        `INSERT INTO perfume.item_stock (item_id, location_code, qty, min_qty) VALUES ($1::uuid, $2, 0, 10) ON CONFLICT (item_id, location_code) DO UPDATE SET qty = 0, min_qty = 10`,
+        [itemId, loc]);
+    }
+
+    const result = await reorderToPurchaseOrders(db as never, u, { location_code: loc, item_ids: [iA, iB] });
+    expect(result.purchase_orders).toHaveLength(2);
+
+    const poIds = result.purchase_orders.map((p: { id: string; number: string; vendor_id: string; lines: number }) => p.id);
+    for (const poId of poIds) {
+      const lines = (await db.query<{ item_id: string; price_list_row_id: string | null }>(
+        `SELECT item_id::text, price_list_row_id::text FROM perfume.purchase_order_lines WHERE po_id = $1::uuid`, [poId])).rows;
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines[0]!.price_list_row_id).not.toBeNull();
+    }
+
+    // Each PO is for a different vendor
+    const vendors = (await db.query<{ vendor_id: string }>(
+      `SELECT vendor_id::text FROM perfume.purchase_orders WHERE id = ANY($1::uuid[])`, [poIds])).rows.map((r) => r.vendor_id);
+    const uniqueVendors = new Set(vendors);
+    expect(uniqueVendors.size).toBe(2);
   });
 });

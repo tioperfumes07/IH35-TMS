@@ -43,7 +43,7 @@ describeIntegration("item file + linkage (real Postgres, rolled back)", () => {
     const off = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZQ Offer', 'offer') RETURNING id`)).rows[0].id;
     const pca = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZQ PCA', 'buy') RETURNING id`)).rows[0].id;
     const invL = await list(inv), offL = await list(off), pcaL = await list(pca);
-    await line(invL, 1, a, "Z109571", null, "ZZQ ALPHA EDP 100 ML (M)", 4800);
+    await line(invL, 1, a, null, null, "ZZQ ALPHA EDP 100 ML (M)", 4800); // inventory has no SKU code for ALPHA
     await line(offL, 1, a, "Z109571", "0812256028475", "ZZQ ALPHA EDP 100ML (M)", 5600, { 0: "Z109571", 2: "Z56014815" });
     await line(offL, 2, b, "Z109999", null, "ZZQ BRAVO EDP 100ML (M)", 3000, { 0: "Z109999", 2: "Z24329" });
     const pcaLine = await line(pcaL, 1, null, "PCA-1", "812256028475", "ZZQ ALPHA 3.4 EDP M", 4500);
@@ -107,6 +107,37 @@ describeIntegration("item file + linkage (real Postgres, rolled back)", () => {
     expect(lk.lines.map((l) => [l.vendor, l.description, l.found_by]).sort()).toEqual([
       ["ZZQ Offer", "ZZQ ALPHA EDP 100ML (M)", "upc"], ["ZZQ Offer", "ZZQ BRAVO EDP 100ML (M)", "item"], ["ZZQ PCA", "ZZQ ALPHA 3.4 EDP M", "upc"],
     ].sort());
+  });
+  it("L.46.2: fillCodes includes inventory SKU; conflict blocks fill; both sources agree = fill", async () => {
+    // Three items: G (inventory-only code), H (conflict: offer code ≠ inventory code), I (codes agree across both)
+    // Using names that cannot collide with other test items in this shared transaction
+    const g = await item("GOLF-L46"), h = await item("HOTEL-L46"), ii = await item("INDIA-L46");
+    const inv2 = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZQ INV2', 'inventory') RETURNING id`)).rows[0].id;
+    const off2 = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZQ OFF2', 'offer') RETURNING id`)).rows[0].id;
+    const invL2 = await list(inv2), offL2 = await list(off2);
+    // GOLF: only on inventory (sku = "INV-G1") — should fill from inventory
+    await line(invL2, 1, g, "INV-G1", null, "ZZQ GOLF EDP 100 ML", 3000);
+    // HOTEL: inventory says "INV-H1", offer says "OFF-H2" — conflict → not filled
+    await line(invL2, 2, h, "INV-H1", null, "ZZQ HOTEL EDP 100 ML", 3100);
+    await line(offL2, 1, h, "Z99999", null, "ZZQ HOTEL EDP 100ML", 4000, { 0: "Z99999", 2: "OFF-H2" });
+    // INDIA: inventory says "AGREE-I", offer says "AGREE-I" — same code from both → fill
+    await line(invL2, 3, ii, "AGREE-I", null, "ZZQ INDIA EDP 100 ML", 2800);
+    await line(offL2, 2, ii, "Z88888", null, "ZZQ INDIA EDP 100ML", 3800, { 0: "Z88888", 2: "AGREE-I" });
+
+    const pv = await fillCodesPreview(db as never);
+    // GOLF and INDIA should be in will_fill; HOTEL is a conflict
+    expect(pv.sample.some((s) => s.item_id === g)).toBe(true);
+    expect(pv.sample.find((s) => s.item_id === g)?.code).toBe("INV-G1");
+    expect(pv.sample.some((s) => s.item_id === ii)).toBe(true);
+    expect(pv.sample.find((s) => s.item_id === ii)?.code).toBe("AGREE-I");
+    expect(pv.sample.some((s) => s.item_id === h)).toBe(false); // HOTEL is in conflicts
+    expect(pv.conflicts.some((c) => c.item_id === h)).toBe(true);
+    expect(pv.conflicts.find((c) => c.item_id === h)).toMatchObject({ code_a: "INV-H1", code_b: "OFF-H2" });
+
+    await fillCodesApply(db as never, TEST_OWNER_USER_ID);
+    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [g])).rows[0].internal_code).toBe("INV-G1");
+    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [ii])).rows[0].internal_code).toBe("AGREE-I");
+    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [h])).rows[0].internal_code).toBeNull(); // blocked by conflict
   });
   it("item attributes (model, type, category, description) save with history; bulk edit is all-or-nothing", async () => {
     const d = await item("DELTA"), e = await item("ECHO"), f = await item("FOXTROT");

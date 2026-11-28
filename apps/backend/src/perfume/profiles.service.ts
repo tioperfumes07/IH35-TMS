@@ -128,3 +128,17 @@ export async function companyActivity(c: pg.PoolClient, companyId: string) {
     quoted_cents: live(quotes, "rejected"), ordered_cents: live(orders, "cancelled"), bought_cents: live(purchase_orders, "cancelled"),
   };
 }
+
+export type ItemCostHistoryRow = { date: string | null; vendor_id: string; vendor: string; cost_cents: number; source: "price_list" };
+
+export async function itemCostHistory(c: pg.PoolClient, itemId: string): Promise<{ rows: ItemCostHistoryRow[] }> {
+  const r = await c.query<{ date: string | null; vendor_id: string; vendor: string; cost_cents: number }>(
+    `SELECT l.list_date::text AS date, v.id::text AS vendor_id, v.name AS vendor, r.price_cents::int AS cost_cents
+       FROM perfume.price_list_rows r
+       JOIN perfume.price_lists l ON l.id = r.list_id
+       JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE r.item_id = $1::uuid AND l.voided_at IS NULL AND r.price_cents > 0 AND v.archived_at IS NULL
+      ORDER BY l.list_date DESC NULLS LAST, r.price_cents, v.name
+      LIMIT 500`, [itemId]);
+  return { rows: r.rows.map((x) => ({ ...x, source: "price_list" as const })) };
+}
