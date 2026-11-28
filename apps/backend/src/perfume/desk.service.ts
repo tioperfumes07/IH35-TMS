@@ -1968,7 +1968,8 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     // My lists: stock and last cost from my inventory, my offer price (and the qty I offer) from my offer list.
     let myQty: number | null = null, myCost: number | null = null, myOffer: number | null = null, offerQty: number | null = null;
     let myPurch: string | null = null, myQtyPurch: number | null = null, mySold: number | null = null, mySku: string | null = null;
-    for (const v of invV) { const o = offersMap.get(v.id); if (o) { myQty = (myQty ?? 0) + (o.qty ?? 0); myCost = myCost ?? o.price; myPurch = myPurch ?? o.purchase_date; myQtyPurch = myQtyPurch ?? o.qty_purchased; mySold = mySold ?? o.qty_sold; mySku = mySku ?? o.sku; } }
+    let myInvDesc: string | null = null;
+    for (const v of invV) { const o = offersMap.get(v.id); if (o) { myQty = (myQty ?? 0) + (o.qty ?? 0); myCost = myCost ?? o.price; myPurch = myPurch ?? o.purchase_date; myQtyPurch = myQtyPurch ?? o.qty_purchased; mySold = mySold ?? o.qty_sold; mySku = mySku ?? o.sku; myInvDesc = myInvDesc ?? o.desc; } }
     const stock = invStock.get(it.id);
     if (stock) {
       myQty = stock.qty;
@@ -1984,7 +1985,9 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     const myAvg = typed?.avg_cost_cents ?? null;
     // No inventory file yet: the quantity on my offer list IS my stock (owner 2026-11-14). Never a guessed number.
     if (!invUploaded && offerQtySum.has(it.id)) myQty = offerQtySum.get(it.id)!;
-    row.my_offer_desc = myOfferDesc;
+    // Owner 2026-11-28 17:10 CT: "my inventory … many without my description, but you have costs" — an item on my inventory file and
+    // not on my offer list showed its cost with a blank description. My description = my offer list's words, else my inventory file's.
+    row.my_offer_desc = myOfferDesc ?? myInvDesc;
     row.my_purchase_date = myPurch;
     row.my_qty_purchased = myQtyPurch;
     row.my_qty_sold = mySold;
