@@ -36,7 +36,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("phone contacts + lead se
     const first = await importPhoneContacts(db as never, TEST_OWNER_USER_ID, rows);
     expect(first).toMatchObject({ rows: 2, inserted: 2, updated: 0 });
     expect(first.linked).toBeGreaterThanOrEqual(1);
-    const again = await importPhoneContacts(db as never, TEST_OWNER_USER_ID, rows);
+    const again = await importPhoneContacts(db as never, TEST_OWNER_USER_ID, [...rows, rows[1]!]); // a repeated group in one batch
     expect(again).toMatchObject({ rows: 2, inserted: 0, updated: 2 });
     expect((await db.query(`SELECT count(*)::int n FROM perfume.phone_contacts WHERE name LIKE 'ZZ Phone %'`)).rows[0].n).toBe(2);
     const linked = (await db.query(`SELECT assigned_company_id::text c FROM perfume.phone_contacts WHERE name = 'ZZ Phone Known'`)).rows[0];

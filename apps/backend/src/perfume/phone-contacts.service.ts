@@ -29,7 +29,10 @@ const keyOf = (r: { name?: string | null; phones: string[]; emails: string[] }) 
 
 export async function importPhoneContacts(c: Q, uid: string, rows: z.infer<typeof phoneImportSchema>["rows"]) {
   const data = rows.map((r) => ({ ...r, name: r.name?.trim() || null, import_key: keyOf({ name: r.name, phones: r.phones, emails: r.emails }) }))
-    .filter((r) => r.name || r.phones.length || r.emails.length);
+    .filter((r) => r.name || r.phones.length || r.emails.length)
+    // The same person can sit in two address-book groups: one row per import_key, or ON CONFLICT DO UPDATE refuses the batch
+    // ("cannot affect row a second time") — measured on the owner's file 2026-11-28: 1,188 groups → 1,184 keys.
+    .filter((r, i, all) => all.findIndex((x) => x.import_key === r.import_key) === i);
   const res = await c.query<{ inserted: boolean }>(
     `INSERT INTO perfume.phone_contacts (name, company_text, phones, emails, country, section, why, books, import_key, imported_by)
      SELECT x.name, x.company, coalesce(x.phones, '{}'), coalesce(x.emails, '{}'), x.country, x.section, x.why, x.books, x.import_key, $2::uuid
