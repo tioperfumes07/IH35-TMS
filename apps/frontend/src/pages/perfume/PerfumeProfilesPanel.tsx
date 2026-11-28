@@ -148,7 +148,7 @@ export function PerfumeSupplierProfilesPanel() {
             { key: "short_name", label: "Short name", sortable: true, render: (v) => v.short_name ?? DASH },
             { key: "kind", label: "Kind", sortable: true, render: (v) => KIND_TEXT[v.kind] ?? v.kind, exportValue: (v) => KIND_TEXT[v.kind] ?? v.kind },
             { key: "contact", sortable: true, label: "Contact", render: (v) => v.contact ?? DASH },
-            { key: "scentsx_link", label: "ScentsX", sortable: false, render: (v) => v.kind === "buy" ? (linkedIds.has(v.id) ? <span className="text-[#16A34A] text-xs font-medium">Linked</span> : <button type="button" className="text-[11px] text-[#1B6EBF] underline" onClick={(e) => { e.stopPropagation(); open("suppliers", v.id); window.scrollTo({ top: 0 }); }}>{tr("perfume.profiles.not_scentsx_vendor", "Not a ScentsX vendor yet → Link")}</button>) : DASH, exportValue: (v) => v.kind === "buy" ? (linkedIds.has(v.id) ? "Linked" : "Not a ScentsX vendor yet") : "" },
+            { key: "scentsx_link", label: "ScentsX", sortable: false, render: (v) => v.kind === "buy" ? (linkedIds.has(v.id) ? <span className="text-[#16A34A] text-xs font-medium">Linked</span> : <button type="button" className="text-xs text-[#1B6EBF] underline" onClick={(e) => { e.stopPropagation(); open("suppliers", v.id); window.scrollTo({ top: 0 }); }}>{tr("perfume.profiles.not_scentsx_vendor", "Not a ScentsX vendor yet → Link")}</button>) : DASH, exportValue: (v) => v.kind === "buy" ? (linkedIds.has(v.id) ? "Linked" : "Not a ScentsX vendor yet") : "" },
           ]} />
       </section>
     </div>

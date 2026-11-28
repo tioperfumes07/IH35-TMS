@@ -351,7 +351,6 @@ export type ImportCheck = {
   rows_read: number; rows_saved: number; rows_skipped: number;
   price_total_file_cents: number; price_total_saved_cents: number; totals_match: boolean;
   by_method: Record<string, number>; review: number; unmatched: number; items_created: number; items_renamed: number; items_merged: number; upcs_on_two_products: number;
-  avg_costs_wired?: number;
 };
 
 /** A purchase date as the owner's file gives it: 2026-11-01, 11/1/26, 11/01/2026 or an Excel day number → YYYY-MM-DD; else null. */
@@ -682,31 +681,6 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
     throw new Error(`import_store_mismatch: stored ${stored.rows[0].n} rows / ${stored.rows[0].total}¢, expected ${check.rows_saved} / ${check.price_total_saved_cents}¢`);
   }
   await rememberVendorLinks(c, listId);
-  // L.46.2: inventory import wires avg_cost_cents from the file's price into item_costs for every matched item.
-  // The desk grid reads avg_cost only from item_costs; without this write the grid showed $0 until the owner
-  // typed it manually. The edits JSONB records source='inventory_file' so manual edits remain traceable.
-  if (vendor.kind === "inventory") {
-    const costRows = out
-      .filter((o) => o.item_id && o.price_cents != null && o.price_cents > 0)
-      .map((o) => ({ item_id: o.item_id!, price_cents: o.price_cents! }));
-    if (costRows.length > 0) {
-      for (let i = 0; i < costRows.length; i += 500) {
-        await c.query(
-          `INSERT INTO perfume.item_costs (item_id, avg_cost_cents, edits, updated_by, updated_at)
-           SELECT x.item_id, x.price_cents,
-                  jsonb_build_array(jsonb_build_object('field', 'avg_cost', 'from', null::int, 'to', x.price_cents, 'at', now(), 'source', 'inventory_file')),
-                  $2::uuid, now()
-             FROM jsonb_to_recordset($1::jsonb) AS x(item_id uuid, price_cents int)
-           ON CONFLICT (item_id) DO UPDATE SET
-             avg_cost_cents = EXCLUDED.avg_cost_cents,
-             edits = perfume.item_costs.edits || jsonb_build_array(
-                       jsonb_build_object('field', 'avg_cost', 'from', perfume.item_costs.avg_cost_cents, 'to', EXCLUDED.avg_cost_cents, 'at', now(), 'source', 'inventory_file')),
-             updated_by = $2::uuid, updated_at = now()`,
-          [JSON.stringify(costRows.slice(i, i + 500)), userId]);
-      }
-      check.avg_costs_wired = costRows.length;
-    }
-  }
   return { list_id: listId, check };
 }
 
