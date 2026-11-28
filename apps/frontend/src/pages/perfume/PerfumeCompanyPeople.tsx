@@ -132,8 +132,8 @@ export function RemovePersonModal({ person, onClose, onSaved }: { person: Editab
 /** Owner 2026-11-28 15:12 CT: "when assigning a contact to a company we should be able to have a filter combobox search … select from
  *  phone contacts". One search box: people already on file (pick → moves that person here) and the phone contacts of both phones
  *  (pick → fills the form; Add person stamps the phone contact with who it became). Phone-book section filter; unassigned first. */
-function ContactFinder({ companyId, busy, onPickPhone, onPickPerson }: {
-  companyId: string; busy: boolean;
+export function ContactFinder({ companyId, busy, onPickPhone, onPickPerson, title, onlyUnassigned = false }: {
+  companyId: string | null; busy: boolean; title?: string; /** creator: people still in Leads only, phone contacts not assigned only */ onlyUnassigned?: boolean;
   onPickPhone: (pc: PerfumePickerPhone) => void;
   onPickPerson: (p: PerfumePickerPerson) => void;
 }) {
@@ -143,11 +143,11 @@ function ContactFinder({ companyId, busy, onPickPhone, onPickPerson }: {
   useEffect(() => { const t = setTimeout(() => setDeb(text.trim()), 250); return () => clearTimeout(t); }, [text]);
   const r = useQuery({ queryKey: ["perfume", "contact-picker", deb, section], queryFn: () => getPerfumeContactPicker({ q: deb, section: section || undefined, limit: 25 }), enabled: deb.length >= 2 || Boolean(section) });
   const sections = r.data?.sections ?? [];
-  const people = (r.data?.people ?? []).filter((p) => p.company_id !== companyId);
-  const phone = r.data?.phone ?? [];
+  const people = (r.data?.people ?? []).filter((p) => p.company_id !== companyId && (!onlyUnassigned || p.in_leads));
+  const phone = (r.data?.phone ?? []).filter((pc) => !onlyUnassigned || !pc.assigned_company_id);
   return (
     <div className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-[var(--surface-unselected)] p-2" data-testid="perfume-person-finder">
-      <div className="text-card-title">Find a contact</div>
+      <div className="text-card-title">{title ?? "Find a contact"}</div>
       <div className="grid grid-cols-12 gap-2">
         <input type="search" className={`${ctl} col-span-12 md:col-span-7 w-full`} placeholder="Name, company, email or phone digits" value={text} onChange={(e) => setText(e.target.value)}
           aria-label="Search people and phone contacts" data-testid="perfume-person-finder-q" />

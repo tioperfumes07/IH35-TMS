@@ -760,7 +760,7 @@ export const addPerfumePerson = (companyId: string, b: PerfumePersonInput) =>
 export const updatePerfumePerson = (personId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string }; changed: string[] }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}`, { method: "PATCH", body: b });
 /** Owner 2026-11-28 15:12 CT: one search box over every person on file and the phone contacts of both phones (migration 202617340100). */
-export type PerfumePickerPerson = { id: string; name: string | null; title: string | null; email: string | null; phones: string[]; company_id: string; company: string };
+export type PerfumePickerPerson = { id: string; name: string | null; title: string | null; email: string | null; phones: string[]; company_id: string; company: string; in_leads?: boolean };
 export type PerfumePickerPhone = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null; section: string | null; books: string | null; assigned_company_id: string | null; assigned_company: string | null };
 export const getPerfumeContactPicker = (q: { q?: string; section?: string; source?: "all" | "people" | "phone"; limit?: number }) => {
   const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));

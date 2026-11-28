@@ -21,6 +21,14 @@ beforeEach(() => {
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (path.startsWith("/api/v1/perfume/catalogs")) return { kinds };
     if (opts?.method === "POST" && path === "/api/v1/perfume/contacts/create") { posts.push([path, opts.body]); return { id: "new1", existed: false }; }
+    if (path.startsWith("/api/v1/perfume/contacts?")) return { counts: {}, total: path.includes("q=Rosa") ? 1 : 0, limit: 6, offset: 0,
+      rows: path.includes("q=Rosa") ? [{ id: "lead9", name: "Perfumeria Rosa", main_contact: "Ana", main_email: "ana@rosa.mx", main_phone: null, city: "Laredo", country: "MX" }] : [] };
+    if (path.startsWith("/api/v1/perfume/contact-picker?")) return { sections: [],
+      people: [{ id: "pp1", name: "Luis Lead", title: null, email: "luis@lead.mx", phones: [], company_id: "c-lead", company: "Lead Co", in_leads: true },
+               { id: "pp2", name: "Carl Customer", title: null, email: "carl@cust.com", phones: [], company_id: "c-cust", company: "Cust Co", in_leads: false }],
+      phone: [{ id: "pc1", name: "Zed Phone", company_text: null, phones: ["+1 956 555 0101"], emails: [], country: "USA", section: "USA", books: null, assigned_company_id: null, assigned_company: null },
+              { id: "pc2", name: "Zed Taken", company_text: null, phones: ["+1 956 555 0102"], emails: [], country: "USA", section: "USA", books: null, assigned_company_id: "x", assigned_company: "X Co" }] };
+    if (opts?.method === "POST") { posts.push([path, opts.body]); return { approved: 1, not_found: 0, assigned: 1, skipped: 0, email_kept: [], moved: true }; }
     throw new Error(`not in this test: ${path}`);
   });
 });
@@ -78,5 +86,36 @@ describe("create vendor — the professional creator", () => {
       { name: null, title: null, email: "orders@darielle.com", phones: [], role: "vendor" },
     ]);
     await waitFor(() => expect(opened).toEqual(["new1"]));
+  });
+  it("owner 17:17 CT: typing a name shows the lead on file to approve instead; picking unassigned contacts assigns / moves them after create", async () => {
+    const opened: string[] = [];
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter>
+      <PerfumeCreateCompany role="vendor" onCreated={() => {}} onOpen={(id) => opened.push(id)} /></MemoryRouter></ToastProvider></QueryClientProvider>);
+    fireEvent.click(screen.getByTestId("perfume-create-vendor"));
+    const d = await screen.findByTestId("perfume-create-modal");
+    // Contacts: only people still in Leads and phone contacts not assigned are offered.
+    fireEvent.change(within(d).getByTestId("perfume-person-finder-q"), { target: { value: "zed" } });
+    await waitFor(() => expect(within(d).getByTestId("perfume-person-finder-phone-pc1")).toBeTruthy());
+    expect(within(d).queryByTestId("perfume-person-finder-phone-pc2")).toBeNull();
+    expect(within(d).queryByTestId("perfume-person-finder-person-pp2")).toBeNull();
+    fireEvent.click(within(d).getByTestId("perfume-person-finder-phone-pc1"));
+    fireEvent.click(within(d).getByTestId("perfume-person-finder-person-pp1"));
+    expect(within(d).getByTestId("perfume-create-picked").textContent).toContain("Zed Phone");
+    fireEvent.change(within(d).getByTestId("perfume-create-name"), { target: { value: "New House" } });
+    fireEvent.click(within(d).getByTestId("perfume-create-save"));
+    await waitFor(() => expect(posts.map((p) => p[0])).toEqual(["/api/v1/perfume/contacts/create", "/api/v1/perfume/phone-contacts/assign", "/api/v1/perfume/people/pp1/move"]));
+    expect(posts[1]![1]).toEqual({ ids: ["pc1"], company_id: "new1" });
+    expect(posts[2]![1]).toEqual({ company_id: "new1" });
+  });
+  it("a name that is already a lead offers Approve instead of a second record", async () => {
+    const opened: string[] = [];
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter>
+      <PerfumeCreateCompany role="customer" onCreated={() => {}} onOpen={(id) => opened.push(id)} /></MemoryRouter></ToastProvider></QueryClientProvider>);
+    fireEvent.click(screen.getByTestId("perfume-create-customer"));
+    const d = await screen.findByTestId("perfume-create-modal");
+    fireEvent.change(within(d).getByTestId("perfume-create-name"), { target: { value: "Rosa" } });
+    fireEvent.click(await within(d).findByTestId("perfume-create-approve-lead9"));
+    await waitFor(() => expect(posts).toContainEqual(["/api/v1/perfume/contacts/approve", { ids: ["lead9"], role: "customer" }]));
+    await waitFor(() => expect(opened).toEqual(["lead9"]));
   });
 });

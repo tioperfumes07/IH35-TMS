@@ -4,13 +4,14 @@
  * address sized like an address) and SEVERAL contact people (owner 2026-11-28 14:58 CT — the one shared form, PerfumeCompanyForm). Saved through the contacts import engine, so a company already on file (same name key, phone or domain) is never created twice —
  * the pop-up says so and opens that profile instead.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { createPerfumeCompany, listPerfumeCatalogs } from "../../api/perfume";
+import { approvePerfumeContacts, assignPerfumePhoneContacts, createPerfumeCompany, listPerfumeCatalogs, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson } from "../../api/perfume";
+import { ContactFinder } from "./PerfumeCompanyPeople";
 import { tr } from "./perfumeI18n";
 import { ctl } from "./perfumeDocParts";
 import { CompanyFields, ContactsFields, EMPTY_COMPANY_FORM, EMPTY_CONTACT, type CompanyFormValues, type ContactRow } from "./PerfumeCompanyForm";
@@ -36,6 +37,19 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
   const [co, setCo] = useState<CompanyFormValues>({ ...EMPTY_COMPANY_FORM });
   const [people, setPeople] = useState<ContactRow[]>([{ ...EMPTY_CONTACT }]);
   const [busy, setBusy] = useState(false);
+  // Owner 2026-11-28 17:17 CT: "when i am typing a new name or contact, it should be combobox, showing those that are still not assigned …
+  // this way we clear the contacts". Company name → the leads on file with that name (approve one instead of creating a second record);
+  // contacts → picked from the phone contacts not assigned, the emails without a company and the people still in leads.
+  const [deb, setDeb] = useState("");
+  useEffect(() => { const t = setTimeout(() => setDeb(name.trim()), 250); return () => clearTimeout(t); }, [name]);
+  const leadHits = useQuery({ queryKey: ["perfume", "create-lead-hits", deb], queryFn: () => listPerfumeContacts({ stage: "lead", q: deb, limit: 6 }), enabled: deb.length >= 3 });
+  type Picked = { kind: "phone"; id: string; label: string } | { kind: "person"; id: string; label: string; companyId: string; companyIsEmail: boolean };
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const approveLead = async (id: string, leadName: string) => {
+    setBusy(true);
+    try { await approvePerfumeContacts([id], isA); pushToast(`${leadName} approved as ${isA === "both" ? "vendor + customer" : isA} — it left Leads (no second record)`, "success"); onCreated(leadName); onOpen(id); onClose(); }
+    catch (e) { pushToast(userFacingApiError(e, "Not approved"), "error"); } finally { setBusy(false); }
+  };
   const values = (kind: string) => (cats.data?.kinds?.find((k) => k.kind === kind)?.values ?? []).map((x) => x.value);
   const lists = { category: values("category"), segment: values("segment"), industry: values("industry"), review_tag: values("review_tag") };
   const typeKind = isA === "customer" ? "customer_type" : "vendor_type";
@@ -59,6 +73,15 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
         people: filled.map((p) => ({ name: nul(p.name), title: nul(p.title), email: nul(p.email.toLowerCase()), phones: p.phone.trim() ? [p.phone.trim()] : [], role: isA })),
         origins: [{ how: "Created in app", source: role === "vendor" ? "Vendors · Create vendor" : "Customers · Create customer" }],
       });
+      // The contacts picked from the review lists join this company (never re-typed, never twice).
+      if (r.id) {
+        const phoneIds = picked.filter((x) => x.kind === "phone").map((x) => x.id);
+        if (phoneIds.length) await assignPerfumePhoneContacts(phoneIds, r.id);
+        for (const x of picked) {
+          if (x.kind !== "person") continue;
+          if (x.companyIsEmail) await mergeOnePerfumeDuplicate(r.id, [x.companyId]); else await movePerfumePerson(x.id, r.id);
+        }
+      }
       pushToast(r.existed ? `${name.trim()} is already on file — opened its profile (no second record)` : `${name.trim()} created with ${filled.length} contact${filled.length === 1 ? "" : "s"}`, r.existed ? "info" : "success");
       onCreated(name.trim()); if (r.id) onOpen(r.id); onClose();
     } catch (e) { pushToast(userFacingApiError(e, "Not created"), "error"); } finally { setBusy(false); }
@@ -70,6 +93,19 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
         <div className="grid grid-cols-12 gap-2">
           <label className="col-span-12 block">{`${tr("perfume.create.name", "Company name")} *`}
             <input className={`${ctl} mt-0.5 w-full`} value={name} maxLength={300} onChange={(e) => setName(e.target.value)} data-testid="perfume-create-name" /></label>
+          {(leadHits.data?.rows ?? []).length ? (
+            <div className="col-span-12 space-y-1 rounded-[3px] border border-[#D8E0E8] bg-[var(--surface-unselected)] p-2" data-testid="perfume-create-lead-hits">
+              <div className="text-section-header text-[#334155]">Already in Leads — approve it instead of creating a second record</div>
+              {(leadHits.data?.rows ?? []).map((l) => (
+                <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-[#E5E7EB] bg-white px-2 py-1">
+                  <span><span className="font-semibold">{l.name}</span><span className="text-[#64748B]">{` · ${[l.main_contact, l.main_email, l.main_phone, l.city, l.country].filter(Boolean).join(" · ")}`}</span></span>
+                  <Button type="button" variant="primary" className="h-[30px] px-2 text-xs" disabled={busy} onClick={() => void approveLead(l.id, l.name)} data-testid={`perfume-create-approve-${l.id}`}>
+                    {`Approve as ${isA === "both" ? "vendor + customer" : isA} and open`}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <label className="col-span-12 block md:col-span-4">{tr("perfume.create.role", "Is a")}
             <select className={`${ctl} mt-0.5 w-full`} value={isA} onChange={(e) => { setIsA(e.target.value as Role); setType(""); }} data-testid="perfume-create-role">
               <option value="vendor">Vendor</option><option value="customer">Customer</option><option value="both">Vendor + customer</option>
@@ -80,7 +116,21 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
             </select></label>
         </div>
         <CompanyFields v={co} set={setCo} lists={lists} showTags={false} testPrefix="perfume-create" />
-        <div className="text-card-title">{`${tr("perfume.create.people", "Contacts")} (${filled.length})`}</div>
+        <div className="text-card-title">{`${tr("perfume.create.people", "Contacts")} (${filled.length + picked.length})`}</div>
+        <ContactFinder companyId={null} busy={busy} onlyUnassigned title="Pick a contact not assigned yet (phone contacts, emails without a company, people in Leads)"
+          onPickPhone={(pc) => setPicked((x) => (x.some((y) => y.kind === "phone" && y.id === pc.id) ? x : [...x, { kind: "phone", id: pc.id, label: [pc.name, pc.phones[0], pc.emails[0]].filter(Boolean).join(" · ") }]))}
+          onPickPerson={(p) => setPicked((x) => (x.some((y) => y.kind === "person" && y.id === p.id) ? x : [...x, { kind: "person", id: p.id, companyId: p.company_id, companyIsEmail: p.company.includes("@"),
+            label: [p.name, p.email, p.phones[0], `from ${p.company}`].filter(Boolean).join(" · ") }]))} />
+        {picked.length ? (
+          <div className="space-y-1" data-testid="perfume-create-picked">
+            {picked.map((x) => (
+              <div key={`${x.kind}-${x.id}`} className="flex items-center justify-between gap-2 rounded-sm border border-[#E5E7EB] bg-white px-2 py-1">
+                <span>{x.label}<span className="text-[#64748B]">{x.kind === "phone" ? " · phone contact" : " · moves here"}</span></span>
+                <button type="button" className="text-xs underline" onClick={() => setPicked((y) => y.filter((z) => !(z.kind === x.kind && z.id === x.id)))} aria-label={`Remove ${x.label}`}>Remove</button>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <ContactsFields rows={people} set={setPeople} testPrefix="perfume-create" />
         {badEmail ? <p className="text-[#B91C1C]" data-testid="perfume-create-bad-email">{`"${badEmail.email}" is not an email address.`}</p> : null}
         <div className="flex justify-end gap-2">

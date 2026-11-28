@@ -64,7 +64,7 @@ export async function contactPicker(c: Q, q: z.infer<typeof pickerQuery>) {
   const digits = text.replace(/\D/g, "");
   const like = `%${text.toLowerCase()}%`;
   const people = q.source === "phone" ? [] : (await c.query(
-    `SELECT p.id::text, p.name, p.title, p.email, p.phones, co.id::text AS company_id, co.name AS company
+    `SELECT p.id::text, p.name, p.title, p.email, p.phones, co.id::text AS company_id, co.name AS company, (co.approved_at IS NULL) AS in_leads
        FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
       WHERE p.archived_at IS NULL AND co.archived_at IS NULL
         AND ($1 = '' OR lower(coalesce(p.name, '')) LIKE $2 OR lower(coalesce(p.email, '')) LIKE $2 OR lower(co.name) LIKE $2
