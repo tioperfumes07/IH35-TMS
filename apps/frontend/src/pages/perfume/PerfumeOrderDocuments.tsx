@@ -8,13 +8,14 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
 import { emailPerfumeOrderDocument, getPerfumeOrderInvoices } from "../../api/perfume";
-import { money, usDate } from "./perfumeDocParts";
+import { money, usDate, useOpenDoc } from "./perfumeDocParts";
 
 const btn = "h-[28px] rounded-sm border border-[#1F2A44] bg-white px-2 text-xs font-semibold text-[#1F2A44] disabled:opacity-50";
 const ctl = "h-[28px] rounded-sm border border-[#C6D1DC] px-1 text-xs";
 
 export function PerfumeOrderDocuments({ orderId, number, customerEmail }: { orderId: string; number: string; customerEmail: string | null }) {
   const { pushToast } = useToast();
+  const { open: openDoc } = useOpenDoc();
   const inv = useQuery({ queryKey: ["perfume", "order-invoices", orderId], queryFn: () => getPerfumeOrderInvoices(orderId) });
   const [doc, setDoc] = useState<"packing_slip" | "invoice">("packing_slip");
   const [invoiceId, setInvoiceId] = useState("");
@@ -37,10 +38,18 @@ export function PerfumeOrderDocuments({ orderId, number, customerEmail }: { orde
           {`Print packing slip ${number}`}
         </button>
         {invoices.map((i) => (
-          <button key={i.id} type="button" className={btn} disabled={!co} data-testid={`perfume-order-print-invoice-${i.id}`}
-            onClick={() => co && openPrintableDocument(`/api/v1/accounting/invoices/${encodeURIComponent(i.id)}.html?operating_company_id=${encodeURIComponent(co)}`)}>
-            {`Print invoice ${i.display_id ?? i.id.slice(0, 8)} · ${money(i.total_cents)} · ${usDate(i.issue_date)}`}
-          </button>
+          <span key={i.id} className="flex flex-wrap items-center gap-1">
+            <button type="button" className={btn} disabled={!co} data-testid={`perfume-order-print-invoice-${i.id}`}
+              onClick={() => co && openPrintableDocument(`/api/v1/accounting/invoices/${encodeURIComponent(i.id)}.html?operating_company_id=${encodeURIComponent(co)}`)}>
+              {`Print invoice ${i.display_id ?? i.id.slice(0, 8)} · ${money(i.total_cents)} · ${usDate(i.issue_date)}`}
+            </button>
+            {i.customer_id ? (
+              <button type="button" className={btn} data-testid={`perfume-order-ar-${i.id}`}
+                onClick={() => openDoc("receivables", i.customer_id!)}>
+                {`A/R → ${i.display_id ?? i.id.slice(0, 8)}`}
+              </button>
+            ) : null}
+          </span>
         ))}
         {!invoices.length ? <span className="text-gray-600">No ScentsX invoice yet — invoice the shipped units to print or e-mail one.</span> : null}
       </div>

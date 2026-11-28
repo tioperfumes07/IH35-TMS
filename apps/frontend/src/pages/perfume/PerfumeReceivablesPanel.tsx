@@ -116,6 +116,7 @@ function CustomerAccount({ customerId, asOf, days, onChanged }: { customerId: st
         exportFilename={`TIO invoices ${a.customer.name}`} exportExcel emptyText="No invoices on ScentsX's books for this customer." onRowClick={(r) => setOpenInv(r.id === openInv ? null : r.id)}
         columns={[
           { className: "text-left", key: "number", label: "Invoice", sortable: true, render: (r) => <Link className="underline" to={`/accounting/invoices/${encodeURIComponent(r.id)}`} onClick={(e) => e.stopPropagation()}>{r.number ?? r.id.slice(0, 8)}</Link>, exportValue: (r) => r.number ?? "" },
+          { className: "text-left", key: "so_number", label: "Sales order", sortable: true, render: (r) => (r.so_id && r.so_number ? <DocLink tab="orders" id={r.so_id}>{r.so_number}</DocLink> : DASH), exportValue: (r) => r.so_number ?? "" },
           { key: "issue_date", label: "Date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.issue_date), exportValue: (r) => r.issue_date },
           { key: "due_date", label: "Due date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.due_date ? usDate(r.due_date) : DASH), exportValue: (r) => r.due_date ?? "" },
           { key: "days", label: "Days", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.days.toLocaleString("en-US") },

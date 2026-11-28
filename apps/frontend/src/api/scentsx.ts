@@ -195,7 +195,7 @@ export type ScentsxAgingRow = ScentsxBuckets & { customer_id: string; customer: 
 export type ScentsxInvoicePayment = { payment_id: string; payment_no: string | null; date: string | null; method: string | null; reference: string | null; amount_cents: number;
   counted: boolean; voided: boolean; unapplied: boolean };
 export type ScentsxArInvoice = { id: string; number: string | null; status: string; issue_date: string; due_date: string | null; days: number; total_cents: number;
-  paid_cents: number; open_cents: number; bucket: "current" | "b1" | "b2" | "b3" | null; payments: ScentsxInvoicePayment[] };
+  paid_cents: number; open_cents: number; bucket: "current" | "b1" | "b2" | "b3" | null; so_id: string | null; so_number: string | null; payments: ScentsxInvoicePayment[] };
 export type ScentsxArPayment = { id: string; number: string | null; date: string; method: string; reference: string | null; amount_cents: number; applied_cents: number;
   unapplied_cents: number; voided_at: string | null; void_reason: string | null };
 export type ScentsxCustomerAccount = { as_of: string; days: ScentsxAgingDays; operating_company_id: string;

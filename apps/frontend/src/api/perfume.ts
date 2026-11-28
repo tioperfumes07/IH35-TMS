@@ -1164,7 +1164,7 @@ export const relinkPerfumePurchaseHistory = () =>
   apiRequest<{ followed_merge: number; linked: number; unlinked_customers: number }>("/api/v1/perfume/customers/purchase-history/relink", { method: "POST", body: {} });
 
 /* M22: packing slip + invoice print / e-mail from the sales order. */
-export type PerfumeOrderInvoice = { id: string; display_id: string | null; status: string; total_cents: string | null; issue_date: string };
+export type PerfumeOrderInvoice = { id: string; display_id: string | null; status: string; total_cents: string | null; issue_date: string; customer_id: string | null };
 export const getPerfumeOrderInvoices = (orderId: string) =>
   apiRequest<{ invoices: PerfumeOrderInvoice[]; operating_company_id: string | null }>(`/api/v1/perfume/orders/${orderId}/invoices`);
 export const emailPerfumeOrderDocument = (orderId: string, b: { doc: "packing_slip" | "invoice"; invoice_id?: string; to: string; subject?: string; message?: string }) =>

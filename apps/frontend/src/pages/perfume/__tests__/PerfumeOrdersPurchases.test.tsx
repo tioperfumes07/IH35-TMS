@@ -255,7 +255,8 @@ describe("profiles", () => {
     const p = await screen.findByTestId("perfume-item-profile");
     await waitFor(() => expect(within(p).getAllByText("A-NIGHT").length).toBeGreaterThan(0));
     expect(within(p).getAllByText("Their words (remembered)").length).toBeGreaterThan(0);
-    expect(within(p).getByTestId("perfume-item-upcs").textContent).toContain("8099922233441");
+    // L.40: the visible UPC sits in the profile title (the Barcodes table lists who uses each UPC).
+    expect(within(p).getAllByText(/8099922233441/).length).toBeGreaterThan(0);
     expect(within(p).getAllByText("SO-000001").length).toBeGreaterThan(0);
     // Its stock: each lot with its vendor and the PO that brought it in.
     await waitFor(() => expect(within(p).getAllByText("4 of 10").length).toBeGreaterThan(0));

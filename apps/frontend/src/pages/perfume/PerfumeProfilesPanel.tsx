@@ -254,7 +254,7 @@ function ItemProfile({ id }: { id: string }) {
   const vendors = new Set(p.vendor_lines.map((l) => l.vendor_id)).size;
   return (
     <section className="space-y-3 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-item-profile" aria-label={p.item.display_name}>
-      <div className="text-card-title">{p.item.display_name}{p.item.internal_code ? ` · ${p.item.internal_code}` : ""}{p.hk_codes.length ? ` · ${p.hk_codes.map((h) => h.sku).join(" · ")}` : ""}{p.upcs.length ? ` · ${p.upcs.join(" · ")}` : ""}{p.item.flags.length ? ` · ${p.item.flags.join(", ")}` : ""}</div>
+      <div className="text-card-title">{p.item.display_name}{p.item.internal_code ? ` · ${p.item.internal_code}` : ""}{(p.hk_codes ?? []).length ? ` · ${(p.hk_codes ?? []).map((h) => h.sku).join(" · ")}` : ""}{p.upcs.length ? ` · ${p.upcs.join(" · ")}` : ""}{p.item.flags.length ? ` · ${p.item.flags.join(", ")}` : ""}</div>
       <div className="grid grid-cols-2 gap-[10px] bg-[var(--surface-unselected)] rounded p-2 md:grid-cols-6" data-testid="perfume-item-kpis">
         <KpiCard label={tr("perfume.profiles.kpi_upcs", "Barcodes")} number={p.upcs.length.toLocaleString("en-US")} disabled />
         <KpiCard label={tr("perfume.profiles.kpi_vendors", "Vendors carrying it")} number={vendors.toLocaleString("en-US")} disabled />
@@ -271,7 +271,7 @@ function ItemProfile({ id }: { id: string }) {
       <ScentsxItemAccountLine itemId={id} />
       <ItemSitesBlock itemId={id} />
       <ParityTable<PerfumeItemProfile["upc_sources"][number]> selectable cardTitle
-        title={tr("perfume.profiles.upcs", "Barcodes")} rows={p.upc_sources} rowKey={(r) => `${r.upc}-${r.vendor_id ?? ""}`}
+        title={tr("perfume.profiles.upcs", "Barcodes")} rows={p.upc_sources ?? []} rowKey={(r) => `${r.upc}-${r.vendor_id ?? ""}`}
         storageKey="perfume-item-upc-sources-v1" exportFilename="TIO item barcodes" exportExcel
         emptyText="No UPCs on this item." data-testid="perfume-item-upcs"
         columns={[
