@@ -93,4 +93,13 @@ describeIntegration("import into the contacts database (real Postgres, rolled ba
     const rows = (await db.query(`SELECT name, address FROM perfume.contact_companies WHERE name IN ('IMPTEST Spectrum', 'IMPTEST Perfumora') ORDER BY name`)).rows;
     expect(rows).toEqual([{ name: "IMPTEST Perfumora", address: "200 Roosevelt Pl, Palisades Park, NJ 07650" }, { name: "IMPTEST Spectrum", address: null }]);
   });
+
+  it("a contact the owner deleted is never brought back by a later import (owner 2026-11-28)", async () => {
+    await importRecords(db as never, [rec({ company: { name: "IMPTEST Echo", domain: "imptest-echo.com" }, people: [{ email: "cody@imptest-echo.com" }] })], TEST_OWNER_USER_ID);
+    await db.query(`UPDATE perfume.contact_people SET archived_at = now() WHERE email = 'cody@imptest-echo.com'`);
+    await db.query(`UPDATE perfume.contact_companies SET archived_at = now() WHERE domain = 'imptest-echo.com'`);
+    const t = await importRecords(db as never, [rec({ company: { name: "imptest-echo.com", phone: "+1 (312) 555-0100" }, people: [{ email: "cody@imptest-echo.com" }] })], TEST_OWNER_USER_ID);
+    expect([t.skipped_deleted, t.inserted, t.matched]).toEqual([1, 0, 0]);
+    expect((await db.query(`SELECT 1 FROM perfume.contact_companies WHERE name = 'imptest-echo.com'`)).rowCount).toBe(0);
+  });
 });
