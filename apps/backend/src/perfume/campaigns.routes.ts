@@ -9,7 +9,7 @@ import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import { SendError } from "./mail/send.js";
 import {
-  addAttachment, archiveSegment, audienceOf, CampaignError, campaignFiltersSchema, campaignSchema, getCampaign, listCampaigns, listSegments,
+  addAttachment, archiveSegment, audienceOf, campaignCompanies, CampaignError, campaignFiltersSchema, campaignSchema, getCampaign, listCampaigns, listSegments,
   removeAttachment, saveCampaign, saveSegment, segmentSchema, sendTest, startCampaign, startCampaignTicker, stopCampaign,
 } from "./campaigns.service.js";
 import {
@@ -109,6 +109,12 @@ export async function registerPerfumeCampaignRoutes(app: FastifyInstance) {
     const id = idParam.safeParse(req.params); const b = z.object({ when: z.string().datetime().nullable().optional() }).safeParse(req.body ?? {});
     if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error" });
     try { return await startCampaign(uid, id.data.id, b.data.when ? new Date(b.data.when) : null); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/perfume/campaigns/:id/companies", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idParam.safeParse(req.params);
+    if (!id.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, async (c) => ({ companies: await campaignCompanies(c, id.data.id) }));
   });
   app.post("/api/v1/perfume/campaigns/:id/stop", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
