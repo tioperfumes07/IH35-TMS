@@ -9,6 +9,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
+import { markPhoneContactAssigned } from "./phone-contacts.service.js";
 
 type Q = pg.PoolClient;
 
@@ -20,6 +21,8 @@ export const personSchema = z.object({
   other_emails: z.array(email).max(20).optional(),
   phones: z.array(z.string().trim().min(3).max(40)).max(10).optional(),
   role: z.enum(["vendor", "customer", "both"]).optional().nullable(),
+  /** Owner 2026-11-28 15:12 CT: the person was picked from the phone contacts — stamp that phone contact with who it became. */
+  phone_contact_id: z.string().uuid().optional().nullable(),
 }).refine((p) => Boolean(p.name?.trim() || p.email || (p.phones?.length ?? 0) > 0), { message: "A person needs a name, an email or a phone." });
 export const removePersonSchema = z.object({ reason: z.string().trim().max(300).optional() });
 
@@ -46,7 +49,9 @@ export async function addPerson(c: Q, uid: string, companyId: string, input: z.i
     `INSERT INTO perfume.contact_people (company_id, name, title, email, other_emails, phones, role, how_started, found_in, created_by)
      VALUES ($1::uuid, $2, $3, $4, $5::text[], $6::text[], $7, 'Added by hand', 'Company profile', $8::uuid) RETURNING ${COLS}`,
     [companyId, input.name?.trim() || null, input.title?.trim() || null, input.email ?? null, other, input.phones ?? [], input.role ?? null, uid])).rows[0];
-  await logEvent(c, uid, { entity: "person", entity_id: r.id, company_id: companyId, action: "person_added", detail: { name: r.name, email: r.email } });
+  if (input.phone_contact_id) await markPhoneContactAssigned(c, uid, input.phone_contact_id, r.id, companyId);
+  await logEvent(c, uid, { entity: "person", entity_id: r.id, company_id: companyId, action: "person_added",
+    detail: { name: r.name, email: r.email, ...(input.phone_contact_id ? { from: "phone contacts" } : {}) } });
   return { person: r };
 }
 
@@ -75,4 +80,21 @@ export async function removePerson(c: Q, uid: string, personId: string, reason?:
   if (!r) throw new CompanyPeopleError("not_found", "Person not found");
   await logEvent(c, uid, { entity: "person", entity_id: personId, company_id: r.company_id, action: "person_removed", detail: { name: r.name, email: r.email, reason: reason ?? null } });
   return { removed: true };
+}
+
+export const movePersonSchema = z.object({ company_id: z.string().uuid() });
+/** An existing person picked in the search box moves to this company (QuickBooks: one contact belongs to one customer). */
+export async function movePerson(c: Q, uid: string, personId: string, companyId: string) {
+  const co = (await c.query<{ id: string }>(`SELECT id::text FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`, [companyId])).rows[0];
+  if (!co) throw new CompanyPeopleError("not_found", "Company not found");
+  const r = (await c.query<{ id: string; from_company: string; name: string | null }>(
+    `WITH prev AS (SELECT id, company_id FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE)
+     UPDATE perfume.contact_people p SET company_id = $2::uuid, updated_at = now() FROM prev WHERE p.id = prev.id
+     RETURNING p.id::text, prev.company_id::text AS from_company, p.name`, [personId, companyId])).rows[0];
+  if (!r) throw new CompanyPeopleError("not_found", "Person not found");
+  if (r.from_company !== companyId) {
+    await logEvent(c, uid, { entity: "person", entity_id: personId, company_id: companyId, action: "person_moved_in", detail: { name: r.name, from_company: r.from_company } });
+    await logEvent(c, uid, { entity: "person", entity_id: personId, company_id: r.from_company, action: "person_moved_out", detail: { name: r.name, to_company: companyId } });
+  }
+  return { moved: r.from_company !== companyId };
 }
