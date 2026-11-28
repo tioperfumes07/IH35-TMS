@@ -14,7 +14,7 @@ export type ContactRole = "vendor" | "customer" | "both";
 
 /* ------------------------------------------------------------------ list / profile */
 
-export type ContactListQuery = { role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: "mine" | "research"; q?: string; source?: string; country?: string; limit?: number; offset?: number;
+export type ContactListQuery = { role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
   /** Owner 2026-11-26 15:56 CT: "the boxes are not drop down filter combobox so i can typ city etc." — each one any of several values. */
   countries?: string[]; states?: string[]; cities?: string[]; categories?: string[]; sources?: string[]; hows?: string[];
   /** Owner 2026-11-26 16:59 CT "get this all completely done" — the rest of the designed boxes: region, customer type (Duty
@@ -42,6 +42,21 @@ export const MINE_SQL = `(EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE 
   OR (NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id)
       AND coalesce(co.source_kind, '') NOT LIKE 'Research%' AND coalesce(co.source_kind, '') <> 'Google'))`;
 
+/** Owner 2026-11-28 17:46 CT: "we should have tab for Tel Contacts, Tio Emails, Leaked, tab for research … SO I CAN KNOW WHAT COMES
+ *  FROM WHAT". A company is in each source it came from (a phone contact who also emailed is in Tel Contacts AND TIO Emails).
+ *  TIO Emails = his 5 mailboxes: an Email origin, or a letterhead / signature read from them. Leaked = the vendor lists other
+ *  people sent (copied on a vendor email) and the shared Kumar list. Research = nothing of his own (unchanged). */
+export type LeadOrigin = "mine" | "research" | "phone" | "email" | "leaked";
+const originHas = (cond: string) => `EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND (${cond}))`;
+export const ORIGIN_SQL: Record<Exclude<LeadOrigin, "mine" | "research">, string> = {
+  phone: originHas(`o.source_kind = 'Phone contact'`),
+  email: `(${originHas(`o.source_kind = 'Email' OR o.how IN ('Email signature', 'Email invoice')`)} OR co.source = 'Master Database' AND NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id))`,
+  leaked: originHas(`o.source_kind IN ('Leaked email', 'Shared list (Kumar)')`),
+};
+/** Research = nothing of his own: not a phone contact, not his mail (an Email origin or a letterhead / signature read from it), not a
+ *  leaked or shared list, not a trade show. */
+export const RESEARCH_SQL = `NOT (${MINE_SQL} OR ${ORIGIN_SQL.email})`;
+
 export async function contactCounts(c: pg.PoolClient) {
   const r = await c.query(
     `SELECT count(*)::int AS companies,
@@ -51,7 +66,10 @@ export async function contactCounts(c: pg.PoolClient) {
             count(*) FILTER (WHERE role IS NULL)::int AS unclassified,
             count(*) FILTER (WHERE approved_at IS NULL)::int AS leads,
             count(*) FILTER (WHERE approved_at IS NULL AND ${MINE_SQL})::int AS leads_mine,
-            count(*) FILTER (WHERE approved_at IS NULL AND NOT ${MINE_SQL})::int AS leads_research,
+            count(*) FILTER (WHERE approved_at IS NULL AND ${RESEARCH_SQL})::int AS leads_research,
+            count(*) FILTER (WHERE approved_at IS NULL AND ${ORIGIN_SQL.phone})::int AS leads_phone,
+            count(*) FILTER (WHERE approved_at IS NULL AND ${ORIGIN_SQL.email})::int AS leads_email,
+            count(*) FILTER (WHERE approved_at IS NULL AND ${ORIGIN_SQL.leaked})::int AS leads_leaked,
             (SELECT count(*)::int FROM perfume.contact_companies d WHERE d.archived_at IS NOT NULL AND d.merged_into_id IS NULL) AS deleted,
             count(*) FILTER (WHERE approved_at IS NOT NULL AND role IN ('customer', 'both'))::int AS approved_customers,
             count(*) FILTER (WHERE approved_at IS NOT NULL AND role IN ('vendor', 'both'))::int AS approved_vendors,
@@ -92,7 +110,8 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.stage === "lead") where.push("co.approved_at IS NULL");
   if (q.stage === "approved") where.push("co.approved_at IS NOT NULL");
   if (q.origin === "mine") where.push(MINE_SQL);
-  if (q.origin === "research") where.push(`NOT ${MINE_SQL}`);
+  if (q.origin === "research") where.push(RESEARCH_SQL);
+  if (q.origin === "phone" || q.origin === "email" || q.origin === "leaked") where.push(ORIGIN_SQL[q.origin]);
   if (q.source) add("co.source = ?", q.source);
   if (q.country) add("co.country = ?", q.country);
   if (q.countries?.length) add("co.country = ANY(?::text[])", q.countries);

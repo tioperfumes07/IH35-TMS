@@ -44,7 +44,7 @@ export const listSchema = z.object({
   role: z.enum(["vendor", "customer", "both", "none", "all"]).optional(),
   // Owner 2026-11-28 14:30 CT: Leads = not approved yet; Customers / Vendors = approved only.
   stage: z.enum(["lead", "approved", "deleted", "all"]).optional(),
-  origin: z.enum(["mine", "research"]).optional(),
+  origin: z.enum(["mine", "research", "phone", "email", "leaked"]).optional(),
   q: z.string().max(200).optional(),
   source: z.string().max(120).optional(),
   country: z.string().max(60).optional(),
