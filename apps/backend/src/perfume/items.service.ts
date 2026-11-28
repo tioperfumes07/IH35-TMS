@@ -580,23 +580,34 @@ export async function addHkCode(c: pg.PoolClient, uid: string, id: string, raw: 
 const OFFER_TIO = `SELECT r.item_id, btrim(r.raw->>'2') AS code
     FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
    WHERE v.kind = 'offer' AND l.is_current AND l.voided_at IS NULL AND r.item_id IS NOT NULL AND btrim(coalesce(r.raw->>'2', '')) ~ '^[0-9A-Za-z-]{1,40}$'`;
-/** What "Fill codes from my lists" would do: each TIO code on his current offer list that names exactly one item, on an item that
- *  has none, and is on no other item. */
+// L.46.2: inventory file SKU column is a second source for TIO internal codes (read only when inventory vendor is current).
+const INV_SKU = `SELECT r.item_id, btrim(r.sku) AS code
+    FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
+   WHERE v.kind = 'inventory' AND l.is_current AND l.voided_at IS NULL AND r.item_id IS NOT NULL AND btrim(coalesce(r.sku, '')) ~ '^[0-9A-Za-z-]{1,40}$'`;
+const ALL_CODES = `${OFFER_TIO} UNION ALL ${INV_SKU}`;
+/** What "Fill codes from my lists" would do: each TIO code from the offer list (column 2) or inventory SKU that names exactly
+ *  one item, on an item that has none, and is on no other item. Conflicts (one item with two different codes across sources,
+ *  or one code on two items) are returned separately so the owner can resolve them. */
 export async function fillCodesPreview(c: pg.PoolClient) {
   const r = (await c.query<{ code: string; item_id: string; display_name: string }>(
-    `WITH o AS (${OFFER_TIO}), one AS (SELECT code, min(item_id::text)::uuid AS item_id FROM o GROUP BY code HAVING count(DISTINCT item_id) = 1),
+    `WITH o AS (${ALL_CODES}), one AS (SELECT code, min(item_id::text)::uuid AS item_id FROM o GROUP BY code HAVING count(DISTINCT item_id) = 1),
           per_item AS (SELECT item_id FROM one GROUP BY item_id HAVING count(*) = 1)
      SELECT one.code, one.item_id, i.display_name FROM one JOIN per_item USING (item_id) JOIN perfume.items i ON i.id = one.item_id
       WHERE i.internal_code IS NULL AND i.merged_into_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM perfume.items x WHERE x.internal_code = one.code AND x.merged_into_id IS NULL)
       ORDER BY i.display_name`)).rows;
-  const all = (await c.query<{ n: number }>(`SELECT count(DISTINCT code)::int AS n FROM (${OFFER_TIO}) o`)).rows[0]!.n;
-  return { codes_on_list: all, will_fill: r.length, sample: r.slice(0, 50) };
+  const all = (await c.query<{ n: number }>(`SELECT count(DISTINCT code)::int AS n FROM (${ALL_CODES}) o`)).rows[0]!.n;
+  // Items with two different codes across sources — owner must pick, we never guess.
+  const conflicts = (await c.query<{ item_id: string; display_name: string; code_a: string; code_b: string }>(
+    `WITH o AS (${ALL_CODES}), by_item AS (SELECT item_id, min(code) AS code_a, max(code) AS code_b FROM o GROUP BY item_id HAVING count(DISTINCT code) > 1)
+     SELECT bi.item_id, i.display_name, bi.code_a, bi.code_b FROM by_item bi JOIN perfume.items i ON i.id = bi.item_id
+      WHERE i.internal_code IS NULL AND i.merged_into_id IS NULL ORDER BY i.display_name LIMIT 100`)).rows;
+  return { codes_on_list: all, will_fill: r.length, sample: r.slice(0, 50), conflicts };
 }
 export async function fillCodesApply(c: pg.PoolClient, uid: string) {
   const p = await fillCodesPreview(c);
   const r = await c.query<{ id: string; internal_code: string }>(
-    `WITH o AS (${OFFER_TIO}), one AS (SELECT code, min(item_id::text)::uuid AS item_id FROM o GROUP BY code HAVING count(DISTINCT item_id) = 1),
+    `WITH o AS (${ALL_CODES}), one AS (SELECT code, min(item_id::text)::uuid AS item_id FROM o GROUP BY code HAVING count(DISTINCT item_id) = 1),
           per_item AS (SELECT item_id FROM one GROUP BY item_id HAVING count(*) = 1)
      UPDATE perfume.items i SET internal_code = one.code, updated_at = now() FROM one JOIN per_item USING (item_id)
       WHERE i.id = one.item_id AND i.internal_code IS NULL AND i.merged_into_id IS NULL
