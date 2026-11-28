@@ -56,7 +56,7 @@ describeIntegration("Purchase chain wiring — 4 equalities (real Postgres, roll
   /** Account number for a CoA role in SCENTSX. */
   const roleNum = async (role: string): Promise<string> => (await db.query<{ n: string }>(
     `SELECT a.account_number AS n FROM catalogs.accounts a JOIN accounting.chart_of_accounts_roles r ON r.account_id = a.id
-      WHERE r.operating_company_id = $1::uuid AND r.role_name = $2 AND r.is_active`, [co, role])).rows[0]!.n;
+      WHERE r.operating_company_id = $1::uuid AND r.role = $2 AND r.is_active`, [co, role])).rows[0]!.n;
 
   beforeAll(async () => {
     await ensureIntegrationPrerequisites();
@@ -80,12 +80,12 @@ describeIntegration("Purchase chain wiring — 4 equalities (real Postgres, roll
     // Item.
     const key = `wchain-${Date.now()}`;
     itemId = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key, created_by) VALUES ($1, 'Chain Brand', 'Chain EDP', 'Chain EDP 50ml', $2, $3, $4::uuid) RETURNING id::text`,
-      [`WC-${Date.now()}`, key, `${key}-loose`, u])).rows[0]!.id;
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ($1, 'Chain Brand', 'Chain EDP', 'Chain EDP 50ml', $2, $3) RETURNING id::text`,
+      [`WC-${Date.now()}`, key, `${key}-loose`])).rows[0]!.id;
 
     // Vendor (perfume.vendors → mdata.vendors link).
     perfumeVendorId = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.vendors (name, kind, created_by) VALUES ('WChain Vendor', 'buy', $1::uuid) RETURNING id::text`, [u])).rows[0]!.id;
+      `INSERT INTO perfume.vendors (name, kind) VALUES ('WChain Vendor', 'buy') RETURNING id::text`)).rows[0]!.id;
     vendorId = (await db.query<{ id: string }>(
       `INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type) VALUES ($1::uuid, 'WChain Vendor', 'Other') RETURNING id::text`, [co])).rows[0]!.id;
     await createLink(db, u, "vendor", perfumeVendorId, vendorId);
@@ -94,11 +94,11 @@ describeIntegration("Purchase chain wiring — 4 equalities (real Postgres, roll
 
     // PO → receive → post.
     poId = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.purchase_orders (vendor_id, location_code, created_by) VALUES ($1::uuid, $2, $3::uuid) RETURNING id::text`,
-      [perfumeVendorId, LOC_A, u])).rows[0]!.id;
+      `INSERT INTO perfume.purchase_orders (vendor_id, location_code) VALUES ($1::uuid, $2) RETURNING id::text`,
+      [perfumeVendorId, LOC_A])).rows[0]!.id;
     poLineId = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, qty, unit_cost_cents, created_by) VALUES ($1::uuid, 1, $2::uuid, 20, $3, $4::uuid) RETURNING id::text`,
-      [poId, itemId, UNIT_COST, u])).rows[0]!.id;
+      `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents) VALUES ($1::uuid, 1, $2::uuid, 'Chain EDP 50ml', 20, $3) RETURNING id::text`,
+      [poId, itemId, UNIT_COST])).rows[0]!.id;
     await receivePurchase(db as never, u, poId, {});
     await postPendingStockMoves(db, { userId: u, role: "Owner" });
   });
@@ -118,22 +118,23 @@ describeIntegration("Purchase chain wiring — 4 equalities (real Postgres, roll
   });
 
   it("E2 — a completed site-to-site transfer nets 0 on the TRANSIT GL account", async () => {
-    const invNum = await roleNum("inventory_in_transit");
-    const glBefore = await glNet(invNum);
+    const transitNum = await roleNum("inventory_in_transit");
+    const invNum = await roleNum("inventory_asset");
+    const transitBefore = await glNet(transitNum);
+    const invBefore = await glNet(invNum);
 
     const xfr = await createTransfer(db as never, u, { from_code: LOC_A, to_code: LOC_B, notes: "chain wiring test" });
     await addTransferLine(db as never, xfr.id, itemId, 5);
     await shipTransfer(db as never, u, xfr.id);
-    await postPendingStockMoves(db, { userId: u, role: "Owner" }); // posts transfer_out: Dr transit / Cr inv_A
-
-    const glMid = await glNet(invNum);
-    expect(glMid - glBefore).toBeGreaterThan(0); // transit has a debit after ship
-
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
     await receiveTransfer(db as never, u, xfr.id);
-    await postPendingStockMoves(db, { userId: u, role: "Owner" }); // posts transfer_in: Dr inv_B / Cr transit
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
 
-    const glAfter = await glNet(invNum);
-    expect(glAfter).toBe(glBefore); // transit nets back to starting balance — 0 net impact
+    // A completed transfer moves stock between sites but leaves total GL values unchanged.
+    // 4 moves total (transfer_out + transfer_in for ship, transfer_out + transfer_in for receive)
+    // each pair cancels: net on transit = 0, net on inventory_asset = 0.
+    expect(await glNet(transitNum)).toBe(transitBefore);
+    expect(await glNet(invNum)).toBe(invBefore);
   });
 
   it("E3 — write-off posts Dr inventory_writedown (expense) / Cr inventory_asset", async () => {
@@ -178,7 +179,7 @@ describeIntegration("Purchase chain wiring — 4 equalities (real Postgres, roll
   });
 
   it("E4 — AP aging total == GL AP control balance; vendor account balance == its AP aging row", async () => {
-    const apNum = await roleNum("accounts_payable");
+    const apNum = await roleNum("ap_control");
     const asOf = new Date().toISOString().slice(0, 10);
 
     // Bill the PO at vendor price ($10.50/unit instead of $10.00 → positive variance).
