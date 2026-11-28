@@ -731,7 +731,10 @@ export type PerfumeItemProfile = {
     model?: string | null; product_type?: string | null; category?: string | null; description?: string | null; family_id?: string | null; family?: string | null;
   case_pack?: number | null; min_order_qty?: number | null; weight_g?: number | null; origin_country?: string | null; hs_code?: string | null;
   regular_item_id?: string | null; regular_name?: string | null; } & PerfumeItemControl & { preferred_vendor?: string | null };
-  upcs: string[]; vendor_lines: PerfumeItemVendorLine[];
+  upcs: string[];
+  hk_codes: Array<{ id: string; sku: string; list: string; method: string; confirmed_at: string | null }>;
+  upc_sources: Array<{ upc: string; vendor_id: string | null; vendor: string | null; kind: string | null; company_id: string | null; source_list: string | null; list_date: string | null }>;
+  vendor_lines: PerfumeItemVendorLine[];
   remembered: Array<{ id: string; vendor: string; vendor_id: string; sku: string | null; text_key: string | null; method: string; confirmed_at: string | null }>;
   quotes: PerfumeQuoteRow[]; orders: PerfumeOrderRow[]; purchase_orders: PerfumePoRow[]; best_cost_cents: number | null;
 };

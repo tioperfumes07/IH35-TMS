@@ -89,6 +89,33 @@ export async function salesInvoices(c: Q, f: Omit<InquiryFilter, "item_id" | "in
     truncated: out.length >= INQUIRY_CAP };
 }
 
+export const PAYMENT_CAP = 2000;
+export type PaymentRow = { payment_id: string; number: string | null; date: string; method: string; reference: string | null; customer_id: string | null; customer: string; amount_cents: number; applied_cents: number; unapplied_cents: number };
+
+/** CONTROL "Payments on Account": all ScentsX customer payments in a date range (read only). */
+export async function listPayments(c: Q, from: string, to: string): Promise<{ from: string; to: string; rows: PaymentRow[]; total: { payments: number; amount_cents: number; applied_cents: number }; truncated: boolean }> {
+  if (!ISO.test(from) || !ISO.test(to) || from > to) throw new ScentsxLinkInvalid("from and to must be dates, from on or before to");
+  const co = await scopeToScentsx(c);
+  const rows = (await c.query<{ payment_id: string; number: string | null; date: string; method: string; reference: string | null; customer_id: string | null; customer: string; amount: string; applied: string }>(
+    `SELECT p.id::text AS payment_id, p.display_id AS number, p.payment_date::text AS date, p.payment_method AS method, p.reference,
+            p.customer_id::text, coalesce(cu.customer_name, '(no customer)') AS customer,
+            p.amount_cents::text AS amount,
+            coalesce(sum(pa.applied_cents), 0)::text AS applied
+       FROM accounting.payments p
+       LEFT JOIN mdata.customers cu ON cu.id = p.customer_id
+       LEFT JOIN accounting.payment_applications pa ON pa.payment_id = p.id
+      WHERE p.operating_company_id = $1::uuid AND coalesce(p.is_sample_data, false) = false
+        AND p.payment_date BETWEEN $2::date AND $3::date
+      GROUP BY p.id, p.display_id, p.payment_date, p.payment_method, p.reference, p.customer_id, cu.customer_name, p.amount_cents
+      ORDER BY p.payment_date DESC, p.display_id DESC LIMIT ${PAYMENT_CAP}`, [co, from, to])).rows;
+  const out: PaymentRow[] = rows.map((r) => ({
+    payment_id: r.payment_id, number: r.number, date: r.date, method: r.method, reference: r.reference,
+    customer_id: r.customer_id, customer: r.customer,
+    amount_cents: Number(r.amount), applied_cents: Number(r.applied), unapplied_cents: Number(r.amount) - Number(r.applied),
+  }));
+  return { from, to, rows: out, total: { payments: out.length, amount_cents: out.reduce((t, r) => t + r.amount_cents, 0), applied_cents: out.reduce((t, r) => t + r.applied_cents, 0) }, truncated: out.length >= PAYMENT_CAP };
+}
+
 /** The customers the inquiry can pick: every ScentsX customer with an issued invoice. */
 export async function inquiryCustomers(c: Q) {
   const co = await scopeToScentsx(c);

@@ -31,6 +31,7 @@ import { ctl, DASH, DocLink, money, useOpenDoc, usDate } from "./perfumeDocParts
 import { brandShort } from "./perfumeBrandShort";
 import { ItemControlFields, VendorSelect } from "./PerfumeItemControlFields";
 import { MoneyInput } from "../../components/forms/MoneyInput";
+import { Combobox } from "../../components/Combobox";
 
 const PAGE = 100;
 const CONC = ["", "EDT", "EDP", "PARFUM", "EXTRAIT", "EDC", "MIST"] as const;
@@ -233,6 +234,7 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
   const [upc, setUpc] = useState("");
   const [hk, setHk] = useState("");
   const cats = useItemCatalogs();
+  const opts = useQuery({ queryKey: ["perfume", "item-options"], queryFn: getPerfumeItemOptions, staleTime: 60_000 });
   useEffect(() => { setEdit({}); }, [id]);
   if (f.isError) return <ListErrorState title={tr("perfume.itemfile.one_error", "Couldn't load the item")} status={0} message={(f.error as Error)?.message} onRetry={() => void f.refetch()} />;
   if (!f.data) return null;
@@ -260,7 +262,10 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
       </div>
       <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="perfume-itemfile-fields">
         <label>{tr("perfume.itemfile.tio_code", "TIO code")} <input className={`${ctl} block w-[120px]`} value={val("tio_code", it.internal_code) ?? ""} onChange={(e) => setEdit({ ...edit, tio_code: e.target.value || null })} data-testid="perfume-itemfile-tio" /></label>
-        <label>{tr("perfume.itemfile.brand", "Brand")} <input className={`${ctl} block w-[160px]`} value={val("brand", it.brand) ?? ""} onChange={(e) => setEdit({ ...edit, brand: e.target.value })} data-testid="perfume-itemfile-brand" /></label>
+        <label>{tr("perfume.itemfile.brand", "Brand")}
+          <div className="block w-[160px]"><Combobox ariaLabel={tr("perfume.itemfile.brand", "Brand")} id="perfume-itemfile-brand" dataTestId="perfume-itemfile-brand" size="sm"
+            options={(opts.data?.brands ?? []).map((b) => ({ value: b, label: b }))} value={val("brand", it.brand) ?? ""} onChange={(v) => setEdit({ ...edit, brand: v ?? "" })}
+            searchIsValue filterMode="contains" /></div></label>
         <label>{tr("perfume.itemfile.name", "Name")} <input className={`${ctl} block w-[260px]`} value={val("name", it.name) ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} data-testid="perfume-itemfile-name" /></label>
         <label>{tr("perfume.itemfile.size", "Size ml")} <input type="number" className={`${ctl} block w-[80px] text-right`} value={val("size_ml", it.size_ml == null ? null : Number(it.size_ml)) ?? ""}
           onChange={(e) => setEdit({ ...edit, size_ml: e.target.value === "" ? null : Number(e.target.value) })} data-testid="perfume-itemfile-size" /></label>
@@ -269,7 +274,10 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
             {CONC.map((v) => <option key={v} value={v}>{v || DASH}</option>)}
           </select>
         </label>
-        <label>{tr("perfume.itemfile.model", "Model")} <input className={`${ctl} block w-[180px]`} value={val("model", it.model ?? null) ?? ""} onChange={(e) => setEdit({ ...edit, model: e.target.value })} data-testid="perfume-itemfile-model" /></label>
+        <label>{tr("perfume.itemfile.model", "Model")}
+          <div className="block w-[180px]"><Combobox ariaLabel={tr("perfume.itemfile.model", "Model")} id="perfume-itemfile-model" dataTestId="perfume-itemfile-model" size="sm"
+            options={(opts.data?.models ?? []).map((m) => ({ value: m, label: m }))} value={val("model", it.model ?? null) ?? ""} onChange={(v) => setEdit({ ...edit, model: v || null })}
+            searchIsValue filterMode="contains" allowClear /></div></label>
         <label>{tr("perfume.itemfile.family", "Family")}
           <FamilySelect value={val("family_id", it.family_id ?? null) ?? ""} brand={it.brand} onChange={(x) => setEdit({ ...edit, family_id: x || null })} testId="perfume-itemfile-family" />
         </label>

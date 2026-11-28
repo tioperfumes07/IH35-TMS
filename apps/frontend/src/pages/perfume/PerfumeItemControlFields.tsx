@@ -7,8 +7,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { listPerfumeVendors, type PerfumeItemControl } from "../../api/perfume";
 import { MoneyInput } from "../../components/forms/MoneyInput";
+import { Combobox } from "../../components/Combobox";
 import { tr } from "./perfumeI18n";
-import { ctl, DASH } from "./perfumeDocParts";
+import { ctl } from "./perfumeDocParts";
 
 /** The vendors a preferred vendor can be (buy / both suppliers first, archived left out). */
 export function useVendorOptions() {
@@ -19,13 +20,14 @@ export function useVendorOptions() {
     .sort((a, b) => Number(["inventory", "offer", "sell"].includes(a.kind)) - Number(["inventory", "offer", "sell"].includes(b.kind)) || a.name.localeCompare(b.name));
 }
 
-export function VendorSelect({ value, onChange, testId, head }: { value: string; onChange: (v: string) => void; testId: string; head?: React.ReactNode }) {
+export function VendorSelect({ value, onChange, testId }: { value: string; onChange: (v: string) => void; testId: string; head?: React.ReactNode }) {
   const vendors = useVendorOptions();
   return (
-    <select className={`${ctl} block w-[180px]`} value={value} onChange={(e) => onChange(e.target.value)} data-testid={testId} aria-label={tr("perfume.itemfile.pref_vendor", "Preferred vendor")}>
-      {head ?? <option value="">{DASH}</option>}
-      {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-    </select>
+    <div className="block w-[180px]">
+      <Combobox ariaLabel={tr("perfume.itemfile.pref_vendor", "Preferred vendor")} id={testId} dataTestId={testId} size="sm"
+        options={vendors.map((v) => ({ value: v.id, label: v.name }))} value={value} onChange={(v) => onChange(v ?? "")}
+        allowClear filterMode="contains" />
+    </div>
   );
 }
 

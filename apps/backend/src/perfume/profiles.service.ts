@@ -89,6 +89,18 @@ export async function itemProfile(c: pg.PoolClient, itemId: string) {
   if (!item) throw new ProfileNotFound();
   if (item.merged_into_id) return { merged_into_id: item.merged_into_id as string };
   const upcs = (await c.query(`SELECT u.upc FROM perfume.item_upcs u WHERE u.item_id = $1 ORDER BY u.upc`, [itemId])).rows.map((r) => r.upc as string);
+  const hk_codes = (await c.query(
+    `SELECT a.id, a.sku, v.name AS list, a.method, a.confirmed_at FROM perfume.item_aliases a JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind IN ('inventory','offer')
+      WHERE a.item_id = $1 AND a.sku IS NOT NULL ORDER BY a.sku, v.name`, [itemId])).rows;
+  const upc_sources = (await c.query(
+    `SELECT u.upc, v.id AS vendor_id, v.name AS vendor, v.kind, v.company_id,
+            COALESCE(l.label, l.file_name) AS source_list, l.list_date::text
+       FROM perfume.item_upcs u
+       LEFT JOIN perfume.price_list_rows r ON r.upc = u.upc AND r.item_id = $1
+       LEFT JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+       LEFT JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE u.item_id = $1
+      ORDER BY u.upc, (v.kind IS NULL), (v.kind = 'sell'), v.name`, [itemId])).rows;
   // Every vendor's own line for this bottle on their current list: their code, their words, their price, how it linked.
   const vendor_lines = (await c.query(
     `SELECT r.id, v.id AS vendor_id, v.name AS vendor, v.kind, r.sku, r.upc, r.brand, r.description, r.size_text, r.price_cents::bigint AS price_cents,
@@ -101,7 +113,7 @@ export async function itemProfile(c: pg.PoolClient, itemId: string) {
       WHERE a.item_id = $1 ORDER BY v.name, a.sku NULLS LAST, a.text_key`, [itemId])).rows;
   const [quotes, orders, purchase_orders] = await Promise.all([listQuotes(c, { item_id: itemId }), listOrders(c, { item_id: itemId }), listPurchaseOrders(c, { item_id: itemId })]);
   const buy = vendor_lines.filter((l) => l.kind !== "sell" && l.price_cents);
-  return { item, upcs, vendor_lines, remembered, quotes, orders, purchase_orders, best_cost_cents: buy.length ? Math.min(...buy.map((l) => l.price_cents!)) : null };
+  return { item, upcs, hk_codes, upc_sources, vendor_lines, remembered, quotes, orders, purchase_orders, best_cost_cents: buy.length ? Math.min(...buy.map((l) => l.price_cents!)) : null };
 }
 
 export async function companyActivity(c: pg.PoolClient, companyId: string) {
