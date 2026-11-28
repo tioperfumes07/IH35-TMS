@@ -214,7 +214,7 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
             <option value="bought_in_year">Customers who bought in year…</option>
           </select>
           {f.audience_section === "bought_in_year" ? (
-            <input type="number" min={2000} max={2099} className={`${ctl} w-[90px]`} placeholder="Year" disabled={!editable} data-testid="perfume-cmp-bought-year"
+            <input type="number" min={2000} max={2099} className={`${ctl} w-[90px]`} placeholder="Year" aria-label="Bought in year" disabled={!editable} data-testid="perfume-cmp-bought-year"
               value={f.bought_year ?? new Date().getFullYear()} onChange={(e) => setFilters({ bought_year: Number(e.target.value) })} />
           ) : null}
           {d.segment_id ? <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy}
@@ -371,7 +371,7 @@ function CampaignCompaniesTable({ campaignId }: { campaignId: string }) {
       exportFilename="TIO campaign companies" exportExcel suppressToolbarSearch
       emptyText={q.isLoading ? "Loading…" : "No companies recorded yet."}
       columns={[
-        { key: "name", label: "Company", sortable: true, render: (r) => <a href={`/perfume/contacts/${r.company_id}`} className="text-[#1B2333] underline hover:text-[#16A34A]">{r.name}</a> },
+        { key: "name", label: "Company", sortable: true, render: (r) => <a href={`/perfume?tab=contacts&open=${r.company_id}`} className="text-[#1B2333] underline hover:text-[#16A34A]">{r.name}</a> },
         { key: "sent_at", label: "Sent", sortable: true, render: (r) => new Date(r.sent_at).toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "short", timeStyle: "short" }) + " CT" },
       ]}
     />
