@@ -20,7 +20,7 @@ const posts: Array<[string, string, unknown]> = [];
 beforeEach(() => {
   posts.length = 0;
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
-    if (path === "/api/v1/perfume/contacts/c1") return { company: { id: "c1", name: "Darielle", role: "both", customer_type: "Distributor", address: "100 Main St", city: "Miami", state: "FL", zip: "33101", country: "US", phone: "(305) 555-0100", website: "https://www.darielle.com/" }, people, origins: [] };
+    if (path === "/api/v1/perfume/contacts/c1") return { company: { id: "c1", name: "Darielle", role: "both", customer_type: "Distributor", address: "100 Main St", city: "Miami", state: "FL", zip: "33101", country: "US", phone: "(305) 555-0100", other_phones: ["(305) 555-0200"], website: "https://www.darielle.com/" }, people, origins: [] };
     if (path === "/api/v1/perfume/companies/c1/center") return { company: { id: "c1", name: "Darielle" }, notes: null, customer_ids: [], vendor_ids: [], open_ar_cents: 125000, open_ap_cents: 0, ar_aging: { current: 0, b1: 50000, b2: 0, b3: 0 }, ap_aging: { current: 0, b1: 0, b2: 0, b3: 0 }, quoted_cents: 0, ordered_cents: 0, bought_cents: 0, transactions: [], operating_company_id: "sx" };
     if (path.startsWith("/api/v1/perfume/contact-picker?")) return {
       people: [{ id: "p7", name: "Carlos Casas", title: null, email: null, phones: ["818 357 8773"], company_id: "c7", company: "Carlos Casas" }],
@@ -41,7 +41,7 @@ describe("company profile page", () => {
     await waitFor(() => expect(screen.getByTestId("perfume-profile-name").textContent).toBe("Darielle"));
     expect(screen.getByTestId("perfume-profile-kind").textContent).toContain("Vendor + customer · Distributor");
     const line = screen.getByTestId("perfume-profile-contactline").textContent ?? "";
-    expect(line).toContain("100 Main St"); expect(line).toContain("Miami, FL 33101"); expect(line).toContain("brian@darielle.com"); expect(line).toContain("(305) 555-0100");
+    expect(line).toContain("100 Main St"); expect(line).toContain("Miami, FL 33101"); expect(line).toContain("brian@darielle.com"); expect(line).toContain("(305) 555-0100"); expect(line).toContain("(305) 555-0200"); // merged company lines all shown
     expect(await within(screen.getByTestId("perfume-profile-balances")).findByText("$1,250.00")).toBeTruthy();
     expect(screen.getByTestId("perfume-profile-tab-txns").getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByTestId("perfume-profile-info")).toBeNull(); // details are not mixed into the transactions view
