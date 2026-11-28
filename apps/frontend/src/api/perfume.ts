@@ -398,7 +398,7 @@ export type PerfumeContactRow = { id: string; name: string; domain: string | nul
   /** The main person of the company (most emails exchanged) — owner 2026-11-28 14:05 CT "which contact is it, the email or telephone". */
   main_contact?: string | null; main_email?: string | null; main_phone?: string | null };
 export type PerfumeContactFacet = "country" | "state" | "city" | "category" | "relationship" | "industry" | "tag" | "source" | "how" | "region" | "ctype" | "vtype" | "segment" | "status" | "show" | "reach" | "kind";
-export type PerfumeContactList = { counts: PerfumeContactCounts; total: number; limit: number; offset: number; rows: PerfumeContactRow[];
+export type PerfumeContactList = { counts: PerfumeContactCounts; in_view?: { all: number; vendor: number; customer: number; both: number; none: number }; total: number; limit: number; offset: number; rows: PerfumeContactRow[];
   facets?: Record<PerfumeContactFacet, Array<{ value: string; count: number }>> };
 /** Several values per filter box ("|"-separated on the wire — a city name can hold a comma). */
 export type PerfumeContactPicks = Partial<Record<"countries" | "states" | "cities" | "categories" | "sources" | "hows" | "regions" | "ctypes" | "vtypes" | "segments" | "statuses" | "shows" | "reach" | "kinds" | "relationships" | "industries" | "tags", string[]>>;
