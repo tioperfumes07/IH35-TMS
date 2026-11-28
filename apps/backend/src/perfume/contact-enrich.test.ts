@@ -86,6 +86,12 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("contact info lookup (rea
     expect(origins).toHaveLength(2);
     expect(origins.find((o) => o.company_id === aa)!.detail).toContain("email info@zzaabeauty.com");
     expect(origins.find((o) => o.company_id === other)!.detail).toContain("none is this company");
+    // No street address on file: Google's whole block goes in (the research city "Newark port" does not stay beside Google's ZIP).
+    const nb = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, role, city, country) VALUES ('ZZEnrich Angel Brand Co', 'ZZENRICH', 'vendor', 'Newark port', 'US') RETURNING id::text`)).rows[0]!.id;
+    await findContactInfo((fn) => fn(db), TEST_OWNER_USER_ID, { ids: [nb], limit: 10 }, { search: (async () => ({ requests: 1, raw: [], rows: [place({ place_id: "zz-p-angel",
+      name: "ZZEnrich Angel Brand Co", address: "5 Main St, Newark, NJ 07105, USA", city: "Newark", state: "NJ", zip: "07105", phone: "(973) 555-0110" })] })) as never, fetchImpl });
+    expect((await db.query(`SELECT address, city, state, zip, country FROM perfume.contact_companies WHERE id = $1`, [nb])).rows[0])
+      .toEqual({ address: "5 Main St, Newark, NJ 07105, USA", city: "Newark", state: "NJ", zip: "07105", country: "US" });
     // No new company was created from the search.
     expect((await db.query(`SELECT 1 FROM perfume.contact_companies WHERE google_place_id IN ('zz-p-other', 'zz-p-rosa')`)).rowCount).toBe(0);
   });
