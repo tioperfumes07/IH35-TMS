@@ -58,4 +58,42 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Post
     await db.query("RELEASE SAVEPOINT as_app");
     expect((await db.query(`SELECT company_id::text FROM perfume.customer_account_events WHERE company_id = $1`, [dup])).rows).toHaveLength(1); // never rewritten
   });
+  it("owner 16:47 CT: merge keeps EVERY phone and all the data — nothing replaced; the same person on both becomes one person", async () => {
+    const ins = async (cols: Record<string, unknown>) => {
+      const k = Object.keys(cols);
+      return (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (${k.join(", ")}) VALUES (${k.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id::text`, Object.values(cols))).rows[0]!.id;
+    };
+    const a = await ins({ name: "ZZ Keep All A", source: "test", role: "vendor", phone: "(305) 555-0100", website: "https://a.example", address: "1 Main St", city: "Miami",
+      categories: ["Perfume"], relationships: ["Vendor"], notes: "A note" });
+    const b = await ins({ name: "ZZ Keep All B", source: "test", role: "customer", phone: "+1 305 555 0200", website: "https://b.example", address: "9 Other Rd", city: "Doral",
+      categories: ["Cosmetics"], relationships: ["Customer"], brands: ["DIOR"], notes: "B note", approved_at: new Date().toISOString(), other_phones: ["+1 305 555 0300", "305-555-0100"] });
+    // The same person on both companies (same mobile), one with an email, one with a second phone.
+    await db.query(`INSERT INTO perfume.contact_people (company_id, name, email, phones) VALUES ($1::uuid, 'Zed Buyer', 'zed@keep-all.example', ARRAY['+1 786 555 0199'])`, [a]);
+    await db.query(`INSERT INTO perfume.contact_people (company_id, name, title, phones, other_emails) VALUES ($1::uuid, NULL, 'Buyer', ARRAY['786-555-0199', '+52 81 5555 0101'], ARRAY['zed.home@keep-all.example'])`, [b]);
+    await db.query(`INSERT INTO perfume.contact_people (company_id, name, email) VALUES ($1::uuid, 'Other Person', 'other@keep-all.example')`, [b]);
+
+    expect(await mergeCompanies(db as never, TEST_OWNER_USER_ID, a, [b])).toBe(1);
+    const k = (await db.query(`SELECT phone, other_phones, website, address, city, categories, relationships, brands, role, notes, approved_at IS NOT NULL AS approved
+                                 FROM perfume.contact_companies WHERE id = $1`, [a])).rows[0];
+    expect(k.phone).toBe("(305) 555-0100");                                   // A's main line kept, not replaced
+    expect([...k.other_phones].sort()).toEqual(["+1 305 555 0200", "+1 305 555 0300"]); // B's lines kept; B's copy of A's line not doubled
+    expect(k).toMatchObject({ website: "https://a.example", address: "1 Main St", city: "Miami", role: "both", approved: true });
+    expect([...k.categories].sort()).toEqual(["Cosmetics", "Perfume"]);
+    expect([...k.relationships].sort()).toEqual(["Customer", "Vendor"]);
+    expect(k.brands).toEqual(["DIOR"]);
+    expect(k.notes).toContain("A note"); expect(k.notes).toContain("B note");
+    expect(k.notes).toContain("Website: https://b.example"); expect(k.notes).toContain("Address: 9 Other Rd, Doral");
+
+    const people = (await db.query(`SELECT name, title, email, other_emails, phones FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL ORDER BY name NULLS LAST`, [a])).rows;
+    expect(people).toHaveLength(2);
+    expect(people[1]).toMatchObject({ name: "Zed Buyer", title: "Buyer", email: "zed@keep-all.example", other_emails: ["zed.home@keep-all.example"] });
+    // Both copies of the same mobile collapse to one (by the last 10 digits) — whichever person row stayed; the Mexican line is added.
+    expect(people[1].phones).toHaveLength(2);
+    expect(people[1].phones.map((x: string) => x.replace(/\D/g, "").slice(-10)).sort()).toEqual(["7865550199", "8155550101"]);
+    expect(people[0]).toMatchObject({ name: "Other Person", email: "other@keep-all.example" });
+    const acts = (await companyHistory(db as never, a)).map((e: { action: string }) => e.action);
+    expect(acts).toEqual(expect.arrayContaining(["merged_from", "person_merged"]));
+    // B itself is untouched as A's location.
+    expect((await db.query(`SELECT phone, address, merged_into_id::text m FROM perfume.contact_companies WHERE id = $1`, [b])).rows[0]).toEqual({ phone: "+1 305 555 0200", address: "9 Other Rd", m: a });
+  });
 });

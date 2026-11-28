@@ -96,21 +96,77 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
     await c.query(`UPDATE perfume.trade_show_contacts t SET company_id = $1::uuid WHERE t.company_id = ANY($2::uuid[]) AND t.archived_at IS NULL
                      AND NOT EXISTS (SELECT 1 FROM perfume.trade_show_contacts u WHERE u.show_id = t.show_id AND u.company_id = $1::uuid
                        AND coalesce(u.person_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(t.person_id, '00000000-0000-0000-0000-000000000000'::uuid) AND u.archived_at IS NULL)`, [keep, dupIds2]);
-    // Blank fields of the company that stays come from the duplicates; vendor + customer → both.
+    // Owner 2026-11-28 16:47 CT: "you keep all telephone numbers right? all the data, you do not replace, you merge".
+    // Nothing of a duplicate is overwritten or dropped from the company that stays:
+    //   * blank fields are filled (phone, website, domain, owner, LinkedIn, Google data, region …); the address block (street, city,
+    //     state, ZIP, country) moves as ONE block only when the company that stays has none — never a street from one and a city
+    //     from the other;
+    //   * every other company phone lands in other_phones (distinct by the last 10 digits; migration 202617350100);
+    //   * the lists are unioned (categories, brands, review tags, relationships, business types);
+    //   * notes are appended with the merged company's name; a website / address that differs is written into the notes too;
+    //   * first contact = earliest, last email = latest; approved stays approved; vendor + customer → both.
+    // The duplicate itself is kept untouched as a location (archived + merged_into_id).
     await c.query(
-      `UPDATE perfume.contact_companies k SET
-         phone = coalesce(nullif(k.phone, ''), (SELECT d.phone FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND coalesce(d.phone, '') <> '' LIMIT 1)),
-         website = coalesce(nullif(k.website, ''), (SELECT d.website FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND coalesce(d.website, '') <> '' LIMIT 1)),
-         domain = coalesce(nullif(k.domain, ''), (SELECT d.domain FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND coalesce(d.domain, '') <> '' LIMIT 1)),
-         address = coalesce(nullif(k.address, ''), (SELECT d.address FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND coalesce(d.address, '') <> '' LIMIT 1)),
-         owner_name = coalesce(nullif(k.owner_name, ''), (SELECT d.owner_name FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND coalesce(d.owner_name, '') <> '' LIMIT 1)),
-         linkedin = coalesce(nullif(k.linkedin, ''), (SELECT d.linkedin FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND coalesce(d.linkedin, '') <> '' LIMIT 1)),
+      `WITH d AS (SELECT * FROM perfume.contact_companies WHERE id = ANY($2::uuid[])),
+            k0 AS (SELECT * FROM perfume.contact_companies WHERE id = $1::uuid),
+            ph AS (
+              SELECT array_agg(x.p ORDER BY x.p) AS phones FROM (
+                SELECT DISTINCT ON (right(regexp_replace(p, '\\D', '', 'g'), 10)) p FROM (
+                  SELECT unnest(array_remove(ARRAY[d.phone], NULL) || d.other_phones) AS p FROM d
+                  UNION ALL SELECT unnest(k0.other_phones) FROM k0) a
+                 WHERE length(regexp_replace(coalesce(p, ''), '\\D', '', 'g')) >= 7
+                 ORDER BY right(regexp_replace(p, '\\D', '', 'g'), 10), p) x),
+            addr AS (SELECT d.address, d.city, d.state, d.zip, d.country FROM d
+                      WHERE coalesce(d.address, '') <> '' OR coalesce(d.city, '') <> '' ORDER BY (coalesce(d.address, '') = ''), d.created_at LIMIT 1),
+            nt AS (SELECT string_agg(
+                     concat_ws(E'\\n', '— Merged from ' || d.name || ':', nullif(btrim(d.notes), ''),
+                       CASE WHEN coalesce(d.website, '') <> '' AND d.website IS DISTINCT FROM k0.website AND coalesce(k0.website, '') <> '' THEN 'Website: ' || d.website END,
+                       CASE WHEN coalesce(d.address, '') <> '' AND coalesce(k0.address, '') <> '' AND lower(d.address) IS DISTINCT FROM lower(k0.address)
+                            THEN 'Address: ' || concat_ws(', ', d.address, d.city, d.state, d.zip, d.country) END),
+                     E'\\n' ORDER BY d.created_at) AS txt
+                   FROM d, k0
+                  WHERE coalesce(btrim(d.notes), '') <> ''
+                     OR (coalesce(d.website, '') <> '' AND d.website IS DISTINCT FROM k0.website AND coalesce(k0.website, '') <> '')
+                     OR (coalesce(d.address, '') <> '' AND coalesce(k0.address, '') <> '' AND lower(d.address) IS DISTINCT FROM lower(k0.address)))
+       UPDATE perfume.contact_companies k SET
+         phone = coalesce(nullif(k.phone, ''), (SELECT d.phone FROM d WHERE coalesce(d.phone, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         other_phones = coalesce((SELECT array_agg(p ORDER BY p) FROM unnest(coalesce((SELECT phones FROM ph), '{}'::text[])) p
+                                   WHERE right(regexp_replace(p, '\\D', '', 'g'), 10) <> right(regexp_replace(coalesce(nullif(k.phone, ''),
+                                     (SELECT d.phone FROM d WHERE coalesce(d.phone, '') <> '' ORDER BY d.created_at LIMIT 1), ''), '\\D', '', 'g'), 10)), '{}'::text[]),
+         website = coalesce(nullif(k.website, ''), (SELECT d.website FROM d WHERE coalesce(d.website, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         domain = coalesce(nullif(k.domain, ''), (SELECT d.domain FROM d WHERE coalesce(d.domain, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         owner_name = coalesce(nullif(k.owner_name, ''), (SELECT d.owner_name FROM d WHERE coalesce(d.owner_name, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         linkedin = coalesce(nullif(k.linkedin, ''), (SELECT d.linkedin FROM d WHERE coalesce(d.linkedin, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         phone_intl = coalesce(nullif(k.phone_intl, ''), (SELECT d.phone_intl FROM d WHERE coalesce(d.phone_intl, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         maps_uri = coalesce(k.maps_uri, (SELECT d.maps_uri FROM d WHERE d.maps_uri IS NOT NULL ORDER BY d.created_at LIMIT 1)),
+         google_place_id = coalesce(k.google_place_id, (SELECT d.google_place_id FROM d WHERE d.google_place_id IS NOT NULL ORDER BY d.created_at LIMIT 1)),
+         region = coalesce(nullif(k.region, ''), (SELECT d.region FROM d WHERE coalesce(d.region, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         vendor_type = coalesce(nullif(k.vendor_type, ''), (SELECT d.vendor_type FROM d WHERE coalesce(d.vendor_type, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         customer_type = coalesce(nullif(k.customer_type, ''), (SELECT d.customer_type FROM d WHERE coalesce(d.customer_type, '') <> '' ORDER BY d.created_at LIMIT 1)),
+         address = CASE WHEN coalesce(k.address, '') = '' AND coalesce(k.city, '') = '' THEN (SELECT address FROM addr) ELSE k.address END,
+         city    = CASE WHEN coalesce(k.address, '') = '' AND coalesce(k.city, '') = '' THEN (SELECT city FROM addr) ELSE k.city END,
+         state   = CASE WHEN coalesce(k.address, '') = '' AND coalesce(k.city, '') = '' THEN (SELECT state FROM addr) ELSE k.state END,
+         zip     = CASE WHEN coalesce(k.address, '') = '' AND coalesce(k.city, '') = '' THEN (SELECT zip FROM addr) ELSE k.zip END,
+         country = CASE WHEN coalesce(k.address, '') = '' AND coalesce(k.city, '') = '' THEN coalesce((SELECT country FROM addr), k.country) ELSE k.country END,
+         categories = ARRAY(SELECT DISTINCT x FROM unnest(coalesce(k.categories, '{}') || coalesce((SELECT array_agg(y) FROM d, unnest(d.categories) y), '{}')) x WHERE x IS NOT NULL ORDER BY 1),
+         brands = ARRAY(SELECT DISTINCT x FROM unnest(coalesce(k.brands, '{}') || coalesce((SELECT array_agg(y) FROM d, unnest(d.brands) y), '{}')) x WHERE x IS NOT NULL ORDER BY 1),
+         review_tags = ARRAY(SELECT DISTINCT x FROM unnest(coalesce(k.review_tags, '{}') || coalesce((SELECT array_agg(y) FROM d, unnest(d.review_tags) y), '{}')) x WHERE x IS NOT NULL ORDER BY 1),
+         relationships = coalesce(k.relationships, '{}') || ARRAY(SELECT DISTINCT y FROM d, unnest(d.relationships) y WHERE y IS NOT NULL AND NOT (y = ANY(coalesce(k.relationships, '{}')))),
+         business_types = coalesce(k.business_types, '{}') || ARRAY(SELECT DISTINCT y FROM d, unnest(d.business_types) y WHERE y IS NOT NULL AND NOT (y = ANY(coalesce(k.business_types, '{}')))),
+         notes = CASE WHEN (SELECT txt FROM nt) IS NULL THEN k.notes ELSE concat_ws(E'\\n', nullif(btrim(k.notes), ''), (SELECT txt FROM nt)) END,
+         first_contact_on = LEAST(k.first_contact_on, (SELECT min(d.first_contact_on) FROM d)),
+         last_email_on = GREATEST(k.last_email_on, (SELECT max(d.last_email_on) FROM d)),
+         approved_at = coalesce(k.approved_at, (SELECT min(d.approved_at) FROM d)),
+         approved_by = CASE WHEN k.approved_at IS NULL THEN (SELECT d.approved_by FROM d WHERE d.approved_at IS NOT NULL ORDER BY d.approved_at LIMIT 1) ELSE k.approved_by END,
          role = CASE
            WHEN (SELECT bool_or(x.role IN ('vendor', 'both')) FROM perfume.contact_companies x WHERE x.id = ANY($3::uuid[]))
             AND (SELECT bool_or(x.role IN ('customer', 'both')) FROM perfume.contact_companies x WHERE x.id = ANY($3::uuid[])) THEN 'both'
-           ELSE coalesce(k.role, (SELECT d.role FROM perfume.contact_companies d WHERE d.id = ANY($2::uuid[]) AND d.role IS NOT NULL LIMIT 1)) END,
+           ELSE coalesce(k.role, (SELECT d.role FROM d WHERE d.role IS NOT NULL ORDER BY d.created_at LIMIT 1)) END,
          updated_at = now()
        WHERE k.id = $1::uuid`, [keep, dupIds2, [keep, ...dupIds2]]);
+    // The same person on both companies (a shared phone number, no conflicting email) becomes ONE person: every phone, every email,
+    // name / title filled, email counts added; the other person row is archived with a history row — never deleted.
+    await mergeSamePeople(c, uid, keep);
     await c.query(`UPDATE perfume.contact_companies SET archived_at = now(), merged_into_id = $1::uuid, merged_at = now(), updated_at = now() WHERE id = ANY($2::uuid[])`, [keep, dupIds2]);
     await logEvents(c, uid, [
       ...dups.map((m) => ({ entity: "company" as const, entity_id: m.id, company_id: keep, action: "merged_into", detail: { into: keep, name: keepName, city: m.city, ...(reason ? { reason } : {}) } })),
@@ -136,4 +192,45 @@ export async function companyLocations(c: Q, companyId: string) {
   return (await c.query(
     `SELECT id::text, name, address, city, state, zip, country, phone, merged_at::text FROM perfume.contact_companies
       WHERE merged_into_id = $1::uuid ORDER BY state NULLS LAST, city NULLS LAST, name`, [companyId])).rows;
+}
+
+/** One person per human on a company: people of `companyId` sharing a phone (last 10 digits) whose emails do not conflict (one has
+ *  none, or both equal) merge into the oldest. Phones, main + other emails unioned; name / title / role filled when blank. */
+export async function mergeSamePeople(c: pg.PoolClient, uid: string, companyId: string) {
+  const ppl = (await c.query<{ id: string; name: string | null; title: string | null; email: string | null; other_emails: string[]; phones: string[];
+    phone_keys: string[]; role: string | null; email_count: number | null; first_contact_on: string | null; last_email_on: string | null }>(
+    `SELECT id::text, name, title, email, coalesce(other_emails, '{}') AS other_emails, coalesce(phones, '{}') AS phones, coalesce(phone_keys, '{}') AS phone_keys,
+            role, email_count, first_contact_on::text, last_email_on::text
+       FROM perfume.contact_people WHERE company_id = $1::uuid AND archived_at IS NULL ORDER BY created_at, id`, [companyId])).rows;
+  const gone = new Set<string>();
+  let merged = 0;
+  for (let i = 0; i < ppl.length; i++) {
+    const a = ppl[i]!;
+    if (gone.has(a.id)) continue;
+    for (let j = i + 1; j < ppl.length; j++) {
+      const b = ppl[j]!;
+      if (gone.has(b.id)) continue;
+      const sharePhone = b.phone_keys.some((k) => a.phone_keys.includes(k));
+      const emailsOk = !a.email || !b.email || a.email.toLowerCase() === b.email.toLowerCase();
+      if (!sharePhone || !emailsOk) continue;
+      const email = a.email ?? b.email;
+      const others = [...new Set([...a.other_emails, ...b.other_emails, ...(b.email && b.email !== email ? [b.email] : [])])].filter((e) => e !== email);
+      const phones = [...a.phones];
+      for (const p of b.phones) { const k = p.replace(/\D/g, "").slice(-10); if (!phones.some((q) => q.replace(/\D/g, "").slice(-10) === k)) phones.push(p); }
+      // Archive b first: a person's live email is unique, so b must leave before a takes its email.
+      await c.query(`UPDATE perfume.contact_people SET archived_at = now(), updated_at = now() WHERE id = $1::uuid`, [b.id]);
+      await c.query(
+        `UPDATE perfume.contact_people SET name = coalesce(nullif(name, ''), $2), title = coalesce(nullif(title, ''), $3), email = $4, other_emails = $5::text[],
+                phones = $6::text[], role = coalesce(role, $7), email_count = coalesce(email_count, 0) + coalesce($8::int, 0),
+                first_contact_on = LEAST(first_contact_on, $9::date), last_email_on = GREATEST(last_email_on, $10::date), updated_at = now()
+          WHERE id = $1::uuid`,
+        [a.id, b.name, b.title, email, others, phones, b.role, b.email_count, b.first_contact_on, b.last_email_on]);
+      await logEvents(c, uid, [{ entity: "person" as const, entity_id: a.id, company_id: companyId, action: "person_merged",
+        detail: { kept: a.name ?? a.email, merged: b.name ?? b.email, merged_id: b.id, phones, emails: [email, ...others].filter(Boolean) } }]);
+      a.phones = phones; a.phone_keys = [...new Set([...a.phone_keys, ...b.phone_keys])]; a.other_emails = others; a.email = email;
+      a.name = a.name || b.name; a.title = a.title || b.title;
+      gone.add(b.id); merged++;
+    }
+  }
+  return merged;
 }
