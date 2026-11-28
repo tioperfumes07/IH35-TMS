@@ -24,6 +24,7 @@ import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./con
 import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema } from "./company-merge.service.js";
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
+import { fillFromMail, listNoCompanyName, mailFillSchema } from "./mail-fill.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
@@ -186,6 +187,16 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/contacts/no-contact-info", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, async (c) => ({ configured: googleKey() != null, ...(await unreachableCounts(c)) }));
+  });
+  // Owner 2026-11-28 16:40 CT: the letterhead / signature read from his own mail fills blanks on the company that owns the email.
+  app.post("/api/v1/perfume/contacts/fill-from-mail", RL_IMPORT, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = mailFillSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.issues.slice(0, 5) });
+    return withCurrentUser(uid, (c) => fillFromMail(c, uid, b.data.records));
+  });
+  app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listNoCompanyName(c));
   });
   app.post("/api/v1/perfume/contacts/find-contact-info", RL_SEARCH, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

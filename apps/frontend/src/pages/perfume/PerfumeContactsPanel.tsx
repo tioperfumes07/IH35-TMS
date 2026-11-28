@@ -26,11 +26,13 @@ import {
   deletePerfumeContacts, restorePerfumeContacts, mergeOnePerfumeDuplicate, approvePerfumeContacts, unapprovePerfumeContacts, type PerfumeContactDeleteResult,
   getPerfumeGooglePlan, importPerfumeContacts, listPerfumeContacts, perfumeGoogleSearch, startPerfumeGoogleRun, stopPerfumeGoogleRun,
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
+  getPerfumeNoCompanyName,
 } from "../../api/perfume";
 import { createScentsxCustomer, getEligibleScentsxCustomers, getScentsxCompany, linkScentsxCustomer, type EligibleScentsxContact } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { PerfumeNameFormatCard } from "./PerfumeNameFormatCard";
 import { PerfumeFindContactInfo } from "./PerfumeFindContactInfo";
+import { PerfumeNoCompanyName } from "./PerfumeNoCompanyName";
 import { PerfumeCreateCompany } from "./PerfumeCreateCompany";
 import { PerfumeDuplicatesCard } from "./PerfumeDuplicatesCard";
 import { PerfumeDupRecommendations } from "./PerfumeDupRecommendations";
@@ -86,10 +88,11 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   // Owner 2026-11-28 14:30 CT: Leads = not approved; Customers / Vendors = approved only (one record, it changes list when approved).
   // Owner 2026-11-28 15:17 CT (approved 15:40): Leads splits into "My contacts" (his phones, emails, leaked lists, Kumar list) and
   // "Research" (BBB, Google, Sección Amarilla, customs, LinkedIn, metro areas). 15:45 CT: deleted contacts go to their own "Deleted" tab.
-  const [section, setSection] = useState<"mine" | "research" | "all" | "deleted">("mine");
+  const [section, setSection] = useState<"mine" | "research" | "all" | "deleted" | "noname">("mine");
   const stage: "lead" | "approved" | "deleted" = !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
   const origin = isLeads && (section === "mine" || section === "research") ? section : undefined;
   const isDeleted = stage === "deleted";
+  const noName = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName, enabled: isLeads });
   const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }) });
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
@@ -212,7 +215,8 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
             {([["mine", "My contacts", c?.leads_mine, "Your phones, your emails, the leaked vendor lists and the Kumar list"],
                ["research", "Research", c?.leads_research, "Found by research: BBB, Google, Sección Amarilla, customs import / export, LinkedIn, Miami / NJ / NY / CA"],
                ["all", "All leads", c?.leads, "Both sections"],
-               ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]] as const).map(([k, label, count, hint]) => (
+               ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"],
+               ["noname", "No company name", noName.data?.total, "Emails with no company name — type a company on file to add each one, or create the company"]] as const).map(([k, label, count, hint]) => (
               <button key={k} type="button" role="tab" aria-selected={section === k} title={hint} onClick={() => { setSection(k); setChecked([]); }} data-testid={`perfume-leads-section-${k}`}
                 className={`-mb-px h-[34px] border-b-2 px-3 text-xs ${section === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent bg-[var(--surface-unselected)] text-[#475569] hover:bg-[var(--surface-hover)]"}`}>
                 {label} {count == null ? "" : count.toLocaleString("en-US")}
@@ -220,6 +224,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
             ))}
           </div>
         ) : null}
+        {isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} /> : (<>
         <div className="flex flex-wrap items-center gap-2">
           {/* Counts of the list you are in (stage + section), not every company on file. */}
           {roleBtn("all", "All", list.data?.in_view?.all ?? c?.companies)}
@@ -312,6 +317,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
         />
         <div className="text-xs text-[#64748B]">{list.data ? `Showing ${list.data.rows.length.toLocaleString("en-US")} of ${list.data.total.toLocaleString("en-US")}` : ""}</div>
         <PerfumeFindContactInfo onChanged={() => void list.refetch()} />
+        </>)}
       </section>
 
       {askDelete ? (

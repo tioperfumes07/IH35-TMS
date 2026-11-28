@@ -1,0 +1,57 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as clientApi from "../../../api/client";
+import { ToastProvider } from "../../../components/Toast";
+import { PerfumeNoCompanyName } from "../PerfumeNoCompanyName";
+
+vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
+
+// Owner 2026-11-28 16:40 CT: "as leads put only those emails without company name … the filter combobox must already be wired.
+// this way if i begin typing a vendor and it already exists i add to that company."
+const row = { id: "n1", name: "sonali@gmail.com", role: "customer", approved: true, first_contact_on: null, last_email_on: "2026-11-01", city: null, country: null,
+  person: null, email: "sonali@gmail.com", phones: ["+1 (908) 538-6464"], found_in: null, how_started: "Email" };
+const calls: Array<[string, string | undefined, unknown]> = [];
+beforeEach(() => {
+  calls.length = 0;
+  vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
+    calls.push([path, opts?.method, opts?.body]);
+    if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 1, rows: [row] };
+    if (path.startsWith("/api/v1/perfume/contacts?")) {
+      const q = new URLSearchParams(path.split("?")[1]).get("q") ?? "";
+      return { total: 2, limit: 25, offset: 0, counts: {}, rows: q.toLowerCase().startsWith("haz")
+        ? [{ id: "c9", name: "Haz International Inc.", role: "vendor", city: "South Plainfield", state: "NJ", country: "US" }, { id: "x", name: "haz@x.com", role: null }] : [] };
+    }
+    if (path === "/api/v1/perfume/contacts/duplicates/merge-one") return { merged: 1 };
+    if (path.endsWith("/name")) return { changed: true, name: (opts!.body as { name: string }).name };
+    if (path.endsWith("/role")) return { changed: true, role: "vendor", vendor_type: null, customer_type: null };
+    throw new Error(`unexpected ${path}`);
+  });
+});
+const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeNoCompanyName onChanged={() => {}} /></ToastProvider></QueryClientProvider>);
+
+describe("Leads › No company name", () => {
+  it("typing a company on file offers it (never another email-named record) and Add merges the email into it", async () => {
+    mount();
+    expect(await screen.findByText("sonali@gmail.com")).toBeTruthy();
+    const box = screen.getByTestId("perfume-noname-company-n1");
+    fireEvent.focus(box); fireEvent.change(box, { target: { value: "Haz" } });
+    const opt = await screen.findByText("Haz International Inc.", {}, { timeout: 3000 });
+    expect(screen.queryByText("haz@x.com")).toBeNull();
+    fireEvent.mouseDown(opt); fireEvent.click(opt);
+    const add = await screen.findByTestId("perfume-noname-add-n1");
+    await waitFor(() => expect(add.textContent).toBe("Add to Haz International Inc."));
+    fireEvent.click(add);
+    await waitFor(() => expect(calls.some(([p, m, b]) => p === "/api/v1/perfume/contacts/duplicates/merge-one" && m === "POST"
+      && JSON.stringify(b) === JSON.stringify({ keep: "c9", ids: ["n1"] }))).toBe(true));
+  });
+  it("New company names this record and sets the role picked", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId("perfume-noname-new-n1"));
+    fireEvent.change(screen.getByTestId("perfume-noname-newname-n1"), { target: { value: "Scentz of Style LLC" } });
+    fireEvent.change(screen.getByTestId("perfume-noname-role-n1"), { target: { value: "vendor" } });
+    fireEvent.click(screen.getByTestId("perfume-noname-create-n1"));
+    await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/companies/n1/name")?.[2]).toEqual({ name: "Scentz of Style LLC" }));
+    await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/companies/n1/role")?.[2]).toEqual({ role: "vendor" }));
+  });
+});

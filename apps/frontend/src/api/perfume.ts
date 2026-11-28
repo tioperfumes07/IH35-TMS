@@ -1187,3 +1187,8 @@ export type PerfumeConcRow = { id: string; display_name: string; product_type: s
 export type PerfumeConcCheck = { total: number; counts: { proposed: number; conflict: number; none: number }; limit: number; offset: number; rows: PerfumeConcRow[] };
 export const getPerfumeConcCheck = (f: { product_type?: string; status?: string; q?: string; limit?: number; offset?: number }) =>
   apiRequest<PerfumeConcCheck>(`/api/v1/perfume/item-file/conc-check?${Object.entries(f).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&")}`);
+/** Owner 2026-11-28 16:40 CT: companies named only by an email — the owner types a company: an existing one takes the person, or he names it. */
+export type PerfumeNoNameRow = { id: string; name: string; role: "vendor" | "customer" | "both" | null; approved: boolean; first_contact_on: string | null;
+  last_email_on: string | null; city: string | null; country: string | null; person: string | null; email: string | null; phones: string[] | null;
+  found_in: string | null; how_started: string | null };
+export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: PerfumeNoNameRow[] }>("/api/v1/perfume/contacts/no-company-name");
