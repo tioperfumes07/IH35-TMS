@@ -96,4 +96,16 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Post
     // B itself is untouched as A's location.
     expect((await db.query(`SELECT phone, address, merged_into_id::text m FROM perfume.contact_companies WHERE id = $1`, [b])).rows[0]).toEqual({ phone: "+1 305 555 0200", address: "9 Other Rd", m: a });
   });
+
+  it("owner 16:58 CT: the duplicate's Google place moves to the company that stays (unique place id) — no 23505, history says from where", async () => {
+    const mk = async (name: string, place: string | null) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role, google_place_id) VALUES ($1, 'test', 'customer', $2) RETURNING id::text`, [name, place])).rows[0]!.id;
+    const keep = await mk("ZZ Kalli Trade BV", null);
+    const dup = await mk("ZZ Kalli Trade (distributor)", "zz-place-kalli");
+    expect(await mergeCompanies(db as never, TEST_OWNER_USER_ID, keep, [dup])).toBe(1);
+    expect((await db.query(`SELECT id::text, google_place_id FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) ORDER BY name`, [[keep, dup]])).rows)
+      .toEqual([{ id: dup, google_place_id: null }, { id: keep, google_place_id: "zz-place-kalli" }]);
+    const ev = (await db.query<{ detail: Record<string, unknown> }>(`SELECT detail FROM perfume.lead_events WHERE company_id = $1 AND action = 'merged_from'`, [keep])).rows[0]!;
+    expect(ev.detail).toMatchObject({ google_place_id: { from_company: dup, value: "zz-place-kalli" } });
+  });
 });

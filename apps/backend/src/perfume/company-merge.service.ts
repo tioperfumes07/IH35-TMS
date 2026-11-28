@@ -106,6 +106,15 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
     //   * notes are appended with the merged company's name; a website / address that differs is written into the notes too;
     //   * first contact = earliest, last email = latest; approved stays approved; vendor + customer → both.
     // The duplicate itself is kept untouched as a location (archived + merged_into_id).
+    // A Google place id is unique across companies: when it moves to the company that stays, the duplicate gives it up first
+    // (2026-11-28 owner 16:58 CT merge run: Kalli Trade → 23505 contact_companies_place_uq). It is written in the history row.
+    const place = (await c.query<{ k: string | null; d: string | null; from_id: string | null }>(
+      `SELECT (SELECT google_place_id FROM perfume.contact_companies WHERE id = $1::uuid) AS k,
+              x.google_place_id AS d, x.id::text AS from_id
+         FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT id, google_place_id FROM perfume.contact_companies
+               WHERE id = ANY($2::uuid[]) AND google_place_id IS NOT NULL ORDER BY created_at LIMIT 1) x ON true`, [keep, dupIds2])).rows[0]!;
+    const movedPlace = !place.k && place.d ? place.d : null;
+    if (movedPlace) await c.query(`UPDATE perfume.contact_companies SET google_place_id = NULL, updated_at = now() WHERE google_place_id = $1 AND id = ANY($2::uuid[])`, [movedPlace, dupIds2]);
     await c.query(
       `WITH d AS (SELECT * FROM perfume.contact_companies WHERE id = ANY($2::uuid[])),
             k0 AS (SELECT * FROM perfume.contact_companies WHERE id = $1::uuid),
@@ -139,7 +148,7 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
          linkedin = coalesce(nullif(k.linkedin, ''), (SELECT d.linkedin FROM d WHERE coalesce(d.linkedin, '') <> '' ORDER BY d.created_at LIMIT 1)),
          phone_intl = coalesce(nullif(k.phone_intl, ''), (SELECT d.phone_intl FROM d WHERE coalesce(d.phone_intl, '') <> '' ORDER BY d.created_at LIMIT 1)),
          maps_uri = coalesce(k.maps_uri, (SELECT d.maps_uri FROM d WHERE d.maps_uri IS NOT NULL ORDER BY d.created_at LIMIT 1)),
-         google_place_id = coalesce(k.google_place_id, (SELECT d.google_place_id FROM d WHERE d.google_place_id IS NOT NULL ORDER BY d.created_at LIMIT 1)),
+         google_place_id = coalesce(k.google_place_id, $4::text),
          region = coalesce(nullif(k.region, ''), (SELECT d.region FROM d WHERE coalesce(d.region, '') <> '' ORDER BY d.created_at LIMIT 1)),
          vendor_type = coalesce(nullif(k.vendor_type, ''), (SELECT d.vendor_type FROM d WHERE coalesce(d.vendor_type, '') <> '' ORDER BY d.created_at LIMIT 1)),
          customer_type = coalesce(nullif(k.customer_type, ''), (SELECT d.customer_type FROM d WHERE coalesce(d.customer_type, '') <> '' ORDER BY d.created_at LIMIT 1)),
@@ -163,14 +172,15 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
             AND (SELECT bool_or(x.role IN ('customer', 'both')) FROM perfume.contact_companies x WHERE x.id = ANY($3::uuid[])) THEN 'both'
            ELSE coalesce(k.role, (SELECT d.role FROM d WHERE d.role IS NOT NULL ORDER BY d.created_at LIMIT 1)) END,
          updated_at = now()
-       WHERE k.id = $1::uuid`, [keep, dupIds2, [keep, ...dupIds2]]);
+       WHERE k.id = $1::uuid`, [keep, dupIds2, [keep, ...dupIds2], movedPlace]);
     // The same person on both companies (a shared phone number, no conflicting email) becomes ONE person: every phone, every email,
     // name / title filled, email counts added; the other person row is archived with a history row — never deleted.
     await mergeSamePeople(c, uid, keep);
     await c.query(`UPDATE perfume.contact_companies SET archived_at = now(), merged_into_id = $1::uuid, merged_at = now(), updated_at = now() WHERE id = ANY($2::uuid[])`, [keep, dupIds2]);
     await logEvents(c, uid, [
       ...dups.map((m) => ({ entity: "company" as const, entity_id: m.id, company_id: keep, action: "merged_into", detail: { into: keep, name: keepName, city: m.city, ...(reason ? { reason } : {}) } })),
-      { entity: "company" as const, entity_id: keep, company_id: keep, action: "merged_from", detail: { companies: dupIds2.length, ids: dupIds2 } },
+      { entity: "company" as const, entity_id: keep, company_id: keep, action: "merged_from", detail: { companies: dupIds2.length, ids: dupIds2,
+        ...(movedPlace ? { google_place_id: { from_company: place.from_id, value: movedPlace } } : {}) } },
     ]);
   return dupIds2.length;
 }
