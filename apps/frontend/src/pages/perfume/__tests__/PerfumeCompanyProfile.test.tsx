@@ -22,6 +22,10 @@ beforeEach(() => {
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (path === "/api/v1/perfume/contacts/c1") return { company: { id: "c1", name: "Darielle", role: "both", customer_type: "Distributor", address: "100 Main St", city: "Miami", state: "FL", zip: "33101", country: "US", phone: "(305) 555-0100", website: "https://www.darielle.com/" }, people, origins: [] };
     if (path === "/api/v1/perfume/companies/c1/center") return { company: { id: "c1", name: "Darielle" }, notes: null, customer_ids: [], vendor_ids: [], open_ar_cents: 125000, open_ap_cents: 0, ar_aging: { current: 0, b1: 50000, b2: 0, b3: 0 }, ap_aging: { current: 0, b1: 0, b2: 0, b3: 0 }, quoted_cents: 0, ordered_cents: 0, bought_cents: 0, transactions: [], operating_company_id: "sx" };
+    if (path.startsWith("/api/v1/perfume/contact-picker?")) return {
+      people: [{ id: "p7", name: "Carlos Casas", title: null, email: null, phones: ["818 357 8773"], company_id: "c7", company: "Carlos Casas" }],
+      phone: [{ id: "pc1", name: "Zach Shifflett", company_text: "Acme Lux", phones: ["+1 954 572 7500"], emails: ["zach@acme-lux.com"], country: "USA", section: "USA", books: "iPhone", assigned_company_id: null, assigned_company: null }],
+      sections: [{ section: "USA", total: 477, assigned: 252 }] };
     if (opts?.method) { posts.push([path, opts.method, opts.body]); return path.endsWith("/name") ? { changed: true, name: "Darielle LLC" } : { person: { id: "p9" }, changed: [] }; }
     throw new Error(`not in this test: ${path}`);
   });
@@ -79,5 +83,22 @@ describe("company profile page", () => {
     await waitFor(() => expect(screen.getByTestId("perfume-profile-contactline").textContent).toContain("(607) 217-0777"));
     const t = screen.getByTestId("perfume-profile-contactline").textContent ?? "";
     expect(t.split("Johnson City").length - 1).toBe(1);
+  });
+  it("owner 15:12 CT: Add person searches people and phone contacts — a phone contact fills the form and is stamped; a person moves here", async () => {
+    mount();
+    await waitFor(() => expect(screen.getByTestId("perfume-profile-name").textContent).toBe("Darielle"));
+    fireEvent.click(screen.getByTestId("perfume-profile-tab-emails"));
+    fireEvent.click(await screen.findByTestId("perfume-profile-add-person"));
+    fireEvent.change(screen.getByTestId("perfume-person-finder-q"), { target: { value: "acme" } });
+    fireEvent.click(await screen.findByTestId("perfume-person-finder-phone-pc1"));
+    expect((screen.getByTestId("perfume-person-name") as HTMLInputElement).value).toBe("Zach Shifflett");
+    expect((screen.getByTestId("perfume-person-phones") as HTMLInputElement).value).toBe("+1 954 572 7500");
+    fireEvent.click(screen.getByTestId("perfume-person-save"));
+    await waitFor(() => expect(posts).toContainEqual(["/api/v1/perfume/companies/c1/people", "POST",
+      { name: "Zach Shifflett", title: null, email: "zach@acme-lux.com", other_emails: [], phones: ["+1 954 572 7500"], role: null, phone_contact_id: "pc1" }]));
+    fireEvent.click(await screen.findByTestId("perfume-profile-add-person"));
+    fireEvent.change(screen.getByTestId("perfume-person-finder-q"), { target: { value: "casas" } });
+    fireEvent.click(await screen.findByTestId("perfume-person-finder-person-p7"));
+    await waitFor(() => expect(posts).toContainEqual(["/api/v1/perfume/people/p7/move", "POST", { company_id: "c1" }]));
   });
 });

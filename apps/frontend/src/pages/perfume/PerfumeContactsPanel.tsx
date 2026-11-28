@@ -84,8 +84,13 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   useEffect(() => { if (selected) setTimeout(() => document.querySelector('[data-testid="perfume-contact-profile"]')?.scrollIntoView?.({ block: "start" }), 50); }, [selected]);
   const [picks, setPicks] = useState<PerfumeContactPicks>({});
   // Owner 2026-11-28 14:30 CT: Leads = not approved; Customers / Vendors = approved only (one record, it changes list when approved).
-  const stage: "lead" | "approved" = isLeads ? "lead" : "approved";
-  const list = useQuery({ queryKey: ["perfume", "contacts", stage, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, role, source, q, limit: 300, ...picks }) });
+  // Owner 2026-11-28 15:17 CT (approved 15:40): Leads splits into "My contacts" (his phones, emails, leaked lists, Kumar list) and
+  // "Research" (BBB, Google, Sección Amarilla, customs, LinkedIn, metro areas). 15:45 CT: deleted contacts go to their own "Deleted" tab.
+  const [section, setSection] = useState<"mine" | "research" | "all" | "deleted">("mine");
+  const stage: "lead" | "approved" | "deleted" = !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
+  const origin = isLeads && (section === "mine" || section === "research") ? section : undefined;
+  const isDeleted = stage === "deleted";
+  const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }) });
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
   const { pushToast } = useToast();
@@ -139,6 +144,11 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
       pushToast(`${res.sent_back.toLocaleString("en-US")} sent back to Leads${res.kept.length ? ` · ${res.kept.length} kept — ${res.kept.slice(0, 3).map((k) => `${k.name} (${k.reason})`).join(" · ")}` : ""}`, res.kept.length ? "info" : "success");
       setChecked([]); setAskSendBack(false); await list.refetch();
     } catch (e) { pushToast(userFacingApiError(e, "Not sent back"), "error"); } finally { setBusy(false); }
+  };
+  const putBack = async () => {
+    setBusy(true);
+    try { const r = await restorePerfumeContacts([...checked]); pushToast(`${r.restored.toLocaleString("en-US")} put back in Leads`, "success"); setChecked([]); await list.refetch(); }
+    catch (e) { pushToast(userFacingApiError(e, "Not put back"), "error"); } finally { setBusy(false); }
   };
   const undoDelete = async () => {
     if (!lastDeleted) return;
@@ -197,6 +207,19 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
       <PerfumeDupRecommendations onDone={() => void list.refetch()} />
 
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.contacts.contacts", "Contacts")}>
+        {isLeads ? (
+          <div className="flex flex-wrap items-center gap-0 border-b border-[#D8E0E8]" role="tablist" aria-label="Lead sections" data-testid="perfume-leads-sections">
+            {([["mine", "My contacts", c?.leads_mine, "Your phones, your emails, the leaked vendor lists and the Kumar list"],
+               ["research", "Research", c?.leads_research, "Found by research: BBB, Google, Sección Amarilla, customs import / export, LinkedIn, Miami / NJ / NY / CA"],
+               ["all", "All leads", c?.leads, "Both sections"],
+               ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]] as const).map(([k, label, count, hint]) => (
+              <button key={k} type="button" role="tab" aria-selected={section === k} title={hint} onClick={() => { setSection(k); setChecked([]); }} data-testid={`perfume-leads-section-${k}`}
+                className={`-mb-px h-[34px] border-b-2 px-3 text-xs ${section === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent bg-[var(--surface-unselected)] text-[#475569] hover:bg-[var(--surface-hover)]"}`}>
+                {label} {count == null ? "" : count.toLocaleString("en-US")}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {roleBtn("all", "All", c?.companies)}
           {roleBtn("vendor", "Vendors", c?.vendors)}
@@ -222,6 +245,14 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
           <input type="search" aria-label={tr("perfume.contacts.search_contacts", "Search contacts")} placeholder={`Search all ${n(c?.companies)} — company, person, email, phone, city`}
             className={`${ctl} min-w-[240px] flex-1`} value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-contacts-search" />
         </div>
+        {isDeleted ? (
+          <div className="flex flex-wrap items-center gap-2" data-testid="perfume-contacts-bulk">
+            <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!checked.length || busy} onClick={() => void putBack()} data-testid="perfume-contacts-putback">
+              {`Put back ${checked.length ? checked.length.toLocaleString("en-US") + " " : ""}selected`}
+            </Button>
+            <span className="text-xs text-[#64748B]">Deleted contacts stay here with their people and history; Put back returns them to Leads.</span>
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-2" data-testid="perfume-contacts-bulk">
           <Button type="button" variant="danger" className="h-[34px] px-3 text-xs" disabled={!checked.length || busy} onClick={() => setAskDelete(true)} data-testid="perfume-contacts-delete">
             {`Delete ${checked.length ? checked.length.toLocaleString("en-US") + " " : ""}selected`}
@@ -250,6 +281,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
             </span>
           ) : null}
         </div>
+        )}
         <ParityTable<PerfumeContactRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
           rows={list.data?.rows ?? []}
           rowKey={(r) => r.id}

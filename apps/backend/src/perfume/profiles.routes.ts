@@ -3,7 +3,8 @@
  */
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
-import { addPerson, CompanyPeopleError, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
+import { addPerson, CompanyPeopleError, movePerson, movePersonSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
+import { contactPicker, importPhoneContacts, phoneImportSchema, pickerQuery } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -87,6 +88,23 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const p = personSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", message: p.error.issues[0]?.message ?? "Invalid." });
     try { return await withCurrentUser(uid, (c) => updatePerson(c, uid, id.data, p.data)); } catch (e) { return peopleFail(reply, e); }
+  });
+  app.post("/api/v1/perfume/people/:id/move", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const p = movePersonSchema.safeParse(req.body ?? {}); if (!p.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => movePerson(c, uid, id.data, p.data.company_id)); } catch (e) { return peopleFail(reply, e); }
+  });
+  // Owner 2026-11-28 15:12 CT: one search box over every person on file + the phone contacts of both phones.
+  app.get("/api/v1/perfume/contact-picker", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = pickerQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, (c) => contactPicker(c, q.data));
+  });
+  app.post("/api/v1/perfume/phone-contacts/import", { bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = phoneImportSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.issues.slice(0, 3) });
+    return withCurrentUser(uid, (c) => importPhoneContacts(c, uid, b.data.rows));
   });
   app.post("/api/v1/perfume/people/:id/remove", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
