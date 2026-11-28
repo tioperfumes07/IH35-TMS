@@ -98,3 +98,27 @@ export async function movePerson(c: Q, uid: string, personId: string, companyId:
   }
   return { moved: r.from_company !== companyId };
 }
+
+/** Owner 2026-11-28 17:24 CT: assign one or several phone contacts to a company from the review tab — each becomes a person there
+ *  (name, phones, emails) and the phone contact is stamped with who it became. An email already held by a person elsewhere is left
+ *  off that person (reported) so the same email never sits on two companies; the phones still land. */
+export async function assignPhoneContacts(c: Q, uid: string, ids: string[], companyId: string) {
+  const pcs = (await c.query<{ id: string; name: string | null; phones: string[]; emails: string[] }>(
+    `SELECT id::text, name, phones, emails FROM perfume.phone_contacts
+      WHERE id = ANY($1::uuid[]) AND archived_at IS NULL AND assigned_person_id IS NULL ORDER BY name NULLS LAST`, [ids])).rows;
+  const added: string[] = [];
+  const emailKept: Array<{ name: string | null; email: string; at: string }> = [];
+  for (const pc of pcs) {
+    const emails = (pc.emails ?? []).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+    const free: string[] = [];
+    for (const e of emails) {
+      const held = await emailHolder(c, [e], null);
+      if (held) emailKept.push({ name: pc.name, email: e, at: held.company }); else free.push(e);
+    }
+    const phones = (pc.phones ?? []).filter((p) => p.trim().length >= 3).slice(0, 10);
+    if (!pc.name?.trim() && !free.length && !phones.length) continue;
+    await addPerson(c, uid, companyId, { name: pc.name, email: free[0] ?? null, other_emails: free.slice(1), phones, phone_contact_id: pc.id });
+    added.push(pc.id);
+  }
+  return { assigned: added.length, skipped: ids.length - added.length, email_kept: emailKept };
+}

@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { contactPicker, importPhoneContacts } from "./phone-contacts.service.js";
-import { addPerson, movePerson } from "./company-people.service.js";
+import { archivePhoneContacts, contactPicker, importPhoneContacts, restorePhoneContacts, reviewPhoneContacts } from "./phone-contacts.service.js";
+import { addPerson, assignPhoneContacts, movePerson } from "./company-people.service.js";
 import { contactCounts, listContacts, roleCountsInView } from "./contacts.service.js";
 import { deleteContacts } from "./contact-delete.service.js";
 
@@ -76,5 +76,35 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("phone contacts + lead se
     expect(await ids({ stage: "deleted" })).toEqual([research]);
     const after = await contactCounts(db as never);
     expect(after.deleted).toBe(before.deleted + 1);
+  });
+  it("owner 17:24 CT: review tab — unassigned list, delete (archive) / put back, assign several to a company (an email held elsewhere left off)", async () => {
+    const holder = await mk("ZZ Review Holder Co", "Master Database");
+    await db.query(`INSERT INTO perfume.contact_people (company_id, name, email) VALUES ($1::uuid, 'Held Person', 'held@zz-review.example')`, [holder]);
+    await importPhoneContacts(db as never, TEST_OWNER_USER_ID, [
+      { name: "ZZ Review One", company: "ZZ R", phones: ["+1 956 555 0901"], emails: [], country: "USA", section: "ZZ-REVIEW", why: null, books: null },
+      { name: "ZZ Review Two", company: null, phones: ["+52 81 5555 0902"], emails: ["held@zz-review.example", "two@zz-review.example"], country: "Mexico", section: "ZZ-REVIEW", why: null, books: null },
+      { name: "ZZ Review Junk", company: null, phones: ["+1 956 555 0903"], emails: [], country: "USA", section: "ZZ-REVIEW", why: null, books: null },
+    ]);
+    const list = await reviewPhoneContacts(db as never, { status: "unassigned", section: "ZZ-REVIEW", limit: 50, offset: 0 });
+    expect(list.total).toBe(3);
+    const id = (n: string) => list.rows.find((r: { name: string }) => r.name === n)!.id as string;
+    expect(await archivePhoneContacts(db as never, TEST_OWNER_USER_ID, [id("ZZ Review Junk")], "personal")).toEqual({ deleted: 1 });
+    expect((await reviewPhoneContacts(db as never, { status: "unassigned", section: "ZZ-REVIEW", limit: 50, offset: 0 })).total).toBe(2);
+    expect((await reviewPhoneContacts(db as never, { status: "deleted", section: "ZZ-REVIEW", limit: 50, offset: 0 })).rows[0]).toMatchObject({ name: "ZZ Review Junk", archive_reason: "personal" });
+    expect((await contactPicker(db as never, { q: "ZZ Review Junk", source: "phone" })).phone).toHaveLength(0); // never offered once deleted
+    expect(await restorePhoneContacts(db as never, [id("ZZ Review Junk")])).toEqual({ restored: 1 });
+    await archivePhoneContacts(db as never, TEST_OWNER_USER_ID, [id("ZZ Review Junk")]);
+
+    const target = await mk("ZZ Review Target Co", "Master Database");
+    const r = await assignPhoneContacts(db as never, TEST_OWNER_USER_ID, [id("ZZ Review One"), id("ZZ Review Two")], target);
+    expect(r).toMatchObject({ assigned: 2, skipped: 0, email_kept: [{ email: "held@zz-review.example", at: "ZZ Review Holder Co" }] });
+    const ppl = (await db.query(`SELECT name, email, other_emails, phones FROM perfume.contact_people WHERE company_id = $1 ORDER BY name`, [target])).rows;
+    expect(ppl).toEqual([
+      { name: "ZZ Review One", email: null, other_emails: [], phones: ["+1 956 555 0901"] },
+      { name: "ZZ Review Two", email: "two@zz-review.example", other_emails: [], phones: ["+52 81 5555 0902"] },
+    ]);
+    const after = await reviewPhoneContacts(db as never, { status: "assigned", section: "ZZ-REVIEW", limit: 50, offset: 0 });
+    expect(after.rows.map((x: { assigned_company: string }) => x.assigned_company)).toEqual(["ZZ Review Target Co", "ZZ Review Target Co"]);
+    expect((await reviewPhoneContacts(db as never, { status: "unassigned", section: "ZZ-REVIEW", limit: 50, offset: 0 })).total).toBe(0);
   });
 });
