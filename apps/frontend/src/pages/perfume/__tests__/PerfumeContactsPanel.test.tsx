@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (path.startsWith("/api/v1/perfume/contacts?")) { gets.push(path); return list; }
     if (path === "/api/v1/perfume/prospects/google-plan") return plan;
+    if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 0, rows: [] };
     if (opts?.method === "POST" && path === "/api/v1/perfume/contacts/import") {
       posts.push([path, opts.body]);
       const n = (opts.body as { records: unknown[] }).records.length;
