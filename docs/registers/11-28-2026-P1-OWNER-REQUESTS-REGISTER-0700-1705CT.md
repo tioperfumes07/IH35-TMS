@@ -41,3 +41,7 @@ Sources read: this session's transcript (owner messages 13:24–17:04 CT; the se
 - CC1: live read-only walk of Leads › No company name (row 17).
 - CC2: verify 20 mail fills against their evidence (row 16), read-only.
 - CC3: read-only list of the remaining similar-name customer pairs after row 18, for the owner.
+
+## Update 17:35 CT (append-only)
+- Row 16: mail pass applied — 48 companies filled; P1 reviewed every fill: 16 wrong values removed with a 'corrected' history row (links in emails taken as websites, phones from signed forms / wire slips / personal documents, a remittance box), 1 street cleaned. Extractor fixed: a website counts only on the sender's own domain; non-invoice PDFs give no letterhead data. Google pass for vendors with no address (#30108): 434 looked up, 50 matched (38 phones, 39 websites, 11 emails), 384 no business on Google with that name and place. Live 23:35 UTC: vendors 413 → 101 with address, 183 phone, 269 website; vendor + customer 213 → 138 / 135 / 137.
+- Row 18: DONE — 60 identical groups merged (74 records became locations of the company that stays; people, phones, history kept). #30109 fixed the merge's Google-place 23505 (Kalli Trade, As Xpress). Walgreens = 1 company with 40 locations, 94 people.
