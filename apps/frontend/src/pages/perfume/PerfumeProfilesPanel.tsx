@@ -19,8 +19,8 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  getPerfumeCompanyActivity, getPerfumeItemProfile, getPerfumeVendorProfile, listPerfumeContacts, listPerfumeVendors, perfumeItemLots, searchPerfumeItems, setPerfumeVendorCompany,
-  updatePerfumeItemFile, type PerfumeItemProfile, type PerfumeItemVendorLine, type PerfumeLot, type PerfumeOrderRow, type PerfumePoRow, type PerfumeQuoteRow, type PerfumeVendor, type PerfumeVendorProfile,
+  getPerfumeCompanyActivity, getPerfumeItemCostHistory, getPerfumeItemProfile, getPerfumeVendorProfile, listPerfumeContacts, listPerfumeVendors, perfumeItemLots, searchPerfumeItems, setPerfumeVendorCompany,
+  updatePerfumeItemFile, type PerfumeItemCostHistoryRow, type PerfumeItemProfile, type PerfumeItemVendorLine, type PerfumeLot, type PerfumeOrderRow, type PerfumePoRow, type PerfumeQuoteRow, type PerfumeVendor, type PerfumeVendorProfile,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { Badge, ctl, DASH, DocLink, ItemFinder, money, useOpenDoc, usDate } from "./perfumeDocParts";
@@ -33,12 +33,37 @@ import { CompanyNameCheck } from "./PerfumeCompanyNameCheck";
 import { ScentsxVendorLink } from "./ScentsxVendorLink";
 import { ScentsxBulkVendors } from "./ScentsxBulkVendors";
 import { CompanyRoleEditor } from "./PerfumeCompanyRole";
+import { apiRequest } from "../../api/client";
 
 const KIND_TEXT: Record<string, string> = { buy: "Supplier", sell: "Competitor", both: "Supplier + competitor", offer: "My offer list", inventory: "My inventory" };
 const METHOD_TEXT: Record<string, string> = { upc: "Barcode", sku: "Their code", alias: "Their words (remembered)", key: "Same name", name: "Same bottle, other spelling",
   new_item: "Made this item", confirmed: "Confirmed by me", loose_key: "Loose" };
 const QUOTE_TEXT: Record<string, string> = { draft: "Draft", sent: "Sent", accepted: "Accepted", rejected: "Rejected", expired: "Expired" };
 const ORDER_TEXT: Record<string, string> = { open: "Open", shipped: "Shipped", cancelled: "Cancelled" };
+
+/* ------------------------------------------------------------------ cost history table */
+
+function ItemCostHistoryTable({ itemId }: { itemId: string }) {
+  const q = useQuery({ queryKey: ["perfume", "item-cost-history", itemId], queryFn: () => getPerfumeItemCostHistory(itemId) });
+  return (
+    <ParityTable<PerfumeItemCostHistoryRow>
+      selectable cardTitle
+      title={tr("perfume.profiles.cost_history", "Cost history (vendor prices)")}
+      rows={q.data?.rows ?? []}
+      rowKey={(r) => `${r.vendor_id}-${r.date ?? ""}-${r.cost_cents}`}
+      loading={q.isLoading}
+      storageKey="perfume-item-cost-history-v1"
+      exportFilename="TIO item cost history"
+      exportExcel
+      emptyText={tr("perfume.profiles.cost_history_empty", "No vendor prices on file.")}
+      columns={[
+        { key: "date", sortable: true, label: "List date", cellClass: "text-right tabular-nums", render: (r) => r.date ? usDate(r.date) : DASH, exportValue: (r) => r.date ?? "" },
+        { key: "vendor", label: "Vendor", sortable: true, render: (r) => <DocLink tab="suppliers" id={r.vendor_id}>{r.vendor}</DocLink>, exportValue: (r) => r.vendor },
+        { key: "cost_cents", label: "Price", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.cost_cents), exportValue: (r) => r.cost_cents / 100 },
+        { key: "source", label: "Source", sortable: true, render: (r) => r.source === "price_list" ? "Price list" : r.source, exportValue: (r) => r.source },
+      ]} />
+  );
+}
 
 /* ------------------------------------------------------------------ the three document tables, shared */
 
@@ -87,6 +112,8 @@ export function PerfumeSupplierProfilesPanel() {
   const { openId, open } = useOpenDoc();
   const [, setParams] = useSearchParams();
   const vendors = useQuery({ queryKey: ["perfume", "vendors"], queryFn: listPerfumeVendors });
+  const links = useQuery({ queryKey: ["scentsx", "vendor-links", "all"], queryFn: () => apiRequest<{ links: { desk_id: string; voided_at: string | null }[] }>("/api/v1/scentsx/vendor-links") });
+  const linkedIds = useMemo(() => new Set((links.data?.links ?? []).filter((l) => !l.voided_at).map((l) => l.desk_id)), [links.data]);
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<string | null>(openId);
   const [picked, setPicked] = useState<string[]>([]);
@@ -121,6 +148,7 @@ export function PerfumeSupplierProfilesPanel() {
             { key: "short_name", label: "Short name", sortable: true, render: (v) => v.short_name ?? DASH },
             { key: "kind", label: "Kind", sortable: true, render: (v) => KIND_TEXT[v.kind] ?? v.kind, exportValue: (v) => KIND_TEXT[v.kind] ?? v.kind },
             { key: "contact", sortable: true, label: "Contact", render: (v) => v.contact ?? DASH },
+            { key: "scentsx_link", label: "ScentsX", sortable: false, render: (v) => v.kind === "buy" ? (linkedIds.has(v.id) ? <span className="text-[#16A34A] text-xs font-medium">Linked</span> : <button type="button" className="text-[11px] text-[#1B6EBF] underline" onClick={(e) => { e.stopPropagation(); open("suppliers", v.id); window.scrollTo({ top: 0 }); }}>{tr("perfume.profiles.not_scentsx_vendor", "Not a ScentsX vendor yet → Link")}</button>) : DASH, exportValue: (v) => v.kind === "buy" ? (linkedIds.has(v.id) ? "Linked" : "Not a ScentsX vendor yet") : "" },
           ]} />
       </section>
     </div>
@@ -311,6 +339,8 @@ function ItemProfile({ id }: { id: string }) {
           { key: "vendor", sortable: true, label: "Vendor", render: (l) => l.vendor ?? DASH, exportValue: (l) => l.vendor ?? "" },
           { key: "po_number", label: "PO", render: (l) => (l.po_id && l.po_number ? <DocLink tab="purchases" id={l.po_id}>{l.po_number}</DocLink> : DASH), exportValue: (l) => l.po_number ?? "" },
         ]} />
+
+      <ItemCostHistoryTable itemId={id} />
       <QuotesTable rows={p.quotes} storageKey="perfume-item-quotes-v1" />
       <OrdersTable rows={p.orders} storageKey="perfume-item-orders-v1" />
       <PosTable rows={p.purchase_orders} storageKey="perfume-item-pos-v1" />
