@@ -14,7 +14,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { emptyTally, importRecords, importRecordSchema } from "./contacts.import.js";
 import { googleKey, GoogleProspectsNotConfigured, PERFUME_PROSPECT_FIELD_MASK } from "./google-prospects.js";
 import {
-  batchPlan, batchRunning, contactCounts, contactFacets, FIRST_RUN_CITY, getContact, listContacts, listRuns, singleSearch, startBatch, stopBatch,
+  batchPlan, batchRunning, contactCounts, roleCountsInView, contactFacets, FIRST_RUN_CITY, getContact, listContacts, listRuns, singleSearch, startBatch, stopBatch,
 } from "./contacts.service.js";
 import { applyNameFixes, applyNameFixesSchema, previewNameFixes } from "./company-names.service.js";
 import { deleteContacts, deleteContactsSchema, restoreContacts } from "./contact-delete.service.js";
@@ -84,7 +84,7 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const q = listSchema.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "invalid_query", details: q.error.flatten() });
     const query = contactQueryFrom(q.data);
-    return withCurrentUser(uid, async (c) => ({ counts: await contactCounts(c), facets: await contactFacets(c, query), ...(await listContacts(c, query)) }));
+    return withCurrentUser(uid, async (c) => ({ counts: await contactCounts(c), in_view: await roleCountsInView(c, query), facets: await contactFacets(c, query), ...(await listContacts(c, query)) }));
   });
 
   // ROUND L.31 M18 E3 — salespeople, a customer's salesperson (with history), sales / commission by salesperson (read only).

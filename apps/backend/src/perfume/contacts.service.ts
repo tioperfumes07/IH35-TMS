@@ -65,6 +65,18 @@ export async function contactCounts(c: pg.PoolClient) {
   return { ...r.rows[0], ...p.rows[0] };
 }
 
+/** Owner 2026-11-28 16:15 CT (Leads showed "All 2,786" = every company): the role buttons count the list you are in —
+ *  same stage (lead / approved / deleted) and section (My contacts / Research), every other filter left out. */
+export async function roleCountsInView(c: pg.PoolClient, q: Pick<ContactListQuery, "stage" | "origin">) {
+  const { where, args } = contactWhere({ stage: q.stage, origin: q.origin });
+  const r = await c.query<{ all: number; vendor: number; customer: number; both: number; none: number }>(
+    `SELECT count(*)::int AS all, count(*) FILTER (WHERE co.role IN ('vendor', 'both'))::int AS vendor,
+            count(*) FILTER (WHERE co.role IN ('customer', 'both'))::int AS customer, count(*) FILTER (WHERE co.role = 'both')::int AS both,
+            count(*) FILTER (WHERE co.role IS NULL)::int AS none
+       FROM perfume.contact_companies co WHERE ${where.join(" AND ")}`, args);
+  return r.rows[0]!;
+}
+
 export function contactWhere(q: ContactListQuery): { where: string[]; args: unknown[] } {
   // Owner 2026-11-28 15:45 CT "add in another tab named deleted": the Deleted tab lists archived companies (restorable).
   const where: string[] = [q.stage === "deleted" ? "co.archived_at IS NOT NULL AND co.merged_into_id IS NULL" : "co.archived_at IS NULL"];

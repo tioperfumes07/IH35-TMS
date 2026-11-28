@@ -9,7 +9,7 @@ import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { contactPicker, importPhoneContacts } from "./phone-contacts.service.js";
 import { addPerson, movePerson } from "./company-people.service.js";
-import { contactCounts, listContacts } from "./contacts.service.js";
+import { contactCounts, listContacts, roleCountsInView } from "./contacts.service.js";
 import { deleteContacts } from "./contact-delete.service.js";
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("phone contacts + lead sections (real Postgres, rolled back)", () => {
@@ -66,6 +66,10 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("phone contacts + lead se
     expect(await ids({ stage: "lead", origin: "research" })).toEqual([research]);
     const before = await contactCounts(db as never);
     expect(before.leads_mine + before.leads_research).toBe(before.leads);
+    const mineView = await roleCountsInView(db as never, { stage: "lead", origin: "mine" });
+    const resView = await roleCountsInView(db as never, { stage: "lead", origin: "research" });
+    expect(mineView.all).toBe(before.leads_mine); // the role buttons count the list you are in
+    expect(mineView.all + resView.all).toBe(before.leads);
 
     await deleteContacts(db as never, TEST_OWNER_USER_ID, [research]);
     expect(await ids({ stage: "lead" })).toEqual([mine]);

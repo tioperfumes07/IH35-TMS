@@ -221,11 +221,12 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          {roleBtn("all", "All", c?.companies)}
-          {roleBtn("vendor", "Vendors", c?.vendors)}
-          {roleBtn("customer", "Customers", c?.customers)}
-          {roleBtn("both", "Vendor + customer", c?.both)}
-          {roleBtn("none", "Not classified", c?.unclassified)}
+          {/* Counts of the list you are in (stage + section), not every company on file. */}
+          {roleBtn("all", "All", list.data?.in_view?.all ?? c?.companies)}
+          {roleBtn("vendor", "Vendors", list.data?.in_view?.vendor ?? c?.vendors)}
+          {roleBtn("customer", "Customers", list.data?.in_view?.customer ?? c?.customers)}
+          {roleBtn("both", "Vendor + customer", list.data?.in_view?.both ?? c?.both)}
+          {roleBtn("none", "Not classified", list.data?.in_view?.none ?? c?.unclassified)}
           {CONTACT_FILTERS.map((f) => (
             <MultiSelectDropdown
               key={f.facet}
@@ -242,7 +243,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-contacts-clear"
               onClick={() => { setPicks({}); setSource(""); }}>{tr("perfume.contacts.clear", "Clear filters")}</Button>
           ) : null}
-          <input type="search" aria-label={tr("perfume.contacts.search_contacts", "Search contacts")} placeholder={`Search all ${n(c?.companies)} — company, person, email, phone, city`}
+          <input type="search" aria-label={tr("perfume.contacts.search_contacts", "Search contacts")} placeholder={`Search ${n(list.data?.in_view?.all ?? c?.companies)} — company, person, email, phone, city`}
             className={`${ctl} min-w-[240px] flex-1`} value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-contacts-search" />
         </div>
         {isDeleted ? (
