@@ -1136,7 +1136,8 @@
     "202617320100",
     "202617330100",
     "202617340100",
-    "202617350100"
+    "202617350100",
+    "202617360100"
   ],
   "202616330100": {
     "claimed_at": "2026-11-03",
@@ -1462,5 +1463,6 @@
   "202617320100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME lead approval: perfume.contact_companies approved_at / approved_by — a lead shows as a customer or vendor only once approved (owner 2026-11-28 14:30 CT); backfill = companies with business on file"},
   "202617330100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME company Relationship and Business type as multi-value lists (relationships[] / business_types[]) kept in step with main_category / segment by trigger — owner 2026-11-28 14:58 CT"},
   "202617340100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME phone contacts: perfume.phone_contacts — every contact from the owner's two phones (2,510 rows, by section), picked from a search box to add a person to a company; assigned_person_id links it — owner 2026-11-28 15:12 CT"},
-  "202617350100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME company merge keeps every phone: contact_companies.other_phones text[] — owner 2026-11-28 16:47 CT"}
+  "202617350100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME company merge keeps every phone: contact_companies.other_phones text[] — owner 2026-11-28 16:47 CT"},
+  "202617360100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME phone contacts review: phone_contacts.archived_at / archived_by / archive_reason — select one or several and delete (archive) the ones that do not belong; owner 2026-11-28 17:24 CT"}
 }
