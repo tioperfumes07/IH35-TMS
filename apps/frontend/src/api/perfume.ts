@@ -898,7 +898,8 @@ type PerfumeAging = { current: number; b1: number; b2: number; b3: number; total
 export type PerfumeHistoryTxnRow = { period_start: string; period_kind: string; invoices: number | null; amount_cents: number; currency: string; source: string };
 export type PerfumeCompanyCenter = { company: { id: string; name: string } & Record<string, unknown>; notes: string | null; customer_ids: string[]; vendor_ids: string[];
   open_ar_cents: number; open_ap_cents: number; ar_aging: PerfumeAging; ap_aging: PerfumeAging; quoted_cents: number; ordered_cents: number; bought_cents: number;
-  transactions: PerfumeCenterTxn[]; history_rows: PerfumeHistoryTxnRow[]; operating_company_id: string; scentsx_books_since: string | null };
+  transactions: PerfumeCenterTxn[]; history_rows: PerfumeHistoryTxnRow[]; operating_company_id: string; scentsx_books_since: string | null;
+  last_order_date: string | null; last_list_date: string | null; compliance_missing: number };
 export const getPerfumeCompanyCenter = (companyId: string) => apiRequest<PerfumeCompanyCenter>(`/api/v1/perfume/companies/${companyId}/center`);
 export const savePerfumeCompanyNotes = (companyId: string, notes: string | null) =>
   apiRequest<{ updated: number }>(`/api/v1/perfume/companies/${companyId}/notes`, { method: "PUT", body: { notes } });
@@ -1380,3 +1381,24 @@ export type PerfumeUnassignedSuggestRow = {
 };
 export const getPerfumeUnassignedSuggest = (field: "name" | "email" | "phone", q: string, limit = 20) =>
   apiRequest<PerfumeUnassignedSuggestRow[]>(`/api/v1/perfume/contacts/unassigned-suggest?field=${field}&q=${encodeURIComponent(q)}&limit=${limit}`);
+
+/** L.57.3 — Catalogs home */
+export type PerfumeCatalogsHome = {
+  as_of: string;
+  kpis: { total_values: number; total_archived: number; total_kinds: number; total_duplicates: number; person_titles: number; person_titles_unlinked: number; title_departments: number; divisions: number };
+  by_kind: Array<{ kind: string; total: number; archived: number; duplicates: number }>;
+  duplicate_details: Array<{ kind: string; value: string; count: number }>;
+  divisions: Array<{ division: string; people: number }>;
+};
+export const getPerfumeCatalogsHome = () => apiRequest<PerfumeCatalogsHome>("/api/v1/perfume/catalogs/home");
+
+/** L.57.3 — Mail lists home */
+export type PerfumeMailHome = {
+  as_of: string;
+  kpis: { total_7d: number; total_30d: number; total_all: number; pending_7d: number; pending_30d: number; imported_7d: number; imported_30d: number; ignored_7d: number; unmatched_7d: number; accounts_connected: number; accounts_total: number };
+  by_vendor: Array<{ vendor_id: string | null; vendor_name: string; lists: number; imported: number; pending: number }>;
+  by_week: Array<{ week: string; received: number; imported: number }>;
+  pending: Array<{ id: string; file_name: string; sender: string; received_at: string; vendor_name: string | null }>;
+  accounts: Array<{ email: string; status: string; last_checked_at: string | null; can_send: boolean }>;
+};
+export const getPerfumeMailHome = () => apiRequest<PerfumeMailHome>("/api/v1/perfume/mail/home");

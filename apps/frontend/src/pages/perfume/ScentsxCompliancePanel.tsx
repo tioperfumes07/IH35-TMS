@@ -25,6 +25,7 @@ import {
   type ScentsxComplianceDesk, getScentsxAmlDeclarations,
 } from "../../api/scentsx";
 import { downloadAmlTemplate } from "./amlTemplate";
+import { ScentsxComplianceHome } from "./ScentsxComplianceHome";
 import { tr } from "./perfumeI18n";
 import { ScentsxKycBlock } from "./ScentsxKycBlock";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -89,7 +90,7 @@ export function ScentsxCompliancePanel() {
   const { pushToast } = useToast();
   const desk = useQuery({ queryKey: ["scentsx", "compliance"], queryFn: getScentsxCompliance });
   const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
-  const amlDesk = useQuery({ queryKey: ["scentsx", "aml-desk"], queryFn: getScentsxAmlDeclarations, enabled: compTab === "home" || compTab === "aml" });
+
   // Notes for the three non-void actions (suspicious reason, BSA confirmation, alert review). A VOID goes through VoidReasonModal.
   const [noteFor, setNoteFor] = useState<{ id: string; action: "suspicious" | "filed" | "review" } | null>(null);
   const [note, setNote] = useState("");
@@ -141,43 +142,7 @@ export function ScentsxCompliancePanel() {
       </nav>
 
       {compTab === "home" ? (
-        <div className="space-y-3" data-testid="scentsx-compliance-home">
-          <div className="text-card-title">AML declarations</div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {(() => {
-              const today = new Date().toISOString().slice(0, 10);
-              const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
-              const all = (amlDesk.data?.declarations ?? []) as Array<{ expires_on: string; voided_at: string | null }>;
-              const live = all.filter((r) => !r.voided_at);
-              const expired = live.filter((r) => r.expires_on < today).length;
-              const expiring = live.filter((r) => r.expires_on >= today && r.expires_on <= soon).length;
-              return <>
-                <KpiCard label="Active" number={amlDesk.isLoading ? "…" : String(live.length)} onClick={() => setCompTab("aml")} />
-                <KpiCard label="Expired" number={amlDesk.isLoading ? "…" : String(expired)} onClick={() => setCompTab("aml")} />
-                <KpiCard label="Expiring ≤ 60 days" number={amlDesk.isLoading ? "…" : String(expiring)} onClick={() => setCompTab("aml")} />
-                <KpiCard label="Total on file" number={amlDesk.isLoading ? "…" : String(all.length)} onClick={() => setCompTab("aml")} />
-              </>;
-            })()}
-          </div>
-          <div className="text-card-title">Cash &amp; Form 8300</div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <KpiCard label="Form 8300 to file" number={String((d?.cases ?? []).filter((c) => c.status === "open").length)} onClick={() => setCompTab("cash")} />
-            <KpiCard label="Past due" number={String((d?.cases ?? []).filter((c) => c.status === "open" && c.overdue).length)} onClick={() => setCompTab("cash")} />
-            <KpiCard label="Structuring alerts" number={String((d?.alerts ?? []).filter((a) => !a.reviewed_at).length)} onClick={() => setCompTab("cash")} />
-            <KpiCard label="Cash payments not logged" number={String(d?.unlogged_cash_payments?.length ?? 0)} onClick={() => setCompTab("cash")} />
-          </div>
-          <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs text-[#64748B]">
-            <div className="text-card-title mb-1">About ScentsX compliance</div>
-            <ul className="list-disc list-inside space-y-1">
-              <li>KYC &amp; tax forms — RFC, CURP, passport, visa, EIN, W-9/W-8, Constancia Fiscal</li>
-              <li>AML declarations — every customer and vendor signs "no association with money laundering" · <button type="button" className="underline text-[#1B2333]" onClick={() => downloadAmlTemplate()}>↓ Blank template (EN/ES)</button></li>
-              <li>Pagarés — promissory notes held as security</li>
-              <li>Cash &amp; Form 8300 — log every cash receipt, file when over the threshold, review structuring alerts</li>
-              <li>FinCEN 105 — Mexico payers declare and file when carrying currency across the border</li>
-              <li>Sanctions / OFAC — screen every party against the SDN list</li>
-            </ul>
-          </div>
-        </div>
+        <ScentsxComplianceHome setTab={(t) => setCompTab(t as ComplianceTab)} />
       ) : compTab === "kyc" ? (
         <KycDeskBlock companyId={co.data?.company.id ?? null} />
       ) : compTab === "taxforms" ? (
