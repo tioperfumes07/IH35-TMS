@@ -6,6 +6,7 @@
  *   · Select one or several → Assign to a company (type to search every company) — each becomes a person there; or Delete (archived,
  *     restorable from Deleted with "Put back"). Confirmed in the page, never a browser dialog.
  */
+import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -126,8 +127,8 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
         </Modal>
       ) : null}
       {askAssign ? <AssignModal count={checked.length} busy={busy} onClose={() => setAskAssign(false)}
-        onAssign={(companyId, companyName) => { setAskAssign(false); void act(async () => {
-          const r = await assignPerfumePhoneContacts([...checked], companyId);
+        onAssign={(companyId, companyName, as) => { setAskAssign(false); void act(async () => {
+          const r = await assignPerfumePhoneContacts([...checked], companyId, as);
           const kept = r.email_kept.length ? ` · ${r.email_kept.length} email(s) already belong to another company and were left off (${r.email_kept.slice(0, 2).map((k) => `${k.email} at ${k.at}`).join(", ")})` : "";
           return `${r.assigned.toLocaleString("en-US")} assigned to ${companyName}${kept}`;
         }); }} /> : null}
@@ -135,7 +136,8 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
   );
 }
 
-function AssignModal({ count, busy, onClose, onAssign }: { count: number; busy: boolean; onClose: () => void; onAssign: (companyId: string, name: string) => void }) {
+function AssignModal({ count, busy, onClose, onAssign }: { count: number; busy: boolean; onClose: () => void; onAssign: (companyId: string, name: string, as: AssignAs) => void }) {
+  const [as, setAs] = useState<AssignAs>({ title_id: null, division: null });
   const [text, setText] = useState("");
   const [deb, setDeb] = useState("");
   const [pick, setPick] = useState<string | null>(null);
@@ -150,9 +152,10 @@ function AssignModal({ count, busy, onClose, onAssign }: { count: number; busy: 
         <p>Each one becomes a person on the company you pick (name, phones, emails). An email that already belongs to someone at another company is left off and you are told.</p>
         <Combobox ariaLabel="Company" dataTestId="perfume-phone-review-company" value={pick} onChange={setPick} onSearch={setText} options={options}
           loading={found.isFetching} placeholder="Type a company on file…" allowClear clearCommittedOnEdit />
+        <div className="space-y-1"><div className="font-semibold text-[#334155]">At that company they are</div><AssignAsFields value={as} onChange={setAs} testId="perfume-phone-review-as" /></div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={onClose}>Cancel</Button>
-          <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!pick || busy} onClick={() => pick && onAssign(pick, picked?.label ?? "the company")} data-testid="perfume-phone-review-assign-confirm">
+          <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!pick || busy} onClick={() => pick && onAssign(pick, picked?.label ?? "the company", as)} data-testid="perfume-phone-review-assign-confirm">
             {picked ? `Assign to ${picked.label}` : "Assign"}
           </Button>
         </div>

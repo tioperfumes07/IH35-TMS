@@ -893,8 +893,8 @@ export const deletePerfumePhoneContacts = (ids: string[], reason?: string) =>
   apiRequest<{ deleted: number }>("/api/v1/perfume/phone-contacts/delete", { method: "POST", body: { ids, reason } });
 export const restorePerfumePhoneContacts = (ids: string[]) =>
   apiRequest<{ restored: number }>("/api/v1/perfume/phone-contacts/restore", { method: "POST", body: { ids } });
-export const assignPerfumePhoneContacts = (ids: string[], companyId: string) =>
-  apiRequest<{ assigned: number; skipped: number; email_kept: Array<{ name: string | null; email: string; at: string }> }>("/api/v1/perfume/phone-contacts/assign", { method: "POST", body: { ids, company_id: companyId } });
+export const assignPerfumePhoneContacts = (ids: string[], companyId: string, as?: { title_id: string | null; division: string | null }) =>
+  apiRequest<{ assigned: number; skipped: number; email_kept: Array<{ name: string | null; email: string; at: string }> }>("/api/v1/perfume/phone-contacts/assign", { method: "POST", body: { ids, company_id: companyId, ...(as ?? {}) } });
 export const movePerfumePerson = (personId: string, companyId: string) =>
   apiRequest<{ moved: boolean }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}/move`, { method: "POST", body: { company_id: companyId } });
 export const removePerfumePerson = (personId: string, reason?: string) =>
@@ -1403,7 +1403,7 @@ export type PerfumeContactViewRow = {
 };
 export const getPerfumeContactsView = (only?: "leaked") =>
   apiRequest<{ counts: Record<"all" | PerfumeContactViewStatus, number>; rows: PerfumeContactViewRow[] }>(`/api/v1/perfume/contacts/view${only ? "?only=leaked" : ""}`);
-export const assignPerfumeContactsToCompany = (b: { ids: string[]; phone_card_ids: string[]; company_id: string }) =>
+export const assignPerfumeContactsToCompany = (b: { ids: string[]; phone_card_ids: string[]; company_id: string; title_id?: string | null; division?: string | null }) =>
   apiRequest<{ company: string; merged_records: number; moved: number; already_there: number; not_live: number; phone_cards: { assigned: number } | null }>(
     "/api/v1/perfume/contacts/people/assign", { method: "POST", body: b });
 

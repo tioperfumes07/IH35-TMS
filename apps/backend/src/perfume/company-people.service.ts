@@ -136,7 +136,10 @@ export async function movePerson(c: Q, uid: string, personId: string, companyId:
 /** Owner 2026-11-28 17:24 CT: assign one or several phone contacts to a company from the review tab — each becomes a person there
  *  (name, phones, emails) and the phone contact is stamped with who it became. An email already held by a person elsewhere is left
  *  off that person (reported) so the same email never sits on two companies; the phones still land. */
-export async function assignPhoneContacts(c: Q, uid: string, ids: string[], companyId: string) {
+/** Owner 2026-11-29 14:45 CT: "when assigning a telephone to a person or company or email, we need to be able to assign that person,
+ *  as sales, or whatever" — the assign carries an optional catalog title and division for every person it creates or moves. */
+export type AssignAs = { title_id?: string | null; division?: string | null };
+export async function assignPhoneContacts(c: Q, uid: string, ids: string[], companyId: string, as: AssignAs = {}) {
   const pcs = (await c.query<{ id: string; name: string | null; phones: string[]; emails: string[] }>(
     `SELECT id::text, name, phones, emails FROM perfume.phone_contacts
       WHERE id = ANY($1::uuid[]) AND archived_at IS NULL AND assigned_person_id IS NULL ORDER BY name NULLS LAST`, [ids])).rows;
@@ -151,7 +154,8 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
     }
     const phones = (pc.phones ?? []).filter((p) => p.trim().length >= 3).slice(0, 10);
     if (!pc.name?.trim() && !free.length && !phones.length) continue;
-    await addPerson(c, uid, companyId, { name: pc.name, email: free[0] ?? null, other_emails: free.slice(1), phones, phone_contact_id: pc.id });
+    await addPerson(c, uid, companyId, { name: pc.name, email: free[0] ?? null, other_emails: free.slice(1), phones, phone_contact_id: pc.id,
+      ...(as.title_id ? { title_id: as.title_id } : {}), ...(as.division?.trim() ? { division: as.division.trim() } : {}) });
     added.push(pc.id);
   }
   return { assigned: added.length, skipped: ids.length - added.length, email_kept: emailKept };

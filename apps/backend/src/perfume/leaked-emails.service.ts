@@ -17,7 +17,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
 import { mergeCompanies } from "./company-merge.service.js";
-import { assignPhoneContacts, movePerson } from "./company-people.service.js";
+import { assignPhoneContacts, movePerson, updatePerson, type AssignAs } from "./company-people.service.js";
 
 export const LEAK_KINDS = ["Leaked email", "Shared list (Kumar)"] as const;
 export type LeakedStatus = "pending" | "lead" | "approved" | "removed";
@@ -63,9 +63,10 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
 }
 
 export const assignPeopleSchema = z.object({ ids: z.array(z.string().uuid()).max(500).default([]), phone_card_ids: z.array(z.string().uuid()).max(500).default([]),
-  company_id: z.string().uuid() }).refine((b) => b.ids.length + b.phone_card_ids.length > 0, { message: "pick at least one contact" });
+  company_id: z.string().uuid(), title_id: z.string().uuid().nullable().optional(), division: z.string().trim().max(60).nullable().optional() })
+  .refine((b) => b.ids.length + b.phone_card_ids.length > 0, { message: "pick at least one contact" });
 
-export async function assignPeopleToCompany(c: pg.PoolClient, uid: string, ids: string[], companyId: string, phoneCardIds: string[] = []) {
+export async function assignPeopleToCompany(c: pg.PoolClient, uid: string, ids: string[], companyId: string, phoneCardIds: string[] = [], as: AssignAs = {}) {
   const target = (await c.query<{ id: string; name: string }>(
     `SELECT id::text, name FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`, [companyId])).rows[0];
   if (!target) throw new Error("company_not_found");
@@ -93,7 +94,13 @@ export async function assignPeopleToCompany(c: pg.PoolClient, uid: string, ids: 
     moved += 1;
   }
   // Phone cards not on a company yet: the existing phone-contact assign (each becomes a person there).
-  const cards = phoneCardIds.length ? await assignPhoneContacts(c, uid, phoneCardIds, companyId) : null;
+  const cards = phoneCardIds.length ? await assignPhoneContacts(c, uid, phoneCardIds, companyId, as) : null;
+  // The title / division picked on the assign goes on every person now on this company (one history row each, through updatePerson).
+  if (as.title_id || as.division?.trim()) {
+    const onCo = (await c.query<{ id: string }>(
+      `SELECT id::text FROM perfume.contact_people WHERE company_id = $1::uuid AND archived_at IS NULL AND id = ANY($2::uuid[])`, [companyId, ids])).rows;
+    for (const x of onCo) await updatePerson(c, uid, x.id, { ...(as.title_id ? { title_id: as.title_id } : {}), ...(as.division?.trim() ? { division: as.division.trim() } : {}) } as never);
+  }
   await logEvent(c, uid, { entity: "company", entity_id: companyId, company_id: companyId, action: "people_assigned",
     detail: { people: ids.length, phone_cards: phoneCardIds.length, merged_records: merged, moved, already_there: already, via: "Leads › All contacts / Leaked emails" } });
   return { company: target.name, merged_records: merged, moved, already_there: already, not_live: ids.length - people.length, phone_cards: cards };

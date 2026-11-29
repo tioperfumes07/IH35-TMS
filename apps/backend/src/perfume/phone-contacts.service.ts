@@ -99,7 +99,8 @@ export const reviewQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(200), offset: z.coerce.number().int().min(0).default(0),
 });
 export const idsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(2000), reason: z.string().trim().max(300).optional() });
-export const assignSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500), company_id: z.string().uuid() });
+export const assignSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500), company_id: z.string().uuid(),
+  title_id: z.string().uuid().nullable().optional(), division: z.string().trim().max(60).nullable().optional() });
 
 /** Unassigned / assigned / deleted phone contacts, with the counts of each and of every section (the review tab's chips). */
 export async function reviewPhoneContacts(c: Q, f: z.infer<typeof reviewQuery>) {
