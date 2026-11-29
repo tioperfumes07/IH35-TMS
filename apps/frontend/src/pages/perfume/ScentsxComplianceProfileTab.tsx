@@ -16,12 +16,13 @@ import {
   getScentsxPartyKyc, addScentsxAmlDeclaration, voidScentsxAmlDeclaration, getScentsxCompany, listScentsxVendorLinks,
   type ScentsxAmlDecl,
 } from "../../api/scentsx";
+import { downloadAmlTemplate } from "./amlTemplate";
 import { ScentsxKycBlock } from "./ScentsxKycBlock";
 import type { PerfumeContactRole } from "../../api/perfume";
 
 const day = (iso: string | null) => (iso ? String(iso).slice(0, 10) : "—");
 
-function AmlSection({ contactId, vendorId, companyId }: { contactId?: string | null; vendorId?: string | null; companyId: string | null }) {
+function AmlSection({ contactId, vendorId, companyId, partyName }: { contactId?: string | null; vendorId?: string | null; companyId: string | null; partyName?: string }) {
   const { pushToast } = useToast();
   const qc = useQueryClient();
   const kind = contactId ? "customer" : "vendor";
@@ -78,9 +79,12 @@ function AmlSection({ contactId, vendorId, companyId }: { contactId?: string | n
 
   return (
     <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 space-y-2" data-testid="scentsx-aml-section">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="text-section-header">AML Declaration (No Association with Money Laundering)</div>
-        <span className={`text-xs font-semibold ${statusColor}`}>{amlStatus === "complete" ? "Active" : amlStatus === "expiring" ? `Expiring ${liveAml[0]!.expires_on}` : amlStatus === "expired" ? "Expired" : "None on file"}</span>
+        <div className="flex items-center gap-2">
+          <span className={`text-xs font-semibold ${statusColor}`}>{amlStatus === "complete" ? "Active" : amlStatus === "expiring" ? `Expiring ${liveAml[0]!.expires_on}` : amlStatus === "expired" ? "Expired" : "None on file"}</span>
+          <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => downloadAmlTemplate(partyName, contactId ? "customer" : "vendor")} title="Download blank EN/ES template to print and sign">↓ Template</Button>
+        </div>
       </div>
       {liveAml.length > 0 ? (
         <div className="space-y-1">
@@ -148,7 +152,7 @@ export function ComplianceTab({ contactId, role, name }: { contactId: string; ro
         <div className="space-y-3">
           <div className="text-section-header uppercase tracking-wide px-0.5">Customer compliance</div>
           <ScentsxKycBlock kind="customer" partyId={contactId} companyId={companyId} defaultName={name} />
-          <AmlSection contactId={contactId} companyId={companyId} />
+          <AmlSection contactId={contactId} companyId={companyId} partyName={name} />
         </div>
       ) : null}
       {isVendor ? (
@@ -157,7 +161,7 @@ export function ComplianceTab({ contactId, role, name }: { contactId: string; ro
           {liveVendor ? (
             <>
               <ScentsxKycBlock kind="vendor" partyId={contactId} companyId={companyId} defaultName={name} />
-              <AmlSection vendorId={contactId} companyId={companyId} />
+              <AmlSection vendorId={contactId} companyId={companyId} partyName={name} />
             </>
           ) : (
             <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs text-[#64748B]">

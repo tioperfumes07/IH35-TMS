@@ -4,8 +4,8 @@ import { PERFUME_MODULES, perfumeModuleOf } from "../perfumeModules";
 // Owner 2026-11-27 17:25 CT: one company record, shown as a Vendors center and a Customers center (QuickBooks).
 describe("perfume modules — Vendors and Customers centers on the one company record", () => {
   it("Vendors holds the vendor list, its price lists and payables; Customers holds customers, accounts, ranking, receivables", () => {
-    expect(PERFUME_MODULES.find((m) => m.id === "vendors")?.tabs).toEqual(["vendors", "suppliers", "payables", "vendorranking"]);
-    expect(PERFUME_MODULES.find((m) => m.id === "customers")?.tabs).toEqual(["customers", "accounts", "ranking", "salespeople", "receivables", "salesbymonth", "salesbyyear"]);
+    expect(PERFUME_MODULES.find((m) => m.id === "vendors")?.tabs).toEqual(["vendorshome", "vendors", "suppliers", "payables", "vendorranking"]);
+    expect(PERFUME_MODULES.find((m) => m.id === "customers")?.tabs).toEqual(["customershome", "customers", "accounts", "ranking", "salespeople", "receivables", "salesbymonth", "salesbyyear"]);
     expect(PERFUME_MODULES.find((m) => m.id === "leads")?.tabs).toEqual(["leadshome", "contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"]);
     expect(perfumeModuleOf("suppliers").id).toBe("vendors");
     expect(perfumeModuleOf("receivables").id).toBe("customers");
@@ -13,6 +13,21 @@ describe("perfume modules — Vendors and Customers centers on the one company r
   it("every tab sits in exactly one module", () => {
     const all = PERFUME_MODULES.flatMap((m) => m.tabs);
     expect(new Set(all).size).toBe(all.length);
+  });
+});
+
+// Owner 2026-11-28 21:37 CT: "every single module must follow the transp app format, a home page for each module".
+describe("perfume modules — Sales, Purchasing, Items have home tabs first", () => {
+  it("Sales first tab is saleshome", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "sales")?.tabs[0]).toBe("saleshome");
+  });
+  it("Purchasing first tab is purchasinghome and includes receiving", () => {
+    const ptabs = PERFUME_MODULES.find((m) => m.id === "purchasing")?.tabs ?? [];
+    expect(ptabs[0]).toBe("purchasinghome");
+    expect(ptabs).toContain("receiving");
+  });
+  it("Items first tab is itemshome", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "items")?.tabs[0]).toBe("itemshome");
   });
 });
 

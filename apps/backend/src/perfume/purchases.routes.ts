@@ -9,7 +9,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addPurchaseLine, archivePurchaseOrder, createPurchaseOrder, getPurchaseOrder, listPurchaseOrders, PO_STATUSES, PoInvalid, poLinePatchSchema, poLineSchema,
+  addPurchaseLine, archivePurchaseOrder, createPurchaseOrder, getPurchaseOrder, listPurchaseOrders, listReceiving, receivingXlsx, PO_STATUSES, PoInvalid, poLinePatchSchema, poLineSchema,
   PoNotFound, poSchema, purchaseOrderPdf, purchaseOrdersFromOrder, purchaseOrdersListXlsx, purchaseOrdersOfItem, purchaseOrdersOfOrder, purchaseOrdersOfVendor,
   purchaseOrderXlsx, receivePurchase, receiveSchema, removePurchaseLine, setPurchaseOrderStatus, updatePurchaseLine, updatePurchaseOrder,
   approvePurchase, poApprovalOverCents, setPoApprovalOverCents,
@@ -122,6 +122,20 @@ export async function registerPerfumePurchaseRoutes(app: FastifyInstance) {
     const p = z.object({ approval_over_cents: z.number().int().min(1).max(100_000_000_00).nullable() }).safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => setPoApprovalOverCents(c, uid, p.data.approval_over_cents)); } catch (e) { return fail(reply, e); }
+  });
+  const receivingQuery = z.object({ vendor_id: z.string().uuid().optional(), po_id: z.string().uuid().optional(), q: z.string().trim().max(100).optional() });
+  app.get("/api/v1/perfume/receiving", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = receivingQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, (c) => listReceiving(c, q.data));
+  });
+  app.get("/api/v1/perfume/receiving/export.xlsx", RL_FILE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = receivingQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    const f = await withCurrentUser(uid, (c) => receivingXlsx(c, q.data));
+    return reply.header("Content-Type", XLSX).header("Content-Disposition", cd(f.filename)).send(f.buffer);
   });
   app.post("/api/v1/perfume/purchase-orders/:id/archive", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
