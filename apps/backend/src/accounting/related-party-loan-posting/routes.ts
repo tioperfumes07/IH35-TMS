@@ -515,6 +515,67 @@ export async function registerRelatedPartyLoanRoutes(app: FastifyInstance) {
     }
   );
 
+  // ── FACILITY SCHEDULE — L.58.2 — read-only amortization schedule for all entries under a facility. ─────
+  app.get(
+    "/api/v1/accounting/related-party-loan-facilities/:id/schedule",
+    { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const authUser = currentAuthUser(req, reply);
+      if (!authUser) return reply;
+      const params = z.object({ id: z.string().uuid() }).safeParse(req.params ?? {});
+      if (!params.success) return validationError(reply, params.error);
+      const q = z.object({ operating_company_id: z.string().uuid() }).safeParse(req.query ?? {});
+      if (!q.success) return validationError(reply, q.error);
+
+      const rows = await withCompanyScope(authUser.uuid, q.data.operating_company_id, async (client) => {
+        const res = await client.query(
+          `SELECT e.id::text AS loan_id, e.entry_date::text, e.principal_cents AS advance_cents,
+                  e.interest_rate_bps, e.payment_frequency, e.payment_count,
+                  e.first_payment_date::text, e.interest_method,
+                  s.payment_number, s.due_date::text, s.payment_cents,
+                  s.principal_cents AS period_principal_cents,
+                  s.interest_cents AS period_interest_cents,
+                  s.remaining_balance_cents, s.posted
+             FROM accounting.related_party_loan_entries e
+             JOIN accounting.related_party_loan_schedule s
+               ON s.loan_id = e.id AND s.operating_company_id = e.operating_company_id AND s.is_active
+            WHERE e.facility_id = $1::uuid
+              AND e.operating_company_id = $2::uuid
+              AND e.deleted_at IS NULL
+              AND e.reversed_at IS NULL
+            ORDER BY e.entry_date, s.payment_number`,
+          [params.data.id, q.data.operating_company_id]
+        );
+        type SchedRow = {
+          loan_id: string; entry_date: string; advance_cents: string;
+          interest_rate_bps: number; payment_frequency: string | null; payment_count: number | null;
+          first_payment_date: string | null; interest_method: string;
+          payment_number: number; due_date: string; payment_cents: string;
+          period_principal_cents: string; period_interest_cents: string;
+          remaining_balance_cents: string; posted: boolean;
+        };
+        return (res.rows as SchedRow[]).map((r) => ({
+          loan_id: r.loan_id,
+          entry_date: r.entry_date,
+          advance_cents: Number(r.advance_cents),
+          interest_rate_bps: r.interest_rate_bps,
+          payment_frequency: r.payment_frequency,
+          payment_count: r.payment_count,
+          first_payment_date: r.first_payment_date,
+          interest_method: r.interest_method,
+          payment_number: r.payment_number,
+          due_date: r.due_date,
+          payment_cents: Number(r.payment_cents),
+          period_principal_cents: Number(r.period_principal_cents),
+          period_interest_cents: Number(r.period_interest_cents),
+          remaining_balance_cents: Number(r.remaining_balance_cents),
+          posted: r.posted,
+        }));
+      });
+      return { schedule: rows };
+    }
+  );
+
   // ── POST one party entry (443.59 a / c / d / e) through the shared JE writer. ──────────────────────────
   app.post(
     "/api/v1/accounting/related-party-loans/:id/post",
