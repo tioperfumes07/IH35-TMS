@@ -24,7 +24,7 @@ export const salesTaxQuery = z.object({
 export class ScentsxSalesTaxNotMapped extends Error {}
 export class ScentsxTaxRefused extends Error {}
 
-/** Texas 8.25% rate — owner confirmed 2026-11-29. */
+/** 8.25% = the Texas combined cap (6.25% state + up to 2% local). The rate is fixed here, not read from a tax-code catalog: ScentsX has no catalogs.tax_codes rows on prod (measured 2026-11-29). */
 export const TX_RATE_BPS = 825; // basis points (÷10000 = 8.25%)
 
 /**
@@ -43,6 +43,16 @@ export async function addTexasSalesTax(c: Q, uid: string, invoiceId: string) {
   if (!row) throw new ScentsxTaxRefused("Invoice not found in ScentsX");
   if (!["draft", "sent"].includes(row.status))
     throw new ScentsxTaxRefused(`Invoice is ${row.status} — sales tax can only be added to draft or sent invoices`);
+  // Once the invoice has posted to the GL the poster is idempotent per invoice and will not re-post, so a tax line added now
+  // would change the header (tax_cents) without a 2100 posting — the books and the sub-ledger would split. Refused.
+  const posted = await c.query(
+    `SELECT 1 FROM accounting.journal_entry_postings p JOIN accounting.journal_entries j ON j.id = p.journal_entry_uuid
+      WHERE p.operating_company_id = $1::uuid AND p.source_transaction_type = 'invoice' AND p.source_transaction_id = $2
+        AND j.status = 'posted' AND j.voided_at IS NULL LIMIT 1`,
+    [co, invoiceId]
+  );
+  if ((posted.rowCount ?? 0) > 0)
+    throw new ScentsxTaxRefused("Invoice is already posted to the books — void it and re-issue with tax");
   const existing = await c.query(
     `SELECT 1 FROM accounting.invoice_lines WHERE invoice_id = $1::uuid AND line_type = 'tax' AND soft_deleted_at IS NULL LIMIT 1`,
     [invoiceId]

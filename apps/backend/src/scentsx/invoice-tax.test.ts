@@ -93,6 +93,8 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("ScentsX invoice-tax: add
     await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now(), issue_date = $2::date WHERE id = $1::uuid`, [inv.id, day]);
     expect(await postInvoiceGlIfEnabled(db, co, inv.id, { userId: u })).toMatchObject({ posted: true });
     expect(await taxBalance() - beforeBalance).toBe(619);
+    // already posted → adding tax again is refused (the poster would not re-post; books and sub-ledger would split)
+    await expect(addTexasSalesTax(db, u, inv.id)).rejects.toBeInstanceOf(ScentsxTaxRefused);
 
     // resale cert → refused — contact_company_id FKs to perfume.contact_companies
     const certCo = (await db.query<{ id: string }>(

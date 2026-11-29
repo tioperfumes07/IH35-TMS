@@ -354,3 +354,7 @@ export async function downloadScentsxBudgetVsActualXlsx(id: string) {
   document.body.appendChild(a); a.click();
   window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
 }
+
+/** Add Texas sales tax (8.25% of the subtotal) to a ScentsX invoice not yet posted; refused with a resale certificate on file. */
+export const addScentsxTexasSalesTax = (invoiceId: string) =>
+  apiRequest<{ invoice_id: string; tax_cents: number; rate: string; subtotal_cents: number }>(`/api/v1/scentsx/invoices/${encodeURIComponent(invoiceId)}/add-texas-sales-tax`, { method: "POST", body: {} });
