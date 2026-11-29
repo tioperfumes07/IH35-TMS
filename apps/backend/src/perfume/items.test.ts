@@ -108,36 +108,20 @@ describeIntegration("item file + linkage (real Postgres, rolled back)", () => {
       ["ZZQ Offer", "ZZQ ALPHA EDP 100ML (M)", "upc"], ["ZZQ Offer", "ZZQ BRAVO EDP 100ML (M)", "item"], ["ZZQ PCA", "ZZQ ALPHA 3.4 EDP M", "upc"],
     ].sort());
   });
-  it("L.46.2: fillCodes includes inventory SKU; conflict blocks fill; both sources agree = fill", async () => {
-    // Three items: G (inventory-only code), H (conflict: offer code ≠ inventory code), I (codes agree across both)
-    // Using names that cannot collide with other test items in this shared transaction
-    const g = await item("GOLF-L46"), h = await item("HOTEL-L46"), ii = await item("INDIA-L46");
+  it("owner 19:19 CT: a TIO code is the company code (H360R) — never an HK item number, supplier number or the inventory SKU", async () => {
+    const g = await item("GOLF-L46"), h = await item("HOTEL-L46");
     const inv2 = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZQ INV2', 'inventory') RETURNING id`)).rows[0].id;
     const off2 = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZQ OFF2', 'offer') RETURNING id`)).rows[0].id;
     const invL2 = await list(inv2), offL2 = await list(off2);
-    // GOLF: only on inventory (sku = "INV-G1") — should fill from inventory
-    await line(invL2, 1, g, "INV-G1", null, "ZZQ GOLF EDP 100 ML", 3000);
-    // HOTEL: inventory says "INV-H1", offer says "OFF-H2" — conflict → not filled
-    await line(invL2, 2, h, "INV-H1", null, "ZZQ HOTEL EDP 100 ML", 3100);
-    await line(offL2, 1, h, "Z99999", null, "ZZQ HOTEL EDP 100ML", 4000, { 0: "Z99999", 2: "OFF-H2" });
-    // INDIA: inventory says "AGREE-I", offer says "AGREE-I" — same code from both → fill
-    await line(invL2, 3, ii, "AGREE-I", null, "ZZQ INDIA EDP 100 ML", 2800);
-    await line(offL2, 2, ii, "Z88888", null, "ZZQ INDIA EDP 100ML", 3800, { 0: "Z88888", 2: "AGREE-I" });
-
+    await line(invL2, 1, g, "109571", null, "ZZQ GOLF EDP 100 ML", 3000);                                          // HK item number on the inventory file
+    await line(offL2, 1, g, "108092", null, "ZZQ GOLF EDP 100ML", 4000, { 0: 108092, 2: 56014815 });               // HK number + supplier number
+    await line(offL2, 2, h, "108093", null, "ZZQ HOTEL EDP 100ML", 4000, { 0: 108093, 2: "h360r" });                // his company code
     const pv = await fillCodesPreview(db as never);
-    // GOLF and INDIA should be in will_fill; HOTEL is a conflict
-    expect(pv.sample.some((s) => s.item_id === g)).toBe(true);
-    expect(pv.sample.find((s) => s.item_id === g)?.code).toBe("INV-G1");
-    expect(pv.sample.some((s) => s.item_id === ii)).toBe(true);
-    expect(pv.sample.find((s) => s.item_id === ii)?.code).toBe("AGREE-I");
-    expect(pv.sample.some((s) => s.item_id === h)).toBe(false); // HOTEL is in conflicts
-    expect(pv.conflicts.some((c) => c.item_id === h)).toBe(true);
-    expect(pv.conflicts.find((c) => c.item_id === h)).toMatchObject({ code_a: "INV-H1", code_b: "OFF-H2" });
-
+    expect(pv.sample.some((s) => s.item_id === g)).toBe(false);
+    expect(pv.sample.find((s) => s.item_id === h)?.code).toBe("H360R");
     await fillCodesApply(db as never, TEST_OWNER_USER_ID);
-    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [g])).rows[0].internal_code).toBe("INV-G1");
-    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [ii])).rows[0].internal_code).toBe("AGREE-I");
-    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [h])).rows[0].internal_code).toBeNull(); // blocked by conflict
+    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [g])).rows[0].internal_code).toBeNull();
+    expect((await db.query(`SELECT internal_code FROM perfume.items WHERE id = $1`, [h])).rows[0].internal_code).toBe("H360R");
   });
   it("item attributes (model, type, category, description) save with history; bulk edit is all-or-nothing", async () => {
     const d = await item("DELTA"), e = await item("ECHO"), f = await item("FOXTROT");
