@@ -333,7 +333,7 @@ function CompanyPhoneContactsSection({ companyId }: { companyId: string }) {
   const rows = q.data?.rows ?? [];
   if (!q.isLoading && !rows.length) return null;
   return (
-    <ParityTable<Row> cardTitle title={`Phone contacts (${rows.length})`}
+    <ParityTable<Row> selectable cardTitle title={`Phone contacts (${rows.length})`}
       rows={rows} rowKey={(r) => r.id} loading={q.isLoading}
       storageKey="perfume-profile-phone-contacts-v1" exportFilename="Company phone contacts" exportExcel suppressToolbarSearch
       emptyText="No phone contacts assigned here yet."
@@ -354,7 +354,7 @@ function CompanyCampaignsTab({ companyId }: { companyId: string }) {
   const q = useQuery({ queryKey: ["perfume", "company-campaigns", companyId], queryFn: () => getPerfumeCompanyCampaigns(companyId) });
   const rows = q.data ?? [];
   return (
-    <ParityTable<Row> cardTitle title={`Campaigns sent to this company (${rows.length})`}
+    <ParityTable<Row> selectable cardTitle title={`Campaigns sent to this company (${rows.length})`}
       rows={rows} rowKey={(r) => r.campaign_id} loading={q.isLoading}
       storageKey="perfume-profile-campaigns-v1" exportFilename="Company campaigns" exportExcel suppressToolbarSearch
       emptyText="This company was not in any campaign send yet."
