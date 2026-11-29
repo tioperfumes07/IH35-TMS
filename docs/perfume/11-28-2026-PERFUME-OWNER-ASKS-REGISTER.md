@@ -47,3 +47,7 @@ FAST MERGE LAW — the 4-minute weekend method: targeted tests + the guards you 
 real migrated Postgres (this Mac: localhost:5432, a DB of your own, `DATABASE_URL=postgres://localhost:5432/<yours> npm run -s db:migrate`,
 never without that explicit local URL). Never a test / sample row on production.
 | 38 | 17:24 (P1) Leads tabs by source: Tel Contacts · TIO Emails · Leaked · Research | DONE (P1) | #30120 — origin=phone/email/leaked/research; approved companies in none |
+| 39 | 17:24 (row 35 follow-up) Items with no brand — 735 on my inventory (HK file has no brand column; NR / MO / CL / TF …) | DONE (screen) | #30127 Items › No brand: owner names the brand once per short form, remembered, history per item; never guessed |
+| 40 | 17:24 (row 35 follow-up) Inventory items missing size 341 · EDT/EDP 788 · gender 1,369 · UPC 2,853 | IN PROGRESS | CC2 L.48 — filled only where every matched vendor line agrees; owner applies |
+| 41 | 17:24 (row 22 wiring) ScentsX A/R aging negative after 18:00 CT (payment application dated in UTC) | DONE (ScentsX) + CC3 L.48 | #30130 payment's date rule; shared function's UTC void / unapply date → CC3 L.48 (docs/perfume/11-28-2026-FINDING-AR-AS-OF-DATES-IN-UTC.md) |
+| 42 | 17:24 (row 22 wiring) AR payment void / bank transfer reverse reasons typed inline | DONE | #30130 ScentsX void-reason catalog via VoidReasonModal (companyId = ScentsX, never the header company) |
