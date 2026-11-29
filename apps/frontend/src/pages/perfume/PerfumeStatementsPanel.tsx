@@ -35,11 +35,11 @@ const money = (c: number) => (c ? formatUsdCents(c) : DASH);
 type Report = "pl" | "bs" | "tb" | "cf" | "gl";
 const REPORTS: Array<[Report, string]> = [["pl", "Profit & Loss"], ["bs", "Balance Sheet"], ["tb", "Trial Balance"], ["cf", "Cash flow"], ["gl", "General ledger"]];
 
-export function PerfumeStatementsPanel() {
+export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport?: Report } = {}) {
   const { pushToast } = useToast();
   const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
   const id = co.data?.company.id ?? "";
-  const [report, setReport] = useState<Report>("pl");
+  const [report, setReport] = useState<Report>(initialReport);
   const [from, setFrom] = useState(yearStart());
   const [to, setTo] = useState(todayCT());
   const [basis, setBasis] = useState<AccountingBasis>("accrual");

@@ -45,7 +45,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   // L.40 CC-2: "reportshub" is the grouped-by-type Reports Hub; individual tabs kept for direct URL access.
   { id: "reports", label: "Inquiry & reports", Icon: FileSearch, tabs: ["reportshub", "iteminquiry", "salesinquiry", "pricebook", "invstatus", "famreport", "vendortiers"] },
   // Owner 2026-11-26 20:13 CT "Own company, same engine": ScentsX LLC's own books (chart, roles, balances).
-  { id: "books", label: "Books", Icon: Landmark, tabs: ["bookshome", "books", "statements", "journal", "banking", "expenses", "salestax", "assets", "loans", "periods"] },
+  { id: "books", label: "Books", Icon: Landmark, tabs: ["bookshome", "books", "gl", "statements", "journal", "banking", "expenses", "salestax", "assets", "loans", "periods"] },
   // Owner 2026-11-28 19:28 CT: "we are still missing compliance module". Cash & Form 8300 / FinCEN 105, OFAC sanctions screening and
   // KYC + tax forms already run (scentsx compliance engine) — they lived at the bottom of Books; now one module of their own.
   { id: "compliance", label: "Compliance", Icon: ShieldCheck, tabs: ["compliance"] },
