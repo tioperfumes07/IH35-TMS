@@ -13,6 +13,7 @@ const ACTION_TEXT: Record<string, string> = {
   matched: "Buyer matched", taken_off: "Buyer taken off", scheduled: "Scheduled", send_started: "Sending started", stopped: "Stopped",
   attachment_added: "File attached", attachment_removed: "File removed", edited_in_excel: "Changed in Excel", archived_in_excel: "Removed in Excel",
   archived_removed_check: "Removed (Removed-Check list)", added_from_upload: "Added from an upload", joined_from_upload: "Upload joined this contact",
+  campaign_sent: "Campaign sent",
 };
 const fmt = (v: unknown): string => (v == null || v === "" ? DASH : Array.isArray(v) ? v.join("; ") : typeof v === "object" ? JSON.stringify(v) : String(v));
 /** The changed fields in one line: "stage: offer_received → closed · customer type: Formal wholesale". */
