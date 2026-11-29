@@ -54,7 +54,7 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
   };
   const chip = (k: "all" | PerfumeContactViewStatus, label: string, n: number | undefined) => (
     <button key={k} type="button" onClick={() => { setStatus(k); setChecked([]); }} aria-pressed={status === k} data-testid={`perfume-cview-status-${k}`}
-      className={`h-[30px] rounded-sm border px-3 text-xs ${status === k ? "border-[#14314F] bg-[#14314F] font-semibold text-white" : "border-[#C6D1DC] bg-white text-[#1F2A44]"}`}>
+      className={`h-[30px] rounded-sm border px-3 text-xs ${status === k ? "border-[#14314F] bg-[#14314F] font-semibold text-white" : "border-[#C6D1DC] bg-[var(--surface-unselected)] text-[#1F2A44] hover:bg-[var(--surface-hover)]"}`}>
       {`${label} ${n == null ? "" : n.toLocaleString("en-US")}`}
     </button>
   );
