@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { apiRequest, resolveApiUrl } from "./client";
 
 /** SCENTSX — ScentsX LLC (TIO Perfumes) as its own company in the accounting engine. Amounts are integer cents. */
 export type ScentsxCompany = {
@@ -342,4 +342,15 @@ export const spreadScentsxBudgetEvenly = (id: string, account_id: string, annual
 export const getScentsxBudgetVsActual = (id: string) => apiRequest<{ report: ScentsxBudgetVsActual }>(`/api/v1/scentsx/budgets/${id}/vs-actual`);
 export type ScentsxBudgetYtdKpi = { budget_id: string; fiscal_year: number; budget_name: string; budget_ytd_cents: number; actual_ytd_cents: number; variance_ytd_cents: number; variance_pct: number | null };
 export const getScentsxBudgetYtdKpi = () => apiRequest<{ kpi: ScentsxBudgetYtdKpi | null }>("/api/v1/scentsx/budgets/ytd-kpi");
-export const downloadScentsxBudgetVsActualXlsx = (id: string) => `/api/v1/scentsx/budgets/${id}/vs-actual.xlsx`;
+/** Budget vs Actual workbook: fetched from the API host with the session cookie, then saved (a bare href would hit the app host). */
+export async function downloadScentsxBudgetVsActualXlsx(id: string) {
+  const res = await fetch(resolveApiUrl(`/api/v1/scentsx/budgets/${encodeURIComponent(id)}/vs-actual.xlsx`), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "ScentsX Budget vs Actual.xlsx";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+  document.body.appendChild(a); a.click();
+  window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
+}

@@ -275,6 +275,7 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
 
 /** Budget vs Actual comparison: month columns + YTD, $ variance + % variance. */
 function BudgetVsActualView({ budgetId }: { budgetId: string }) {
+  const { pushToast } = useToast();
   const q = useQuery({ queryKey: ["scentsx", "budget-vs-actual", budgetId], queryFn: () => getScentsxBudgetVsActual(budgetId) });
   const [month, setMonth] = useState<number | null>(null); // null = show all months
 
@@ -298,7 +299,7 @@ function BudgetVsActualView({ budgetId }: { budgetId: string }) {
             <option value="ytd">YTD</option>
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
-          <a href={downloadScentsxBudgetVsActualXlsx(budgetId)} download className="inline-flex h-[26px] items-center rounded border border-[#E5E7EB] bg-white px-2 text-xs text-[#374151] hover:bg-[#F9FAFB]" data-testid="bva-export-xlsx">Export Excel</a>
+          <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => { downloadScentsxBudgetVsActualXlsx(budgetId).catch((e) => pushToast(userFacingApiError(e, "Export failed"), "error")); }} data-testid="bva-export-xlsx">Export Excel</Button>
         </div>
       </div>
       <div className="overflow-x-auto">

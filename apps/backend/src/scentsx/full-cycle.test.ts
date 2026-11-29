@@ -52,7 +52,7 @@ import { recordCustomerPaymentInClientTx } from "../accounting/payment-writer.se
 import { invoiceSalesOrder } from "./sales-invoice.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
 import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
-import { budgetVsActual, copyFromActuals, upsertBudget, voidBudget } from "./budget.service.js";
+import { budgetVsActual, copyFromActuals, getBudgetYtdKpi, upsertBudget, voidBudget } from "./budget.service.js";
 import { createCreditMemoInClientTx } from "../accounting/credit-memo-create.service.js";
 import { createCustomerRefundInClientTx } from "../accounting/customer-refunds.service.js";
 import { createVendorCreditInClientTx } from "../accounting/vendor-credits.service.js";
@@ -384,6 +384,10 @@ describeIntegration("ScentsX full business cycle (real Postgres, rolled back)", 
     const bva2 = await budgetVsActual(db as never, budgetId);
     expect(bva2.rows.length).toBeGreaterThan(0);
     for (const r of bva2.rows) expect(r.variance_ytd).toBe(0);
+    // Books home KPI is NET INCOME (income − expense) from the same report: budget = actual after the copy, variance 0.
+    const kpi = await getBudgetYtdKpi(db as never);
+    expect(kpi?.budget_id).toBe(budgetId);
+    expect(kpi?.variance_ytd_cents).toBe(0);
     // Void frees the year: a new budget for the same fiscal year is a NEW row, not the voided one.
     await voidBudget(db as never, budgetId, "test void", TEST_OWNER_USER_ID);
     const again = await upsertBudget(db as never, { fiscal_year: new Date().getFullYear(), name: "Re-made", created_by: TEST_OWNER_USER_ID });

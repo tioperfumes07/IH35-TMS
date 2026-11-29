@@ -18,7 +18,7 @@ import { payablesAging, payablesQuery, ScentsxVendorNotOnBooks, vendorAccount } 
 import { inventoryTieOut } from "./inventory-tieout.service.js";
 import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
 import ExcelJS from "exceljs";
-import { budgetVsActual, copyFromActuals, getBudget, getBudgetYtdKpi, listBudgets, setBudgetLines, spreadEvenly, upsertBudget, voidBudget } from "./budget.service.js";
+import { budgetVsActual, copyFromActuals, getBudget, getBudgetYtdKpi, netIncomeSign, listBudgets, setBudgetLines, spreadEvenly, upsertBudget, voidBudget } from "./budget.service.js";
 import { accountMapSchema, itemAccountMap, itemPostingAccounts, setCategoryAccounts, setItemAccounts } from "./item-accounts.service.js";
 import { hasExportProof, hasResaleCertificate, partyStatus, screenParty } from "./sanctions.service.js";
 import { withCurrentUser } from "../auth/db.js";
@@ -390,7 +390,7 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
       { header: "Account #", width: 12 },
       { header: "Account Name", width: 36 },
       { header: "Type", width: 18 },
-      ...MONTHS.map((m) => ({ header: m, width: 13 })),
+      ...MONTHS.map((m) => ({ header: `Budget ${m}`, width: 13 })),
       { header: "Budget Total", width: 14 },
       { header: "Actual Total", width: 14 },
       { header: "Variance $", width: 14 },
@@ -403,29 +403,32 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     for (let i = 4; i <= 18; i++) ws.getColumn(i).numFmt = USD;
     ws.getColumn(19).numFmt = PCT;
 
-    for (const row of report.rows) {
-      ws.addRow([
-        row.account_number,
-        row.account_name,
-        row.account_type,
-        ...Array.from({ length: 12 }, (_, m) => row.budget_by_month[m]! / 100),
-        row.budget_ytd / 100,
-        row.actual_ytd / 100,
-        row.variance_ytd / 100,
-        row.variance_pct ?? "",
-      ]);
+    // QBO Budget vs. Actuals layout: one section per account type with its subtotal, then Net Income
+    // (income adds, expense subtracts). Revenue and expense are never summed together.
+    const TYPE_ORDER = ["Income", "OtherIncome", "CostOfGoodsSold", "Expense", "OtherExpense", "Asset", "Liability", "Equity"];
+    const pctOf = (v: number, b: number) => (b !== 0 ? Math.round((v / Math.abs(b)) * 10000) / 100 : "");
+    const sumRows = (rs: typeof report.rows, sign: (t: string) => number) => ({
+      months: Array.from({ length: 12 }, (_, m) => rs.reduce((s2, r) => s2 + sign(r.account_type) * r.budget_by_month[m]!, 0)),
+      budget: rs.reduce((s2, r) => s2 + sign(r.account_type) * r.budget_ytd, 0),
+      actual: rs.reduce((s2, r) => s2 + sign(r.account_type) * r.actual_ytd, 0),
+    });
+    const types = [...new Set(report.rows.map((r) => r.account_type))].sort((x, y) => { const rank = (t: string) => { const i = TYPE_ORDER.indexOf(t); return i < 0 ? 99 : i; }; return rank(x) - rank(y); });
+    for (const t of types) {
+      const rs = report.rows.filter((r) => r.account_type === t);
+      for (const row of rs) {
+        ws.addRow([
+          row.account_number, row.account_name, row.account_type,
+          ...Array.from({ length: 12 }, (_, m) => row.budget_by_month[m]! / 100),
+          row.budget_ytd / 100, row.actual_ytd / 100, row.variance_ytd / 100, row.variance_pct ?? "",
+        ]);
+      }
+      const t1 = sumRows(rs, () => 1);
+      const sub = ws.addRow(["", `Total ${t}`, "", ...t1.months.map((v) => v / 100), t1.budget / 100, t1.actual / 100, (t1.actual - t1.budget) / 100, pctOf(t1.actual - t1.budget, t1.budget)]);
+      sub.font = { bold: true, name: "Arial" };
     }
-
-    // Totals row
-    const totBudget = report.rows.reduce((s, r) => s + r.budget_ytd, 0);
-    const totActual = report.rows.reduce((s, r) => s + r.actual_ytd, 0);
-    const totVariance = totActual - totBudget;
-    const totPct = totBudget !== 0 ? Math.round((totVariance / totBudget) * 10000) / 100 : "";
-    const totMonths = Array.from({ length: 12 }, (_, m) =>
-      report.rows.reduce((s, r) => s + r.budget_by_month[m]!, 0) / 100
-    );
-    const totRow = ws.addRow(["", `Total — ${report.rows.length} accounts`, "", ...totMonths, totBudget / 100, totActual / 100, totVariance / 100, totPct]);
-    totRow.font = { bold: true, name: "Arial" };
+    const ni = sumRows(report.rows, (t) => netIncomeSign(t));
+    const niRow = ws.addRow(["", "Net Income", "", ...ni.months.map((v) => v / 100), ni.budget / 100, ni.actual / 100, (ni.actual - ni.budget) / 100, pctOf(ni.actual - ni.budget, ni.budget)]);
+    niRow.font = { bold: true, name: "Arial" };
 
     ws.getRow(1).font = { bold: true, name: "Arial" };
     ws.views = [{ state: "frozen", ySplit: 1 }];

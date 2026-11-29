@@ -34,7 +34,7 @@
 
 | Dimension | Proof |
 |-----------|-------|
-| MECHANICAL | 10 units arrive at PROOF-STORE; `SUM(qty)` from stock_moves = 10 |
+| MECHANICAL | 10 units arrive at PRF-STORE; `SUM(qty)` from stock_moves = 10 |
 | ECONOMIC | `unit_cost_cents = 1500` ($ 15.00/unit) on the receipt move |
 | FINANCIAL | `net("1200") = +15000` (Inventory Dr); `net("2050") = -15000` (GRNI Cr) |
 | TB | dr == cr after `postPendingStockMoves` |
@@ -78,7 +78,7 @@ Poster: `payBillInClientTx` → `BILL_PAYMENT_GL_POSTING_ENABLED`
 
 | Dimension | Proof |
 |-----------|-------|
-| MECHANICAL | 3 units leave PROOF-STORE; `stockQty(item, "PROOF-STORE") = 7` |
+| MECHANICAL | 3 units leave PRF-STORE; `stockQty(item, "PRF-STORE") = 7` |
 | ECONOMIC | Ship move cost = 3 × 1500 = 4500¢ at FIFO lot cost |
 | FINANCIAL | `net("5000") = +4500` (COGS Dr); `net("1200") = 10500` (Inv net: 15000 - 4500) |
 | TB | dr == cr after `postPendingStockMoves` |
@@ -91,9 +91,9 @@ Poster: `shipOrder` creates stock_move; `postPendingStockMoves` posts → `SCENT
 | Dimension | Proof |
 |-----------|-------|
 | MECHANICAL | No new stock moves |
-| FINANCIAL | `net("1100") = +8125` (A/R Dr: 7500 sale + 625 tax) |
+| FINANCIAL | `net("1100") = +7500` (A/R Dr: the $75.00 sale) |
 | FINANCIAL | `net("4000") = -7500` (Revenue Cr) |
-| FINANCIAL | `net("2100") = -625` (Sales Tax Payable Cr — 8.33% on $75) |
+| FINANCIAL | `net("2100") = 0` (untaxed sale — see LEAD correction below) |
 | TB | dr == cr |
 
 Poster: `postInvoiceGlIfEnabled` → `INVOICE_AR_GL_POSTING_ENABLED`; tax line `createInvoiceLineInClientTx(type="tax")` → posting-engine maps `tax` line to `sales_tax_payable` role
@@ -104,7 +104,7 @@ Poster: `postInvoiceGlIfEnabled` → `INVOICE_AR_GL_POSTING_ENABLED`; tax line `
 |-----------|-------|
 | MECHANICAL | No stock moves |
 | FINANCIAL | `net("1100") = 0` (A/R cleared Cr) |
-| FINANCIAL | `net("1000") = -6875` (Cash net: -15000 paid vendor + 8125 received from customer) |
+| FINANCIAL | `net("1000") = -7500` (Cash net: -15000 paid vendor + 7500 received from customer) |
 | TB | dr == cr |
 
 Poster: `recordCustomerPaymentInClientTx` → `CUSTOMER_PAYMENT_GL_POSTING_ENABLED`
@@ -127,3 +127,12 @@ No FINDING raised. Every sell + buy chain step that produces a stock move fires 
 
 `apps/backend/src/scentsx/sell-buy-chain-proof.test.ts`  
 Runs on CI only (`GITHUB_ACTIONS=true`), real Postgres, full ROLLBACK.
+
+## LEAD correction (2026-11-29 15:20 CT, landing)
+
+As handed in, this test failed at its first statement (`PROOF-STORE` breaks `perfume.locations` code rule `^[A-Z0-9-]{1,10}$`), so none of
+the steps above had run. LEAD fixed and ran it on real Postgres (passes):
+- location code `PRF-STORE`; the ship step returns `{ lines, cost_cents }` → asserted `cost_cents = 4500` (3 × $15.00 lot cost);
+- the tax step was invented: the invoice engine refuses a line coded to 2100 (`invoice_line_income_account_invalid`) — Texas tax is added
+  on the Invoices page (no resale certificate) and is not part of this proof; 8.25% of $75.00 is $6.19, not the $6.25 used;
+- added: after the whole chain every Books tie-out row (A/R, A/P, Inventory, Sales tax, Deposits, Loans) has difference 0.

@@ -27,12 +27,12 @@ import { loadSanctionsList, screenParty } from "./sanctions.service.js";
 import { fixtureFetcher } from "./__fixtures__/ofac-fixture.js";
 import { receivePurchase } from "../perfume/purchases.service.js";
 import { postPendingStockMoves } from "./stock-move-poster.service.js";
+import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
 import { billPurchaseOrder } from "./purchase-bill.service.js";
 import { payBillInClientTx } from "../accounting/bills.service.js";
 import { createQuote, addLine } from "../perfume/quotes.service.js";
 import { orderFromQuote, shipOrder } from "../perfume/orders.service.js";
 import { invoiceSalesOrder } from "./sales-invoice.service.js";
-import { createInvoiceLineInClientTx } from "../accounting/invoice-line-create.js";
 import { postInvoiceGlIfEnabled } from "../accounting/invoice-gl.service.js";
 import { recordCustomerPaymentInClientTx } from "../accounting/payment-writer.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
@@ -114,7 +114,7 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
     /* ── fixtures ──────────────────────────────────────────────────── */
     await db.query(
       `INSERT INTO perfume.locations (code, name, sort_order, active, kind, own)
-       VALUES ('PROOF-STORE', 'Proof Store', 970, true, 'store', true)
+       VALUES ('PRF-STORE', 'Proof Store', 970, true, 'store', true)
        ON CONFLICT (code) DO UPDATE SET active = true`);
 
     const itemId = (await db.query<{ id: string }>(
@@ -144,10 +144,10 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
         WHERE b.operating_company_id = $1::uuid AND a.account_number = '1000' AND b.deactivated_at IS NULL LIMIT 1`, [co])).rows[0]!.id;
 
     /* ── BUY CHAIN ──────────────────────────────────────────────────── */
-    // 10 units × $15.00 = $150.00 direct to PROOF-STORE (sell chain ships from here)
+    // 10 units × $15.00 = $150.00 direct to PRF-STORE (sell chain ships from here)
     const po = (await db.query<{ id: string }>(
       `INSERT INTO perfume.purchase_orders (vendor_id, location_code, terms)
-       VALUES ($1::uuid, 'PROOF-STORE', 'Net 30') RETURNING id::text`, [pVendor])).rows[0]!;
+       VALUES ($1::uuid, 'PRF-STORE', 'Net 30') RETURNING id::text`, [pVendor])).rows[0]!;
     const poLine = (await db.query<{ id: string }>(
       `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents)
        VALUES ($1::uuid, 1, $2::uuid, 'Proof Chain EDP 100ml', 10, 1500) RETURNING id::text`, [po.id, itemId])).rows[0]!.id;
@@ -156,12 +156,12 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
     await receivePurchase(db as never, u, po.id, {});
     await postPendingStockMoves(db, { userId: u, role: "Owner" });
 
-    // MECHANICAL: 10 units at PROOF-STORE
-    expect(await stockQty(itemId, "PROOF-STORE")).toBe(10);
+    // MECHANICAL: 10 units at PRF-STORE
+    expect(await stockQty(itemId, "PRF-STORE")).toBe(10);
     // ECONOMIC: lot unit_cost_cents = 1500 ($ 15.00)
     const lotCost = Number((await db.query<{ n: string }>(
       `SELECT unit_cost_cents::text n FROM perfume.stock_moves
-        WHERE item_id = $1::uuid AND location_code = 'PROOF-STORE' AND qty > 0
+        WHERE item_id = $1::uuid AND location_code = 'PRF-STORE' AND qty > 0
         ORDER BY moved_at LIMIT 1`, [itemId])).rows[0]!.n);
     expect(lotCost).toBe(1500);
     // FINANCIAL: inventory (1200) Dr +15000, GRNI (2050) Cr -15000
@@ -207,18 +207,18 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
     expect(await net("1100")).toBe(0);
     expect(await net("5000")).toBe(0);
 
-    // S3 — SHIP (3 units from PROOF-STORE; stock-move poster fires)
-    const shipResult = await shipOrder(db as pg.PoolClient, u, so.id, { location_code: "PROOF-STORE" });
-    expect(shipResult).toMatchObject({ lines: 1, units: 3 });
+    // S3 — SHIP (3 units from PRF-STORE; stock-move poster fires)
+    const shipResult = await shipOrder(db as pg.PoolClient, u, so.id, { location_code: "PRF-STORE" });
+    expect(shipResult).toMatchObject({ lines: 1, cost_cents: 4500 }); // ECONOMIC: 3 units × lot cost $15.00
     await postPendingStockMoves(db, { userId: u, role: "Owner" });
 
-    // MECHANICAL: PROOF-STORE qty drops to 7 (10 - 3 shipped)
-    expect(await stockQty(itemId, "PROOF-STORE")).toBe(7);
+    // MECHANICAL: PRF-STORE qty drops to 7 (10 - 3 shipped)
+    expect(await stockQty(itemId, "PRF-STORE")).toBe(7);
     // ECONOMIC: ship move cost = 3 × 1500 = 4500 (cost_cents at lot's FIFO cost)
     const shipCost = Number((await db.query<{ n: string }>(
       `SELECT ABS(SUM(qty * unit_cost_cents))::text n
          FROM perfume.stock_moves
-        WHERE item_id = $1::uuid AND location_code = 'PROOF-STORE' AND qty < 0`, [itemId])).rows[0]!.n);
+        WHERE item_id = $1::uuid AND location_code = 'PRF-STORE' AND qty < 0`, [itemId])).rows[0]!.n);
     expect(shipCost).toBe(4500);
     // FINANCIAL: COGS (5000) Dr +4500; Inventory (1200) Cr -4500 → net 1200 = 15000 - 4500 = 10500
     expect(await net("5000")).toBe(4500);
@@ -226,44 +226,36 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
     expect(await pendingMoves(itemId)).toBe(0);
     expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
 
-    // S4 — INVOICE from SO + sales tax line ($8.25 Texas tax on $75 = 619¢ rounded to 625¢)
+    // S4 — INVOICE from SO. Texas sales tax is not auto-added (resale certificate / export / owner adds it on the Invoices page);
+    // the invoice engine refuses a line coded to a liability account, so this chain proves the untaxed sale.
     const inv = await invoiceSalesOrder(db, u, so.id);
     expect(inv).toMatchObject({ lines: 1, units: 3 });
-    // Add a tax line (sales tax payable → account 2100)
-    const TAX_CENTS = 625;
-    await createInvoiceLineInClientTx(db, {
-      operatingCompanyId: co, invoiceId: inv.invoice_id,
-      line_type: "tax" as never, description: "Texas sales tax", quantity: 1, unit_amount_cents: TAX_CENTS,
-      account_id: await acct("2100"),
-    }, u);
     await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now() WHERE id = $1::uuid`, [inv.invoice_id]);
     await postInvoiceGlIfEnabled(db, co, inv.invoice_id, { userId: u });
-    // FINANCIAL: A/R (1100) Dr = sale + tax = 7500 + 625 = 8125
-    expect(await net("1100")).toBe(8125);
-    // Revenue (4000) Cr = -7500
+    // FINANCIAL: A/R (1100) Dr 7500; Revenue (4000) Cr 7500; Sales tax payable (2100) untouched
+    expect(await net("1100")).toBe(7500);
     expect(await net("4000")).toBe(-7500);
-    // Sales tax payable (2100) Cr = -625
-    expect(await net("2100")).toBe(-625);
+    expect(await net("2100")).toBe(0);
     expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
 
-    // S5 — CUSTOMER PAYMENT / DEPOSIT (full $81.25 to Operating Checking 1000)
+    // S5 — CUSTOMER PAYMENT / DEPOSIT (full $75.00 to Operating Checking 1000)
     const payment = await recordCustomerPaymentInClientTx(db, {
       row: {
         operating_company_id: co, customer_id: mCustomer, payment_method: "check",
-        payment_date: TODAY, reference: "PROOF-CHK-001", amount_cents: 8125,
+        payment_date: TODAY, reference: "PROOF-CHK-001", amount_cents: 7500,
         deposited_to_account_id: await acct("1000"), notes: null,
         created_by_user_id: u, is_sample_data: false,
       },
-      applications: [{ invoice_id: inv.invoice_id, amount_cents: 8125 }],
+      applications: [{ invoice_id: inv.invoice_id, amount_cents: 7500 }],
       validate_application: async () => null,
       skip_context: {},
       audit: { action: "accounting.payment.create", module: "accounting" },
       spine: { event_type: "payment.recorded" as never, entity_type: "payment" },
     } as never);
     expect(payment).toBeTruthy();
-    // FINANCIAL: A/R (1100) = 0 (cleared); Cash (1000) Dr: -15000 (paid vendor) + 8125 (received) = -6875
+    // FINANCIAL: A/R (1100) = 0 (cleared); Cash (1000): -15000 (paid vendor) + 7500 (received) = -7500
     expect(await net("1100")).toBe(0);
-    expect(await net("1000")).toBe(-6875);
+    expect(await net("1000")).toBe(-7500);
     expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
 
     /* ── GLOBAL ASSERTIONS ──────────────────────────────────────────── */
@@ -286,5 +278,9 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
 
     // No pending stock moves for this item (every move has a posted JE)
     expect(await pendingMoves(itemId)).toBe(0);
+
+    // Every Books tie-out row (A/R, A/P, Inventory, Sales tax, Deposits, Loans) ties after the whole chain
+    const tie = await allSubledgerTieOuts(db as never);
+    for (const r of tie.rows) expect({ key: r.key, diff: r.difference_cents }).toEqual({ key: r.key, diff: 0 });
   });
 });

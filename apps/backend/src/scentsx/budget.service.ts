@@ -218,57 +218,38 @@ export type BudgetYtdKpi = {
   variance_pct: number | null;
 };
 
-/** YTD budget vs actual totals for the current fiscal year's active budget — for the Books home KPI tile. */
+/** P&L sign for net income: income types add, expense types subtract, balance-sheet types are not in net income. */
+export function netIncomeSign(accountType: string): 1 | -1 | 0 {
+  if (accountType === "Income" || accountType === "OtherIncome") return 1;
+  if (accountType === "Expense" || accountType === "CostOfGoodsSold" || accountType === "OtherExpense") return -1;
+  return 0;
+}
+
+/**
+ * Books home KPI: NET INCOME budget vs actual, year to date (through the current month, Central time), for this year's live budget.
+ * QBO "Budget vs. Actuals" bottom line. Revenue and expense are never added together: income adds, expense subtracts,
+ * balance-sheet budget lines are left out of net income. Built from budgetVsActual so the tile and the report are one number.
+ */
 export async function getBudgetYtdKpi(c: Q): Promise<BudgetYtdKpi | null> {
   const co = await scopeToScentsx(c);
-  const yr = Number((await c.query<{ y: string }>(`SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'America/Chicago')::text y`)).rows[0]!.y);
+  const now = (await c.query<{ y: number; m: number }>(
+    `SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'America/Chicago')::int y, EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Chicago')::int m`)).rows[0]!;
   const hdr = await c.query<{ id: string; name: string }>(
     `SELECT id::text, name FROM scentsx.budgets WHERE operating_company_id = $1::uuid AND fiscal_year = $2 AND voided_at IS NULL LIMIT 1`,
-    [co, yr]
+    [co, now.y]
   );
   if (!hdr.rows[0]) return null;
   const { id: budget_id, name: budget_name } = hdr.rows[0];
-
-  const lines = await c.query<{ account_id: string; account_type: string; month: number; amount_cents: string }>(
-    `SELECT l.account_id::text, a.account_type, l.month, l.amount_cents::text
-       FROM scentsx.budget_lines l
-       JOIN catalogs.accounts a ON a.id = l.account_id
-      WHERE l.budget_id = $1::uuid`,
-    [budget_id]
-  );
-
-  const curMonth = Number((await c.query<{ m: string }>(`SELECT EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Chicago')::text m`)).rows[0]!.m);
-
-  let budget_ytd_cents = 0;
-  for (const l of lines.rows) {
-    if (l.month <= curMonth) budget_ytd_cents += Number(l.amount_cents);
+  const report = await budgetVsActual(c, budget_id);
+  let budget_ytd_cents = 0, actual_ytd_cents = 0;
+  for (const r of report.rows) {
+    const sign = netIncomeSign(r.account_type);
+    if (!sign) continue;
+    for (let i = 0; i < now.m; i++) { budget_ytd_cents += sign * r.budget_by_month[i]!; actual_ytd_cents += sign * r.actual_by_month[i]!; }
   }
-
-  const accountIds = [...new Set(lines.rows.map((l) => l.account_id))];
-  let actual_ytd_cents = 0;
-  if (accountIds.length) {
-    const actuals = await c.query<{ amount_cents: string }>(
-      `SELECT SUM(CASE
-                WHEN a.account_type IN ('Asset','Expense','CostOfGoodsSold','OtherExpense')
-                THEN CASE WHEN p.debit_or_credit = 'debit' THEN p.amount_cents ELSE -p.amount_cents END
-                ELSE CASE WHEN p.debit_or_credit = 'credit' THEN p.amount_cents ELSE -p.amount_cents END
-              END)::text AS amount_cents
-         FROM accounting.journal_entry_postings p
-         JOIN accounting.journal_entries j ON j.id = p.journal_entry_uuid
-         JOIN catalogs.accounts a ON a.id = p.account_id
-        WHERE j.operating_company_id = $1::uuid
-          AND j.status = 'posted' AND j.voided_at IS NULL
-          AND EXTRACT(YEAR FROM j.entry_date) = $2
-          AND EXTRACT(MONTH FROM j.entry_date) <= $3
-          AND p.account_id = ANY($4::uuid[])`,
-      [co, yr, curMonth, accountIds]
-    );
-    actual_ytd_cents = Number(actuals.rows[0]?.amount_cents ?? 0);
-  }
-
   const variance_ytd_cents = actual_ytd_cents - budget_ytd_cents;
-  const variance_pct = budget_ytd_cents !== 0 ? Math.round((variance_ytd_cents / budget_ytd_cents) * 10000) / 100 : null;
-  return { budget_id, fiscal_year: yr, budget_name, budget_ytd_cents, actual_ytd_cents, variance_ytd_cents, variance_pct };
+  const variance_pct = budget_ytd_cents !== 0 ? Math.round((variance_ytd_cents / Math.abs(budget_ytd_cents)) * 10000) / 100 : null;
+  return { budget_id, fiscal_year: now.y, budget_name, budget_ytd_cents, actual_ytd_cents, variance_ytd_cents, variance_pct };
 }
 
 /** Budget vs Actual comparison for the entire budget year. */

@@ -125,7 +125,7 @@ export function PerfumeBooksPanel() {
         <KpiCard label={tr("scentsx.books.kpi_vendors", "Vendors linked")} number={String(c?.vendors_linked ?? 0)} to="/perfume?tab=vendors" />
         {budgetKpi.data?.kpi ? (
           <KpiCard
-            label={tr("scentsx.books.kpi_budget", `FY${budgetKpi.data.kpi.fiscal_year} actual YTD`)}
+            label={tr("scentsx.books.kpi_budget", `FY${budgetKpi.data.kpi.fiscal_year} net income YTD · budget ${money(budgetKpi.data.kpi.budget_ytd_cents)}`)}
             number={money(budgetKpi.data.kpi.actual_ytd_cents)}
             to="/perfume?tab=budgets"
             data-testid="scentsx-books-kpi-budget"
