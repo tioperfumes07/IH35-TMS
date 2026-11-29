@@ -526,7 +526,7 @@ export function CustomerSalesImportCard({ onDone }: { onDone: () => void }) {
       )}
       {preview && !state && (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="rounded border border-[#D1FAE5] bg-[#F0FDF4] px-3 py-2">
+          <div className="border border-[#D1FAE5] bg-[#F0FDF4] px-3 py-2">
             <span className="font-semibold text-[#15803D]">{(preview.usaCount + preview.mxCount).toLocaleString("en-US")} companies to import</span>
             <span className="ml-2 text-[#64748B]">— {preview.usaCount.toLocaleString("en-US")} USA · {preview.mxCount.toLocaleString("en-US")} MX · role: customer · no balances</span>
           </div>
