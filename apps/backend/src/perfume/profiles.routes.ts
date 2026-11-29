@@ -9,6 +9,11 @@ import { deskHome } from "./desk-home.service.js";
 import { purchasingHome } from "./purchasing-home.service.js";
 import { itemsHome } from "./items-home.service.js";
 import { salesHome } from "./sales-home.service.js";
+import { customersHome } from "./customers-home.service.js";
+import { vendorsHome } from "./vendors-home.service.js";
+import { campaignsHome } from "./campaigns-home.service.js";
+import { tradersHome } from "./traders-home.service.js";
+import { showsHome } from "./shows-home.service.js";
 import { addPerson, addPersonTitle, addPersonTitleSchema, listPersonTitles, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
 import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -115,6 +120,27 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/sales/home", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => salesHome(c));
+  });
+  // L.55 — module homes (owner 2026-11-28 21:37 CT: "every single module must follow the transp app format, a home page for each module").
+  app.get("/api/v1/perfume/customers/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => customersHome(c));
+  });
+  app.get("/api/v1/perfume/vendors/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => vendorsHome(c));
+  });
+  app.get("/api/v1/perfume/campaigns/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => campaignsHome(c));
+  });
+  app.get("/api/v1/perfume/traders/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => tradersHome(c));
+  });
+  app.get("/api/v1/perfume/shows/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => showsHome(c));
   });
   // Owner 2026-11-28 21:58 CT: the person-title catalog + the divisions on file (Title and Division boxes).
   app.get("/api/v1/perfume/person-titles", RL_READ, async (req, reply) => {

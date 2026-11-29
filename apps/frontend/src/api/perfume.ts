@@ -828,6 +828,39 @@ export type PerfumeSalesHome = {
 };
 export const getPerfumeSalesHome = () => apiRequest<PerfumeSalesHome>("/api/v1/perfume/sales/home");
 
+export type PerfumeCustomersHome = {
+  as_of: string;
+  kpis: { total: number; active_90d: number; no_purchase_90d: number; with_ar: number; top_country: string | null };
+  sales_by_month: Array<{ month: string; revenue_cents: number; orders: number }>;
+  top_by_revenue: Array<{ id: string; name: string; revenue_cents: number; orders: number }>;
+};
+export const getPerfumeCustomersHome = () => apiRequest<PerfumeCustomersHome>("/api/v1/perfume/customers/home");
+export type PerfumeVendorsHome = {
+  as_of: string;
+  kpis: { total: number; with_pricelist: number; with_ap: number; active_90d: number };
+  purchases_by_month: Array<{ month: string; amount_cents: number; orders: number }>;
+  top_by_purchases: Array<{ id: string; name: string; amount_cents: number; orders: number }>;
+};
+export const getPerfumeVendorsHome = () => apiRequest<PerfumeVendorsHome>("/api/v1/perfume/vendors/home");
+export type PerfumeCampaignsHome = {
+  as_of: string;
+  kpis: { total: number; sent: number; draft: number; opted_out: number };
+  recent_batches: Array<{ id: string; name: string; status: string; sent_at: string | null; recipients: number }>;
+  by_month: Array<{ month: string; sent: number; recipients: number }>;
+};
+export const getPerfumeCampaignsHome = () => apiRequest<PerfumeCampaignsHome>("/api/v1/perfume/campaigns/home");
+export type PerfumeTradersHome = {
+  as_of: string;
+  kpis: { total: number; with_email: number; sent_lists: number; approved: number };
+  rows: Array<{ id: string; name: string; city: string | null; country: string | null; with_email: boolean; sent_lists: boolean; approved: boolean }>;
+};
+export const getPerfumeTradersHome = () => apiRequest<PerfumeTradersHome>("/api/v1/perfume/traders/home");
+export type PerfumeShowsHome = {
+  as_of: string;
+  kpis: { total: number; upcoming: number; past: number; total_contacts: number };
+  rows: Array<{ id: string; name: string; starts_on: string | null; ends_on: string | null; city: string | null; contacts: number; with_email: number }>;
+};
+export const getPerfumeShowsHome = () => apiRequest<PerfumeShowsHome>("/api/v1/perfume/shows/home");
 /** Owner 2026-11-28 21:58 CT: the person-title catalog (migration 202617450200) and the divisions on file. */
 export type PerfumePersonTitle = { id: string; department: string; name: string; aliases: string[]; sort_order: number; people: number };
 export const PERFUME_TITLE_DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;
