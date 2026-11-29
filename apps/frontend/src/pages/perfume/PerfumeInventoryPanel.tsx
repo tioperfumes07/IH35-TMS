@@ -498,6 +498,7 @@ export function PerfumeSitesPanel() {
   const sites = useQuery({ queryKey: ["perfume", "inventory", "sites"], queryFn: listPerfumeSites });
   const opening = useQuery({ queryKey: ["perfume", "inventory", "opening"], queryFn: getPerfumeOpening });
   const [onDate, setOnDate] = useState("");
+  const [taxSite, setTaxSite] = useState<PerfumeSite | null>(null);
   if (sites.isError) return <ListErrorState title={tr("perfume.inv.sitesError", "Couldn't load the sites")} status={0} message={(sites.error as Error)?.message} onRetry={() => void sites.refetch()} />;
   const save = (code: string, b: Parameters<typeof updatePerfumeSite>[1]) => void updatePerfumeSite(code, b).then(() => sites.refetch()).catch(fail(pushToast));
   const o = opening.data;
@@ -524,6 +525,10 @@ export function PerfumeSitesPanel() {
                 <option value="consignment">{tr("perfume.inv.kind_cons", "Consignment")}</option>
                 <option value="quarantine">{tr("perfume.inv.kind_quar", "Quarantine (not sold)")}</option>
               </SelectCombobox>)), exportValue: (s) => SITE_KIND[s.kind ?? ""] ?? "" },
+            { key: "sales_tax_rate_pct", sortable: true, label: "Sales tax", render: (s) => siteTaxText(s), exportValue: (s) => siteTaxText(s) },
+            { key: "tax_jurisdiction", label: "Tax jurisdiction", render: (s) => s.tax_jurisdiction ?? DASH },
+            { key: "tax_edit", label: "", render: (s) => (s.kind === "transit" ? null : (
+              <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => setTaxSite(s)} data-testid={`perfume-site-tax-${s.code}`}>{tr("perfume.inv.set_tax", "Sales tax…")}</Button>)) },
             { key: "units", sortable: true, label: "Units", kind: "number", cellClass: "text-right tabular-nums", render: (s) => Number(s.units).toLocaleString("en-US") },
             { key: "items", sortable: true, label: "Items", kind: "number", cellClass: "text-right tabular-nums", render: (s) => Number(s.items).toLocaleString("en-US") },
             { key: "fifo_value_cents", sortable: true, label: "FIFO value", kind: "number", cellClass: "text-right tabular-nums", render: (s) => money(s.fifo_value_cents), exportValue: (s) => Number(s.fifo_value_cents) / 100 },
@@ -533,6 +538,7 @@ export function PerfumeSitesPanel() {
           ]}
         />
       </section>
+      {taxSite ? <SiteTaxEditor key={taxSite.code} site={taxSite} onClose={() => setTaxSite(null)} onSaved={() => { setTaxSite(null); void sites.refetch(); }} /> : null}
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-opening" aria-label={tr("perfume.inv.opening", "Opening stock")}>
         <div className="text-card-title">{tr("perfume.inv.opening", "Opening stock from my inventory file")}</div>
         {!o ? null : o.already_applied ? <div className="text-xs">{tr("perfume.inv.opening_done", "Opening stock is already in the ledger. Corrections go through a count.")}</div> : (
@@ -556,3 +562,60 @@ export function PerfumeSitesPanel() {
   );
 }
 type PerfumeOpeningSite = { code: string; units: number; value: number; lines: number };
+
+const isDutyFree = (s: PerfumeSite) => s.kind === "airport_duty_free" || s.kind === "border_duty_free";
+/** What a sale at this site charges (owner 2026-11-29 17:14 CT: every location its own rate; duty-free shops none). */
+function siteTaxText(s: PerfumeSite) {
+  if (s.kind === "transit") return "";
+  if (isDutyFree(s)) return "Duty free — none";
+  if (s.sales_tax_rate_pct == null) return "Not set — sales refused";
+  return `${Number(s.sales_tax_rate_pct)}%${s.state ? ` · ${s.state}` : ""}`;
+}
+
+/** The site's sales tax: state, jurisdiction, combined rate, the source it was taken from and the date verified. */
+function SiteTaxEditor({ site, onClose, onSaved }: { site: PerfumeSite; onClose: () => void; onSaved: () => void }) {
+  const { pushToast } = useToast();
+  const [state, setState] = useState(site.state ?? "");
+  const [jurisdiction, setJurisdiction] = useState(site.tax_jurisdiction ?? "");
+  const [rate, setRate] = useState(site.sales_tax_rate_pct == null ? "" : String(Number(site.sales_tax_rate_pct)));
+  const [source, setSource] = useState(site.tax_rate_source ?? "");
+  const [verified, setVerified] = useState(site.tax_rate_verified_on ?? "");
+  const [busy, setBusy] = useState(false);
+  const dutyFree = isDutyFree(site);
+  const save = async () => {
+    const r = rate.trim() === "" ? null : Number(rate);
+    if (r != null && (!Number.isFinite(r) || r < 0 || r > 20)) { pushToast("The rate is a percent between 0 and 20 (8.25 = 8.25 %)", "error"); return; }
+    if (r != null && !dutyFree && (!/^[A-Za-z]{2}$/.test(state.trim()) || !source.trim() || !verified)) {
+      pushToast("A rate needs the state (2 letters), the source it was taken from and the date verified", "error"); return;
+    }
+    setBusy(true);
+    try {
+      await updatePerfumeSite(site.code, { state: state.trim() ? state.trim().toUpperCase() : null, tax_jurisdiction: jurisdiction.trim() || null,
+        sales_tax_rate_pct: r, tax_rate_source: source.trim() || null, tax_rate_verified_on: verified || null });
+      pushToast(`Sales tax saved for ${site.name}`, "success");
+      onSaved();
+    } catch (e) { pushToast(userFacingApiError(e, "Could not save the sales tax"), "error"); } finally { setBusy(false); }
+  };
+  return (
+    <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs" data-testid="perfume-site-tax-editor" aria-label={tr("perfume.inv.site_tax", "Site sales tax")}>
+      <div className="text-card-title">{`Sales tax — ${site.code} ${site.name}`}</div>
+      {dutyFree ? <div className="text-[#4B5563]">{tr("perfume.inv.duty_free_note", "This site's kind is duty free: its sales carry no sales tax. Change the kind to charge tax.")}</div> : null}
+      <div className="grid max-w-[720px] grid-cols-[180px_1fr] items-center gap-x-3 gap-y-2">
+        <label htmlFor="site-tax-state" className="text-left font-medium">{tr("perfume.inv.state", "State")}</label>
+        <input id="site-tax-state" className={`${ctl} w-20`} maxLength={2} value={state} onChange={(e) => setState(e.target.value)} />
+        <label htmlFor="site-tax-juris" className="text-left font-medium">{tr("perfume.inv.jurisdiction", "Tax jurisdiction")}</label>
+        <input id="site-tax-juris" className={`${ctl} w-full`} value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} />
+        <label htmlFor="site-tax-rate" className="text-left font-medium">{tr("perfume.inv.rate", "Combined rate %")}</label>
+        <input id="site-tax-rate" className={`${ctl} w-28 text-right`} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} disabled={dutyFree} />
+        <label htmlFor="site-tax-source" className="text-left font-medium">{tr("perfume.inv.rate_source", "Source of the rate")}</label>
+        <input id="site-tax-source" className={`${ctl} w-full`} value={source} onChange={(e) => setSource(e.target.value)} />
+        <span className="text-left font-medium">{tr("perfume.inv.verified_on", "Verified on")}</span>
+        <DatePicker aria-label={tr("perfume.inv.verified_on", "Verified on")} value={verified} onChange={setVerified} />
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" className="h-[30px] px-3 text-xs" disabled={busy} onClick={() => void save()} data-testid="perfume-site-tax-save">{busy ? "Saving…" : "Save"}</Button>
+        <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={onClose}>Cancel</Button>
+      </div>
+    </section>
+  );
+}

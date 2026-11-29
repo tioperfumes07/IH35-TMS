@@ -19,6 +19,8 @@ describe("ScentsX sales-order invoicing (real Postgres, rolled back)", () => {
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
+    // A sale is sourced from a store (owner 17:14 — the rate is per location): a Texas test site at Laredo's combined 8.25 %.
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own, state, tax_jurisdiction, sales_tax_rate_pct) VALUES ('TX-TEST', 'TX test store', 979, true, 'store', true, 'TX', 'Laredo, TX (test)', 8.25) ON CONFLICT (code) DO UPDATE SET state = 'TX', sales_tax_rate_pct = 8.25`);
   });
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
@@ -28,7 +30,7 @@ describe("ScentsX sales-order invoicing (real Postgres, rolled back)", () => {
   it("bills shipped units only, once each, on ScentsX's wholesale revenue account", async () => {
     const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Invoice test buyer', 'test', 'OK', 'US') RETURNING id::text`);
     const so = await db.query<{ id: string }>(
-      `INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'Invoice test buyer') RETURNING id::text`, [co.rows[0]!.id]
+      `INSERT INTO perfume.sales_orders (company_id, customer_name, location_code) VALUES ($1::uuid, 'Invoice test buyer', 'TX-TEST') RETURNING id::text`, [co.rows[0]!.id]
     );
     // The item carries its trade data (migration 202617060100): an export invoice line names HS code + origin; a domestic one does not.
     const item = await db.query<{ id: string }>(

@@ -31,10 +31,15 @@ describe("perfume modules — Sales, Purchasing, Items have home tabs first", ()
   it("Sales first tab is saleshome", () => {
     expect(PERFUME_MODULES.find((m) => m.id === "sales")?.tabs[0]).toBe("saleshome");
   });
-  it("Purchasing first tab is purchasinghome and includes receiving", () => {
+  it("Purchasing first tab is purchasinghome", () => {
     const ptabs = PERFUME_MODULES.find((m) => m.id === "purchasing")?.tabs ?? [];
     expect(ptabs[0]).toBe("purchasinghome");
-    expect(ptabs).toContain("receiving");
+  });
+  // Owner 2026-11-29 17:14 CT: "receive inventory should be in inventory module".
+  it("Receive inventory lives in the Inventory module, right after its home", () => {
+    const itabs = PERFUME_MODULES.find((m) => m.id === "inventory")?.tabs ?? [];
+    expect(itabs.slice(0, 2)).toEqual(["invhome", "receiving"]);
+    expect(PERFUME_MODULES.find((m) => m.id === "purchasing")?.tabs).not.toContain("receiving");
   });
   it("Items first tab is itemshome", () => {
     expect(PERFUME_MODULES.find((m) => m.id === "items")?.tabs[0]).toBe("itemshome");

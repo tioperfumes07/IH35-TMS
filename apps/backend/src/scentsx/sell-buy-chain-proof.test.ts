@@ -116,6 +116,8 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
       `INSERT INTO perfume.locations (code, name, sort_order, active, kind, own)
        VALUES ('PRF-STORE', 'Proof Store', 970, true, 'store', true)
        ON CONFLICT (code) DO UPDATE SET active = true`);
+    // The store's own sales tax (migration 202617520100): Texas, Laredo combined 8.25 %.
+    await db.query(`UPDATE perfume.locations SET state = 'TX', tax_jurisdiction = 'Laredo, TX (test)', sales_tax_rate_pct = 8.25 WHERE code = 'PRF-STORE'`);
 
     const itemId = (await db.query<{ id: string }>(
       `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key)

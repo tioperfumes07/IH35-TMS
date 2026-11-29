@@ -6,7 +6,8 @@
  */
 import type pg from "pg";
 import { z } from "zod";
-import { scopeToScentsx } from "./links.service.js";
+import { ensureScentsxCustomerLink, scopeToScentsx } from "./links.service.js";
+import { screenParty } from "./sanctions.service.js";
 import { invoiceSalesOrder } from "./sales-invoice.service.js";
 import { sendDraftInvoice } from "../accounting/invoice-send.service.js";
 import {
@@ -15,6 +16,33 @@ import {
 } from "../accounting/payment-writer.service.js";
 import { type AccountingSpineEvent } from "../accounting/accounting-spine-emit.js";
 import { createOrder, addOrderLine, shipAll } from "../perfume/orders.service.js";
+import { bestBuyCents, levelPriceFor, priceAtLevel, type LevelRow } from "../perfume/accounts.service.js";
+import { taxDecision } from "./sales-tax.service.js";
+
+/**
+ * The store price of an item (LEAD, landing L.62.1): a registered customer's own price level; a walk-in gets the active RETAIL level
+ * (Catalogs → Price levels, channel retail — on prod "Retail", 28 % margin on average cost; testers at its tester % of the regular bottle).
+ * Never the supplier cost. null = no price can be worked out (no cost on file) — the cashier types it.
+ */
+export async function storeSalePrice(c: pg.PoolClient, itemId: string, companyId: string | null, qty: number) {
+  const best = await bestBuyCents(c, itemId);
+  if (companyId) {
+    const own = await levelPriceFor(c, companyId, itemId, qty, best);
+    if (own) return { cents: own.cents, level: own.level };
+  }
+  const retail = (await c.query<LevelRow>(
+    `SELECT id, name, method, pct::text, cost_basis, floor_pct::text, tester_pct::text FROM perfume.price_levels
+      WHERE channel = 'retail' AND active ORDER BY sort_order, name LIMIT 1`)).rows[0];
+  if (!retail) return null;
+  const p = await priceAtLevel(c, retail, itemId, qty, best);
+  return p ? { cents: p.cents, level: p.level } : null;
+}
+
+/** What the invoice will do about Texas sales tax for this customer (the same taxDecision the invoice engine runs). */
+export async function storeSaleTax(c: pg.PoolClient, companyId: string | null, locationCode: string | null) {
+  await scopeToScentsx(c);
+  return taxDecision(c, companyId, { exportProof: false, locationCode });
+}
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -60,27 +88,6 @@ async function ensureWalkInCompany(c: Q, uid: string): Promise<string> {
   return r.rows[0]!.id;
 }
 
-/** Find or create the ScentsX customer link for the walk-in company. Idempotent. */
-async function ensureWalkInCustomerLink(c: Q, uid: string, co: string, companyId: string): Promise<string> {
-  const existing = await c.query<{ customer_id: string }>(
-    `SELECT customer_id::text FROM scentsx.customer_links WHERE contact_company_id = $1::uuid AND voided_at IS NULL LIMIT 1`,
-    [companyId]
-  );
-  if (existing.rows[0]) return existing.rows[0].customer_id;
-  const cust = await c.query<{ id: string }>(
-    `INSERT INTO mdata.customers (customer_name, customer_type, status, operating_company_id, created_by_user_id, updated_by_user_id, is_sample_data)
-     VALUES ('Walk-in (store)', 'direct', 'active', $1::uuid, $2::uuid, $2::uuid, false) RETURNING id::text`,
-    [co, uid]
-  );
-  const customerId = cust.rows[0]!.id;
-  await c.query(
-    `INSERT INTO scentsx.customer_links (operating_company_id, contact_company_id, customer_id, created_by)
-     VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
-    [co, companyId, customerId, uid]
-  );
-  return customerId;
-}
-
 export async function createStoreSale(
   c: pg.PoolClient,
   uid: string,
@@ -91,10 +98,12 @@ export async function createStoreSale(
 
   // Resolve the contact company (walk-in or registered customer).
   const companyId = input.contact_company_id ?? await ensureWalkInCompany(c, uid);
+  // Walk-in: its ScentsX customer (the existing link engine — the walk-in company is pre-approved) is screened against the OFAC list once,
+  // through the existing screening engine, so the invoice engine's sanctions check passes for anonymous store sales.
   if (!input.contact_company_id) {
-    // Pre-create the walk-in ScentsX link so invoiceSalesOrder.ensureScentsxCustomerLink finds it and
-    // doesn't throw ScentsxLeadRefused (approved_at is set on walk-in company creation above).
-    await ensureWalkInCustomerLink(c, uid, co, companyId);
+    const customerId = await ensureScentsxCustomerLink(c, uid, companyId);
+    const screened = (await c.query(`SELECT 1 FROM scentsx.sanctions_screenings WHERE customer_id = $1::uuid LIMIT 1`, [customerId])).rowCount;
+    if (!screened) await screenParty(c, uid, { kind: "customer", id: customerId });
   }
 
   // Create the sales order at the store location.

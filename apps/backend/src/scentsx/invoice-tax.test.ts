@@ -74,7 +74,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("ScentsX invoice-tax: add
     }, u);
 
     // addTexasSalesTax → 619 ¢ tax line
-    const result = await addTexasSalesTax(db, u, inv.id);
+    const result = await addTexasSalesTax(db, u, inv.id, { rate_bps: 825, jurisdiction: "Laredo, TX (test)" });
     expect(result.tax_cents).toBe(619);
     expect(result.rate).toBe("8.25%");
     expect(result.subtotal_cents).toBe(7500);
@@ -122,6 +122,6 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("ScentsX invoice-tax: add
       operatingCompanyId: co, invoiceId: invCert.id, line_type: "other",
       description: "EDP 100ml", quantity: 1, unit_amount_cents: 7500, account_id: await acct("4000"),
     }, u);
-    await expect(addTexasSalesTax(db, u, invCert.id)).rejects.toBeInstanceOf(ScentsxTaxRefused);
+    await expect(addTexasSalesTax(db, u, invCert.id, { rate_bps: 825, jurisdiction: "Laredo, TX (test)" })).rejects.toBeInstanceOf(ScentsxTaxRefused);
   });
 });

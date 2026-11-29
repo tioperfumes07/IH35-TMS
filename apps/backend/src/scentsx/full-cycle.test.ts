@@ -135,6 +135,8 @@ describeIntegration("ScentsX full business cycle (real Postgres, rolled back)", 
        VALUES ('FC-WHOUSE', 'FC Warehouse', 980, true, 'warehouse', true),
               ('FC-STORE',  'FC Store',     981, true, 'store',     true)
        ON CONFLICT (code) DO UPDATE SET active = true`);
+    // The site's own sales tax (migration 202617520100): Texas, Laredo combined 8.25 % — every sale names its store's rate.
+    await db.query(`UPDATE perfume.locations SET state = 'TX', tax_jurisdiction = 'Laredo, TX (test)', sales_tax_rate_pct = 8.25 WHERE code = ANY ($1::text[])`, [['FC-WHOUSE', 'FC-STORE']]);
 
     // Item
     const itemId = (await db.query<{ id: string }>(

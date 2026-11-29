@@ -956,7 +956,10 @@ export const perfumeContactTrades = (id: string) => apiRequest<{ trades: Perfume
 /* ------------------------------------------------------------------ Inventory (ScentsX stock ledger, owner 2026-11-26 20:21 CT) */
 export type PerfumeSiteKind = "warehouse" | "store" | "transit" | "consignment" | "quarantine" | "airport_duty_free" | "border_duty_free";
 export type PerfumeSite = { code: string; name: string; kind: PerfumeSiteKind | null; own: boolean; active: boolean; address: string | null;
-  sort_order: number; units: number; items: number; fifo_value_cents: string | number };
+  sort_order: number; units: number; items: number; fifo_value_cents: string | number;
+  /** The site's own sales tax (migration 202617520100). Duty-free = kind airport / border duty free. */
+  state: string | null; tax_jurisdiction: string | null; sales_tax_rate_pct: string | null; tax_rate_source: string | null; tax_rate_verified_on: string | null };
+export type PerfumeSiteTaxIn = { state?: string | null; tax_jurisdiction?: string | null; sales_tax_rate_pct?: number | null; tax_rate_source?: string | null; tax_rate_verified_on?: string | null };
 export type PerfumeStockRow = { item_id: string; display_name: string; internal_code: string | null; location_code: string; location_name: string; qty: number;
   avg_cost_cents: number; fifo_value_cents: number; oldest_lot: string | null; min_qty: number | null; max_qty: number | null };
 export type PerfumeMove = { id: string; moved_at: string; kind: string; item_id: string; display_name: string; location_code: string; qty: number; unit_cost_cents: number;
@@ -1010,7 +1013,7 @@ export type PerfumeInvHomeFilters = { q?: string; sites?: string; bucket?: Perfu
   sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty" | "margin" | "store_sales" | "unit_cost"; dir?: "asc" | "desc"; limit?: number; offset?: number };
 export const getPerfumeInventoryHome = (f: PerfumeInvHomeFilters = {}) => apiRequest<PerfumeInvHome>(`/api/v1/perfume/inventory/home${qs(f)}`);
 export const listPerfumeSites = () => apiRequest<{ sites: PerfumeSite[] }>("/api/v1/perfume/inventory/sites");
-export const updatePerfumeSite = (code: string, b: { name?: string; kind?: Exclude<PerfumeSiteKind, "transit"> | null; own?: boolean; active?: boolean; address?: string | null }) =>
+export const updatePerfumeSite = (code: string, b: { name?: string; kind?: Exclude<PerfumeSiteKind, "transit"> | null; own?: boolean; active?: boolean; address?: string | null } & PerfumeSiteTaxIn) =>
   apiRequest<{ ok: true }>(`/api/v1/perfume/inventory/sites/${encodeURIComponent(code)}`, { method: "PATCH", body: b });
 export const listPerfumeStock = (f: { location?: string; q?: string; item_id?: string; low?: boolean } = {}) =>
   apiRequest<{ stock: PerfumeStockRow[] }>(`/api/v1/perfume/inventory/stock${qs(f)}`);

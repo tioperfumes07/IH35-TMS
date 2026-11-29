@@ -21,6 +21,8 @@ describe("ScentsX credit exposure (real Postgres, rolled back)", () => {
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
+    // A sale is sourced from a store (owner 17:14 — the rate is per location): a Texas test site at Laredo's combined 8.25 %.
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own, state, tax_jurisdiction, sales_tax_rate_pct) VALUES ('TX-TEST', 'TX test store', 979, true, 'store', true, 'TX', 'Laredo, TX (test)', 8.25) ON CONFLICT (code) DO UPDATE SET state = 'TX', sales_tax_rate_pct = 8.25`);
   });
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
@@ -35,7 +37,7 @@ describe("ScentsX credit exposure (real Postgres, rolled back)", () => {
        VALUES ($1::uuid, 'credit', 30, 30000, $2::uuid, now())`, [companyId, TEST_OWNER_USER_ID]
     );
     const so = await db.query<{ id: string }>(
-      `INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'Credit test buyer') RETURNING id::text`, [companyId]
+      `INSERT INTO perfume.sales_orders (company_id, customer_name, location_code) VALUES ($1::uuid, 'Credit test buyer', 'TX-TEST') RETURNING id::text`, [companyId]
     );
     await db.query(
       `INSERT INTO perfume.sales_order_lines (order_id, line_no, description, qty, qty_shipped, unit_price_cents) VALUES ($1::uuid, 1, 'Test EDP', 10, 4, 2500)`,
