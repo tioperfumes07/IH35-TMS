@@ -74,8 +74,8 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
             {["Phone", "TIO email", "Leaked", "Research", "Excel"].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         ) : null}
-        <input type="search" className={`${ctl} min-w-[240px] flex-1`} placeholder="Search name, email, phone, company" aria-label="Search name, email, phone, company" value={q} onChange={(e) => setQ(e.target.value)}
-          aria-label="Search contacts" data-testid="perfume-cview-search" />
+        <input type="search" className={`${ctl} min-w-[240px] flex-1`} placeholder="Search name, email, phone, company" aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)}
+          data-testid="perfume-cview-search" />
       </div>
       <AssignCompanyPicker count={checked.length} busy={busy} onAssign={(id, name) => void assign(id, name)} testId="perfume-cview-assign" />
       <ParityTable<PerfumeContactViewRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
