@@ -15,6 +15,16 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("inventory home (real Pos
   });
   afterAll(async () => { await db?.query("ROLLBACK").catch(() => {}); await db?.end().catch(() => {}); });
 
+  it("finish runs as the app role (ih35_app): it may link item_id on lines and sales — live 42501 on 11-28", async () => {
+    await db.query("SAVEPOINT app_role");
+    const s = await createSnapshot(db as never, TEST_OWNER_USER_ID, { as_of: "2026-11-16", label: "ZZ app role", sales_from: "2026-10-01", sales_to: "2026-10-31" });
+    await appendSnapshotLines(db as never, s.id, [{ item_number: "ZZR1", product_name: "ZZ R1", site: "008", qty: 1, value_cents: 100, aged: aged([1, 0, 0, 0, 0], [100, 0, 0, 0, 0]) }]);
+    await appendSnapshotSales(db as never, s.id, [{ item_number: "ZZR1", site: "008", qty_sold: 1, sales_cents: 200 }]);
+    await db.query("SET LOCAL ROLE ih35_app");
+    try { await expect(finishSnapshot(db as never, s.id)).resolves.toMatchObject({ lines: 1, sales: 1 }); }
+    finally { await db.query("RESET ROLE"); await db.query("ROLLBACK TO SAVEPOINT app_role"); }
+  });
+
   const aged = (q: number[], c: number[]) => q.map((x, i) => [x, c[i]!]) as [[number, number], [number, number], [number, number], [number, number], [number, number]];
 
   it("KPIs re-add from the lines; aging buckets; sites; days of supply; movement filters; a newer report becomes current", async () => {
