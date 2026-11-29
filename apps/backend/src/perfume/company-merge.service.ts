@@ -206,12 +206,55 @@ export async function companyLocations(c: Q, companyId: string) {
 
 /** One person per human on a company: people of `companyId` sharing a phone (last 10 digits) whose emails do not conflict (one has
  *  none, or both equal) merge into the oldest. Phones, main + other emails unioned; name / title / role filled when blank. */
+/** Two spellings of one mailbox: same name before the @, domains a typo apart (bsfragances.com / bsfragrances.com). */
+function levenshtein(a: string, b: string) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length]![b.length]!;
+}
+export function sameMailbox(x: string | null, y: string | null) {
+  if (!x || !y) return false;
+  const [lx, dx] = x.toLowerCase().split("@"); const [ly, dy] = y.toLowerCase().split("@");
+  if (!lx || !dx || !ly || !dy) return false;
+  if (lx === ly && dx === dy) return true;
+  if (lx !== ly) return false;
+  const tx = dx.slice(dx.lastIndexOf(".")), ty = dy.slice(dy.lastIndexOf("."));
+  return tx === ty && dx.length >= 6 && levenshtein(dx, dy) <= 2;
+}
+const key10 = (p: string) => p.replace(/\D/g, "").slice(-10);
+const nameKey = (n: string | null) => (n ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+/** Owner 2026-11-28 17:53 CT ("BS Fragrances … Mayra is 2 times, Rajya is there two times … duplicates are in the system and the
+ *  engine is not working correctly"). Two person rows on one company are ONE person when:
+ *   - they share a phone that is not the company's shared line (a number on 2+ people with different emails is a switchboard), or
+ *   - their emails are one mailbox spelled two ways (same name before the @, the domain a typo apart), or
+ *   - they carry the same name (3+ letters) and their emails do not conflict;
+ *  and never when both have different real mailboxes. The person kept takes every phone (one per number, the formatted one kept),
+ *  every email (the company's own spelling as the main one, the typo in other emails), the name / title it lacked and the email
+ *  counts; the other row is archived with a history row — never deleted. Each kept person's phones are cleaned of repeats. */
 export async function mergeSamePeople(c: pg.PoolClient, uid: string, companyId: string) {
   const ppl = (await c.query<{ id: string; name: string | null; title: string | null; email: string | null; other_emails: string[]; phones: string[];
-    phone_keys: string[]; role: string | null; email_count: number | null; first_contact_on: string | null; last_email_on: string | null }>(
-    `SELECT id::text, name, title, email, coalesce(other_emails, '{}') AS other_emails, coalesce(phones, '{}') AS phones, coalesce(phone_keys, '{}') AS phone_keys,
+    role: string | null; email_count: number | null; first_contact_on: string | null; last_email_on: string | null }>(
+    `SELECT id::text, name, title, email, coalesce(other_emails, '{}') AS other_emails, coalesce(phones, '{}') AS phones,
             role, email_count, first_contact_on::text, last_email_on::text
-       FROM perfume.contact_people WHERE company_id = $1::uuid AND archived_at IS NULL ORDER BY created_at, id`, [companyId])).rows;
+       FROM perfume.contact_people WHERE company_id = $1::uuid AND archived_at IS NULL ORDER BY coalesce(email_count, 0) DESC, created_at, id`, [companyId])).rows;
+  const co = (await c.query<{ phone: string | null; domain: string | null }>(`SELECT phone, domain FROM perfume.contact_companies WHERE id = $1::uuid`, [companyId])).rows[0];
+  // A switchboard: the company's own phone, or a number held by two people with different mailboxes.
+  const shared = new Set<string>(co?.phone ? [key10(co.phone)] : []);
+  const byKey = new Map<string, Set<string>>();
+  for (const p of ppl) for (const k of new Set(p.phones.map(key10))) if (k.length === 10) { const s0 = byKey.get(k) ?? new Set<string>(); s0.add((p.email ?? `#${p.id}`).toLowerCase()); byKey.set(k, s0); }
+  for (const [k, who] of byKey) if ([...who].filter((w) => !w.startsWith("#")).length >= 2) shared.add(k);
+  const domainVotes = new Map<string, number>();
+  for (const p of ppl) { const d = p.email?.split("@")[1]?.toLowerCase(); if (d) domainVotes.set(d, (domainVotes.get(d) ?? 0) + 1 + (p.email_count ?? 0)); }
+  const ownDomain = (co?.domain ?? "").toLowerCase();
+  const better = (x: string, y: string) => { // the mailbox spelling to keep as the main email
+    const dx = x.split("@")[1]!.toLowerCase(), dy = y.split("@")[1]!.toLowerCase();
+    if (dx === ownDomain) return x; if (dy === ownDomain) return y;
+    return (domainVotes.get(dx) ?? 0) >= (domainVotes.get(dy) ?? 0) ? x : y;
+  };
+  const tidy = (phones: string[]) => { const out: string[] = []; for (const p of phones) { const k = key10(p); const i = out.findIndex((q) => key10(q) === k && k.length === 10);
+    if (i < 0) out.push(p); else if (/^\+\d/.test(p) && /\(/.test(p) && !(/^\+\d/.test(out[i]!) && /\(/.test(out[i]!))) out[i] = p; } return out; };
   const gone = new Set<string>();
   let merged = 0;
   for (let i = 0; i < ppl.length; i++) {
@@ -220,13 +263,16 @@ export async function mergeSamePeople(c: pg.PoolClient, uid: string, companyId: 
     for (let j = i + 1; j < ppl.length; j++) {
       const b = ppl[j]!;
       if (gone.has(b.id)) continue;
-      const sharePhone = b.phone_keys.some((k) => a.phone_keys.includes(k));
-      const emailsOk = !a.email || !b.email || a.email.toLowerCase() === b.email.toLowerCase();
-      if (!sharePhone || !emailsOk) continue;
-      const email = a.email ?? b.email;
-      const others = [...new Set([...a.other_emails, ...b.other_emails, ...(b.email && b.email !== email ? [b.email] : [])])].filter((e) => e !== email);
-      const phones = [...a.phones];
-      for (const p of b.phones) { const k = p.replace(/\D/g, "").slice(-10); if (!phones.some((q) => q.replace(/\D/g, "").slice(-10) === k)) phones.push(p); }
+      const aMail = [a.email, ...a.other_emails].filter(Boolean) as string[], bMail = [b.email, ...b.other_emails].filter(Boolean) as string[];
+      const oneMailbox = aMail.some((x) => bMail.some((y) => sameMailbox(x, y)));
+      const conflict = Boolean(a.email && b.email) && !oneMailbox;
+      if (conflict) continue;
+      const sharePhone = a.phones.some((p) => { const k = key10(p); return k.length === 10 && !shared.has(k) && b.phones.some((q) => key10(q) === k); });
+      const sameName = nameKey(a.name).length >= 3 && nameKey(a.name) === nameKey(b.name);
+      if (!oneMailbox && !sharePhone && !sameName) continue;
+      const email = a.email && b.email ? better(a.email, b.email) : (a.email ?? b.email);
+      const others = [...new Set([...aMail, ...bMail].map((e) => e.toLowerCase()))].filter((e) => e !== email?.toLowerCase());
+      const phones = tidy([...a.phones, ...b.phones]);
       // Archive b first: a person's live email is unique, so b must leave before a takes its email.
       await c.query(`UPDATE perfume.contact_people SET archived_at = now(), updated_at = now() WHERE id = $1::uuid`, [b.id]);
       await c.query(
@@ -236,11 +282,30 @@ export async function mergeSamePeople(c: pg.PoolClient, uid: string, companyId: 
           WHERE id = $1::uuid`,
         [a.id, b.name, b.title, email, others, phones, b.role, b.email_count, b.first_contact_on, b.last_email_on]);
       await logEvents(c, uid, [{ entity: "person" as const, entity_id: a.id, company_id: companyId, action: "person_merged",
-        detail: { kept: a.name ?? a.email, merged: b.name ?? b.email, merged_id: b.id, phones, emails: [email, ...others].filter(Boolean) } }]);
-      a.phones = phones; a.phone_keys = [...new Set([...a.phone_keys, ...b.phone_keys])]; a.other_emails = others; a.email = email;
-      a.name = a.name || b.name; a.title = a.title || b.title;
+        detail: { kept: a.name ?? a.email, merged: b.name ?? b.email, merged_id: b.id, why: oneMailbox ? "same mailbox" : sharePhone ? "same phone" : "same name",
+          phones, emails: [email, ...others].filter(Boolean) } }]);
+      a.phones = phones; a.other_emails = others; a.email = email; a.name = a.name || b.name; a.title = a.title || b.title;
       gone.add(b.id); merged++;
     }
   }
+  // Repeated numbers on one person (+1 (917) 361-7220 and +19173617220) are one number.
+  for (const p of ppl) {
+    if (gone.has(p.id)) continue;
+    const t = tidy(p.phones);
+    if (t.length !== p.phones.length || t.some((x, i) => x !== p.phones[i])) {
+      await c.query(`UPDATE perfume.contact_people SET phones = $2::text[], updated_at = now() WHERE id = $1::uuid`, [p.id, t]);
+      await logEvents(c, uid, [{ entity: "person" as const, entity_id: p.id, company_id: companyId, action: "person_changed", detail: { phones: { from: p.phones, to: t }, why: "the same number twice" } }]);
+    }
+  }
   return merged;
+}
+
+/** One pass over every live company (owner 17:53 CT "for all customers and vendors"). */
+export async function mergeSamePeopleAll(c: pg.PoolClient, uid: string) {
+  const ids = (await c.query<{ id: string }>(
+    `SELECT DISTINCT company_id::text AS id FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id AND co.archived_at IS NULL
+      WHERE p.archived_at IS NULL GROUP BY company_id HAVING count(*) > 1`)).rows;
+  let merged = 0;
+  for (const r of ids) merged += await mergeSamePeople(c, uid, r.id);
+  return { companies: ids.length, merged };
 }

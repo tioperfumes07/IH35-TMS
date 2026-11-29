@@ -59,7 +59,8 @@ describeIntegration("price-list vendors → one company in Contacts (real Postgr
     expect(made).toEqual({ name: "Zqnomatch Fragrance House", role: "vendor", status: "active" });
     const ev = (await db.query<{ action: string; n: number }>(
       `SELECT action, count(*)::int AS n FROM perfume.lead_events WHERE company_id = ANY($1::uuid[]) GROUP BY action ORDER BY action`, [[zq, co[n]]])).rows;
-    expect(ev).toEqual([{ action: "created_from_price_list", n: 1 }, { action: "price_list_vendor_linked", n: 3 }]);
+    // Migration 202617370100 (owner 17:49 CT): linking a price list to a lead approves it — one 'approved' row per company.
+    expect(ev).toEqual([{ action: "approved", n: 2 }, { action: "created_from_price_list", n: 1 }, { action: "price_list_vendor_linked", n: 3 }]);
     expect((await vendorLinkPreview(db as never)).unlinked).toBe(0);
   });
 
