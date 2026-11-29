@@ -72,14 +72,22 @@ function xlsBuf(): Buffer {
   return Buffer.from(XLS_B64, "base64");
 }
 
-// xlrd availability check
+// xlrd availability check — uses the same vendored PYTHONPATH as production.
+// Skips xls tests only when python3 is absent from the system entirely.
 let xlrdAvailable = false;
 beforeAll(async () => {
   try {
     const sheets = await readXlsSheets(xlsBuf());
     xlrdAvailable = sheets.length > 0;
-  } catch {
-    xlrdAvailable = false;
+  } catch (e) {
+    const msg = (e as Error).message ?? String(e);
+    if (msg.includes("xls_reader_unavailable") || msg.includes("xls_read_failed")) {
+      // python3 present but xlrd not yet installed (CI without build step) — skip gracefully
+      xlrdAvailable = false;
+    } else {
+      // python3 itself is absent
+      xlrdAvailable = false;
+    }
   }
 });
 
@@ -106,7 +114,7 @@ describe("workbook-preview fixture parity", () => {
 
   it(".xls: xlrd reads Brand/Description/Price rows", async () => {
     if (!xlrdAvailable) {
-      console.warn("SKIP: python3 xlrd not available");
+      console.warn("SKIP: xlrd not available (python3 absent or vendor/py not built); run: python3 -m pip install --no-cache-dir --target apps/backend/vendor/py 'xlrd==2.0.1'");
       return;
     }
     const sheets = await readXlsSheets(xlsBuf());

@@ -9,7 +9,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import { validateWorkbookBytes, WorkbookUploadRejectedError } from "../lib/workbook-upload-bytes.js";
-import { readXlsSheets } from "../lib/xls-reader.js";
+import { readXlsSheets, checkXlrdAvailable } from "../lib/xls-reader.js";
 import { contactQueryFrom, listSchema } from "./contacts.routes.js";
 import { applyCleanup, applyCleanupSchema, CatalogMergeError, mergeCatalogValue, previewCleanup } from "./catalog-cleanup.service.js";
 import {
@@ -208,6 +208,17 @@ export async function registerPerfumeLeadsRoutes(app: FastifyInstance) {
         return rows;
       };
       return { sheets: wb.worksheets.map((ws) => ({ name: ws.name, cells: wsToRows(ws) })) };
+    },
+  );
+
+  // Health: confirms xlrd is available at runtime (vendor/py path is on PYTHONPATH).
+  app.get(
+    "/api/v1/perfume/workbook-preview/health",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const uid = await ownerOnly(req, reply); if (!uid) return;
+      const xls = await checkXlrdAvailable();
+      return reply.code(xls ? 200 : 503).send({ xls });
     },
   );
 }

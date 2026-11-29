@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import "./dispatch/load-transition-bootstrap.js";
+import { checkXlrdAvailable } from "./lib/xls-reader.js";
 import { collectGetRoutes, injectGetSweepEnabled, runInjectGetSweepAndExit } from "./lib/inject-get-sweep.js";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
@@ -1541,6 +1542,12 @@ async function main() {
     // Render scanning "No open ports" then update_failed (prod stuck on old SHA).
     await app.listen({ port, host });
     app.log.info({ port, host }, "Server started");
+
+    // Boot check: xlrd vendored at apps/backend/vendor/py — log availability once.
+    checkXlrdAvailable().then((ok) => {
+      if (ok) app.log.info("xls-reader: xlrd available (vendored) — .xls workbook preview enabled");
+      else app.log.warn("xls-reader: xlrd NOT available — .xls workbook preview will return 503; run: python3 -m pip install --no-cache-dir --target apps/backend/vendor/py 'xlrd==2.0.1'");
+    }).catch(() => {});
 
     const conn = await pool.connect();
     try {

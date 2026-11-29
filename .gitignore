@@ -40,3 +40,4 @@ wt[0-9]*/
 .gate-step-map.json
 /dist
 .tmp-usmca-inventory.json
+apps/backend/vendor/

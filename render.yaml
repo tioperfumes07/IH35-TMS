@@ -6,7 +6,7 @@ services:
     name: ih35-tms-backend
     runtime: node
     plan: starter
-    buildCommand: npm install && npm run build:backend
+    buildCommand: npm install && npm run build:backend && python3 -m pip install --no-cache-dir --target apps/backend/vendor/py "xlrd==2.0.1"
     # Boot smokes stay in GitHub CI (.github/workflows/ci.yml). Putting them here boots a
     # second full Node API for 90s+ during every Render deploy. Docs/OUTBOX SHAs then die
     # pre_deploy (~86s) while production is already serving — that is the "API failed again"
@@ -100,7 +100,7 @@ services:
     name: scenario-certify
     runtime: node
     schedule: "*/5 * * * *"
-    buildCommand: npm install && npm run build:backend
+    buildCommand: npm install && npm run build:backend && python3 -m pip install --no-cache-dir --target apps/backend/vendor/py "xlrd==2.0.1"
     startCommand: node scripts/scenario-certify.mjs
     envVars:
       - key: NODE_VERSION
@@ -110,7 +110,7 @@ services:
     name: loves-card-import
     runtime: node
     schedule: "0 6 * * *"
-    buildCommand: npm install && npm run build:backend
+    buildCommand: npm install && npm run build:backend && python3 -m pip install --no-cache-dir --target apps/backend/vendor/py "xlrd==2.0.1"
     startCommand: node dist/sync/run-loves-card-import.js
     envVars:
       - key: NODE_VERSION
@@ -124,7 +124,7 @@ services:
     name: recon-am-bank-count
     runtime: node
     schedule: "0 12 * * *"
-    buildCommand: npm install && npm run build:backend
+    buildCommand: npm install && npm run build:backend && python3 -m pip install --no-cache-dir --target apps/backend/vendor/py "xlrd==2.0.1"
     startCommand: node dist/accounting/recon/run-recon.js am
     envVars:
       - key: NODE_VERSION
@@ -134,7 +134,7 @@ services:
     name: recon-pm-categorization-diff
     runtime: node
     schedule: "0 1 * * *"
-    buildCommand: npm install && npm run build:backend
+    buildCommand: npm install && npm run build:backend && python3 -m pip install --no-cache-dir --target apps/backend/vendor/py "xlrd==2.0.1"
     startCommand: node dist/accounting/recon/run-recon.js pm
     envVars:
       - key: NODE_VERSION
@@ -149,7 +149,7 @@ services:
     name: audit-chain-verify
     runtime: node
     schedule: "0 9 * * *"
-    buildCommand: npm install && npm run build:backend
+    buildCommand: npm install && npm run build:backend && python3 -m pip install --no-cache-dir --target apps/backend/vendor/py "xlrd==2.0.1"
     startCommand: node dist/audit/run-audit-chain-verify.js
     envVars:
       - key: NODE_VERSION
