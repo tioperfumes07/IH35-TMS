@@ -31,6 +31,8 @@ const NOTES: Partial<Record<PerfumeCatalogKind, string>> = {
   product_type: "Written out on every perfume list — never letter codes. The number is how many items carry it; a rename moves those items.",
   olfactory_family: "Scent families — what an item family can be (floral, woody, amber …). The number is how many item families carry it; a rename moves them.",
   item_category: "Item categories — what the item creator, the item editor and the bulk bar offer. The number is how many items carry it; a rename moves those items.",
+  concentration: "Concentration — EDT, EDP, Parfum, Extrait, EDC, Mist … offered on the item creator, editor and bulk bar. The number is how many items carry it. Add or archive; a value is not renamed (it is part of the item's name).",
+  size: "Sizes in ml — every size on an item is here (a new size on an item joins the list). The number is how many items are that size. Add or archive; a size is not renamed.",
 };
 
 /** Owner 2026-11-27 16:54 CT: "you need to have header for each type and not confuse … separate all the types and categories … not mix".

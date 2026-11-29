@@ -25,15 +25,16 @@ import { logEvent, logEvents, type LeadEvent } from "./leads.events.js";
 
 /* ------------------------------------------------------------------ catalogs */
 
-export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "industry", "segment", "source_kind", "review_tag", "product_type", "gender", "item_category", "olfactory_family", "origin_country", "shipping_method"] as const;
+export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "industry", "segment", "source_kind", "review_tag", "product_type", "gender", "item_category", "olfactory_family", "origin_country", "shipping_method", "concentration", "size"] as const;
 /** Lists whose values are carried by ITEMS (perfume.items), not contacts — counted and renamed on items (owner 2026-11-27 07:51 CT). */
-export const ITEM_CATALOG_COLUMN: Partial<Record<string, "product_type" | "category" | "origin_country">> = { product_type: "product_type", item_category: "category", origin_country: "origin_country" };
+export const ITEM_CATALOG_COLUMN: Partial<Record<string, "product_type" | "category" | "origin_country" | "conc" | "size_ml">> = { product_type: "product_type", item_category: "category", origin_country: "origin_country", concentration: "conc", size: "size_ml" };
 export type CatalogKind = typeof CATALOG_KINDS[number];
 export const CATALOG_LABELS: Record<CatalogKind, string> = {
   vendor_type: "Vendor types", customer_type: "Customer types", category: "Relationship", industry: "Industry", segment: "Business types",
   source_kind: "Lead source kinds", review_tag: "Review tags", product_type: "Item product types", gender: "Genders", item_category: "Item categories",
   olfactory_family: "Scent families (olfactory)", origin_country: "Country of origin",
   shipping_method: "Shipping methods (quotes, orders, POs)",
+  concentration: "Concentration (EDT · EDP · Parfum · Extrait …)", size: "Sizes (ml)",
 };
 export const catalogValueSchema = z.object({ kind: z.enum(CATALOG_KINDS), value: z.string().trim().min(1).max(200), sort: z.number().int().min(0).max(10000).optional() });
 
@@ -60,6 +61,8 @@ export async function listCatalogs(c: pg.PoolClient) {
                  UNION ALL SELECT id, source_kind FROM perfume.contact_companies WHERE archived_at IS NULL) y WHERE k IS NOT NULL GROUP BY 2
      UNION ALL SELECT 'product_type', product_type, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND product_type IS NOT NULL GROUP BY 2
      UNION ALL SELECT 'item_category', category, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND category IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'concentration', conc, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND coalesce(conc, '') <> '' GROUP BY 2
+     UNION ALL SELECT 'size', trim(trailing '.' FROM trim(trailing '0' FROM size_ml::text)), count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND size_ml > 0 GROUP BY 2
      UNION ALL SELECT 'olfactory_family', olfactory_family, count(*)::int FROM perfume.item_families WHERE archived_at IS NULL AND olfactory_family IS NOT NULL GROUP BY 2`)).rows;
   const count = new Map(used.map((u) => [`${u.kind}\u0000${u.value.trim().toLowerCase()}`, u.n]));
   const out = Object.fromEntries(CATALOG_KINDS.map((k) => [k, [] as Array<{ id: string; value: string; sort: number; contacts: number }>])) as
@@ -122,6 +125,9 @@ export async function moveCatalogCarriers(c: pg.PoolClient, kind: CatalogKind, f
   const itemCol = ITEM_CATALOG_COLUMN[kind];
   let itemsMoved = 0;
   if (itemCol) {
+    // Concentration and size are part of an item's name and match key (normalize.ts): a rename would change thousands of items'
+    // names without re-matching them — refused; add the new value and move items in the item file instead.
+    if (itemCol === "conc" || itemCol === "size_ml") throw new LeadsError("invalid", "Concentration and size values are not renamed — add the new value, then change the items in the item file.");
     const it = await c.query<{ id: string }>(
       `UPDATE perfume.items SET ${itemCol} = $2, updated_at = now() WHERE ${itemCol} = $1 AND merged_into_id IS NULL RETURNING id`, [from, to]);
     itemsMoved = it.rowCount ?? 0;
