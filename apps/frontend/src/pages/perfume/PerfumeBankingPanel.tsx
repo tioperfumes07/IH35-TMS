@@ -7,7 +7,7 @@
  * the difference is $0.00 — the ONE reconciliation engine (/api/v1/banking/reconciliation/*). No GL math here.
  */
 import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -44,6 +44,8 @@ export function PerfumeBankingPanel() {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [revoke, setRevoke] = useState<Transfer | null>(null);
   const refresh = () => { void banks.refetch(); void ledger.refetch(); void transfers.refetch(); void sessions.refetch(); };
+  const bankTableRef = useRef<HTMLDivElement>(null);
+  const reconRef = useRef<HTMLElement>(null);
 
   const rows = useMemo<BankRow[]>(() => {
     const byId = new Map((ledger.data?.accounts ?? []).map((a) => [a.id, a]));
@@ -75,10 +77,11 @@ export function PerfumeBankingPanel() {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-[10px] md:grid-cols-3">
-          <KpiCard label={tr("scentsx.bk.kpi_cash", "Cash in bank & on hand")} number={formatUsdCents(cash)} disabled />
-          <KpiCard label={tr("scentsx.bk.kpi_card", "Owed on the credit card")} number={formatUsdCents(card)} disabled />
-          <KpiCard label={tr("scentsx.bk.kpi_recon", "Reconciliations")} number={String(allSessions.length)} disabled />
+          <KpiCard label={tr("scentsx.bk.kpi_cash", "Cash in bank & on hand")} number={formatUsdCents(cash)} onClick={() => bankTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+          <KpiCard label={tr("scentsx.bk.kpi_card", "Owed on the credit card")} number={formatUsdCents(card)} onClick={() => bankTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+          <KpiCard label={tr("scentsx.bk.kpi_recon", "Reconciliations")} number={String(allSessions.length)} onClick={() => reconRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
         </div>
+        <div ref={bankTableRef} />
         {banks.isError ? <ListErrorState title={tr("scentsx.bk.error", "Couldn't load the bank accounts")} status={0} message={(banks.error as Error)?.message} onRetry={() => void banks.refetch()} /> : (
           <ParityTable<BankRow> selectable
             rows={rows} rowKey={(r) => r.id} loading={banks.isLoading || ledger.isLoading || co.isLoading} storageKey="scentsx-banks-v1" exportFilename="ScentsX bank accounts" exportExcel
@@ -117,7 +120,7 @@ export function PerfumeBankingPanel() {
         />
       </section>
 
-      <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("scentsx.bk.recons", "Reconciliations")}>
+      <section ref={reconRef} className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("scentsx.bk.recons", "Reconciliations")}>
         <div className="text-card-title">{tr("scentsx.bk.recons", "Reconciliations")}</div>
         <ParityTable<ReconciliationSession> selectable
           rows={allSessions} rowKey={(s) => s.id} loading={sessions.isLoading} storageKey="scentsx-recons-v1" exportFilename="ScentsX reconciliations" exportExcel

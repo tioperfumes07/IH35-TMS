@@ -5,7 +5,7 @@
  * (Owner only, a reason is required and kept in the audit). Closing a fiscal year-end month posts the retained-earnings entry through
  * the existing closer. QuickBooks "closing date" — never a delete; every close and reopen is audited.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -27,6 +27,8 @@ export function PerfumePeriodsPanel() {
   const id = co.data?.company.id ?? "";
   const list = useQuery({ queryKey: ["scentsx", "periods", id], queryFn: () => getAccountingPeriods(id), enabled: Boolean(id) });
   const [act, setAct] = useState<Act | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"closed" | "open" | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
   const rows = list.data?.periods ?? [];
   const closed = rows.filter((p) => p.status === "closed");
   // The closing date is the end of the latest closed period: nothing dated on or before it can be posted.
@@ -40,13 +42,14 @@ export function PerfumePeriodsPanel() {
       <div className="text-card-title">{tr("scentsx.pd.title", "Periods & closing date")} · {co.data?.company.legal_name ?? "ScentsX"}</div>
       <div className="text-xs text-[#64748B]">{tr("scentsx.pd.help", "Close a month when its books are final. After that nothing dated in it can be entered, changed or voided until the owner reopens it with a reason.")}</div>
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-3">
-        <KpiCard label={tr("scentsx.pd.kpi_closing", "Closing date")} number={closingDate ? usDate(closingDate) : tr("scentsx.pd.none", "None — all open")} disabled />
-        <KpiCard label={tr("scentsx.pd.kpi_closed", "Closed months")} number={String(closed.length)} disabled />
-        <KpiCard label={tr("scentsx.pd.kpi_open", "Open months")} number={String(rows.length - closed.length)} disabled />
+        <KpiCard label={tr("scentsx.pd.kpi_closing", "Closing date")} number={closingDate ? usDate(closingDate) : tr("scentsx.pd.none", "None — all open")} onClick={() => { setStatusFilter(closingDate ? "closed" : null); setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} />
+        <KpiCard label={tr("scentsx.pd.kpi_closed", "Closed months")} number={String(closed.length)} onClick={() => { setStatusFilter("closed"); setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} />
+        <KpiCard label={tr("scentsx.pd.kpi_open", "Open months")} number={String(rows.length - closed.length)} onClick={() => { setStatusFilter("open"); setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} />
       </div>
+      <div ref={tableRef} />
       {list.isError ? <ListErrorState title={tr("scentsx.pd.error", "Couldn't load the periods")} status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} /> : (
         <ParityTable<AccountingPeriod> selectable
-          rows={rows} rowKey={(p) => p.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-periods-v1" exportFilename="ScentsX periods" exportExcel
+          rows={statusFilter ? rows.filter((p) => p.status === statusFilter) : rows} rowKey={(p) => p.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-periods-v1" exportFilename="ScentsX periods" exportExcel
           emptyText="No periods yet."
           columns={[
             { className: "text-left", cellClass: "text-left font-semibold", key: "period_label", label: "Period", sortable: true, render: (p) => label(p), exportValue: (p) => label(p) },

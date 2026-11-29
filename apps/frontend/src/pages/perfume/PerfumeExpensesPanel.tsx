@@ -5,7 +5,7 @@
  * the store cash registers, petty cash, or the Business Credit Card — a card charge posts Cr the card). Through the ONE expense writer
  * (POST /api/v1/expenses → Dr the item's account / Cr the account it was paid from). No GL math here.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -37,7 +37,11 @@ export function PerfumeExpensesPanel() {
   const id = co.data?.company.id ?? "";
   const list = useQuery({ queryKey: ["scentsx", "expenses", id], queryFn: () => listExpenses(id, { limit: LIMIT }), enabled: Boolean(id) });
   const [adding, setAdding] = useState(false);
+  const [postFilter, setPostFilter] = useState<"all" | "unposted">("all");
+  const tableRef = useRef<HTMLDivElement>(null);
   const rows = list.data?.rows ?? [];
+  const visibleRows = postFilter === "unposted" ? rows.filter((r) => r.posting_status !== "posted") : rows;
+  const scrollToTable = (filter: "all" | "unposted" = "all") => { setPostFilter(filter); setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   if (co.isError) return <ListErrorState title={tr("scentsx.ex.co_error", "Couldn't load ScentsX")} status={0} message={(co.error as Error)?.message} onRetry={() => void co.refetch()} />;
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-expenses-panel" aria-label={tr("scentsx.ex.title", "Expenses, checks & card charges")}>
@@ -46,15 +50,16 @@ export function PerfumeExpensesPanel() {
         <Button type="button" className="h-[34px] px-3 text-xs" disabled={!id} onClick={() => setAdding(true)} data-testid="scentsx-ex-new">{tr("scentsx.ex.new", "+ Expense / check / card")}</Button>
       </div>
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-3">
-        <KpiCard label={tr("scentsx.ex.kpi_n", "Expenses")} number={String(rows.length)} disabled />
-        <KpiCard label={tr("scentsx.ex.kpi_total", "Total")} number={formatUsdCents(rows.reduce((s, r) => s + Number(r.total_amount_cents ?? 0), 0))} disabled />
-        <KpiCard label={tr("scentsx.ex.kpi_unposted", "Not posted")} number={String(rows.filter((r) => r.posting_status !== "posted").length)} disabled />
+        <KpiCard label={tr("scentsx.ex.kpi_n", "Expenses")} number={String(rows.length)} onClick={() => scrollToTable("all")} />
+        <KpiCard label={tr("scentsx.ex.kpi_total", "Total")} number={formatUsdCents(rows.reduce((s, r) => s + Number(r.total_amount_cents ?? 0), 0))} onClick={() => scrollToTable("all")} />
+        <KpiCard label={tr("scentsx.ex.kpi_unposted", "Not posted")} number={String(rows.filter((r) => r.posting_status !== "posted").length)} onClick={() => scrollToTable("unposted")} />
       </div>
       {list.isError ? <ListErrorState title={tr("scentsx.ex.error", "Couldn't load the expenses")} status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} /> : (
         <>
+          <div ref={tableRef} />
           <CappedListNotice shown={rows.length} limit={LIMIT} />
           <ParityTable<ExpenseListRow> selectable
-            rows={rows} rowKey={(r) => r.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-expenses-v1" exportFilename="ScentsX expenses" exportExcel
+            rows={visibleRows} rowKey={(r) => r.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-expenses-v1" exportFilename="ScentsX expenses" exportExcel
             emptyText="No expenses yet."
             columns={[
               { key: "transaction_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(String(r.transaction_date).slice(0, 10)), exportValue: (r) => r.transaction_date },
