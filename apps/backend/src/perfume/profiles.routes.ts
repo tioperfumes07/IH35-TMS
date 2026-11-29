@@ -4,6 +4,7 @@
 import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
+import { leadsHome } from "./leads-home.service.js";
 import { addPerson, addPersonTitle, addPersonTitleSchema, listPersonTitles, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
 import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -89,6 +90,11 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const p = personPatchSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", message: p.error.issues[0]?.message ?? "Invalid." });
     try { return await withCurrentUser(uid, (c) => updatePerson(c, uid, id.data, p.data)); } catch (e) { return peopleFail(reply, e); }
+  });
+  // Owner 2026-11-28 21:09 + 21:37 CT: the Leads home (KPIs, origin / country mix, 12-week intake vs approvals).
+  app.get("/api/v1/perfume/leads/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => leadsHome(c));
   });
   // Owner 2026-11-28 21:58 CT: the person-title catalog + the divisions on file (Title and Division boxes).
   app.get("/api/v1/perfume/person-titles", RL_READ, async (req, reply) => {
