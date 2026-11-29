@@ -5,7 +5,7 @@
  *   Items inquiry · Sales inquiry (by item / by customer, drill into an invoice) · Price book · Inventory status · Product families.
  * Read only. Every list has its Excel; the price book also a PDF.
  */
-import { useState, type ReactNode } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -16,9 +16,10 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
   downloadPerfumeFile, getPerfumeFamilyReport, getPerfumeInventoryStatus, getPerfumeItemInquiry, getPerfumePriceBook, listPerfumePriceLevels, perfumeReportQs,
-  searchPerfumeQuoteItems, getPerfumeVendorTiers, type PerfumeVendorTierRow, type PerfumeFamilyReportRow, type PerfumeItemInquiry, type PerfumePriceBookRow, type PerfumeReportFilter, type PerfumeStatusRow,
+  searchPerfumeQuoteItems, getPerfumeVendorTiers, listPerfumeOrders, type PerfumeOrderRow, type PerfumeVendorTierRow, type PerfumeFamilyReportRow, type PerfumeItemInquiry, type PerfumePriceBookRow, type PerfumeReportFilter, type PerfumeStatusRow,
 } from "../../api/perfume";
 import { getScentsxInquiryCustomers, getScentsxPaymentsList, getScentsxSalesInvoices, getScentsxSalesLines, listScentsxReturns, scentsxInquiryXlsxPath, type ScentsxInquiryFilter, type ScentsxPaymentRow, type ScentsxReturnRow, type ScentsxSaleInvoice, type ScentsxSaleLine } from "../../api/scentsx";
+import { CustomerStatement } from "./PerfumeReturnsParts";
 import { tr } from "./perfumeI18n";
 import { FamilySelect } from "./PerfumeFamiliesPanel";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
@@ -494,6 +495,95 @@ export function PerfumePaymentsOnAccountPanel() {
           {q.data.truncated ? <div className="text-xs text-[#5B6B82]">{tr("perfume.payments.truncated", "First 2,000 shown — narrow the date range.")}</div> : null}
         </>
       ) : null}
+    </div>
+  );
+}
+
+// ── Open Sales Orders by Customer ────────────────────────────────────────────
+type OpenOrderRow = { key: string; customer: string; company_id: string | null; orders: number; units: number; total_cents: number; oldest: string; newest: string };
+
+export function PerfumeOpenOrdersPanel() {
+  const q = useQuery({ queryKey: ["perfume", "open-orders"], queryFn: listPerfumeOrders });
+  const rows: OpenOrderRow[] = useMemo(() => {
+    const open = (q.data?.orders ?? []).filter((o: PerfumeOrderRow) => o.status === "open");
+    const map = new Map<string, OpenOrderRow>();
+    for (const o of open) {
+      const k = o.company_id ?? o.customer_name;
+      const ex = map.get(k);
+      if (ex) {
+        ex.orders++;
+        ex.units += o.units;
+        ex.total_cents += Number(o.total_cents);
+        if (o.order_date < ex.oldest) ex.oldest = o.order_date;
+        if (o.order_date > ex.newest) ex.newest = o.order_date;
+      } else {
+        map.set(k, { key: k, customer: o.customer_name, company_id: o.company_id, orders: 1, units: o.units, total_cents: Number(o.total_cents), oldest: o.order_date, newest: o.order_date });
+      }
+    }
+    return [...map.values()].sort((a, b) => b.total_cents - a.total_cents);
+  }, [q.data]);
+
+  return (
+    <div className="space-y-1" data-testid="perfume-open-orders-report">
+      {q.isError ? (
+        <ListErrorState title="Couldn't load open orders" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />
+      ) : (
+        <ParityTable<OpenOrderRow> selectable
+          cardTitle title="Open sales orders by customer"
+          rows={rows}
+          rowKey={(r) => r.key}
+          loading={q.isLoading}
+          storageKey="perfume-open-orders-v1"
+          exportFilename="ScentsX open sales orders"
+          exportExcel
+          emptyText="No open sales orders."
+          columns={[
+            { key: "customer", label: "Customer", sortable: true, render: (r) => r.company_id ? <DocLink tab="customers" id={r.company_id}>{r.customer}</DocLink> : <>{r.customer}</> },
+            { key: "orders", label: "Orders", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
+            { key: "units", label: "Units", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
+            { key: "total_cents", label: "Value", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.total_cents), exportValue: (r) => r.total_cents / 100 },
+            { key: "oldest", label: "Oldest order", sortable: true, render: (r) => usDate(r.oldest) },
+            { key: "newest", label: "Newest order", sortable: true, render: (r) => usDate(r.newest) },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Customer Statement (standalone with picker) ───────────────────────────────
+export function PerfumeCustomerStatementPanel() {
+  const cq = useQuery({ queryKey: ["scentsx", "inquiry-customers"], queryFn: getScentsxInquiryCustomers });
+  const [customerId, setCustomerId] = useState<string>("");
+  const customers = cq.data?.customers ?? [];
+  const arQ = useQuery({
+    queryKey: ["scentsx", "ar-opco-id"],
+    queryFn: async () => {
+      const { getScentsxCustomerAccount } = await import("../../api/scentsx");
+      const r = await getScentsxCustomerAccount(customers[0]?.customer_id ?? "", undefined, { d1: 30, d2: 60, d3: 90 });
+      return r.operating_company_id;
+    },
+    enabled: customers.length > 0,
+    staleTime: 5 * 60 * 1000,
+  });
+  const companyId = arQ.data ?? "";
+  return (
+    <div className="space-y-2" data-testid="perfume-customer-statement-panel">
+      <div className="flex items-center gap-2 text-xs">
+        <label className="font-medium text-[#1F2A44]">Customer</label>
+        <select
+          className="h-10 max-w-xs rounded-sm border border-[#C6D1DC] px-2 text-xs"
+          aria-label="Select customer for statement"
+          value={customerId}
+          onChange={(e) => setCustomerId(e.target.value)}
+        >
+          <option value="">— select a customer —</option>
+          {customers.map((c) => <option key={c.customer_id} value={c.customer_id}>{c.customer} ({c.invoices} inv.)</option>)}
+        </select>
+      </div>
+      {customerId && companyId ? <CustomerStatement companyId={companyId} customerId={customerId} /> : (
+        <p className="text-xs text-[#6B7280]">Select a customer to view their statement.</p>
+      )}
     </div>
   );
 }

@@ -16,6 +16,8 @@ const mount = (ui: React.ReactNode) =>
     </MemoryRouter>
   );
 
+vi.mock("../../../contexts/CompanyContext", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../contexts/CompanyContext")>()), useCompanyContext: () => ({ selectedCompanyId: "usmca-header" }) }));
+vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ user: { role: "Owner" } }) }));
 vi.mock("../../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../api/client")>()),
   apiRequest: vi.fn(),

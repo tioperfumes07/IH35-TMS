@@ -159,9 +159,9 @@ export const closeScentsxPagare = (id: string, action: "return" | "void", note: 
 
 // SCENTSX B13 — Sales by Customer / Sales by Item (issued invoices, income lines)
 export type ScentsxSalesRow = { key: string; name: string; last_sale_date: string | null; invoices: number; units: number; sales_cents: number; cost_cents: number | null; margin_cents: number | null; pct_of_sales: number };
-export type ScentsxSalesReport = { from: string; to: string; by: "customer" | "item"; rows: ScentsxSalesRow[]; total: { invoices: number; units: number; sales_cents: number; cost_cents: number | null; margin_cents: number | null } };
-export const getScentsxSalesReport = (by: "customer" | "item", from: string, to: string) =>
-  apiRequest<{ report: ScentsxSalesReport }>(`/api/v1/scentsx/reports/sales?by=${by}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+export type ScentsxSalesReport = { from: string; to: string; by: "customer" | "item" | "brand"; currency: string | null; rows: ScentsxSalesRow[]; total: { invoices: number; units: number; sales_cents: number; cost_cents: number | null; margin_cents: number | null } };
+export const getScentsxSalesReport = (by: "customer" | "item" | "brand", from: string, to: string, currency?: "USD" | "MXN") =>
+  apiRequest<{ report: ScentsxSalesReport }>(`/api/v1/scentsx/reports/sales?by=${by}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${currency ? `&currency=${currency}` : ""}`);
 
 // SCENTSX B13 — a TIO Perfumes vendor becomes ScentsX's vendor (A/P): canonical vendor create + scentsx.vendor_links
 export const listScentsxVendorLinks = (deskId: string) => apiRequest<{ links: ScentsxLink[] }>(`/api/v1/scentsx/vendor-links?desk_id=${encodeURIComponent(deskId)}`);

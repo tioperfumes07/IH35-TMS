@@ -42,6 +42,9 @@ type Props = {
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
   submitLabel?: string;
+  /** The entity whose reason catalog is offered — a screen that books one fixed entity (the ScentsX perfume books) passes it so the
+   *  header company never decides it. Omitted: the header company, as before. */
+  companyId?: string;
 };
 
 /** VOID-REASON-CATALOG-01 — catalogs.void_cancel_reasons dropdown + optional memo (owner/accountant only). */
@@ -54,8 +57,10 @@ export function VoidReasonModal({
   onClose,
   onSubmit,
   submitLabel = "Void",
+  companyId,
 }: Props) {
-  const { selectedCompanyId } = useCompanyContext();
+  const { selectedCompanyId: headerCompanyId } = useCompanyContext();
+  const selectedCompanyId = companyId ?? headerCompanyId;
   const { user } = useAuth();
   // Row 221: only Owner/Accountant may type a free-text memo; all other roles get dropdown-only.
   const canTypeMemo = user?.role === "Owner" || user?.role === "Accountant";

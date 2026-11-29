@@ -6,6 +6,8 @@ import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeReceivablesPanel } from "../PerfumeReceivablesPanel";
 
+vi.mock("../../../contexts/CompanyContext", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../contexts/CompanyContext")>()), useCompanyContext: () => ({ selectedCompanyId: "usmca-header" }) }));
+vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ user: { role: "Owner" } }) }));
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
 // Owner 2026-11-27 13:50 CT: CONTROL's Aging Balance Report, Customer Account Status / Invoice History and Payments Entry, in the app.

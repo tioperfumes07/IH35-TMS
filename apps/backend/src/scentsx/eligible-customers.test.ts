@@ -25,7 +25,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("eligible for Make Scents
     const merged = await co("ZZ E2 merged", "customer"); await person(merged, "m@example.com");
     await db.query(`UPDATE perfume.contact_companies SET merged_into_id = $2::uuid WHERE id = $1::uuid`, [merged, ok]);
     const vendor = await co("ZZ E2 vendor", "vendor"); await person(vendor, "v@example.com");
-    const r = await eligibleForScentsxCustomer(db, 500);
+    const r = await eligibleForScentsxCustomer(db, 1_000_000); // ordered by id: a capped page may not reach these rows on a filled database
     const ids = new Set(r.contacts.map((x) => x.id));
     expect(ids.has(ok) && ids.has(both)).toBe(true);
     for (const x of [noEmail, archived, merged, vendor]) expect(ids.has(x)).toBe(false);

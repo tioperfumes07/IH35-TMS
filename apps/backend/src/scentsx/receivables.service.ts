@@ -50,8 +50,12 @@ const CREDITS_SQL = `
        AND (m.voided_at IS NULL OR m.voided_at::date > $2::date) AND coalesce(m.status, '') NOT IN ('void', 'voided')),
   pay AS (
     SELECT p.customer_id, p.amount_cents
+             -- An application of a payment is dated by the PAYMENT's date — the same rule as accounting.invoice_applied_cents_as_of
+             -- (applicationDateSql), which the invoice side of this aging uses. Dating it by applied_at in UTC made a payment applied
+             -- after 18:00 CT count on the invoice (paid) but not here (unapplied credit): the aging went negative by that payment
+             -- every evening (found by CC1's sales-chain test 2026-11-28 18:2x CT). The payment row here already has payment_date <= $2.
              - coalesce((SELECT sum(pa.amount_cents) FROM accounting.payment_applications pa WHERE pa.payment_id = p.id
-                          AND (pa.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                          AND pa.operating_company_id = p.operating_company_id
                           AND (pa.unapplied_at IS NULL OR (pa.unapplied_at AT TIME ZONE 'UTC')::date > $2::date)), 0) AS left_cents
       FROM accounting.payments p
      WHERE p.operating_company_id = $1::uuid AND p.payment_date <= $2::date AND p.is_sample_data = false

@@ -12,51 +12,70 @@ import { getScentsxSalesReport, type ScentsxSalesRow } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { usDate } from "./perfumeDocParts";
 
-const money = (c: number | null) => (c == null ? "—" : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 const yearStart = () => `${new Date().getFullYear()}-01-01`;
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function ScentsxSalesReport() {
-  const [by, setBy] = useState<"customer" | "item">("customer");
-  const [from, setFrom] = useState(yearStart());
-  const [to, setTo] = useState(today());
-  const q = useQuery({ queryKey: ["scentsx", "sales-report", by, from, to], queryFn: () => getScentsxSalesReport(by, from, to), enabled: !!from && !!to && from <= to });
+function SalesTable({ by, from, to, currency }: { by: "customer" | "item" | "brand"; from: string; to: string; currency?: "USD" | "MXN" }) {
+  const q = useQuery({ queryKey: ["scentsx", "sales-report", by, from, to, currency], queryFn: () => getScentsxSalesReport(by, from, to, currency), enabled: !!from && !!to && from <= to });
   const r = q.data?.report;
+  const colLabel = by === "customer" ? tr("scentsx.sales.col_customer", "Customer") : by === "brand" ? tr("scentsx.sales.col_brand", "Brand") : tr("scentsx.sales.col_item", "Item");
+  const sym = currency === "MXN" ? "MX$" : "$";
+  const fmt = (c: number | null) => (c == null ? "—" : (c / 100).toLocaleString("en-US", { style: "currency", currency: currency ?? "USD" }));
   return (
-    <div className="space-y-1" data-testid="scentsx-sales-report">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-semibold text-[#1F2A44]">{tr("scentsx.sales.title", "Sales")}</span>
-        <select className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.sales.by", "Sales by")} value={by} onChange={(e) => setBy(e.target.value as "customer" | "item")} data-testid="scentsx-sales-by">
-          <option value="customer">{tr("scentsx.sales.by_customer", "By customer")}</option>
-          <option value="item">{tr("scentsx.sales.by_item", "By item")}</option>
-        </select>
-        <DatePicker aria-label={tr("scentsx.sales.from", "From")} value={from} onChange={setFrom} />
-        <DatePicker aria-label={tr("scentsx.sales.to", "To")} value={to} onChange={setTo} />
-        {r ? <span className="ml-auto tabular-nums" data-testid="scentsx-sales-total">{tr("scentsx.sales.total", "Total")}: <b>{money(r.total.sales_cents)}</b> · {r.total.invoices} {tr("scentsx.sales.invoices", "invoices")}{r.total.margin_cents != null ? <> · {tr("scentsx.sales.margin", "margin")} {money(r.total.margin_cents)}</> : null}</span> : null}
-      </div>
+    <>
+      {currency && r ? <div className="text-xs text-[#6B7280] mb-1">{currency} · {r.total.invoices} invoices · total {sym}{(r.total.sales_cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}</div> : null}
       {q.isError ? (
         <ListErrorState title={tr("scentsx.sales.error", "Couldn't load sales")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />
       ) : (
         <ParityTable<ScentsxSalesRow> selectable
-          cardTitle title={by === "customer" ? tr("scentsx.sales.title_customer", "Sales by customer") : tr("scentsx.sales.title_item", "Sales by item")}
+          cardTitle title={currency ? `${currency} — ${colLabel}` : colLabel}
           rows={r?.rows ?? []}
           rowKey={(x) => x.key}
           loading={q.isLoading}
-          storageKey={`scentsx-sales-${by}-v1`}
-          exportFilename={by === "customer" ? "ScentsX sales by customer" : "ScentsX sales by item"}
+          storageKey={`scentsx-sales-${by}-${currency ?? "all"}-v1`}
+          exportFilename={`ScentsX sales by ${by}${currency ? ` (${currency})` : ""}`}
           exportExcel
           emptyText={tr("scentsx.sales.empty", "No issued ScentsX invoice in these dates.")}
           columns={[
-            { key: "name", label: by === "customer" ? tr("scentsx.sales.col_customer", "Customer") : tr("scentsx.sales.col_item", "Item"), sortable: true },
+            { key: "name", label: colLabel, sortable: true },
             { key: "last_sale_date", label: tr("scentsx.sales.col_last", "Last sale"), sortable: true, render: (x) => (x.last_sale_date ? usDate(x.last_sale_date) : "—") },
             { key: "invoices", label: tr("scentsx.sales.col_invoices", "Invoices"), sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
             { key: "units", label: tr("scentsx.sales.col_units", "Units"), sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
-            { key: "sales_cents", label: tr("scentsx.sales.col_sales", "Sales"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => money(x.sales_cents) },
+            { key: "sales_cents", label: tr("scentsx.sales.col_sales", "Sales"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => fmt(x.sales_cents), exportValue: (x) => x.sales_cents / 100 },
             { key: "pct_of_sales", label: tr("scentsx.sales.col_pct", "% of sales"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => `${x.pct_of_sales.toFixed(2)}%` },
-            { key: "cost_cents", label: tr("scentsx.sales.col_cost", "Cost on order"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => money(x.cost_cents) },
-            { key: "margin_cents", label: tr("scentsx.sales.col_margin", "Margin"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => money(x.margin_cents) },
+            { key: "cost_cents", label: tr("scentsx.sales.col_cost", "Cost on order"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => fmt(x.cost_cents), exportValue: (x) => (x.cost_cents ?? 0) / 100 },
+            { key: "margin_cents", label: tr("scentsx.sales.col_margin", "Margin"), sortable: true, cellClass: "text-right tabular-nums", render: (x) => fmt(x.margin_cents), exportValue: (x) => (x.margin_cents ?? 0) / 100 },
           ]}
         />
+      )}
+    </>
+  );
+}
+
+export function ScentsxSalesReport({ initialBy }: { initialBy?: "customer" | "item" | "brand" } = {}) {
+  const [by, setBy] = useState<"customer" | "item" | "brand">(initialBy ?? "customer");
+  const [from, setFrom] = useState(yearStart());
+  const [to, setTo] = useState(today());
+  const splitCurrency = by === "item" || by === "brand";
+  return (
+    <div className="space-y-2" data-testid="scentsx-sales-report">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold text-[#1F2A44]">{tr("scentsx.sales.title", "Sales")}</span>
+        <select className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.sales.by", "Sales by")} value={by} onChange={(e) => setBy(e.target.value as "customer" | "item" | "brand")} data-testid="scentsx-sales-by">
+          <option value="customer">{tr("scentsx.sales.by_customer", "By customer")}</option>
+          <option value="item">{tr("scentsx.sales.by_item", "By item")}</option>
+          <option value="brand">{tr("scentsx.sales.by_brand", "By brand")}</option>
+        </select>
+        <DatePicker aria-label={tr("scentsx.sales.from", "From")} value={from} onChange={setFrom} />
+        <DatePicker aria-label={tr("scentsx.sales.to", "To")} value={to} onChange={setTo} />
+      </div>
+      {splitCurrency ? (
+        <div className="space-y-3">
+          <SalesTable by={by} from={from} to={to} currency="USD" />
+          <SalesTable by={by} from={from} to={to} currency="MXN" />
+        </div>
+      ) : (
+        <SalesTable by={by} from={from} to={to} />
       )}
     </div>
   );

@@ -6,6 +6,8 @@ import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeBankingPanel } from "../PerfumeBankingPanel";
 
+vi.mock("../../../contexts/CompanyContext", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../contexts/CompanyContext")>()), useCompanyContext: () => ({ selectedCompanyId: "usmca-header" }) }));
+vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ user: { role: "Owner" } }) }));
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 vi.mock("../../banking/RecordTransferModal", () => ({ RecordTransferModal: (p: { operatingCompanyId: string; defaultTransferType: string }) => <div data-testid="transfer-modal">{`${p.operatingCompanyId}:${p.defaultTransferType}`}</div> }));
 
@@ -13,7 +15,9 @@ vi.mock("../../banking/RecordTransferModal", () => ({ RecordTransferModal: (p: {
 const calls: Array<[string, unknown]> = [];
 let variance = 5000;
 let cleared = false;
+const reasonPaths: string[] = [];
 beforeEach(() => {
+  reasonPaths.length = 0;
   calls.length = 0; variance = 5000; cleared = false;
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (opts?.method) {
@@ -22,6 +26,7 @@ beforeEach(() => {
       if (path.includes("/clear?")) { cleared = true; variance = 0; return { ok: true }; }
       return { ok: true };
     }
+    if (path.includes("void-cancel-reasons") || path.includes("void_cancel_reasons")) { reasonPaths.push(path); return { reasons: [] }; }
     if (path === "/api/v1/scentsx/company") return { company: { id: "sx1", code: "SCENTSX", legal_name: "ScentsX LLC" } };
     if (path.startsWith("/api/v1/banking/accounts/all?operating_company_id=sx1")) return { accounts: [
       { id: "b1", account_name: "Operating Checking", account_type: "checking", ledger_account_id: "l1000" },
@@ -64,12 +69,14 @@ describe("ScentsX banking", () => {
     fireEvent.click(screen.getByTestId("scentsx-bk-finish"));
     await waitFor(() => expect(calls.some(([p]) => p.includes("/reconciliation/s1/complete?operating_company_id=sx1"))).toBe(true));
   });
-  it("reverse a transfer needs a reason", async () => {
+  it("reverse a transfer needs a reason — from the ScentsX void reason catalog (never the header company's)", async () => {
     mount();
     fireEvent.click(await screen.findByTestId("scentsx-bk-revoke-t1"));
-    const ok = await screen.findByTestId("scentsx-bk-revoke-confirm");
+    const ok = (await screen.findAllByRole("button", { name: "Reverse" })).find((b) => b.getAttribute("type") === "submit")!;
     expect((ok as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByTestId("scentsx-bk-revoke-reason"), { target: { value: "Wrong account" } });
+    await waitFor(() => expect(reasonPaths.length).toBeGreaterThan(0));
+    expect(reasonPaths.every((p) => p.includes("sx1") && !p.includes("usmca-header"))).toBe(true);
+    fireEvent.change(document.getElementById("void-reason")!, { target: { value: "Wrong account" } });
     fireEvent.click(ok);
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/banking/transfers/t1/revoke?operating_company_id=sx1", { reason: "Wrong account" }]));
   });

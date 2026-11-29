@@ -108,18 +108,18 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
 
 export function RemovePersonModal({ person, onClose, onSaved }: { person: EditablePerson; onClose: () => void; onSaved: () => void }) {
   const { pushToast } = useToast();
-  const [reason, setReason] = useState("");
+  const [note, setNote] = useState(""); // a note on why the person left this company — not a void / cancel reason (no money)
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
-    try { await removePerfumePerson(person.id, reason.trim() || undefined); pushToast("Person removed", "success"); onSaved(); onClose(); }
+    try { await removePerfumePerson(person.id, note.trim() || undefined); pushToast("Person removed", "success"); onSaved(); onClose(); }
     catch (e) { pushToast(userFacingApiError(e, "Not removed"), "error"); } finally { setBusy(false); }
   };
   return (
     <Modal open onClose={onClose} title={`Remove ${person.name ?? person.email ?? "this person"}?`} size="sm" data-testid="perfume-person-remove-modal">
       <div className="space-y-3 text-xs">
         <p>The person leaves this company's contacts. The company's History records it.</p>
-        <label className="block">Reason (optional)<input className={`${ctl} mt-0.5 block w-full`} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="perfume-person-remove-reason" /></label>
+        <label className="block">Note (optional)<input className={`${ctl} mt-0.5 block w-full`} aria-label="Note on why the person leaves" value={note} onChange={(e) => setNote(e.target.value)} data-testid="perfume-person-remove-reason" /></label>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={onClose}>Cancel</Button>
           <Button type="button" variant="danger" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void go()} data-testid="perfume-person-remove-confirm">Remove</Button>

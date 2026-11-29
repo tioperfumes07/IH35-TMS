@@ -83,7 +83,7 @@ export function PerfumeNoBrandPanel() {
           Only items on my inventory
         </label>
       </div>
-      <ParityTable<PerfumeNoBrandGroup>
+      <ParityTable<PerfumeNoBrandGroup> selectable
         rows={rows}
         rowKey={(g) => g.prefix}
         loading={list.isLoading}

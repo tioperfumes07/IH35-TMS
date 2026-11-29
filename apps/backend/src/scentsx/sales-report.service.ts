@@ -14,17 +14,22 @@ import { scopeToScentsx, ScentsxLinkInvalid } from "./links.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
+export type SalesBy = "customer" | "item" | "brand";
 export type SalesRow = { key: string; name: string; last_sale_date: string | null; invoices: number; units: number; sales_cents: number; cost_cents: number | null; margin_cents: number | null; pct_of_sales: number };
-export type SalesReport = { from: string; to: string; by: "customer" | "item"; rows: SalesRow[]; total: Omit<SalesRow, "key" | "name" | "pct_of_sales" | "last_sale_date"> };
+export type SalesReport = { from: string; to: string; by: SalesBy; currency: string | null; rows: SalesRow[]; total: Omit<SalesRow, "key" | "name" | "pct_of_sales" | "last_sale_date"> };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function salesReport(c: Q, by: "customer" | "item", from: string, to: string): Promise<SalesReport> {
+export async function salesReport(c: Q, by: SalesBy, from: string, to: string, currency?: "USD" | "MXN"): Promise<SalesReport> {
   if (!ISO.test(from) || !ISO.test(to) || from > to) throw new ScentsxLinkInvalid("from and to must be dates, from on or before to");
   const co = await scopeToScentsx(c);
   const group = by === "customer"
     ? `coalesce(cu.id::text, 'none') AS key, coalesce(cu.customer_name, '(no customer)') AS name`
+    : by === "brand"
+    ? `coalesce(it.brand, '(no brand)') AS key, coalesce(it.brand, '(no brand)') AS name`
     : `coalesce(it.id::text, 'none') AS key, coalesce(it.display_name, it.name, '(not from a sales order)') AS name`;
+  const params: unknown[] = [co, from, to];
+  const currencyClause = currency ? ` AND i.currency_code = $${params.push(currency)}` : "";
   const r = await c.query<{ key: string; name: string; last_sale: string | null; invoices: number; units: string; sales: string; cost: string | null; costed: string }>(
     `WITH lines AS (
        SELECT i.id AS invoice_id, i.customer_id, i.issue_date, l.line_total_cents::bigint AS amount,
@@ -37,7 +42,7 @@ export async function salesReport(c: Q, by: "customer" | "item", from: string, t
         WHERE i.operating_company_id = $1::uuid
           AND i.status IN ('sent', 'partial', 'paid', 'factored') AND i.voided_at IS NULL
           AND coalesce(i.is_sample_data, false) = false
-          AND i.issue_date BETWEEN $2::date AND $3::date
+          AND i.issue_date BETWEEN $2::date AND $3::date${currencyClause}
      )
      SELECT ${group}, max(lines.issue_date)::text AS last_sale, count(DISTINCT lines.invoice_id)::int AS invoices, coalesce(sum(lines.units), 0)::text AS units,
             coalesce(sum(lines.amount), 0)::text AS sales, sum(lines.cost)::text AS cost, count(lines.cost)::text AS costed
@@ -45,7 +50,7 @@ export async function salesReport(c: Q, by: "customer" | "item", from: string, t
        LEFT JOIN mdata.customers cu ON cu.id = lines.customer_id
        LEFT JOIN perfume.items it ON it.id = lines.item_id
       GROUP BY 1, 2 ORDER BY sum(lines.amount) DESC, 2`,
-    [co, from, to]
+    params
   );
   const total = r.rows.reduce((t, x) => t + Number(x.sales), 0);
   const rows: SalesRow[] = r.rows.map((x) => {
@@ -60,12 +65,14 @@ export async function salesReport(c: Q, by: "customer" | "item", from: string, t
     const v = rows.map(f).filter((n): n is number => n != null);
     return v.length ? v.reduce((a, b) => a + b, 0) : null;
   };
+  const currencyParams: unknown[] = [co, from, to];
+  const currClause2 = currency ? ` AND currency_code = $${currencyParams.push(currency)}` : "";
   return {
-    from, to, by, rows,
+    from, to, by, currency: currency ?? null, rows,
     total: {
       invoices: Number((await c.query<{ n: number }>(
         `SELECT count(*)::int n FROM accounting.invoices WHERE operating_company_id = $1::uuid AND status IN ('sent','partial','paid','factored')
-            AND voided_at IS NULL AND coalesce(is_sample_data, false) = false AND issue_date BETWEEN $2::date AND $3::date`, [co, from, to])).rows[0]!.n),
+            AND voided_at IS NULL AND coalesce(is_sample_data, false) = false AND issue_date BETWEEN $2::date AND $3::date${currClause2}`, currencyParams)).rows[0]!.n),
       units: sum((x) => x.units) ?? 0, sales_cents: total, cost_cents: sum((x) => x.cost_cents), margin_cents: sum((x) => x.margin_cents),
     },
   };

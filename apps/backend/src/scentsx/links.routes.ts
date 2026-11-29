@@ -244,10 +244,11 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
   });
   app.get("/api/v1/scentsx/reports/sales", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    const q = req.query as { by?: string; from?: string; to?: string };
-    const by = q.by === "item" ? "item" : q.by === "customer" ? "customer" : null;
-    if (!by || !q.from || !q.to) return reply.code(400).send({ error: "invalid_query", message: "by=customer|item, from and to (YYYY-MM-DD) are required" });
-    try { return await withCurrentUser(uid, async (c) => ({ report: await salesReport(c, by, q.from!, q.to!) })); } catch (e) { return fail(reply, e); }
+    const q = req.query as { by?: string; from?: string; to?: string; currency?: string };
+    const by = q.by === "item" ? "item" : q.by === "customer" ? "customer" : q.by === "brand" ? "brand" : null;
+    if (!by || !q.from || !q.to) return reply.code(400).send({ error: "invalid_query", message: "by=customer|item|brand, from and to (YYYY-MM-DD) are required" });
+    const currency = q.currency === "MXN" ? "MXN" : q.currency === "USD" ? "USD" : undefined;
+    try { return await withCurrentUser(uid, async (c) => ({ report: await salesReport(c, by, q.from!, q.to!, currency) })); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/scentsx/stock-moves/pending", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
