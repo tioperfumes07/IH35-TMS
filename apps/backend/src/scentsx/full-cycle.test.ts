@@ -13,6 +13,7 @@
  *   • TB: total debits = total credits for ScentsX.
  *   • BS: asset accounts net = liability + equity accounts net (net income included via retained earnings).
  *   • Inventory sub-ledger ties to GL 12xx (inventoryTieOut difference = 0).
+ *   • All 6 sub-ledger tie-outs tie (allSubledgerTieOuts: A/R, A/P, Inventory, Sales Tax, Deposits, Loans).
  *   • A/R (1100) = 0; GRNI (2050) = 0; In-transit = 0.
  *   • COGS = 3 × $15.00 = $45.00 (3 units shipped × FIFO cost).
  *   • Every journal entry that this test produced carries ScentsX's operating_company_id.
@@ -50,6 +51,7 @@ import { postInvoiceGlIfEnabled } from "../accounting/invoice-gl.service.js";
 import { recordCustomerPaymentInClientTx } from "../accounting/payment-writer.service.js";
 import { invoiceSalesOrder } from "./sales-invoice.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
+import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
 import { createCreditMemoInClientTx } from "../accounting/credit-memo-create.service.js";
 import { createCustomerRefundInClientTx } from "../accounting/customer-refunds.service.js";
 import { createVendorCreditInClientTx } from "../accounting/vendor-credits.service.js";
@@ -311,6 +313,13 @@ describeIntegration("ScentsX full business cycle (real Postgres, rolled back)", 
     const tieout = await inventoryTieOut(db);
     expect(tieout.difference_cents).toBe(0);
     expect(tieout.ties).toBe(true);
+
+    // 2b. All 6 sub-ledger tie-outs must tie to the cent (A/R, A/P, Inventory, Sales Tax, Deposits, Loans)
+    const subTieOut = await allSubledgerTieOuts(db as never);
+    expect(subTieOut.all_tie).toBe(true);
+    for (const row of subTieOut.rows) {
+      expect({ key: row.key, difference_cents: row.difference_cents }).toMatchObject({ key: row.key, difference_cents: 0 });
+    }
 
     // 3. A/R = 0 (invoice → payment → credit memo → customer refund all net out)
     expect(await net("1100")).toBe(0);

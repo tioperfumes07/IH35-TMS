@@ -16,6 +16,7 @@ import { createReturn, listReturns, returnableLines, returnSchema } from "./retu
 import { billablePoLines, billPurchaseOrder, creditVendorReturn, purchaseBillSchema, purchaseOrderBills, vendorReturnCreditSchema } from "./purchase-bill.service.js";
 import { payablesAging, payablesQuery, ScentsxVendorNotOnBooks, vendorAccount } from "./payables.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
+import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
 import { accountMapSchema, itemAccountMap, itemPostingAccounts, setCategoryAccounts, setItemAccounts } from "./item-accounts.service.js";
 import { hasExportProof, hasResaleCertificate, partyStatus, screenParty } from "./sanctions.service.js";
 import { withCurrentUser } from "../auth/db.js";
@@ -241,6 +242,10 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const asOf = (req.query as { as_of?: string }).as_of;
     try { return await withCurrentUser(uid, async (c) => ({ tie_out: await inventoryTieOut(c, asOf) })); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/scentsx/books/subledger-tieout", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, async (c) => ({ tie_out: await allSubledgerTieOuts(c) })); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/scentsx/reports/sales", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

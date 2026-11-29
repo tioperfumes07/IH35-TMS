@@ -24,7 +24,7 @@ import { ScentsxSalesReport } from "./ScentsxSalesReport";
 import { ScentsxItemAccountsBlock } from "./ScentsxItemAccounts";
 import { ScentsxItemBooks } from "./ScentsxItemBooks";
 import { PerfumeConcCheck } from "./PerfumeConcCheck";
-import { getScentsxInventoryTieOut } from "../../api/scentsx";
+import { getScentsxSubledgerTieOut, type ScentsxSubledgerTieRow } from "../../api/scentsx";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { useShowAccountNumbers } from "../../lib/useShowAccountNumbers";
 
@@ -121,7 +121,7 @@ export function PerfumeBooksPanel() {
         <Button type="button" variant="secondary" className="ml-auto h-[30px] px-3 text-xs" disabled={!pending.data?.pending} onClick={() => void postNow()} data-testid="scentsx-books-post-now">
           {tr("scentsx.books.post_now", "Post now")}</Button>
       </div>
-      <InventoryTieOut />
+      <SubledgerTieOut showNumbers={showNumbers} />
       <ScentsxDailyReportPanel />
       <ScentsxDepositsPanel />
       <ScentsxItemAccountsBlock />
@@ -204,21 +204,67 @@ function AccountRegister({ account, label }: { account: ScentsxAccount; label: s
   );
 }
 
-/** Month-end control: the stock sub-ledger value must equal the inventory account plus the moves still waiting to post. */
-function InventoryTieOut() {
-  const q = useQuery({ queryKey: ["scentsx", "inventory-tieout"], queryFn: getScentsxInventoryTieOut });
-  if (q.isError) return <ListErrorState title={tr("scentsx.books.tie_error", "Couldn't load the inventory tie-out")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
-  const t = q.data?.tie_out;
-  if (!t) return null;
+const SUB_LINK: Record<string, string> = {
+  ar: "/reports/ar-aging",
+  ap: "/reports/ap-aging",
+  inventory: "/perfume?tab=moves",
+  sales_tax: "/accounting/invoices",
+  deposits: "/accounting/payments",
+  loans: "/perfume?tab=loans",
+};
+
+/** Month-end control: GL balance vs independent sub-ledger for all 6 key balance-sheet accounts. */
+function SubledgerTieOut({ showNumbers }: { showNumbers: boolean }) {
+  const q = useQuery({ queryKey: ["scentsx", "subledger-tieout"], queryFn: getScentsxSubledgerTieOut });
+  if (q.isError) return <ListErrorState title={tr("scentsx.books.tieout_err", "Couldn't load the tie-out")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
+  if (!q.data) return null;
+  const { as_of, rows, all_tie } = q.data.tie_out;
   return (
-    <div className={`flex flex-wrap items-center gap-4 rounded-[3px] border p-2 text-xs ${t.ties ? "border-[#D8E0E8] bg-white" : "border-[#B91C1C] bg-[#FEF2F2]"}`} data-testid="scentsx-books-tieout">
-      <span className="font-semibold">{tr("scentsx.books.tie", "Inventory tie-out")} · {t.as_of}</span>
-      <span>{tr("scentsx.books.tie_sub", "Stock ledger")}: <b className="tabular-nums">{money(t.subledger_cents)}</b></span>
-      <span>{tr("scentsx.books.tie_gl", "Inventory account")}: <b className="tabular-nums">{money(t.gl_cents)}</b></span>
-      <span>{tr("scentsx.books.tie_wait", "Waiting to post")}: <b className="tabular-nums">{money(t.waiting_cents)}</b> ({t.waiting_moves})</span>
-      <span className={t.ties ? "text-[#15803D]" : "font-semibold text-[#B91C1C]"} data-testid="scentsx-books-tieout-diff">
-        {t.ties ? tr("scentsx.books.tie_ok", "Ties to the cent") : `${tr("scentsx.books.tie_bad", "Does not tie — difference")} ${money(t.difference_cents)}`}</span>
-      {t.zero_cost_moves ? <span className="text-[#B45309]">{t.zero_cost_moves} {tr("scentsx.books.tie_zero", "moves have no cost — they add units but no value")}</span> : null}
+    <div className="rounded-[3px] border border-[#E5E7EB] bg-white" data-testid="scentsx-books-subledger-tieout">
+      <div className="flex items-center gap-2 border-b border-[#E5E7EB] px-3 py-2">
+        <span className="text-section-header font-bold uppercase tracking-wide text-[#4B5563]">
+          {tr("scentsx.books.tieout_title", "Sub-ledger tie-out")} · {as_of}
+        </span>
+        <span className={`ml-auto text-xs font-semibold ${all_tie ? "text-[#16A34A]" : "text-[#B91C1C]"}`}
+          data-testid="scentsx-books-tieout-status">
+          {all_tie ? tr("scentsx.books.tieout_all_ok", "All accounts tie") : tr("scentsx.books.tieout_gap", "Discrepancy found")}
+        </span>
+      </div>
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="border-b border-[#E5E7EB]">
+            {(["Account", "GL Balance", "Sub-ledger", "Difference", ""] as const).map((h) => (
+              <th key={h} className={`px-3 py-1.5 text-section-header font-bold uppercase text-[#4B5563] ${h === "Account" ? "text-left" : h === "" ? "text-center" : "text-right"}`}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r: ScentsxSubledgerTieRow) => (
+            <tr key={r.key} className="border-b border-[#F3F4F6] last:border-0 hover:bg-[#F9FAFB]">
+              <td className="px-3 py-1.5 font-medium text-[#111827]">
+                {formatAccountDisplayLabel({ account_number: r.account_number ?? "", account_name: r.account_name }, { showNumber: showNumbers })}
+              </td>
+              <td className="px-3 py-1.5 text-right tabular-nums">
+                <Link className="text-[#14314F] underline" to="/reports/balance-sheet" data-testid={`scentsx-tieout-gl-${r.key}`}>{money(r.gl_cents)}</Link>
+              </td>
+              <td className="px-3 py-1.5 text-right tabular-nums">
+                <Link className="text-[#14314F] underline" to={SUB_LINK[r.key] ?? "#"} data-testid={`scentsx-tieout-sub-${r.key}`}>{money(r.subledger_cents)}</Link>
+              </td>
+              <td className={`px-3 py-1.5 text-right tabular-nums ${r.ties ? "text-[#15803D]" : "font-semibold text-[#B91C1C]"}`}
+                data-testid={`scentsx-tieout-diff-${r.key}`}>
+                {r.ties ? DASH : money(r.difference_cents)}
+              </td>
+              <td className="px-3 py-1.5 text-center">
+                <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-section-header font-semibold uppercase ${r.ties ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEE2E2] text-[#B91C1C]"}`}
+                  data-testid={`scentsx-tieout-badge-${r.key}`}>
+                  {r.ties ? tr("scentsx.books.tie", "Tie") : tr("scentsx.books.gap", "Gap")}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
+

@@ -129,6 +129,10 @@ export const getScentsxCustomerCompliance = (contactCompanyId: string) =>
 export type ScentsxTieOut = { as_of: string; account_id: string | null; subledger_cents: number; gl_cents: number; waiting_cents: number; waiting_moves: number; difference_cents: number; ties: boolean; zero_cost_moves: number };
 export const getScentsxInventoryTieOut = () => apiRequest<{ tie_out: ScentsxTieOut }>("/api/v1/scentsx/inventory/tie-out");
 
+export type ScentsxSubledgerTieRow = { key: string; label: string; account_id: string | null; account_number: string | null; account_name: string; gl_cents: number; subledger_cents: number; difference_cents: number; ties: boolean };
+export type ScentsxSubledgerTieOut = { as_of: string; rows: ScentsxSubledgerTieRow[]; all_tie: boolean };
+export const getScentsxSubledgerTieOut = () => apiRequest<{ tie_out: ScentsxSubledgerTieOut }>("/api/v1/scentsx/books/subledger-tieout");
+
 // SCENTSX B12 — KYC profile, W-9 / W-8, pagarés
 export type ScentsxKycStatus = "none" | "incomplete" | "complete";
 export type ScentsxKycKind = "customer" | "vendor";
