@@ -47,13 +47,13 @@ function LoanSchedulePanel({ facilityId, operatingCompanyId }: { facilityId: str
       columns={[
         { className: "text-left", cellClass: "text-left", key: "entry_date", label: "Advance", sortable: true, render: (r) => `${usDate(r.entry_date)} · ${formatUsdCents(r.advance_cents)}`, exportValue: (r) => r.entry_date },
         { key: "interest_rate_bps", label: "Rate", kind: "number", cellClass: "text-right tabular-nums", render: (r) => `${(r.interest_rate_bps / 100).toFixed(2)}%`, exportValue: (r) => r.interest_rate_bps / 100 },
-        { className: "text-left", cellClass: "text-left", key: "payment_frequency", label: "Frequency", render: (r) => (r.payment_frequency ? FREQ_LABELS[r.payment_frequency] ?? r.payment_frequency : DASH), exportValue: (r) => r.payment_frequency ?? "" },
+        { className: "text-left", cellClass: "text-left", key: "payment_frequency", sortable: true, label: "Frequency", render: (r) => (r.payment_frequency ? FREQ_LABELS[r.payment_frequency] ?? r.payment_frequency : DASH), exportValue: (r) => r.payment_frequency ?? "" },
         { key: "payment_number", label: "#", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => String(r.payment_number), exportValue: (r) => r.payment_number },
         { key: "due_date", label: "Due", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.due_date), exportValue: (r) => r.due_date },
-        { key: "payment_cents", label: "Payment", kind: "number", cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.payment_cents), exportValue: (r) => r.payment_cents / 100 },
-        { key: "period_principal_cents", label: "Principal", kind: "number", cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.period_principal_cents), exportValue: (r) => r.period_principal_cents / 100 },
-        { key: "period_interest_cents", label: "Interest", kind: "number", cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.period_interest_cents), exportValue: (r) => r.period_interest_cents / 100 },
-        { key: "remaining_balance_cents", label: "Balance", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => formatUsdCents(r.remaining_balance_cents), exportValue: (r) => r.remaining_balance_cents / 100 },
+        { key: "payment_cents", sortable: true, label: "Payment", kind: "number", cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.payment_cents), exportValue: (r) => r.payment_cents / 100 },
+        { key: "period_principal_cents", sortable: true, label: "Principal", kind: "number", cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.period_principal_cents), exportValue: (r) => r.period_principal_cents / 100 },
+        { key: "period_interest_cents", sortable: true, label: "Interest", kind: "number", cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.period_interest_cents), exportValue: (r) => r.period_interest_cents / 100 },
+        { key: "remaining_balance_cents", sortable: true, label: "Balance", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => formatUsdCents(r.remaining_balance_cents), exportValue: (r) => r.remaining_balance_cents / 100 },
         { className: "text-left", cellClass: "text-left", key: "posted", label: "Posted", sortable: true, render: (r) => (r.posted ? "Posted" : "Pending"), exportValue: (r) => (r.posted ? "Posted" : "Pending") },
       ]}
     />

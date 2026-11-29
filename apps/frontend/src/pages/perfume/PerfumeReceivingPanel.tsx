@@ -160,10 +160,10 @@ export function PerfumeReceivingPanel() {
                   <div>{l.display_name ?? l.description}</div>
                   {l.internal_code ? <div className="text-xs text-[#6B7280]">{l.internal_code}{l.upc ? ` · ${l.upc}` : ""}</div> : null}
                   {l.vendor_sku ? <div className="text-xs text-[#6B7280]">SKU {l.vendor_sku}</div> : null}</>), exportValue: (l) => l.display_name ?? l.description },
-                { key: "qty", label: "Ordered", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.qty.toLocaleString("en-US") },
-                { key: "qty_received", label: "Received", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.qty_received.toLocaleString("en-US") },
-                { key: "qty_open", label: "Open", kind: "number", cellClass: "text-right tabular-nums font-semibold text-[#2563EB]", render: (l) => l.qty_open.toLocaleString("en-US") },
-                { key: "unit_cost_cents", label: "Unit cost", kind: "number", cellClass: "text-right tabular-nums", render: (l) => money(l.unit_cost_cents) },
+                { key: "qty", sortable: true, label: "Ordered", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.qty.toLocaleString("en-US") },
+                { key: "qty_received", sortable: true, label: "Received", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.qty_received.toLocaleString("en-US") },
+                { key: "qty_open", sortable: true, label: "Open", kind: "number", cellClass: "text-right tabular-nums font-semibold text-[#2563EB]", render: (l) => l.qty_open.toLocaleString("en-US") },
+                { key: "unit_cost_cents", sortable: true, label: "Unit cost", kind: "number", cellClass: "text-right tabular-nums", render: (l) => money(l.unit_cost_cents) },
                 { key: "receive", label: "Receive qty", alwaysVisible: true, render: (l) => { const e = entries[l.line_id] ?? { qty: 0, lot_code: "" }; return (
                   <input type="number" min={0} max={l.qty_open} step={1} aria-label={`Receive qty for ${l.display_name ?? l.description}`} className={`${ctl} w-20 text-right tabular-nums`}
                     value={e.qty || ""} onChange={(ev) => setEntry(l.line_id, "qty", Math.max(0, Math.min(l.qty_open, parseInt(ev.target.value, 10) || 0)))} data-testid={`perfume-recv-qty-${l.line_id}`} />); } },

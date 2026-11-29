@@ -1448,3 +1448,30 @@ export type PerfumeMailHome = {
   accounts: Array<{ email: string; status: string; last_checked_at: string | null; can_send: boolean }>;
 };
 export const getPerfumeMailHome = () => apiRequest<PerfumeMailHome>("/api/v1/perfume/mail/home");
+
+/** L.60.4 — Items › Merge history */
+export type ItemMergeHistoryRow = {
+  id: string;
+  event_type: "merged" | "split";
+  from_item_id: string;
+  from_item_name: string;
+  into_item_id: string;
+  into_item_name: string;
+  lines_moved: number;
+  cost_carried: boolean;
+  created_at: string;
+  by_name: string | null;
+};
+export const getPerfumeItemMergeHistory = () =>
+  apiRequest<{ rows: ItemMergeHistoryRow[] }>("/api/v1/perfume/items/merge-history");
+export async function downloadPerfumeItemMergeHistoryExcel() {
+  const res = await fetch(resolveApiUrl("/api/v1/perfume/items/merge-history.xlsx"), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "Item merge history.xlsx";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+  document.body.appendChild(a); a.click();
+  window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
+}
