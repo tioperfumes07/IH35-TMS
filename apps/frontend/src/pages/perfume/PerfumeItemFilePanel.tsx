@@ -35,13 +35,14 @@ import { MoneyInput } from "../../components/forms/MoneyInput";
 import { Combobox, SelectCombobox } from "../../components/Combobox";
 
 const PAGE = 100;
-const CONC = ["", "EDT", "EDP", "PARFUM", "EXTRAIT", "EDC", "MIST"] as const;
 const yn = (b: boolean | undefined) => (b === false ? "N" : "Y");
 /** The owner's own item lists (Catalogs → Item product types / Item categories), so a value matches what he keeps there. */
 export function useItemCatalogs() {
   const q = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs, staleTime: 60_000 });
   const of = (k: string) => (q.data?.kinds?.find((x) => x.kind === k)?.values ?? []).map((v) => v.value);
-  return { types: of("product_type"), categories: of("item_category") };
+  // Owner 2026-11-29 16:23 CT: Concentration and Sizes are catalogs (migration 202617510100); sizes sorted by ml, shown with oz.
+  const sizes = of("size").map(Number).filter((n) => n > 0).sort((a, b) => a - b);
+  return { types: of("product_type"), categories: of("item_category"), concs: of("concentration"), sizes };
 }
 
 const ADD_NEW = "__add_new__";
@@ -50,7 +51,7 @@ const ADD_NEW = "__add_new__";
  * catalogs"): typing a new value adds it to that catalog (same rule as the Catalogs screen — no duplicates) and selects it.
  */
 function CatalogSelect({ kind, value, options, onChange, head, className, testId, label }: {
-  kind: "product_type" | "item_category"; value: string; options: string[]; onChange: (v: string) => void;
+  kind: "product_type" | "item_category" | "concentration"; value: string; options: string[]; onChange: (v: string) => void;
   head?: ReactNode; className?: string; testId?: string; label: string;
 }) {
   const qc = useQueryClient();
@@ -63,7 +64,7 @@ function CatalogSelect({ kind, value, options, onChange, head, className, testId
     try {
       await addPerfumeCatalogValue({ kind, value: v });
       await qc.invalidateQueries({ queryKey: ["perfume", "catalogs"] });
-      pushToast(`"${v}" added to ${kind === "product_type" ? "Item product types" : "Item categories"}`, "success");
+      pushToast(`"${v}" added to ${kind === "product_type" ? "Item product types" : kind === "concentration" ? "Concentration" : "Item categories"}`, "success");
     } catch (e) {
       // Already in the list → just use it.
       if (!/already/i.test(userFacingApiError(e, ""))) { pushToast(userFacingApiError(e, "Not added"), "error"); return; }
@@ -276,12 +277,11 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
             options={(opts.data?.brands ?? []).map((b) => ({ value: b, label: b }))} value={val("brand", it.brand) ?? ""} onChange={(v) => setEdit({ ...edit, brand: v ?? "" })}
             searchIsValue filterMode="contains" /></div></label>
         <label>{tr("perfume.itemfile.name", "Name")} <input className={`${ctl} block w-[260px]`} value={val("name", it.name) ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} data-testid="perfume-itemfile-name" /></label>
-        <label>{tr("perfume.itemfile.size", "Size ml")} <input type="number" className={`${ctl} block w-[80px] text-right`} value={val("size_ml", it.size_ml == null ? null : Number(it.size_ml)) ?? ""}
-          onChange={(e) => setEdit({ ...edit, size_ml: e.target.value === "" ? null : Number(e.target.value) })} data-testid="perfume-itemfile-size" /></label>
+        <label>{tr("perfume.itemfile.size", "Size ml")} <input list="perfume-sizes-edit" type="number" className={`${ctl} block w-[80px] text-right`} value={val("size_ml", it.size_ml == null ? null : Number(it.size_ml)) ?? ""}
+          onChange={(e) => setEdit({ ...edit, size_ml: e.target.value === "" ? null : Number(e.target.value) })} data-testid="perfume-itemfile-size" />
+          <datalist id="perfume-sizes-edit">{cats.sizes.map((ml) => <option key={ml} value={ml} label={`${ml} ml · ${(ml / 29.5735).toFixed(1)} oz`} />)}</datalist></label>
         <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")}
-          <SelectCombobox className={`${ctl} block`} value={val("conc", it.conc ?? "") ?? ""} onChange={(e) => setEdit({ ...edit, conc: e.target.value })} data-testid="perfume-itemfile-conc">
-            {CONC.map((v) => <option key={v} value={v}>{v || DASH}</option>)}
-          </SelectCombobox>
+          <CatalogSelect kind="concentration" label="Concentration" value={val("conc", it.conc ?? "") ?? ""} options={cats.concs} onChange={(x) => setEdit({ ...edit, conc: x })} testId="perfume-itemfile-conc" />
         </label>
         <label>{tr("perfume.itemfile.model", "Model")}
           <div className="block w-[180px]"><Combobox ariaLabel={tr("perfume.itemfile.model", "Model")} id="perfume-itemfile-model" dataTestId="perfume-itemfile-model" size="sm"
@@ -585,14 +585,15 @@ function BulkEdit({ ids, onDone, onClear }: { ids: string[]; onDone: () => void;
           head={<><option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option></>} /></label>
         <label>{tr("perfume.itemfile.category", "Category")} <CatalogSelect kind="item_category" label="Category" value={v.category} options={cats.categories} onChange={(x) => setV({ ...v, category: x })} testId="perfume-bulk-category"
           head={<><option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option></>} /></label>
-        <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")} <SelectCombobox className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-bulk-conc">{opt(CONC.filter(Boolean) as unknown as string[])}</SelectCombobox></label>
+        <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")} <SelectCombobox className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-bulk-conc">{opt(cats.concs)}</SelectCombobox></label>
         <label>{tr("perfume.itemfile.gender", "Gender")}
           <SelectCombobox className={`${ctl} block`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-bulk-gender">
             <option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option>
             <option value="M">Men</option><option value="W">Women</option><option value="U">Unisex</option>
           </SelectCombobox>
         </label>
-        <label>{tr("perfume.itemfile.size", "Size ml")} <input type="number" min={0} className={`${ctl} block w-[80px] text-right`} value={v.size} onChange={(e) => setV({ ...v, size: e.target.value })} data-testid="perfume-bulk-size" /></label>
+        <label>{tr("perfume.itemfile.size", "Size ml")} <input list="perfume-sizes-bulk" type="number" min={0} className={`${ctl} block w-[80px] text-right`} value={v.size} onChange={(e) => setV({ ...v, size: e.target.value })} data-testid="perfume-bulk-size" />
+          <datalist id="perfume-sizes-bulk">{cats.sizes.map((ml) => <option key={ml} value={ml} label={`${ml} ml · ${(ml / 29.5735).toFixed(1)} oz`} />)}</datalist></label>
         <label>{tr("perfume.bulk.flag", "Flag")}
           <span className="flex gap-1">
             <SelectCombobox className={ctl} value={v.flagMode} onChange={(e) => setV({ ...v, flagMode: e.target.value as "add" | "remove" })} aria-label="Add or remove flag"><option value="add">Add</option><option value="remove">Remove</option></SelectCombobox>
@@ -681,7 +682,7 @@ export function ItemCreator({ onCreated }: { onCreated: (id: string) => void }) 
       <div className="text-card-title">{tr("perfume.itemfile.new", "New item")}</div>
       <datalist id="perfume-brands">{(opts.data?.brands ?? []).map((b) => <option key={b} value={b} />)}</datalist>
       <datalist id="perfume-models">{(opts.data?.models ?? []).map((b) => <option key={b} value={b} />)}</datalist>
-      <datalist id="perfume-sizes">{(opts.data?.sizes ?? []).map((b) => <option key={b} value={b} />)}</datalist>
+      <datalist id="perfume-sizes">{cats.sizes.map((ml) => <option key={ml} value={ml} label={`${ml} ml · ${(ml / 29.5735).toFixed(1)} oz`} />)}</datalist>
       <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="perfume-new-fields">
         <label>{tr("perfume.itemfile.tio_code", "TIO code")} <input className={`${ctl} block w-[120px]`} value={v.tio_code} onChange={(e) => setV({ ...v, tio_code: e.target.value })} data-testid="perfume-new-tio" /></label>
         <label>{tr("perfume.itemfile.hk_code", "HK code")} <input className={`${ctl} block w-[120px]`} value={v.hk} onChange={(e) => setV({ ...v, hk: e.target.value })} data-testid="perfume-new-hk" /></label>
@@ -689,9 +690,7 @@ export function ItemCreator({ onCreated }: { onCreated: (id: string) => void }) 
         <label>{`${tr("perfume.itemfile.name", "Name")} *`} <input className={`${ctl} block w-[260px]`} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} data-testid="perfume-new-name" /></label>
         <label>{tr("perfume.itemfile.size", "Size ml")} <input list="perfume-sizes" type="number" min={0} className={`${ctl} block w-[80px] text-right`} value={v.size} onChange={(e) => setV({ ...v, size: e.target.value })} data-testid="perfume-new-size" /></label>
         <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")}
-          <SelectCombobox className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-new-conc">
-            {CONC.map((x) => <option key={x} value={x}>{x || DASH}</option>)}
-          </SelectCombobox>
+          <CatalogSelect kind="concentration" label="Concentration" value={v.conc} options={cats.concs} onChange={(x) => setV({ ...v, conc: x })} testId="perfume-new-conc" />
         </label>
         <label>{tr("perfume.itemfile.model", "Model")} <input list="perfume-models" className={`${ctl} block w-[180px]`} value={v.model} onChange={(e) => setV({ ...v, model: e.target.value })} data-testid="perfume-new-model" /></label>
         <label>{tr("perfume.itemfile.family", "Family")}

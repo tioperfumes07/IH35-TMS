@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { CATALOG_KINDS, listCatalogs } from "./leads.service.js";
+import { createItem } from "./items.service.js";
+import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 
 const describeIntegration = describe.skipIf(process.env.GITHUB_ACTIONS !== "true");
 describeIntegration("catalog kinds match the database (real Postgres, rolled back)", () => {
@@ -34,5 +36,15 @@ describeIntegration("catalog kinds match the database (real Postgres, rolled bac
     }
     const list = await listCatalogs(db as never);
     expect(list.kinds.map((k) => k.kind)).toEqual(expect.arrayContaining(dbKinds));
+  });
+
+  it("Concentration is a catalog: a value not in it is refused; once added it is written as picked; a new size joins Sizes", async () => {
+    await expect(createItem(db as never, TEST_OWNER_USER_ID, { brand: "ZZCONC", name: "ELIXIR TEST", size_ml: 63, conc: "ELIXIR" } as never)).rejects.toThrow(/Catalogs → Concentration/);
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value, sort) VALUES ('concentration', 'ELIXIR', 70)`);
+    const it = await createItem(db as never, TEST_OWNER_USER_ID, { brand: "ZZCONC", name: "ELIXIR TEST", size_ml: 63, conc: "elixir" } as never);
+    const row = (await db.query<{ conc: string }>(`SELECT conc FROM perfume.items WHERE id = $1`, [it.id])).rows[0]!;
+    expect(row.conc).toBe("ELIXIR");
+    const size = (await db.query(`SELECT 1 FROM perfume.catalog_values WHERE kind = 'size' AND value = '63' AND archived_at IS NULL`)).rowCount;
+    expect(size).toBe(1);
   });
 });

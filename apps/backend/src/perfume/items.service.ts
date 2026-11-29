@@ -213,11 +213,30 @@ export async function getItemFile(c: pg.PoolClient, id: string) {
 
 /* ------------------------------------------------------------------ edits */
 
+/** Owner 2026-11-29 16:23 CT: concentration is a catalog (Catalogs → Concentration), not a fixed list. Written upper case; checked against
+ *  the catalog on save (concentrationOk). The matcher still recognises its six (normalize.ts); a value it does not know is written as picked. */
+const concField = z.string().trim().max(40).transform((v) => v.toUpperCase()).optional();
+const MATCHER_CONCS = new Set(["", "EDT", "EDP", "PARFUM", "EXTRAIT", "EDC", "MIST"]);
+async function assertConcentration(c: pg.PoolClient, raw: string | undefined) {
+  const conc = raw?.trim().toUpperCase();
+  if (!conc) return;
+  const ok = (await c.query(`SELECT 1 FROM perfume.catalog_values WHERE kind = 'concentration' AND upper(btrim(value)) = $1 AND archived_at IS NULL LIMIT 1`, [conc])).rowCount;
+  if (!ok) throw new ItemInvalid(`"${conc}" is not in Catalogs → Concentration — add it there first.`);
+}
+const concOut = (raw: string | undefined, derived: string) => { const picked = raw?.trim().toUpperCase(); return picked && !MATCHER_CONCS.has(picked) ? picked : derived; };
+/** A size on an item is a size in Catalogs → Sizes (ml): a new one joins the list (a size is a fact of the bottle, never a duplicate). */
+async function noteSize(c: pg.PoolClient, ml: number | null | undefined) {
+  if (ml == null || !(ml > 0)) return;
+  const v = String(Number(ml));
+  await c.query(`INSERT INTO perfume.catalog_values (kind, value, sort) SELECT 'size', $1, 9999
+                  WHERE NOT EXISTS (SELECT 1 FROM perfume.catalog_values WHERE kind = 'size' AND value = $1 AND archived_at IS NULL)`, [v]);
+}
+
 export const itemEditSchema = z.object({
   brand: z.string().trim().min(1).max(80).optional(),
   name: z.string().trim().min(1).max(200).optional(),
   size_ml: z.number().min(0).max(10000).nullable().optional(),
-  conc: z.enum(["EDT", "EDP", "PARFUM", "EXTRAIT", "EDC", "MIST", ""]).optional(),
+  conc: concField,
   gender: z.enum(["M", "W", "U", ""]).optional(),
   flags: z.array(z.enum(["TESTER", "SET", "MINI", "REFILL", "DAMAGED", "UNBOXED"])).max(6).optional(),
   tio_code: z.string().trim().max(40).nullable().optional(),
@@ -310,6 +329,7 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
   const want = { brand: x.brand ?? before.brand, name: x.name ?? before.name, size_ml: x.size_ml !== undefined ? x.size_ml : before.size_ml,
     conc: x.conc ?? before.conc, gender: x.gender ?? before.gender, flags: x.flags ?? before.flags };
   const identityChanged = JSON.stringify(want) !== JSON.stringify(before);
+  if (x.conc !== undefined) await assertConcentration(c, x.conc);
   if (identityChanged) {
     const id2 = identify({ description: [want.name, want.size_ml != null ? `${want.size_ml}ML` : "", want.conc, want.flags.join(" ")].filter(Boolean).join(" "),
       brand: want.brand, gender: want.gender === "M" ? "Men" : want.gender === "W" ? "Women" : want.gender === "U" ? "Unisex" : null });
@@ -320,7 +340,8 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     await c.query(
       `UPDATE perfume.items SET brand = $2, name = $3, size_ml = $4, conc = $5, gender = $6, flags = $7, identity_key = $8, loose_key = $9, display_name = $10, updated_at = now()
         WHERE id = $1`,
-      [id, id2.brand || want.brand, id2.nameText || want.name, id2.sizeMl, id2.conc, id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2)]);
+      [id, id2.brand || want.brand, id2.nameText || want.name, id2.sizeMl, concOut(want.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2)]);
+    await noteSize(c, id2.sizeMl);
     await event(c, id, uid, "edited", { from: { ...before, display_name: b.display_name }, to: { ...want, display_name: displayNameOf(id2) } });
   }
   // Descriptive attributes: written as typed (blank = cleared), one event with every field that changed.
@@ -388,7 +409,7 @@ export const itemCreateSchema = z.object({
   brand: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(200),
   size_ml: z.number().min(0).max(10000).nullable().optional(),
-  conc: z.enum(["EDT", "EDP", "PARFUM", "EXTRAIT", "EDC", "MIST", ""]).optional(),
+  conc: concField,
   gender: z.enum(["M", "W", "U", ""]).optional(),
   flags: z.array(z.enum(["TESTER", "SET", "MINI", "REFILL", "DAMAGED", "UNBOXED"])).max(6).optional(),
   model: z.string().trim().max(120).nullable().optional(),
@@ -425,6 +446,7 @@ export const itemCreateSchema = z.object({
 });
 export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeof itemCreateSchema>) {
   const flags = x.flags ?? [];
+  await assertConcentration(c, x.conc);
   const id2 = identify({ description: [x.name, x.size_ml != null ? `${x.size_ml}ML` : "", x.conc ?? "", flags.join(" ")].filter(Boolean).join(" "),
     brand: x.brand, gender: x.gender === "M" ? "Men" : x.gender === "W" ? "Women" : x.gender === "U" ? "Unisex" : null });
   if (!id2.nameWords.length && !id2.brand) throw new ItemInvalid("The item needs a name.");
@@ -456,9 +478,10 @@ export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeo
   const ins = await c.query<{ id: string }>(
     `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name, internal_code, model, product_type, category, description, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-    [id2.brand || x.brand, id2.nameText || x.name, id2.sizeMl, id2.conc, id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
+    [id2.brand || x.brand, id2.nameText || x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
      attr(x.model), attr(x.product_type), attr(x.category), attr(x.description), uid]);
   const id = ins.rows[0]!.id;
+  await noteSize(c, id2.sizeMl);
   if (upc) await c.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ($1, $2)`, [upc, id]);
   await event(c, id, uid, "created", { ...x, flags, upc });
   if (x.family_id) await setItemFamily(c, uid, id, x.family_id, displayNameOf(id2));
