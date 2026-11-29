@@ -12,6 +12,7 @@ import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { healStrandedMergedCosts } from "./desk.service.js";
+import { linkItemTo, splitMergedItem } from "./items.service.js";
 
 const U = TEST_OWNER_USER_ID;
 
@@ -75,5 +76,39 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("heal stranded merged cos
     expect(r.listed.find((g) => g.survivor_id === t)).toMatchObject({ why: "the item that stays already has its own cost" });
     expect((await db.query(`SELECT 1 FROM perfume.item_costs WHERE item_id = $1`, [s])).rowCount).toBe(0);
     expect(Number((await db.query(`SELECT avg_cost_cents FROM perfume.item_costs WHERE item_id = $1`, [t])).rows[0].avg_cost_cents)).toBe(3000);
+  });
+  it("owner 22:53 CT the real cost, always: a $0 / 1¢ placeholder on the item that stays takes the twin's real cost; a twin's placeholder is never carried", async () => {
+    const m = await item("ZZX4", "Real"), s0 = await item("ZZX4", "Zero"), m2 = await item("ZZX5", "Penny twin"), s2 = await item("ZZX5", "No cost");
+    await merge(m, s0); await setCost(m, 2749); await setCost(s0, 0);
+    await merge(m2, s2); await setCost(m2, 1);
+    const r = await healStrandedMergedCosts(pc, U, { dry_run: false });
+    expect(r.copy.find((g) => g.survivor_id === s0)).toMatchObject({ to: 2749 });
+    expect(Number((await db.query(`SELECT avg_cost_cents FROM perfume.item_costs WHERE item_id = $1`, [s0])).rows[0].avg_cost_cents)).toBe(2749);
+    expect((await db.query(`SELECT detail->>'from' f FROM perfume.item_events WHERE item_id = $1 AND kind = 'edited'`, [s0])).rows[0].f).toBe("0");
+    expect((await db.query(`SELECT 1 FROM perfume.item_costs WHERE item_id = $1`, [s2])).rowCount).toBe(0);
+  });
+
+  it("owner 22:53 CT split: a wrongly merged item comes back with its own lines, UPCs and cost; one 'split' row on each", async () => {
+    const reg = (await db.query<{ id: string }>(`INSERT INTO perfume.items (brand, name, size_ml, identity_key, loose_key, display_name) VALUES ('ZZS', 'Y', 100, 'ZZS|Y|100||', 'x', 'ZZS · Y') RETURNING id::text`)).rows[0]!.id;
+    const rfl = (await db.query<{ id: string }>(`INSERT INTO perfume.items (brand, name, size_ml, identity_key, loose_key, display_name) VALUES ('ZZS', 'Y RFL', 100, 'ZZS|Y RFL|100||', 'y', 'ZZS · Y RFL') RETURNING id::text`)).rows[0]!.id;
+    await setCost(rfl, 6610); await setCost(reg, 0);
+    const v = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZS Vendor', 'buy') RETURNING id::text`)).rows[0]!.id;
+    const l = (await db.query<{ id: string }>(`INSERT INTO perfume.price_lists (vendor_id, list_date, label, is_current, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents) VALUES ($1, current_date, 'zzs', true, 'zzs.xlsx', 'manual', 2, 2, 0, 13610, 13610) RETURNING id::text`, [v])).rows[0]!.id;
+    await db.query(`INSERT INTO perfume.price_list_rows (list_id, row_no, raw, brand, description, upc, price_cents, identity_key, loose_key, item_id, match_status)
+      VALUES ($1, 1, '{}', 'ZZS', 'Y RFL 100', '3614273667012', 6610, 'ZZS|Y RFL|100||', 'y', $2, 'matched'),
+             ($1, 2, '{}', 'ZZS', 'Y 100', '3614273667029', 7000, 'ZZS|Y|100||', 'x', $3, 'matched')`, [l, rfl, reg]);
+    await db.query(`INSERT INTO perfume.item_upcs (item_id, upc) VALUES ($1, '3614273667012'), ($2, '3614273667029')`, [rfl, reg]);
+    await merge(rfl, reg);
+    await db.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [rfl, reg]);
+    await db.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [rfl, reg]);
+    const out = await splitMergedItem(pc, U, rfl);
+    expect(out).toMatchObject({ lines: 1, upcs: 1 });
+    expect((await db.query(`SELECT merged_into_id FROM perfume.items WHERE id = $1`, [rfl])).rows[0].merged_into_id).toBeNull();
+    expect((await db.query(`SELECT item_id::text FROM perfume.price_list_rows WHERE list_id = $1 ORDER BY row_no`, [l])).rows.map((x) => x.item_id)).toEqual([rfl, reg]);
+    expect((await db.query(`SELECT item_id::text FROM perfume.item_upcs WHERE upc = '3614273667012'`)).rows[0].item_id).toBe(rfl);
+    expect(Number((await db.query(`SELECT avg_cost_cents FROM perfume.item_costs WHERE item_id = $1`, [rfl])).rows[0].avg_cost_cents)).toBe(6610);
+    expect((await db.query(`SELECT count(*)::int n FROM perfume.item_events WHERE kind = 'split' AND item_id = ANY($1::uuid[])`, [[rfl, reg]])).rows[0].n).toBe(2);
+    await expect(splitMergedItem(pc, U, rfl)).rejects.toThrow(/not merged/);
+    void linkItemTo;
   });
 });

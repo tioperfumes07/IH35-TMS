@@ -9,6 +9,7 @@ import { BUILTIN_BRAND_ALIASES, canonicalBrand, categoryOf, identify, nameBrandI
 import { readCodedName } from "./mail/readers.js";
 import { lineGender, offerCandidates, type OfferItem } from "./offer-review.js";
 import { likelyLines, type CompetitorLine, type LineCandidate } from "./my-unlinked.js";
+import { MIN_COST_CENTS } from "./accounts.service.js";
 import { closeCents, costFromPrice, marginPct, markupPct, priceFromCost, rankOffers, type RoundDir, type RoundStep } from "./pricing.js";
 
 /* ---------------- rules ---------------- */
@@ -3000,18 +3001,24 @@ export async function healStrandedMergedCosts(c: PoolClient, uid: string | null,
     by.set(r.survivor_id, g);
   }
   const out: HealStrandedResult = { dry_run: dryRun, twins_with_cost: rows.length, copy: [], listed: [], written: 0 };
+  // Owner 2026-11-28 22:53 CT "the real cost, always": a cost under MIN_COST_CENTS ($1 — the same floor every pricer uses) is a
+  // placeholder, not a cost. A survivor holding only a placeholder takes its twins' real cost; a twin's placeholder is never carried.
+  const real = (v: number | null) => v != null && v >= MIN_COST_CENTS;
   for (const g of by.values()) {
-    const costs = [...new Set(g.twins.map((t) => t.cost))];
-    if (g.survivor_cost != null) { if (!costs.every((x) => x === g.survivor_cost)) out.listed.push({ ...g, why: "the item that stays already has its own cost" }); continue; }
+    const costs = [...new Set(g.twins.map((t) => t.cost).filter((x) => real(x)))];
+    if (!costs.length) continue;
+    if (real(g.survivor_cost)) { if (!costs.every((x) => x === g.survivor_cost)) out.listed.push({ ...g, why: "the item that stays already has its own cost" }); continue; }
     if (costs.length > 1) { out.listed.push({ ...g, why: "its merged twins carry different costs" }); continue; }
     const to = costs[0]!;
     out.copy.push({ ...g, to });
     if (dryRun) continue;
     const w = await c.query(`INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at) VALUES ($1::uuid, $2, now())
-                              ON CONFLICT (item_id) DO NOTHING`, [g.survivor_id, to]);
+                              ON CONFLICT (item_id) DO UPDATE SET avg_cost_cents = EXCLUDED.avg_cost_cents, updated_at = now()
+                              WHERE coalesce(perfume.item_costs.avg_cost_cents, 0) < $3`, [g.survivor_id, to, MIN_COST_CENTS]);
     if (!w.rowCount) continue;
     await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1::uuid, 'edited', $2::jsonb, $3)`,
-      [g.survivor_id, JSON.stringify({ field: "avg_cost_cents", from: null, to, merged_from: g.twins.map((t) => t.merged_id), how: "carried from the merged twin (L.49)" }), uid]);
+      [g.survivor_id, JSON.stringify({ field: "avg_cost_cents", from: g.survivor_cost, to, merged_from: g.twins.map((t) => t.merged_id),
+        how: g.survivor_cost == null ? "carried from the merged twin (L.49)" : "placeholder cost replaced by the merged twin's real cost (owner 22:53 CT)" }), uid]);
     out.written++;
   }
   return out;

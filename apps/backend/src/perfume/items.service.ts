@@ -20,7 +20,8 @@ import { displayNameOf } from "./matching.js";
 import { itemProfile } from "./profiles.service.js";
 import { confirmRow, invalidateGridCache } from "./desk.service.js";
 import { setItemFamily } from "./families.service.js";
-import { carryItemLinkOnMerge } from "../scentsx/item-links.service.js";
+import { carryItemLinkOnMerge, returnItemLinkOnSplit } from "../scentsx/item-links.service.js";
+import { textKeyOf } from "./matching.js";
 
 export class ItemInvalid extends Error {}
 export class ItemNotFound extends Error { constructor() { super("not_found"); } }
@@ -780,6 +781,49 @@ export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, 
   await event(c, toId, uid, "line_linked", { merged_from_item_id: fromId, from: from.display_name, lines: rows.length, tio_code: from.internal_code, ...sizes });
   invalidateGridCache();
   return { lines: rows.length, into: to.display_name, scentsx };
+}
+
+/** Owner 2026-11-28 22:53 CT "Yes split": undo a merge of two DIFFERENT products (refill vs regular, Her vs plain ...). The merged item
+ *  comes back as its own item and takes back, from the item it was merged into, only what is provably its own:
+ *   - price-list lines whose stored identity_key is the split item's identity_key (the key the matcher gave the line), with the
+ *     confirmations (item_aliases) for those lines' vendor + text and the UPCs printed on those lines;
+ *   - its TIO code when the merge moved it (the merge event recorded it) and the survivor still carries exactly that code;
+ *   - its ScentsX product (returnItemLinkOnSplit).
+ *  Its own cost row was never deleted by the merge, so it is its cost again. One 'split' history row on each item. Never deletes. */
+export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: string) {
+  const it = (await c.query<{ id: string; display_name: string; merged_into_id: string | null; identity_key: string }>(
+    `SELECT id::text, display_name, merged_into_id::text, identity_key FROM perfume.items WHERE id = $1::uuid FOR UPDATE`, [splitId])).rows[0];
+  if (!it) throw new ItemNotFound();
+  if (!it.merged_into_id) throw new ItemInvalid("That item is not merged into another item.");
+  const to = await liveItem(c, it.merged_into_id);
+  await c.query(`UPDATE perfume.items SET merged_into_id = NULL, updated_at = now() WHERE id = $1::uuid`, [splitId]);
+  const lines = (await c.query<{ id: string; vendor_id: string; brand: string | null; description: string; size_text: string | null; upc: string | null }>(
+    `SELECT r.id::text, l.vendor_id::text, r.brand, r.description, r.size_text, r.upc FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+      WHERE r.item_id = $1::uuid AND r.identity_key = $2`, [to.id, it.identity_key])).rows;
+  let upcs = 0, aliases = 0;
+  for (const r of lines) {
+    await c.query(`UPDATE perfume.price_list_rows SET item_id = $2::uuid WHERE id = $1::uuid`, [r.id, splitId]);
+    const tk = textKeyOf({ brand: r.brand ?? undefined, description: r.description, size_text: r.size_text ?? undefined } as Parameters<typeof textKeyOf>[0]);
+    aliases += (await c.query(`UPDATE perfume.item_aliases SET item_id = $3::uuid WHERE item_id = $1::uuid AND vendor_id = $2::uuid AND text_key = $4`,
+      [to.id, r.vendor_id, splitId, tk])).rowCount ?? 0;
+    const u = normalizeUpc(r.upc);
+    if (u) upcs += (await c.query(`UPDATE perfume.item_upcs SET item_id = $3::uuid WHERE item_id = $1::uuid AND upc = $2`, [to.id, u, splitId])).rowCount ?? 0;
+  }
+  const merged = (await c.query<{ code: string | null }>(
+    `SELECT detail->>'tio_code' AS code FROM perfume.item_events WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail->>'merged_from_item_id' = $2
+      ORDER BY created_at DESC LIMIT 1`, [to.id, splitId])).rows[0];
+  let code: string | null = null;
+  if (merged?.code && to.internal_code === merged.code) {
+    await c.query(`UPDATE perfume.items SET internal_code = NULL, updated_at = now() WHERE id = $1::uuid`, [to.id]);
+    await c.query(`UPDATE perfume.items SET internal_code = $2, updated_at = now() WHERE id = $1::uuid`, [splitId, merged.code]);
+    code = merged.code;
+  }
+  const scentsx = await returnItemLinkOnSplit(c, uid, splitId, to.id, it.display_name);
+  const detail = { lines: lines.length, upcs, aliases, tio_code: code, scentsx };
+  await event(c, splitId, uid, "split", { split_from_item_id: to.id, from: to.display_name, ...detail });
+  await event(c, to.id, uid, "split", { split_off_item_id: splitId, item: it.display_name, ...detail });
+  invalidateGridCache();
+  return { item: it.display_name, from: to.display_name, ...detail };
 }
 
 /** The strict rule, shown before anything links: same words (ignoring EDP / EDT / for him / pour homme …), same brand, same size,
