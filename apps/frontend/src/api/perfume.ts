@@ -788,6 +788,17 @@ export type PerfumeDeskHome = {
   by_vendor: Array<{ vendor: string; kind: string; list_date: string; matched: number; review: number; unmatched: number }>;
   list_age: Array<{ bucket: string; lists: number }>;
 };
+/** Mail lists home (owner 21:37 CT). */
+export type PerfumeMailHome = { as_of: string;
+  kpis: { mailboxes: number; can_send: number; imported_30d: number; held: number; unassigned: number; failed: number; last_run_at: string | null; active_rules: number;
+    sends_30d: number; emails_sent_30d: number; opted_out: number };
+  by_week: Array<{ week: string; imported: number; waiting: number; duplicate: number }>;
+  by_vendor: Array<{ vendor: string; imported: number; waiting: number; last_received: string | null }> };
+export const getPerfumeMailHome = () => apiRequest<PerfumeMailHome>("/api/v1/perfume/mail/home");
+/** Catalogs home (owner 21:37 CT) — read-only counts. */
+export type PerfumeCatalogsHome = { as_of: string; kpis: { kinds: number; values: number; archived: number; added_7d: number };
+  by_kind: Array<{ kind: string; values: number; archived: number; last_added: string | null }> };
+export const getPerfumeCatalogsHome = () => apiRequest<PerfumeCatalogsHome>("/api/v1/perfume/catalogs/home");
 export const getPerfumeDeskHome = () => apiRequest<PerfumeDeskHome>("/api/v1/perfume/desk/home");
 export const getPerfumeLeadsHome = () => apiRequest<PerfumeLeadsHome>("/api/v1/perfume/leads/home");
 

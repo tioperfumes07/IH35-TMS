@@ -139,7 +139,7 @@ export function PerfumeReceivingPanel() {
         {data.isLoading ? <div className="py-6 text-center text-xs text-[#6B7280]">{tr("perfume.recv.loading", "Loading…")}</div> : groups.length === 0 ? (
           <div className="py-8 text-center text-xs text-[#6B7280]" data-testid="perfume-recv-empty">{tr("perfume.recv.empty", "No open lines waiting to be received.")}</div>
         ) : groups.map((g) => (
-          <div key={g.po_id} className="rounded-[2px] border border-[#E5E7EB] bg-[#FAFAFA] p-2 space-y-1" data-testid={`perfume-recv-po-${g.po_id}`}>
+          <div key={g.po_id} className="space-y-1 border-t border-[#E5E7EB] bg-[#FAFAFA] p-2" data-testid={`perfume-recv-po-${g.po_id}`}>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-section-header font-700 uppercase tracking-wide text-[#4B5563]">
                 <DocLink tab="purchases" id={g.po_id}>{g.po_number}</DocLink>
@@ -147,54 +147,25 @@ export function PerfumeReceivingPanel() {
               <span className="text-[#6B7280]">— {g.vendor_name}</span>
               {g.lines[0]?.expected_by ? <span className="text-[#6B7280]">· expected {usDate(g.lines[0].expected_by)}</span> : null}
             </div>
-            <table className="w-full text-xs" aria-label={`Lines for ${g.po_number}`}>
-              <thead>
-                <tr className="text-section-header font-700 uppercase text-[#4B5563]">
-                  <th className="text-left pb-1 pr-2">Item</th>
-                  <th className="text-right pb-1 pr-2 w-14">Ordered</th>
-                  <th className="text-right pb-1 pr-2 w-14">Received</th>
-                  <th className="text-right pb-1 pr-2 w-14">Open</th>
-                  <th className="text-right pb-1 pr-2 w-20">Unit cost</th>
-                  <th className="text-left pb-1 pr-2 w-24">Receive qty</th>
-                  <th className="text-left pb-1 w-28">Lot (optional)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {g.lines.map((l) => {
-                  const e = entries[l.line_id] ?? { qty: 0, lot_code: "" };
-                  return (
-                    <tr key={l.line_id} className="border-t border-[#F3F4F6]">
-                      <td className="py-1 pr-2">
-                        <div>{l.display_name ?? l.description}</div>
-                        {l.internal_code ? <div className="text-xs text-[#6B7280]">{l.internal_code}{l.upc ? ` · ${l.upc}` : ""}</div> : null}
-                        {l.vendor_sku ? <div className="text-xs text-[#6B7280]">SKU {l.vendor_sku}</div> : null}
-                      </td>
-                      <td className="py-1 pr-2 text-right tabular-nums">{l.qty.toLocaleString("en-US")}</td>
-                      <td className="py-1 pr-2 text-right tabular-nums">{l.qty_received.toLocaleString("en-US")}</td>
-                      <td className="py-1 pr-2 text-right tabular-nums text-[#2563EB] font-600">{l.qty_open.toLocaleString("en-US")}</td>
-                      <td className="py-1 pr-2 text-right tabular-nums">{money(l.unit_cost_cents)}</td>
-                      <td className="py-1 pr-2">
-                        <input type="number" min={0} max={l.qty_open} step={1}
-                          aria-label={`Receive qty for ${l.display_name ?? l.description}`}
-                          className={`${ctl} w-20 text-right tabular-nums`}
-                          value={e.qty || ""}
-                          onChange={(ev) => setEntry(l.line_id, "qty", Math.max(0, Math.min(l.qty_open, parseInt(ev.target.value, 10) || 0)))}
-                          data-testid={`perfume-recv-qty-${l.line_id}`} />
-                      </td>
-                      <td className="py-1">
-                        <input type="text" maxLength={80}
-                          aria-label={`Lot code for ${l.display_name ?? l.description}`}
-                          className={`${ctl} w-28`}
-                          placeholder={tr("perfume.recv.lotPh", "Lot code")}
-                          value={e.lot_code}
-                          onChange={(ev) => setEntry(l.line_id, "lot_code", ev.target.value)}
-                          data-testid={`perfume-recv-lot-${l.line_id}`} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <ParityTable<(typeof g.lines)[number]> selectable suppressToolbar initialPageSize={100}
+              rows={g.lines} rowKey={(l) => l.line_id} storageKey="perfume-recv-lines-v1" emptyText="No open lines."
+              columns={[
+                { key: "item", label: "Item", minWidth: 220, render: (l) => (<>
+                  <div>{l.display_name ?? l.description}</div>
+                  {l.internal_code ? <div className="text-xs text-[#6B7280]">{l.internal_code}{l.upc ? ` · ${l.upc}` : ""}</div> : null}
+                  {l.vendor_sku ? <div className="text-xs text-[#6B7280]">SKU {l.vendor_sku}</div> : null}</>), exportValue: (l) => l.display_name ?? l.description },
+                { key: "qty", label: "Ordered", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.qty.toLocaleString("en-US") },
+                { key: "qty_received", label: "Received", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.qty_received.toLocaleString("en-US") },
+                { key: "qty_open", label: "Open", kind: "number", cellClass: "text-right tabular-nums font-semibold text-[#2563EB]", render: (l) => l.qty_open.toLocaleString("en-US") },
+                { key: "unit_cost_cents", label: "Unit cost", kind: "number", cellClass: "text-right tabular-nums", render: (l) => money(l.unit_cost_cents) },
+                { key: "receive", label: "Receive qty", alwaysVisible: true, render: (l) => { const e = entries[l.line_id] ?? { qty: 0, lot_code: "" }; return (
+                  <input type="number" min={0} max={l.qty_open} step={1} aria-label={`Receive qty for ${l.display_name ?? l.description}`} className={`${ctl} w-20 text-right tabular-nums`}
+                    value={e.qty || ""} onChange={(ev) => setEntry(l.line_id, "qty", Math.max(0, Math.min(l.qty_open, parseInt(ev.target.value, 10) || 0)))} data-testid={`perfume-recv-qty-${l.line_id}`} />); } },
+                { key: "lot", label: "Lot (optional)", alwaysVisible: true, render: (l) => { const e = entries[l.line_id] ?? { qty: 0, lot_code: "" }; return (
+                  <input type="text" maxLength={80} aria-label={`Lot code for ${l.display_name ?? l.description}`} className={`${ctl} w-28`} placeholder={tr("perfume.recv.lotPh", "Lot code")}
+                    value={e.lot_code} onChange={(ev) => setEntry(l.line_id, "lot_code", ev.target.value)} data-testid={`perfume-recv-lot-${l.line_id}`} />); } },
+              ]}
+            />
             <div className="flex justify-end pt-1">
               <Button type="button" className="h-[30px] px-4 text-xs" data-testid={`perfume-recv-submit-${g.po_id}`}
                 disabled={receiveMutation.isPending}

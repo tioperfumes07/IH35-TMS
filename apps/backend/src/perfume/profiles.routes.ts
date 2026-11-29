@@ -1,6 +1,8 @@
 /**
  * PERFUME-PROFILES routes (owner 2026-11-26 19:12 CT). Desk owner only. Reads, plus linking a vendor to its Contacts company.
  */
+import { mailHome } from "./mail-home.service.js";
+import { catalogsHome } from "./catalogs-home.service.js";
 import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
@@ -104,6 +106,15 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/leads/home", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => leadsHome(c));
+  });
+  // Owner 2026-11-28 21:37 CT: a home for every module — Mail lists and Catalogs.
+  app.get("/api/v1/perfume/mail/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => mailHome(c));
+  });
+  app.get("/api/v1/perfume/catalogs/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => catalogsHome(c));
   });
   app.get("/api/v1/perfume/desk/home", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
