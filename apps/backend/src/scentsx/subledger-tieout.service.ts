@@ -8,6 +8,8 @@
  * Read-only; never writes.
  */
 import type pg from "pg";
+import { agingReport } from "./receivables.service.js";
+import { payablesAging } from "./payables.service.js";
 import { scopeToScentsx } from "./links.service.js";
 import { resolveRoleAccountOptional } from "../accounting/coa-roles/resolver.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
@@ -76,12 +78,8 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   const arId = await resolveRoleAccountOptional(c as never, co, "ar_control");
   const arAcct = arId ? await acctById(c, arId) : null;
   const arGl = await glNetCents(c, arId ? [arId] : [], co, "debit");
-  const arSub = Number((await c.query<{ n: string }>(
-    `SELECT COALESCE(SUM(amount_open_cents), 0)::text n
-       FROM accounting.invoices
-      WHERE operating_company_id = $1::uuid AND voided_at IS NULL
-        AND status NOT IN ('draft','voided') AND COALESCE(is_sample_data, false) = false`,
-    [co])).rows[0]?.n ?? 0);
+  // Sub-ledger = the A/R aging the Receivables tab shows (open invoices − unapplied credits), as of today — one definition, never a second copy.
+  const arSub = (await agingReport(c, { as_of: as_of, d1: 30, d2: 60, d3: 90 } as never)).totals.total;
   rows.push({ key: "ar", label: "A/R — Accounts Receivable",
     account_id: arId ?? null, account_number: arAcct?.account_number ?? "1100", account_name: arAcct?.account_name ?? "Accounts Receivable",
     gl_cents: arGl, subledger_cents: arSub, difference_cents: arGl - arSub, ties: arGl === arSub });
@@ -90,19 +88,8 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   const apId = await resolveRoleAccountOptional(c as never, co, "ap_control");
   const apAcct = apId ? await acctById(c, apId) : null;
   const apGl = await glNetCents(c, apId ? [apId] : [], co, "credit");
-  const apSub = Number((await c.query<{ n: string }>(
-    `SELECT COALESCE(SUM(GREATEST(b.amount_cents
-         - COALESCE((SELECT SUM(bp.amount_cents) FROM accounting.bill_payments bp
-                      WHERE bp.bill_id = b.id AND bp.revoked_at IS NULL), 0)
-         - COALESCE((SELECT SUM(vca.applied_cents) FROM accounting.vendor_credit_applications vca
-                      WHERE vca.bill_id = b.id AND vca.voided_at IS NULL), 0)
-         - COALESCE((SELECT SUM(pa.amount_cents) FROM accounting.payment_applications pa
-                      WHERE pa.target_kind = 'bill' AND pa.target_id = b.id::text AND pa.unapplied_at IS NULL), 0),
-       0)), 0)::text n
-       FROM accounting.bills b
-      WHERE b.operating_company_id = $1::uuid AND b.voided_at IS NULL AND b.revoked_at IS NULL
-        AND b.status NOT IN ('draft','voided','void') AND COALESCE(b.is_sample_data, false) = false`,
-    [co])).rows[0]?.n ?? 0);
+  // Sub-ledger = the A/P aging the Payables tab shows (open bills − unapplied vendor credits) — one definition, never a second copy.
+  const apSub = (await payablesAging(c, { as_of: as_of })).totals.total;
   rows.push({ key: "ap", label: "A/P — Accounts Payable",
     account_id: apId ?? null, account_number: apAcct?.account_number ?? "2000", account_name: apAcct?.account_name ?? "Accounts Payable",
     gl_cents: apGl, subledger_cents: apSub, difference_cents: apGl - apSub, ties: apGl === apSub });
