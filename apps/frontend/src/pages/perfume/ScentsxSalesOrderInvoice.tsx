@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
+import { addScentsxTexasSalesTax } from "../../api/scentsx";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { EntityLink } from "../../components/shared/EntityLink";
@@ -54,6 +55,14 @@ export function ScentsxSalesOrderInvoice({ salesOrderId }: { salesOrderId: strin
         <div key={d.id} className="flex gap-2">
           <EntityLink kind="invoice" id={d.invoice_id} label={d.invoice_number ?? tr("scentsx.inv.invoice", "Invoice")} />
           <span className="text-[#64748B]">{d.invoice_status ?? ""} · {money(Number(d.invoice_total_cents ?? 0))}</span>
+          {d.invoice_status === "draft" && bill.data && !bill.data.resale_certificate_on_file && !bill.data.export_proof_on_file ? (
+            <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" disabled={busy} data-testid={`scentsx-so-add-tax-${d.invoice_id}`}
+              onClick={() => void (async () => {
+                setBusy(true);
+                try { const r = await addScentsxTexasSalesTax(d.invoice_id!); pushToast(`Texas sales tax ${money(r.tax_cents)} (8.25% of ${money(r.subtotal_cents)}) added`, "success"); void bill.refetch(); }
+                catch (e) { pushToast(userFacingApiError(e, "Tax not added"), "error"); } finally { setBusy(false); }
+              })()}>{tr("scentsx.inv.add_tax", "Add Texas sales tax")}</Button>
+          ) : null}
         </div>
       ))}
     </section>
