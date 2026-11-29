@@ -12,6 +12,7 @@
  */
 import type pg from "pg";
 import { logEvent } from "./leads.events.js";
+import { isHkgEmail } from "./hkg-confidential.js";
 import { z } from "zod";
 import { withCurrentUser } from "../auth/db.js";
 import { contactWhere, MINE_SQL, type ContactListQuery } from "./contacts.service.js";
@@ -76,6 +77,8 @@ function toQuery(f: CampaignFilters): ContactListQuery {
 
 export type Audience = {
   companies: number; people: number; with_email: number; phone_only: number; opted_out: number; invalid: number; bounced: number; deleted: number; left_out: number;
+  /** HKG people (hkgdutyfree.com …) — never sent a campaign (Ricardo, HKG, 2026-11-23). */
+  hkg_left_out: number;
   recipients: Array<{ email: string; language: "en" | "es"; company_id: string | null }>; en: number; es: number;
 };
 
@@ -118,7 +121,7 @@ export async function audienceOf(c: pg.PoolClient, f: CampaignFilters, language:
   const deleted = deletedRes.rows[0]?.n ?? 0;
   const optouts = new Set(optoutsRes.rows.map((r) => r.email));
   const seen = new Set<string>();
-  const out: Audience = { companies, people: people.rows.length, with_email: 0, phone_only: 0, opted_out: 0, invalid: 0, bounced: 0, deleted, left_out: 0, recipients: [], en: 0, es: 0 };
+  const out: Audience = { companies, people: people.rows.length, with_email: 0, phone_only: 0, opted_out: 0, invalid: 0, bounced: 0, deleted, left_out: 0, hkg_left_out: 0, recipients: [], en: 0, es: 0 };
   for (const p of people.rows) {
     if (!p.email) { out.phone_only++; continue; }
     out.with_email++;
@@ -127,13 +130,15 @@ export async function audienceOf(c: pg.PoolClient, f: CampaignFilters, language:
     const ok = parseRecipients(p.email);
     if (!ok.emails.length) { out.invalid++; continue; }
     const email = ok.emails[0]!;
+    // Ricardo (HKG) 2026-11-23: no HKG emails in what goes to customers — an HKG person is never in a campaign audience.
+    if (isHkgEmail(email)) { out.hkg_left_out++; continue; }
     if (seen.has(email)) continue;
     seen.add(email);
     const lang = language === "auto" ? languageOf(p.country) : language;
     out.recipients.push({ email, language: lang, company_id: p.company_id ?? null });
     out[lang]++;
   }
-  out.left_out = out.deleted + out.phone_only + out.opted_out + out.bounced + out.invalid;
+  out.left_out = out.deleted + out.phone_only + out.opted_out + out.bounced + out.invalid + out.hkg_left_out;
   return out;
 }
 

@@ -10,6 +10,8 @@
  */
 import { withCurrentUser } from "../../auth/db.js";
 import { decrypt } from "../../lib/encryption.js";
+import ExcelJS from "exceljs";
+import { hkgReferenceIn } from "../hkg-confidential.js";
 import { accessTokenFor, buildMime, Gmail, MailReconnectError, SendNotGrantedError, type FetchLike, type MimeAttachment } from "./gmail.js";
 
 export const PERFUME_SENDER = "jpm@tioperfumes.com";
@@ -66,6 +68,7 @@ export async function createSendBatch(ownerUid: string, input: StartInput): Prom
   if (input.recipients.length > MAX_RECIPIENTS_PER_SEND) throw new SendError("too_many_recipients", `Up to ${MAX_RECIPIENTS_PER_SEND} addresses per send.`);
   const bytes = input.attachments.reduce((s, a) => s + a.content.length, 0);
   if (bytes > MAX_ATTACHMENT_BYTES) throw new SendError("attachments_too_large", "Attachments are over 20 MB together.");
+  await assertNoHkgReference(input);
   const batchId = await withCurrentUser(ownerUid, async (c) => {
     const acct = (await c.query<{ status: string; can_send: boolean }>(
       `SELECT status, can_send FROM perfume.mail_accounts WHERE email = $1`, [from])).rows[0];
@@ -83,6 +86,29 @@ export async function createSendBatch(ownerUid: string, input: StartInput): Prom
       [from, input.subject.trim(), input.body, input.attachments.map((a) => a.fileName), bytes, input.recipients.length, ownerUid])).rows[0].id;
   });
   return batchId;
+}
+
+/**
+ * Ricardo (HKG) 2026-11-23: no reference to HKG and no HKG emails in anything sent to a customer. The subject, the body, every
+ * attachment name and the text of every Excel attachment are read; one HKG reference refuses the whole send (nothing goes out).
+ */
+export async function assertNoHkgReference(input: Pick<StartInput, "subject" | "body" | "attachments">): Promise<void> {
+  const hit = (where: string, text: string | null | undefined) => {
+    const m = hkgReferenceIn(text);
+    if (m) throw new SendError("hkg_reference", `Not sent: ${where} mentions "${m}". Nothing that goes to a customer may name HKG or carry an HKG email — take it out and send again.`);
+  };
+  hit("the subject", input.subject);
+  hit("the message", input.body);
+  for (const a of input.attachments) {
+    hit(`the attachment name "${a.fileName}"`, a.fileName);
+    if (!/\.xlsx$/i.test(a.fileName)) continue;
+    const wb = new ExcelJS.Workbook();
+    try { await wb.xlsx.load(a.content as unknown as ArrayBuffer); } catch { continue; }
+    for (const ws of wb.worksheets) {
+      hit(`the attachment "${a.fileName}" (sheet name)`, ws.name);
+      ws.eachRow((row) => row.eachCell((cell) => { const v = cell.text; if (v) hit(`the attachment "${a.fileName}" (sheet ${ws.name}, cell ${cell.address})`, v); }));
+    }
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

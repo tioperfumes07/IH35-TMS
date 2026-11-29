@@ -18,7 +18,7 @@ beforeEach(() => {
     if (path === "/api/v1/perfume/inventory/sites") return { sites: [{ code: "008", name: "Perfume Bodega Laredo", kind: "warehouse", own: true, active: true, address: null, sort_order: 1, units: 0, items: 0, fifo_value_cents: 0 }] };
     if (path === "/api/v1/perfume/price-levels") return { levels: [{ id: "l1", name: "Retail", channel: "retail", method: "margin", pct: 28, cost_basis: "avg", floor_pct: null, active: true, sort_order: 10, fixed_prices: 0, customers: 0 }] };
     if (path === "/api/v1/perfume/campaigns") return { campaigns: [] };
-    if (path === "/api/v1/perfume/send-list/preview") return { rows: [{ item_id: "i1", description: "DIOR SAUVAGE EDT 100ML (M)", brand: "DIOR", category: "Men", size: 100, conc: "EDT", upc: "3348901250146", tio_code: "", hk_code: "108", qty: 12, my_price: 7800, level_price: null }],
+    if (path === "/api/v1/perfume/send-list/preview") return { rows: [{ item_id: "i1", description: "DIOR SAUVAGE EDT 100ML (M)", brand: "DIOR", category: "Men", size: 100, conc: "EDT", upc: "3348901250146", tio_code: "", qty: 12, my_price: 7800, level_price: null }],
       total: 1, level: null, our_items: 3876, brands: ["CHANEL", "DIOR"], left_out: { restricted: 40, brand: 0, no_stock: 1200, category: 0 } };
     throw new Error(`unexpected ${path}`);
   });
