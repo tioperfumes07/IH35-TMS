@@ -212,7 +212,6 @@ function ItemSearch({ onAdd }: { onAdd: (item: PerfumeQuoteItem) => void }) {
           data-testid="store-sale-item-search"
           aria-label="Item search"
           aria-expanded={open && Boolean(hits.data?.items.length)}
-          aria-autocomplete="list"
         />
       </div>
       {open && hits.data?.items.length ? (
