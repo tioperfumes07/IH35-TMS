@@ -2960,3 +2960,59 @@ export async function exportListWorkbook(c: PoolClient, listId: string): Promise
   const safe = head.rows[0].vendor.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
   return { buf, fileName: `${safe}-LIST-WITH-BRAND-${new Date().toISOString().slice(0, 10)}.xlsx` };
 }
+
+// ── L.49 Stranded merged-item costs ──────────────────────────────────────────
+// Owner 2026-11-28 19:19 CT ("make sure brands are not duplicated") — the brand merges left the merged twin's AVERAGE COST
+// (perfume.item_costs, from the owner's own cost file) on the merged item; #30144 now carries it on every new merge.
+// Stock and its per-location cost (perfume.item_stock) already move with the merge (linkItemTo), so only item_costs is stranded.
+// The rule (LEAD review of CC2's patch): a merged twin's cost is copied to the item that survives ONLY when the survivor has no cost
+// and every merged twin of it agrees on one cost. Weighting needs the quantities each twin held when the owner's file was taken —
+// not on record — so a survivor that already has a cost, or twins that disagree, are LISTED for the owner, never guessed.
+// Idempotent: a survivor that has a cost is never written. Never deletes the twin's row (history). One 'edited' event per write.
+export type HealCostRow = { survivor_id: string; survivor_display_name: string; survivor_cost: number | null;
+  twins: Array<{ merged_id: string; display_name: string; cost: number }>; to?: number; why?: string };
+export type HealStrandedResult = { dry_run: boolean; twins_with_cost: number; copy: HealCostRow[]; listed: HealCostRow[]; written: number };
+
+export async function healStrandedMergedCosts(c: PoolClient, uid: string | null, opts: { dry_run?: boolean } = {}): Promise<HealStrandedResult> {
+  const dryRun = opts.dry_run !== false;
+  const rows = (await c.query<{ merged_id: string; merged_display: string; merged_cost: string; survivor_id: string; survivor_display: string; survivor_cost: string | null }>(`
+    WITH RECURSIVE chain(root_id, cur_id, depth) AS (
+      SELECT m.id, m.merged_into_id, 0 FROM perfume.items m JOIN perfume.item_costs mc ON mc.item_id = m.id
+       WHERE m.merged_into_id IS NOT NULL AND mc.avg_cost_cents > 0
+      UNION ALL
+      SELECT ch.root_id, i.merged_into_id, ch.depth + 1 FROM chain ch JOIN perfume.items i ON i.id = ch.cur_id
+       WHERE i.merged_into_id IS NOT NULL AND ch.depth < 20
+    ),
+    ends AS (SELECT DISTINCT ON (root_id) root_id, cur_id AS survivor_id FROM chain ORDER BY root_id, depth DESC)
+    SELECT m.id::text AS merged_id, m.display_name AS merged_display, mc.avg_cost_cents::text AS merged_cost,
+           s.id::text AS survivor_id, s.display_name AS survivor_display, sc.avg_cost_cents::text AS survivor_cost
+      FROM ends e
+      JOIN perfume.items m ON m.id = e.root_id
+      JOIN perfume.item_costs mc ON mc.item_id = m.id
+      JOIN perfume.items s ON s.id = e.survivor_id AND s.merged_into_id IS NULL
+      LEFT JOIN perfume.item_costs sc ON sc.item_id = s.id
+     ORDER BY s.display_name, m.display_name`)).rows;
+  const by = new Map<string, HealCostRow>();
+  for (const r of rows) {
+    const g = by.get(r.survivor_id) ?? { survivor_id: r.survivor_id, survivor_display_name: r.survivor_display,
+      survivor_cost: r.survivor_cost == null ? null : Number(r.survivor_cost), twins: [] };
+    g.twins.push({ merged_id: r.merged_id, display_name: r.merged_display, cost: Number(r.merged_cost) });
+    by.set(r.survivor_id, g);
+  }
+  const out: HealStrandedResult = { dry_run: dryRun, twins_with_cost: rows.length, copy: [], listed: [], written: 0 };
+  for (const g of by.values()) {
+    const costs = [...new Set(g.twins.map((t) => t.cost))];
+    if (g.survivor_cost != null) { if (!costs.every((x) => x === g.survivor_cost)) out.listed.push({ ...g, why: "the item that stays already has its own cost" }); continue; }
+    if (costs.length > 1) { out.listed.push({ ...g, why: "its merged twins carry different costs" }); continue; }
+    const to = costs[0]!;
+    out.copy.push({ ...g, to });
+    if (dryRun) continue;
+    const w = await c.query(`INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at) VALUES ($1::uuid, $2, now())
+                              ON CONFLICT (item_id) DO NOTHING`, [g.survivor_id, to]);
+    if (!w.rowCount) continue;
+    await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1::uuid, 'edited', $2::jsonb, $3)`,
+      [g.survivor_id, JSON.stringify({ field: "avg_cost_cents", from: null, to, merged_from: g.twins.map((t) => t.merged_id), how: "carried from the merged twin (L.49)" }), uid]);
+    out.written++;
+  }
+  return out;
+}
