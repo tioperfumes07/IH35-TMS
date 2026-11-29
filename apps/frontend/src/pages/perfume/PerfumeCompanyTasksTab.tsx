@@ -29,7 +29,7 @@ export function PerfumeCompanyTasksTab({ companyId }: { companyId: string }) {
   const [voiding, setVoiding] = useState<PerfumeCompanyTask | null>(null);
 
   const refetch = () => { void qc.invalidateQueries({ queryKey: ["perfume-tasks", companyId] }); void qc.invalidateQueries({ queryKey: ["perfume-my-tasks"] }); };
-  const onError = (e: unknown) => pushToast(userFacingApiError(e), "error");
+  const onError = (e: unknown) => pushToast(userFacingApiError(e, "Not saved"), "error");
   const create = useMutation({
     mutationFn: () => createPerfumeTask(companyId, { title: title.trim(), due_on: dueOn || null, note: note.trim() || null }),
     onSuccess: () => { refetch(); setTitle(""); setDueOn(""); setNote(""); pushToast("Task added"); }, onError,
