@@ -12,7 +12,7 @@ import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
-import { getPerfumeInventoryHome, type PerfumeAgingBucket, type PerfumeInvHomeFilters, type PerfumeInvHomeRow, type PerfumeInvHomeTop } from "../../api/perfume";
+import { getPerfumeInventoryHome, type PerfumeInvHome, type PerfumeAgingBucket, type PerfumeInvHomeFilters, type PerfumeInvHomeRow, type PerfumeInvHomeTop } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
@@ -31,8 +31,9 @@ const MOVEMENT: Record<NonNullable<PerfumeInvHomeFilters["movement"]>, string> =
 const n0 = (v: unknown) => (v == null ? DASH : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
 const pct = (v: number | null | undefined) => (v == null ? DASH : `${(v * 100).toFixed(1)}%`);
 const big = (c: unknown) => { const d = Number(c) / 100; return Math.abs(d) >= 1e6 ? `$${(d / 1e6).toFixed(2)}M` : Math.abs(d) >= 1e4 ? `$${(d / 1e3).toFixed(1)}K` : money(c); };
+type SiteRow = PerfumeInvHome["sites"][number];
 const section = "space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3";
-const h2 = "text-[13px] font-semibold text-[#1B2B3A]";
+const h2 = "text-card-title";
 
 export function PerfumeInventoryHome() {
   const [q, setQ] = useState("");
@@ -55,7 +56,7 @@ export function PerfumeInventoryHome() {
   const toggleSite = (code: string) => setSites((s) => (s.includes(code) ? s.filter((x) => x !== code) : [...s, code]));
 
   if (home.isError) return <ListErrorState title={tr("perfume.invhome.error", "Couldn't load the inventory home")} status={0} message={(home.error as Error)?.message} onRetry={() => void home.refetch()} />;
-  if (home.isLoading) return <div className="p-4 text-sm text-[#5B6B7A]" data-testid="perfume-invhome-loading">{tr("perfume.invhome.loading", "Loading the inventory report…")}</div>;
+  if (home.isLoading) return <div className="p-4 text-xs text-[#5B6B7A]" data-testid="perfume-invhome-loading">{tr("perfume.invhome.loading", "Loading the inventory report…")}</div>;
   if (!d?.snapshot) {
     return (
       <section className={section} data-testid="perfume-invhome-empty">
@@ -66,6 +67,7 @@ export function PerfumeInventoryHome() {
   }
   const s = d.snapshot;
   const siteRows = all.data?.sites ?? d.sites;
+  const siteTotal = siteRows.reduce((t, x) => t + Number(x.value_cents), 0);
   const brands = all.data?.filters.brands ?? d.filters.brands;
   const types = all.data?.filters.product_types ?? d.filters.product_types;
 
@@ -73,7 +75,7 @@ export function PerfumeInventoryHome() {
     <div className="space-y-3" data-testid="perfume-invhome">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-[15px] font-semibold text-[#1B2B3A]" style={{ textWrap: "balance" }}>{tr("perfume.invhome.title", "Inventory home")}</h1>
+          <h1 className="text-page-title text-[#1B2B3A]" style={{ textWrap: "balance" }}>{tr("perfume.invhome.title", "Inventory home")}</h1>
           <p className="text-xs text-[#5B6B7A]" data-testid="perfume-invhome-source">
             {s.label} · {tr("perfume.invhome.asof", "on hand as of")} {usDate(s.as_of)}
             {s.sales_from && s.sales_to ? <> · {tr("perfume.invhome.sales", "sales")} {usDate(s.sales_from)} – {usDate(s.sales_to)} ({k?.period_days ?? DASH} {tr("perfume.invhome.days", "days")})</> : null}
@@ -115,9 +117,9 @@ export function PerfumeInventoryHome() {
                 data-testid={`perfume-invhome-legend-${a.bucket}`}>
                 <span className="mt-[3px] inline-block h-[10px] w-[10px] shrink-0 rounded-[2px]" style={{ background: b.color }} />
                 <span className="min-w-0">
-                  <span className={`block text-[11px] uppercase tracking-[0.04em] ${bucket === a.bucket ? "font-semibold text-[#1B2B3A]" : "text-[#5B6B7A]"}`}>{b.label}</span>
-                  <span className="block text-[13px] font-semibold tabular-nums text-[#1B2B3A]">{money(a.value_cents)}</span>
-                  <span className="block text-[11px] tabular-nums text-[#5B6B7A]">{n0(a.qty)} {tr("perfume.invhome.units", "units")} · {agingTotal ? pct(a.value_cents / agingTotal) : DASH}</span>
+                  <span className={`block text-section-header uppercase tracking-[0.04em] ${bucket === a.bucket ? "font-semibold text-[#1B2B3A]" : "text-[#5B6B7A]"}`}>{b.label}</span>
+                  <span className="block text-xs font-semibold tabular-nums text-[#1B2B3A]">{money(a.value_cents)}</span>
+                  <span className="block text-section-header tabular-nums text-[#5B6B7A]">{n0(a.qty)} {tr("perfume.invhome.units", "units")} · {agingTotal ? pct(a.value_cents / agingTotal) : DASH}</span>
                 </span>
               </button>
             );
@@ -131,45 +133,26 @@ export function PerfumeInventoryHome() {
             <h2 className={h2}>{tr("perfume.invhome.sites", "By site")} <span className="font-normal text-[#5B6B7A]">· {tr("perfume.invhome.sites_sub", "tick sites to filter everything")}</span></h2>
             {sites.length ? <button type="button" className="text-xs text-[#1F5FA8] underline" onClick={() => setSites([])}>{tr("perfume.invhome.all_sites", "All sites")}</button> : null}
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-xs">
-              <thead>
-                <tr className="border-b border-[#D8E0E8] text-left text-[11px] uppercase tracking-[0.04em] text-[#5B6B7A]">
-                  <th className="py-1 pr-2 font-medium" />
-                  <th className="py-1 pr-2 font-medium">{tr("perfume.invhome.site", "Site")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{tr("perfume.invhome.items", "Items")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{tr("perfume.invhome.units_h", "Units")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{tr("perfume.invhome.value", "Value")}</th>
-                  <th className="py-1 pr-2 font-medium">{tr("perfume.invhome.share", "Share")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{tr("perfume.invhome.over120", "Over 120 d")}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{tr("perfume.invhome.sold", "Sold")}</th>
-                  <th className="py-1 text-right font-medium">{tr("perfume.invhome.sales_h", "Sales")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {siteRows.map((r) => {
-                  const totalValue = siteRows.reduce((t, x) => t + Number(x.value_cents), 0); const share = totalValue ? Number(r.value_cents) / totalValue : 0;
-                  const on = sites.includes(r.site);
-                  return (
-                    <tr key={r.site} className={`border-b border-[#EEF2F6] ${on ? "bg-[#EEF5FC]" : ""}`} data-testid={`perfume-invhome-site-${r.site}`}>
-                      <td className="py-1 pr-2"><input type="checkbox" checked={on} aria-label={`${tr("perfume.invhome.filter_site", "Filter site")} ${r.site}`} onChange={() => toggleSite(r.site)} /></td>
-                      <td className="py-1 pr-2"><button type="button" className="text-left" onClick={() => toggleSite(r.site)}>
-                        <span className="font-semibold text-[#1B2B3A]">{r.site}</span>{r.name ? <span className="text-[#33414E]"> · {r.name}</span> : null}
-                        {r.kind ? <span className="block text-[11px] text-[#5B6B7A]">{SITE_KIND[r.kind] ?? r.kind}</span> : null}
-                      </button></td>
-                      <td className="py-1 pr-2 text-right tabular-nums">{n0(r.skus)}</td>
-                      <td className="py-1 pr-2 text-right tabular-nums">{n0(r.units)}</td>
-                      <td className="py-1 pr-2 text-right font-semibold tabular-nums">{money(r.value_cents)}</td>
-                      <td className="py-1 pr-2"><span className="flex items-center gap-1"><span className="inline-block h-[6px] rounded-sm bg-[#1F5FA8]" style={{ width: `${Math.max(2, share * 80)}px` }} /><span className="tabular-nums text-[#5B6B7A]">{pct(share)}</span></span></td>
-                      <td className="py-1 pr-2 text-right tabular-nums text-[#B83A3A]">{Number(r.aged_120_cents) ? money(r.aged_120_cents) : DASH}</td>
-                      <td className="py-1 pr-2 text-right tabular-nums">{Number(r.sold_qty) ? n0(r.sold_qty) : DASH}</td>
-                      <td className="py-1 text-right tabular-nums">{Number(r.sales_cents) ? money(r.sales_cents) : DASH}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ParityTable<SiteRow> selectable suppressToolbar
+            rows={siteRows} rowKey={(r) => r.site} storageKey="perfume-invhome-sites-v1" exportFilename="TIO inventory by site" exportExcel emptyText="No sites in the report."
+            selectedKeys={sites} onSelectionChange={setSites} rowClassName={(r) => (sites.includes(r.site) ? "bg-[#EEF5FC]" : "")}
+            columns={[
+              { key: "site", label: "Site", sortable: true, render: (r) => (
+                <button type="button" className="text-left" onClick={() => toggleSite(r.site)} data-testid={`perfume-invhome-site-${r.site}`}>
+                  <span className="font-semibold text-[#1B2B3A]">{r.site}</span>{r.name ? <span className="text-[#33414E]"> · {r.name}</span> : null}
+                  {r.kind ? <span className="block text-section-header text-[#5B6B7A]">{SITE_KIND[r.kind] ?? r.kind}</span> : null}
+                </button>), exportValue: (r) => `${r.site}${r.name ? ` ${r.name}` : ""}` },
+              { key: "skus", label: "Items", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n0(r.skus) },
+              { key: "units", label: "Units", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n0(r.units) },
+              { key: "value_cents", label: "Value", kind: "number", sortable: true, cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.value_cents), exportValue: (r) => Number(r.value_cents) / 100 },
+              { key: "share", label: "Share", sortValue: (r) => Number(r.value_cents), render: (r) => { const sh = siteTotal ? Number(r.value_cents) / siteTotal : 0; return (
+                <span className="flex items-center gap-1"><span className="inline-block h-[6px] rounded-sm bg-[#1F5FA8]" style={{ width: `${Math.max(2, sh * 80)}px` }} /><span className="tabular-nums text-[#5B6B7A]">{pct(sh)}</span></span>); },
+                exportValue: (r) => (siteTotal ? Number(r.value_cents) / siteTotal : 0) },
+              { key: "aged_120_cents", label: "Over 120 d", kind: "number", sortable: true, cellClass: "text-right tabular-nums text-[#B83A3A]", render: (r) => (Number(r.aged_120_cents) ? money(r.aged_120_cents) : DASH), exportValue: (r) => Number(r.aged_120_cents) / 100 },
+              { key: "sold_qty", label: "Sold", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sold_qty) ? n0(r.sold_qty) : DASH) },
+              { key: "sales_cents", label: "Sales", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sales_cents) ? money(r.sales_cents) : DASH), exportValue: (r) => Number(r.sales_cents) / 100 },
+            ]}
+          />
         </section>
         <TopList title={tr("perfume.invhome.top_sellers", "Best sellers in the period")} rows={d.top.sellers} testId="perfume-invhome-top-sellers"
           value={(r) => money(r.sales_cents)} sub={(r) => `${n0(r.sold_qty)} sold · ${n0(r.qty)} on hand`} />
@@ -239,7 +222,7 @@ export function PerfumeInventoryHome() {
             { key: "days_of_supply", label: "Days of supply", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.days_of_supply == null ? DASH : n0(r.days_of_supply)), exportValue: (r) => r.days_of_supply ?? "" },
           ]}
         />
-        {k?.unlinked_skus ? <p className="text-[11px] text-[#5B6B7A]" data-testid="perfume-invhome-unlinked">{n0(k.unlinked_skus)} {tr("perfume.invhome.unlinked", "items in the report are not linked to an item profile yet (no brand / gender / type filter for them).")}</p> : null}
+        {k?.unlinked_skus ? <p className="text-section-header text-[#5B6B7A]" data-testid="perfume-invhome-unlinked">{n0(k.unlinked_skus)} {tr("perfume.invhome.unlinked", "items in the report are not linked to an item profile yet (no brand / gender / type filter for them).")}</p> : null}
       </section>
     </div>
   );
@@ -267,7 +250,7 @@ function TopList({ title, rows, value, sub, testId, tone = "#1B2B3A" }: { title:
               <span className="w-[16px] shrink-0 text-right tabular-nums text-[#8A99A8]">{i + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[#1B2B3A]" title={r.name}>{r.name}</span>
-                <span className="block truncate text-[11px] text-[#5B6B7A]">{r.item_number}{r.brand ? ` · ${r.brand}` : ""} · {sub(r)}</span>
+                <span className="block truncate text-section-header text-[#5B6B7A]">{r.item_number}{r.brand ? ` · ${r.brand}` : ""} · {sub(r)}</span>
               </span>
               <span className="shrink-0 font-semibold tabular-nums" style={{ color: tone }}>{value(r)}</span>
             </li>
