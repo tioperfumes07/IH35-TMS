@@ -8,6 +8,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { getPerfumeShowsHome } from "../../api/perfume";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
+const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : "—");
 
 export function PerfumeShowsHome() {
   const q = useQuery({ queryKey: ["perfume", "shows-home"], queryFn: getPerfumeShowsHome });
@@ -33,8 +34,8 @@ export function PerfumeShowsHome() {
         columns={[
           { key: "name", label: "Show", sortable: true },
           { key: "city", label: "City", sortable: true, render: (r) => r.city ?? "—" },
-          { key: "starts_on", label: "Starts", sortable: true, render: (r) => r.starts_on ?? "—" },
-          { key: "ends_on", label: "Ends", sortable: true, render: (r) => r.ends_on ?? "—" },
+          { key: "starts_on", label: "Starts", sortable: true, render: (r) => usDate(r.starts_on) },
+          { key: "ends_on", label: "Ends", sortable: true, render: (r) => usDate(r.ends_on) },
           { key: "contacts", label: "Contacts", sortable: true, render: (r) => n(r.contacts) },
           { key: "with_email", label: "With email", sortable: true, render: (r) => n(r.with_email) },
         ]}

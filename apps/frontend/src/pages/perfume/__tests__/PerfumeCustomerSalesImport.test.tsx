@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ExcelJS from "exceljs";
 import { MemoryRouter } from "react-router-dom";
@@ -32,7 +33,7 @@ async function workbook() {
 
 describe("customer purchase-history import", () => {
   it("preview counts USA + MX names; Apply imports role=customer with country, never the balance column", async () => {
-    render(<MemoryRouter><ToastProvider><CustomerSalesImportCard onDone={() => undefined} /></ToastProvider></MemoryRouter>);
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><CustomerSalesImportCard onDone={() => undefined} /></ToastProvider></QueryClientProvider></MemoryRouter>);
     fireEvent.change(screen.getByTestId("perfume-sales-import-file"), { target: { files: [await workbook()] } });
     expect(await screen.findByText(/3 companies to import/)).toBeTruthy();
     fireEvent.click(screen.getByTestId("perfume-sales-import-apply"));

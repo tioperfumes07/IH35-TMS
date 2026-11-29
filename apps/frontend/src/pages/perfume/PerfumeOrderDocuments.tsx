@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
-import { emailPerfumeOrderDocument, getPerfumeOrderInvoices } from "../../api/perfume";
+import { emailPerfumeOrderDocument, getPerfumeOrderInvoices, perfumePackingSlipPdfUrl } from "../../api/perfume";
 import { money, usDate, useOpenDoc } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -38,6 +38,9 @@ export function PerfumeOrderDocuments({ orderId, number, customerEmail }: { orde
         <button type="button" className={btn} onClick={() => openPrintableDocument(`/api/v1/perfume/orders/${encodeURIComponent(orderId)}/packing-slip.html`)} data-testid="perfume-order-print-slip">
           {`Print packing slip ${number}`}
         </button>
+        <a className={btn + " inline-flex items-center"} href={perfumePackingSlipPdfUrl(orderId)} download={`Packing slip ${number}.pdf`} data-testid="perfume-order-download-slip">
+          {`Download packing slip PDF`}
+        </a>
         {invoices.map((i) => (
           <span key={i.id} className="flex flex-wrap items-center gap-1">
             <button type="button" className={btn} disabled={!co} data-testid={`perfume-order-print-invoice-${i.id}`}

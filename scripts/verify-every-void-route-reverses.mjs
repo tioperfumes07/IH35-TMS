@@ -126,6 +126,7 @@ const EXEMPT_ROUTES = [
   { pattern: /\/scentsx\/compliance\/tax-forms\/:id\/void$/, reason: "SCENTSX B12 IRS W-9 / W-8 record void — a tax-status document on the party's KYC profile, no amount, no ledger; void-not-delete with a 10-character reason (kyc.test.ts)" },
   { pattern: /\/scentsx\/compliance\/pagares\/:id\/void$/, reason: "SCENTSX B12 pagaré record void — a promissory note held as security for A/R that is already on the books; the note itself is never posted, so voiding it reverses nothing; void-not-delete with a 10-character reason (kyc.test.ts)" },
   { pattern: /\/scentsx\/compliance\/export-proofs\/:id\/void$/, reason: "SCENTSX B9b export proof record void — a customs / bill-of-lading document on the sales order, no amount, no ledger; void-not-delete with reason" },
+  { pattern: /\/scentsx\/compliance\/aml\/:id\/void$/, reason: "SCENTSX AML declaration void — a compliance document (customer/vendor anti-money-laundering statement), no amount posted, no ledger; void-not-delete with reason (L.54)" },
   { pattern: /\/perfume\/lists\/:id\/void/, reason: "perfume desk vendor-list void — isolated perfume.* schema, no TMS ledger/JE (MAIN-RED-2026-11-12e)" },
   { pattern: /\/perfume\/lists\/voided$/, reason: "perfume desk GET of the voided vendor price lists (read only, desk.routes.ts app.get) — a list, not a void action; no amount, no ledger" },
   { pattern: /\/fuel\/card-assignments\/:id\/void/, reason: "E-22 card -> truck registry (master data, no amount, no ledger); void-not-delete with reason" },

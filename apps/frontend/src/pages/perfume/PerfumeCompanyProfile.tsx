@@ -18,7 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
-import { getPerfumeCompanyActivity, getPerfumeCompanyCenter, getPerfumeCompanyLocations, getPerfumeContact, perfumeContactHistory, type PerfumeContactProfile, type PerfumeContactRole } from "../../api/perfume";
+import { getPerfumeCompanyActivity, getPerfumeCompanyCenter, getPerfumeCompanyLocations, getPerfumeContact, perfumeContactHistory, getPerfumeCustomerAccount, listPerfumePriceLevels, savePerfumeCustomerAccount, type PerfumeContactProfile, type PerfumeContactRole } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { PerfumeCompanyEdit } from "./PerfumeCompanyEdit";
 import { PerfumeCompanyCenter } from "./PerfumeCompanyCenter";
@@ -29,6 +29,9 @@ import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { ScentsxCustomerLink } from "./ScentsxCustomerLink";
 import { ComplianceTab } from "./ScentsxComplianceProfileTab";
 import { PersonDrawer, RemovePersonModal, RenameCompanyButton, type EditablePerson } from "./PerfumeCompanyPeople";
+import { SelectCombobox } from "../../components/Combobox";
+import { useToast } from "../../components/Toast";
+import { userFacingApiError } from "../../lib/api-error-message";
 import { SOCIAL_FIELDS, socialHref } from "./PerfumeCompanyForm";
 
 const DASH = "—";
@@ -234,6 +237,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
       {tab === "account" ? (
         <div className="text-xs lg:max-w-[520px]" data-testid="perfume-profile-account">
           {co ? <ScentsxCustomerLink contactId={id} name={String(co.name ?? "")} email={emails[0]?.email ?? null} phone={s("phone")} /> : null}
+          <PriceLevelBlock companyId={id} />
         </div>
       ) : null}
       {tab === "txns" ? <PerfumeCompanyCenter companyId={id} view="txns" /> : null}
@@ -277,6 +281,38 @@ function History({ id }: { id: string }) {
     <div className="space-y-3">
       <PerfumeCompanyLocations rows={locs.data?.locations ?? []} />
       <PerfumeHistoryTable events={history.data?.events ?? []} loading={history.isLoading} storageKey="perfume-profile-history-v1" exportName="Company history" />
+    </div>
+  );
+}
+
+/** L.58.4 — price level selector on the company profile Account & credit tab. */
+function PriceLevelBlock({ companyId }: { companyId: string }) {
+  const { pushToast } = useToast();
+  const acct = useQuery({ queryKey: ["perfume", "customer-account", companyId], queryFn: () => getPerfumeCustomerAccount(companyId) });
+  const levels = useQuery({ queryKey: ["perfume", "price-levels"], queryFn: listPerfumePriceLevels });
+  const save = async (price_level_id: string | null) => {
+    try {
+      await savePerfumeCustomerAccount(companyId, { price_level_id });
+      void acct.refetch();
+      pushToast("Price level saved", "success");
+    } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); }
+  };
+  if (!acct.data) return null;
+  const a = acct.data.account;
+  return (
+    <div className="mt-3 space-y-1 rounded-[3px] border border-[#E5E7EB] bg-white p-3" data-testid="perfume-profile-price-level">
+      <div className="text-section-header font-bold uppercase text-[#4B5563]">Price level</div>
+      <SelectCombobox
+        className="h-[28px] w-full max-w-[280px] rounded-sm border border-[#C6D1DC] px-1 text-xs"
+        value={a?.price_level_id ?? ""}
+        onChange={(e) => void save(e.target.value || null)}
+        disabled={acct.isLoading || levels.isLoading}
+        data-testid="perfume-profile-price-level-select"
+      >
+        <option value="">(no price level)</option>
+        {(levels.data?.levels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </SelectCombobox>
+      {!a && <div className="text-section-header text-[#64748B]">No customer account yet — assigning a level creates one.</div>}
     </div>
   );
 }

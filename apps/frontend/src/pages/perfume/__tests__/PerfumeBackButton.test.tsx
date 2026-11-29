@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -9,10 +10,13 @@ vi.mock("react-router-dom", async (importOriginal) => ({
   useNavigate: () => mockNavigate,
 }));
 
+const qc = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 function wrap(firstTab: string) {
   return render(
     <MemoryRouter>
-      <BackButton firstTab={firstTab} />
+      <QueryClientProvider client={qc()}>
+        <BackButton firstTab={firstTab} />
+      </QueryClientProvider>
     </MemoryRouter>,
   );
 }
