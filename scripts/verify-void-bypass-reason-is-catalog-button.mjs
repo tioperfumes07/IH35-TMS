@@ -78,10 +78,6 @@ function checkFile(filePath) {
     "CargoClaimIntakeSurface.tsx",
     "SafetyIncidentsClusterSurface.tsx",
     "DriverSchedulerGridPage.tsx",
-    // Perfume non-financial operation reasons — not accounting voids; isolated perfume.* schema
-    "PerfumeBankingPanel.tsx", // reverse-transfer reason (operational, no GL/JE)
-    "PerfumeCompanyPeople.tsx", // remove-person reason (data operation, no GL/JE)
-    "PerfumeReceivablesPanel.tsx", // AR payment void reason — wiring VoidReasonModal tracked for L.45.1 follow-up
   ]);
   if (GUARD_PROTECTED_EXEMPTIONS.has(basename)) return [];
 

@@ -6,6 +6,7 @@
  * QuickBooks reconcile: pick the account, the statement period and the statement ending balance, tick each cleared line, finish when
  * the difference is $0.00 — the ONE reconciliation engine (/api/v1/banking/reconciliation/*). No GL math here.
  */
+import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -26,7 +27,7 @@ import {
 import { getScentsxCompany, listScentsxAccounts } from "../../api/scentsx";
 import { RecordTransferModal } from "../banking/RecordTransferModal";
 import { tr } from "./perfumeI18n";
-import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { DASH, usDate } from "./perfumeDocParts";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 type BankRow = { id: string; name: string; type: string; ledger_account_id: string | null; book_cents: number | null };
@@ -229,25 +230,13 @@ function WorkspaceModal({ sessionId, companyId, onClose }: { sessionId: string; 
 
 function RevokeModal({ t, companyId, label, onClose, onDone }: { t: Transfer; companyId: string; label: string; onClose: () => void; onDone: () => void }) {
   const { pushToast } = useToast();
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const go = async () => {
-    setBusy(true);
-    try { await revokeTransfer(t.id, companyId, reason.trim()); pushToast(tr("scentsx.bk.reversed", "Transfer reversed"), "success"); onDone(); }
-    catch (e) { pushToast(userFacingApiError(e, "Not reversed"), "error"); } finally { setBusy(false); }
+  // Reversing a transfer posts a reversing entry; the reason comes from the ScentsX void / cancel reason catalog (+ memo).
+  const go = async (reason: string) => {
+    await revokeTransfer(t.id, companyId, reason);
+    pushToast(tr("scentsx.bk.reversed", "Transfer reversed"), "success"); onDone();
   };
   return (
-    <Modal open onClose={onClose} title={tr("scentsx.bk.rev_title", "Reverse transfer")} size="sm" data-testid="scentsx-bk-revoke-modal">
-      <div className="space-y-3 text-xs">
-        <p>{label}</p>
-        <label className="block">{tr("scentsx.bk.reason", "Reason")} *
-          <textarea className={`${ctl} block h-[64px] w-full py-1`} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="scentsx-bk-revoke-reason" />
-        </label>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={onClose}>{tr("scentsx.bk.cancel", "Cancel")}</Button>
-          <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !reason.trim()} onClick={() => void go()} data-testid="scentsx-bk-revoke-confirm">{tr("scentsx.bk.reverse", "Reverse")}</Button>
-        </div>
-      </div>
-    </Modal>
+    <VoidReasonModal open companyId={companyId} title={tr("scentsx.bk.rev_title", "Reverse transfer")} entityRef={label}
+      onClose={onClose} onSubmit={go} submitLabel={tr("scentsx.bk.reverse", "Reverse")} />
   );
 }

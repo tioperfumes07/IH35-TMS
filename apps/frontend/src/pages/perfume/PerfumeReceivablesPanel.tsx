@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Modal } from "../../components/Modal";
+import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
@@ -286,13 +287,16 @@ function PaymentEntry({ acctId, customerId, open, onDone }: { acctId: string; cu
 /** The customer's payments; CONTROL Payments Void = void with a written reason through the payment engine (it reverses the posting). */
 function PaymentsList({ companyId, rows, onDone }: { companyId: string; rows: ScentsxArPayment[]; onDone: () => Promise<void> }) {
   const { pushToast } = useToast();
-  const [voiding, setVoiding] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
-  const doVoid = async (id: string) => {
-    try { await voidPayment(id, companyId, reason.trim()); pushToast("Payment voided — its invoices are open again", "success"); setVoiding(null); setReason(""); await onDone(); }
-    catch (e) { pushToast(userFacingApiError(e, "Payment not voided"), "error"); }
+  const [voiding, setVoiding] = useState<ScentsxArPayment | null>(null);
+  // The reason comes from the ScentsX void / cancel reason catalog (+ memo) through the shared VoidReasonModal; the payment engine
+  // reverses the posting and reopens the invoices.
+  const doVoid = async (reason: string) => {
+    if (!voiding) return;
+    await voidPayment(voiding.id, companyId, reason);
+    pushToast("Payment voided — its invoices are open again", "success"); setVoiding(null); await onDone();
   };
   return (
+    <>
     <ParityTable<ScentsxArPayment> selectable
       cardTitle title={tr("perfume.ar.payments", "Payments")} rows={rows} rowKey={(r) => `${r.id}-${r.voided_at ?? ""}`} storageKey="perfume-ar-payments-v1" exportFilename="TIO customer payments" exportExcel
       emptyText="No payments recorded for this customer."
@@ -304,15 +308,14 @@ function PaymentsList({ companyId, rows, onDone }: { companyId: string; rows: Sc
         { key: "amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.amount_cents), exportValue: (r) => r.amount_cents / 100 },
         { key: "applied_cents", sortable: true, label: "Applied", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.applied_cents), exportValue: (r) => r.applied_cents / 100 },
         { key: "unapplied_cents", sortable: true, label: "Unapplied", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.unapplied_cents), exportValue: (r) => r.unapplied_cents / 100 },
-        { className: "text-left", key: "voided_at", label: "Status", render: (r) => (r.voided_at ? `Voided — ${r.void_reason ?? ""}` : voiding === r.id ? (
-          <span className="flex items-center gap-1">
-            <input className={`${ctl} w-[180px]`} aria-label={tr("perfume.ar.void_reason", "Why the payment is voided")} placeholder="Why (3+ letters)" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`perfume-ar-void-reason-${r.id}`} />
-            <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" disabled={reason.trim().length < 3} onClick={() => void doVoid(r.id)} data-testid={`perfume-ar-void-confirm-${r.id}`}>{tr("perfume.ar.void_it", "Void")}</Button>
-            <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={() => setVoiding(null)}>{tr("perfume.ar.cancel", "Cancel")}</Button>
-          </span>) : (
-          <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={() => { setVoiding(r.id); setReason(""); }} data-testid={`perfume-ar-void-${r.id}`}>{tr("perfume.ar.void", "Void payment")}</Button>)),
+        { className: "text-left", key: "voided_at", label: "Status", render: (r) => (r.voided_at ? `Voided — ${r.void_reason ?? ""}` : (
+          <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={() => setVoiding(r)} data-testid={`perfume-ar-void-${r.id}`}>{tr("perfume.ar.void", "Void payment")}</Button>)),
           exportValue: (r) => (r.voided_at ? `Voided — ${r.void_reason ?? ""}` : "Posted") },
       ]}
     />
+    <VoidReasonModal open={voiding != null} companyId={companyId} title={tr("perfume.ar.void_title", "Void payment")}
+      entityRef={voiding ? `${voiding.number ?? voiding.id.slice(0, 8)} · ${money(voiding.amount_cents)}` : undefined}
+      onClose={() => setVoiding(null)} onSubmit={doVoid} submitLabel={tr("perfume.ar.void_it", "Void")} />
+    </>
   );
 }

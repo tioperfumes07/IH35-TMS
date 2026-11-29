@@ -35,12 +35,14 @@ describe("CONTROL item fields", () => {
     const box = await screen.findByTestId("perfume-itemfile-control");
     expect((within(within(box).getByTestId("perfume-itemfile-min-price")).getByRole("textbox") as HTMLInputElement).value).toBe("15.00");
     expect((within(box).getByTestId("perfume-itemfile-units-per-pack") as HTMLInputElement).disabled).toBe(true);
-    await waitFor(() => expect(within(box).getByText("Perfume Center of America")).toBeTruthy()); // full vendor name (owner 2026-11-27 15:47 CT)
     fireEvent.change(within(box).getByTestId("perfume-itemfile-pos-code"), { target: { value: "ZZ-01" } });
     fireEvent.change(within(box).getByTestId("perfume-itemfile-ticket"), { target: { value: "ZZ ONE 100" } });
     fireEvent.change(within(box).getByTestId("perfume-itemfile-sold-by"), { target: { value: "pack" } });
     fireEvent.change(within(box).getByTestId("perfume-itemfile-units-per-pack"), { target: { value: "12" } });
-    fireEvent.change(within(box).getByTestId("perfume-itemfile-pref-vendor"), { target: { value: "v1" } });
+    // Preferred vendor is a search box since #30091 (owner 2026-11-28 15:12 CT); it offers the vendor's FULL name (owner 2026-11-27 15:47 CT).
+    const pv = within(box).getByTestId("perfume-itemfile-pref-vendor");
+    fireEvent.focus(pv); fireEvent.change(pv, { target: { value: "center" } });
+    fireEvent.click(await screen.findByText("Perfume Center of America"));
     fireEvent.change(within(within(box).getByTestId("perfume-itemfile-min-price")).getByRole("textbox"), { target: { value: "18.50" } });
     fireEvent.change(within(box).getByTestId("perfume-itemfile-active"), { target: { value: "N" } });
     fireEvent.change(within(box).getByTestId("perfume-itemfile-change-price"), { target: { value: "N" } });

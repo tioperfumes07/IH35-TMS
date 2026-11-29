@@ -95,7 +95,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
       </p>
       <input type="search" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
         aria-label="Search emails without a company name" data-testid="perfume-noname-search" />
-      <ParityTable<PerfumeNoNameRow>
+      <ParityTable<PerfumeNoNameRow> selectable
         rows={rows}
         rowKey={(r) => r.id}
         loading={list.isLoading}

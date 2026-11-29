@@ -159,7 +159,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             <div className="flex justify-end">
               <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" onClick={() => setEditPerson("new")} data-testid="perfume-profile-add-person">+ Add person</Button>
             </div>
-            <ParityTable<EmailRow>
+            <ParityTable<EmailRow> selectable
               cardTitle title={`${tr("perfume.profile.emails", "Emails")} (${emails.length})`}
               rows={emails}
               rowKey={(e) => e.email}
@@ -178,7 +178,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
                 { key: "count", label: "Emails", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (e) => (e.count == null ? DASH : e.count.toLocaleString("en-US")) },
               ]}
             />
-            <ParityTable<Person>
+            <ParityTable<Person> selectable
               cardTitle title={`${tr("perfume.profile.contacts", "Contacts")} (${people.length})`}
               rows={people}
               rowKey={(x) => x.id}
@@ -229,7 +229,7 @@ function RoleBlock({ id }: { id: string }) {
 
 function Origins({ rows, loading }: { rows: PerfumeContactProfile["origins"]; loading: boolean }) {
   return (
-    <ParityTable<PerfumeContactProfile["origins"][number]>
+    <ParityTable<PerfumeContactProfile["origins"][number]> selectable
       cardTitle title={tr("perfume.contacts.how_and_when_this_relationship_started", "How and when this relationship started")}
       rows={rows} rowKey={(o) => o.id} loading={loading} storageKey="perfume-profile-origins-v1" exportFilename="Company origins" exportExcel suppressToolbarSearch
       emptyText="No origin recorded."
