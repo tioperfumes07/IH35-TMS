@@ -90,7 +90,7 @@ export async function listNoCompanyName(c: pg.PoolClient) {
         WHERE co.archived_at IS NULL AND co.name NOT LIKE '%@%' AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = ANY ($1::text[])
           -- only when the name IS the provider of this person's own address ("Bellsouth" ↔ @bellsouth.net) — a real "Orange" stays.
           AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = split_part(split_part(lower(coalesce(p.email, '')), '@', 2), '.', 1))
-     SELECT b.*, rec.id::text AS rec_company_id, rec.name AS rec_company, rec.sim::float8 AS rec_score
+     SELECT b.*, rec.id::text AS rec_company_id, rec.name AS rec_company, rec.sim::float8 AS rec_score, count(*) OVER () AS total_count
        FROM base b
        LEFT JOIN LATERAL (
          SELECT id, name, sim FROM (
@@ -104,5 +104,5 @@ export async function listNoCompanyName(c: pg.PoolClient) {
                   AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$') cand
           WHERE sim >= 0.5 ORDER BY sim DESC, name LIMIT 1) rec ON true
       ORDER BY b.last_email_on DESC NULLS LAST, b.name, b.email`, [providers])).rows;
-  return { total: rows.length, rows };
+  return { total: Number(rows[0]?.total_count ?? 0), rows: rows.map(({ total_count: _t, ...r }) => r) };
 }
