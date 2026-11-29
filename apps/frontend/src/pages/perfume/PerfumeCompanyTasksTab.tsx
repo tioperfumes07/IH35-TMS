@@ -29,13 +29,13 @@ export function PerfumeCompanyTasksTab({ companyId }: { companyId: string }) {
   const [voiding, setVoiding] = useState<PerfumeCompanyTask | null>(null);
 
   const refetch = () => { void qc.invalidateQueries({ queryKey: ["perfume-tasks", companyId] }); void qc.invalidateQueries({ queryKey: ["perfume-my-tasks"] }); };
-  const onError = (e: unknown) => pushToast(userFacingApiError(e), "error");
+  const onError = (e: unknown) => pushToast(userFacingApiError(e, "Could not save — try again"), "error");
   const create = useMutation({
     mutationFn: () => createPerfumeTask(companyId, { title: title.trim(), due_on: dueOn || null, note: note.trim() || null }),
-    onSuccess: () => { refetch(); setTitle(""); setDueOn(""); setNote(""); pushToast("Task added"); }, onError,
+    onSuccess: () => { refetch(); setTitle(""); setDueOn(""); setNote(""); pushToast("Task added", "success"); }, onError,
   });
-  const done = useMutation({ mutationFn: (id: string) => completePerfumeTask(id), onSuccess: () => { refetch(); pushToast("Task done"); }, onError });
-  const reopen = useMutation({ mutationFn: (id: string) => reopenPerfumeTask(id), onSuccess: () => { refetch(); pushToast("Task reopened"); }, onError });
+  const done = useMutation({ mutationFn: (id: string) => completePerfumeTask(id), onSuccess: () => { refetch(); pushToast("Task done", "success"); }, onError });
+  const reopen = useMutation({ mutationFn: (id: string) => reopenPerfumeTask(id), onSuccess: () => { refetch(); pushToast("Task reopened", "success"); }, onError });
 
   const rows = tasks.data ?? [];
   return (
@@ -56,7 +56,7 @@ export function PerfumeCompanyTasksTab({ companyId }: { companyId: string }) {
       </div>
       {voiding ? (
         <VoidReasonModal open companyId={co.data?.company.id} postsReversingEntry={false} title={tr("perfume.tasks.void_title", "Void task")} entityRef={voiding.title}
-          onClose={() => setVoiding(null)} onSubmit={async (reason) => { await voidPerfumeTask(voiding.id, reason); refetch(); setVoiding(null); pushToast("Task voided"); }} />
+          onClose={() => setVoiding(null)} onSubmit={async (reason) => { await voidPerfumeTask(voiding.id, reason); refetch(); setVoiding(null); pushToast("Task voided", "success"); }} />
       ) : null}
       {tasks.isError ? <ListErrorState title={tr("perfume.tasks.error", "Couldn't load the tasks")} status={0} message={(tasks.error as Error)?.message} onRetry={() => void tasks.refetch()} /> : (
         <ParityTable<PerfumeCompanyTask> selectable

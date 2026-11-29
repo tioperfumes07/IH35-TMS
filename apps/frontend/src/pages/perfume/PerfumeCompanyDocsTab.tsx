@@ -29,11 +29,11 @@ export function PerfumeCompanyDocsTab({ companyId }: { companyId: string }) {
       if (!fileId) throw new Error("upload_failed");
       await linkPerfumeCompanyDoc(companyId, fileId, file.name);
     },
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["perfume-company-docs", companyId] }); pushToast("Document added"); },
-    onError: (e) => pushToast(userFacingApiError(e), "error"),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["perfume-company-docs", companyId] }); pushToast("Document added", "success"); },
+    onError: (e) => pushToast(userFacingApiError(e, "Could not save — try again"), "error"),
   });
   const open = async (d: PerfumeCompanyDoc) => {
-    try { const r = await getDownloadUrl(d.id); window.open(r.presigned_url, "_blank", "noopener"); } catch (e) { pushToast(userFacingApiError(e), "error"); }
+    try { const r = await getDownloadUrl(d.id); window.open(r.presigned_url, "_blank", "noopener"); } catch (e) { pushToast(userFacingApiError(e, "Could not save — try again"), "error"); }
   };
 
   return (
