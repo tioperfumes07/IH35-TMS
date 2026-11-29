@@ -162,7 +162,7 @@ export async function copyFromActuals(c: Q, budgetId: string, sourceYear?: numbe
   // Compute actual net amounts per account per month for the source year (P&L + BS accounts active in that year)
   const actuals = await c.query<{ account_id: string; month: number; amount_cents: string; account_type: string }>(
     `SELECT p.account_id::text,
-            EXTRACT(MONTH FROM j.entry_date)::integer AS month,
+            EXTRACT(MONTH FROM (j.entry_date))::integer AS month,
             SUM(CASE
               WHEN a.account_type IN ('Asset','Expense','CostOfGoodsSold','OtherExpense')
               THEN CASE WHEN p.debit_or_credit = 'debit' THEN p.amount_cents ELSE -p.amount_cents END
@@ -174,8 +174,8 @@ export async function copyFromActuals(c: Q, budgetId: string, sourceYear?: numbe
        JOIN catalogs.accounts a ON a.id = p.account_id
       WHERE j.operating_company_id = $1::uuid
         AND j.status = 'posted' AND j.voided_at IS NULL
-        AND EXTRACT(YEAR FROM j.entry_date) = $2
-      GROUP BY p.account_id, EXTRACT(MONTH FROM j.entry_date), a.account_type
+        AND EXTRACT(YEAR FROM (j.entry_date)) = $2
+      GROUP BY p.account_id, EXTRACT(MONTH FROM (j.entry_date)), a.account_type
      HAVING SUM(CASE
               WHEN a.account_type IN ('Asset','Expense','CostOfGoodsSold','OtherExpense')
               THEN CASE WHEN p.debit_or_credit = 'debit' THEN p.amount_cents ELSE -p.amount_cents END
@@ -276,7 +276,7 @@ export async function budgetVsActual(c: Q, budgetId: string): Promise<BudgetVsAc
   // Actual postings for this fiscal year, same accounts
   const actuals = await c.query<{ account_id: string; month: number; amount_cents: string }>(
     `SELECT p.account_id::text,
-            EXTRACT(MONTH FROM j.entry_date)::integer AS month,
+            EXTRACT(MONTH FROM (j.entry_date))::integer AS month,
             SUM(CASE
               WHEN a.account_type IN ('Asset','Expense','CostOfGoodsSold','OtherExpense')
               THEN CASE WHEN p.debit_or_credit = 'debit' THEN p.amount_cents ELSE -p.amount_cents END
@@ -287,9 +287,9 @@ export async function budgetVsActual(c: Q, budgetId: string): Promise<BudgetVsAc
        JOIN catalogs.accounts a ON a.id = p.account_id
       WHERE j.operating_company_id = $1::uuid
         AND j.status = 'posted' AND j.voided_at IS NULL
-        AND EXTRACT(YEAR FROM j.entry_date) = $2
+        AND EXTRACT(YEAR FROM (j.entry_date)) = $2
         AND p.account_id = ANY($3::uuid[])
-      GROUP BY p.account_id, EXTRACT(MONTH FROM j.entry_date), a.account_type`,
+      GROUP BY p.account_id, EXTRACT(MONTH FROM (j.entry_date)), a.account_type`,
     [co, fiscal_year, [...new Set(lines.rows.map((l) => l.account_id))]]
   );
 
