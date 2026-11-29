@@ -14,8 +14,9 @@ import {
   listScentsxBudgets, getScentsxBudget, createScentsxBudget, setScentsxBudgetLines,
   voidScentsxBudget, copyScentsxBudgetFromActuals, spreadScentsxBudgetEvenly,
   getScentsxBudgetVsActual, listScentsxAccounts, downloadScentsxBudgetVsActualXlsx,
-  type ScentsxBudgetLine, type ScentsxBudgetVsActual,
+  type ScentsxBudgetLine, type ScentsxBudgetVsActual, getScentsxCompany,
 } from "../../api/scentsx";
+import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { tr } from "./perfumeI18n";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 
@@ -111,8 +112,8 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
   const [added, setAdded] = useState<string[]>([]);
   const [pick, setPick] = useState("");
   const [voiding, setVoiding] = useState(false);
-  const [voidReason, setVoidReason] = useState("");
   const chart = useQuery({ queryKey: ["scentsx", "accounts"], queryFn: listScentsxAccounts });
+  const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
 
   if (q.isError) return <ListErrorState title="Couldn't load budget" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   if (!q.data) return <div className="text-xs text-[#6B7280] p-3">Loading…</div>;
@@ -183,15 +184,12 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
     } catch (e) { pushToast(userFacingApiError(e, "Spread failed"), "error"); }
   };
 
-  const doVoid = async () => {
-    const reason = voidReason.trim();
-    if (!reason) { pushToast("Type why this budget is voided", "error"); return; }
-    try {
-      await voidScentsxBudget(budgetId, reason);
-      await qc.invalidateQueries({ queryKey: ["scentsx", "budgets"] });
-      pushToast("Budget voided", "success");
-      onVoided();
-    } catch (e) { pushToast(userFacingApiError(e, "Void failed"), "error"); }
+  const doVoid = async (reason: string) => {
+    await voidScentsxBudget(budgetId, reason);
+    await qc.invalidateQueries({ queryKey: ["scentsx", "budgets"] });
+    pushToast("Budget voided", "success");
+    setVoiding(false);
+    onVoided();
   };
 
   return (
@@ -202,15 +200,12 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
         <div className="ml-auto flex gap-1">
           <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => void doCopyActuals()} data-testid="budget-copy-actuals">Copy from actuals</Button>
           <Button type="button" className="h-[26px] px-2 text-xs" onClick={() => void doSave()} disabled={!Object.keys(edits).length || saving} data-testid="budget-save">Save changes</Button>
-          <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs text-[#B91C1C]" onClick={() => setVoiding((v) => !v)} data-testid="budget-void">Void</Button>
+          <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs text-[#B91C1C]" onClick={() => setVoiding(true)} data-testid="budget-void">Void</Button>
         </div>
       </div>
       {voiding ? (
-        <div className="flex items-center gap-2 border-b border-[#E5E7EB] bg-[#FFF5F5] px-3 py-2 text-xs">
-          <label htmlFor="budget-void-reason" className="font-semibold text-[#B91C1C]">Void reason</label>
-          <input id="budget-void-reason" value={voidReason} onChange={(e) => setVoidReason(e.target.value)} className="h-[26px] flex-1 rounded-[3px] border border-[#E5E7EB] bg-[#F9FAFB] px-2" data-testid="budget-void-reason" />
-          <Button type="button" className="h-[26px] px-2 text-xs" onClick={() => void doVoid()} data-testid="budget-void-confirm">Void budget</Button>
-        </div>
+        <VoidReasonModal open companyId={co.data?.company.id} postsReversingEntry={false} title="Void budget" entityRef={`${header.name} · ${header.fiscal_year}`}
+          onClose={() => setVoiding(false)} onSubmit={async (reason) => { await doVoid(reason); }} />
       ) : null}
       <div className="flex items-center gap-2 border-b border-[#E5E7EB] px-3 py-2 text-xs">
         <label htmlFor="budget-add-account" className="font-semibold text-[#4B5563]">Add account</label>
