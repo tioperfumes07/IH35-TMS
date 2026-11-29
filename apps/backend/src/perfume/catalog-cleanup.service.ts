@@ -21,7 +21,7 @@ import { CATALOG_LABELS, moveCatalogCarriers, type CatalogKind } from "./leads.s
 /** op: merge (default) — the value becomes another value of the same list; to_tag — a review note leaves Relationship / Industry and
  *  becomes a review tag; directory — "X (Market Directory)" becomes X plus the review tag "Market Directory"; rel_out — a relationship
  *  value copied into the industry list leaves it (and fills the relationship when that is empty). */
-export type CleanupRow = { key: string; kind: CatalogKind; from: string; to: string; why: string; op?: "merge" | "to_tag" | "directory" | "rel_out" | "type_to_category" | "industry_to_business_type" };
+export type CleanupRow = { key: string; kind: CatalogKind; from: string; to: string; why: string; op?: "merge" | "to_tag" | "directory" | "rel_out" | "type_to_category" | "industry_to_business_type" }; // industry_to_business_type: no plan row uses it (owner 19:58 CT)
 
 const P = (kind: CatalogKind, to: string, why: string, ...from: string[]): CleanupRow[] =>
   from.map((f) => ({ key: `${kind}:${f}`, kind, from: f, to, why }));
@@ -66,17 +66,15 @@ export const CLEANUP_PLAN: CleanupRow[] = [
   ...["Body Mist", "Body care", "Deodorant", "Bag", "Cosmetics", "Home fragrance", "Gift with purchase", "Hair care", "Accessory", "Display", "Box / Packaging", "Blotter"]
     .map((v): CleanupRow => ({ key: `split:type:${v}`, kind: "product_type", from: v, to: v, op: "type_to_category",
       why: "An item category, not a product type — the item's category becomes it (when blank / Perfume) and its product type Regular" })),
-  // Industry says what they sell; Business type says what kind of business they are. "Duty free" is a kind of business (a duty-free
-  // shop sells perfume, liquor, tobacco …) — measured 58 companies carry it as an industry.
-  { key: "split:ind:Duty free", kind: "industry", from: "Duty free", to: "Duty free", op: "industry_to_business_type",
-    why: "A kind of business, not what they sell — moves to Business type" },
+  // Owner 2026-11-28 19:58 CT: customer types (wholesale, retail, retail chain, distributor …), vendor types (brand direct, distributor,
+  // trader, dupe, niche brands …) and business type (perfumes, cosmetics, liquor, tobacco …) are three different lists; he cleans the
+  // catalogs himself. No row here moves a value from one list to another on P1's reading.
 ];
 
 /** Values the owner named that the catalogs must carry (added once, never duplicated). */
 export const CLEANUP_ADD: Array<{ kind: CatalogKind; value: string }> = [
   { kind: "product_type", value: "Regular" }, { kind: "product_type", value: "Kids" }, { kind: "product_type", value: "Dupe" },
   { kind: "product_type", value: "Sample" }, { kind: "product_type", value: "Vial" }, { kind: "customer_type", value: "Perfume retail" }, { kind: "segment", value: "Beer depot" },
-  { kind: "segment", value: "Duty free" },
 ];
 
 type Q = Pick<pg.PoolClient, "query">;
