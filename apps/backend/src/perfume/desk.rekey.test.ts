@@ -7,6 +7,7 @@ function fake(items: Array<{ id: string; brand: string; name: string; identity_k
   const c = {
     query: async (sql: string) => {
       if (/^UPDATE/.test(sql.trim())) { writes.push(sql); return { rows: [], rowCount: 1 }; }
+      if (/^INSERT INTO perfume\.item_costs/.test(sql.trim())) { writes.push(sql); return { rows: [], rowCount: 0 }; } // a merge carries the avg cost
       // Brand-index write counters (loadNameBrands fingerprint): no stats row → the index is rebuilt every call.
       if (/FROM pg_stat_user_tables/.test(sql)) return { rows: [] };
       if (/FROM perfume\.brand_aliases/.test(sql)) return { rows: [] };

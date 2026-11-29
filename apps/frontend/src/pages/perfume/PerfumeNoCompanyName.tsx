@@ -15,7 +15,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { getPerfumeNoCompanyName, listPerfumeContacts, mergeOnePerfumeDuplicate, renamePerfumeCompany, setPerfumeCompanyRole,
+import { approvePerfumeContacts, getPerfumeNoCompanyName, listPerfumeContacts, mergeOnePerfumeDuplicate, renamePerfumeCompany, setPerfumeCompanyRole,
   type PerfumeNoNameRow } from "../../api/perfume";
 
 const DASH = "—";
@@ -47,7 +47,10 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
     try {
       await renamePerfumeCompany(row.id, name);
       if (role !== row.role) await setPerfumeCompanyRole(row.id, { role });
-      pushToast(`Created ${name}`, "success"); onDone();
+      // Owner 2026-11-28 19:19 CT: "I CREATED COMPANY AND THE EMAIL WAS REMOVED, BUT THE COMPANY I DO NOT SEE IN CUSTOMERS OR VENDORS" —
+      // creating it here IS the owner confirming it: approved in the role picked, so it leaves Leads and shows under Vendors / Customers.
+      await approvePerfumeContacts([row.id], role);
+      pushToast(`Created ${name} — now in ${role === "customer" ? "Customers" : role === "vendor" ? "Vendors" : "Vendors and Customers"}`, "success"); onDone();
     } catch (e) { pushToast(userFacingApiError(e, "Could not create the company"), "error"); }
     finally { setBusy(false); }
   };

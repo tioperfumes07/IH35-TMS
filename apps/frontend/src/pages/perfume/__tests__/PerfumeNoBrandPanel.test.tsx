@@ -37,4 +37,15 @@ describe("Items › No brand", () => {
     fireEvent.click(within(cell).getByTestId("perfume-nobrand-apply-NR"));
     await waitFor(() => expect(posts).toEqual([{ prefix: "NR", brand: "NARCISO RODRIGUEZ", remember: true }]));
   });
+  it("owner 19:19 CT: a brand typed (not picked) saves, and a brand on file is used as written there — no second spelling", async () => {
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeNoBrandPanel /></ToastProvider></QueryClientProvider>);
+    const cell = await screen.findByTestId("perfume-nobrand-cell-NR");
+    const input = within(cell).getByTestId("perfume-nobrand-brand-NR");
+    fireEvent.focus(input); fireEvent.change(input, { target: { value: "narciso" } });
+    const save = within(cell).getByTestId("perfume-nobrand-apply-NR") as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(save.textContent).toContain("NARCISO RODRIGUEZ");
+    fireEvent.click(save);
+    await waitFor(() => expect(posts).toEqual([{ prefix: "NR", brand: "NARCISO RODRIGUEZ", remember: true }]));
+  });
 });
