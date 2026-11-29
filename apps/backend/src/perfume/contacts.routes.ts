@@ -25,6 +25,7 @@ import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { fillFromMail, listNoCompanyName, mailFillSchema } from "./mail-fill.service.js";
+import { removedLog } from "./removed-log.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
@@ -197,6 +198,11 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/people/merge-same", { config: { rateLimit: { max: 4, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => mergeSamePeopleAll(c, uid));
+  });
+  // Owner 19:01 CT: every number, email and contact removed — the live source of his Removed Excel.
+  app.get("/api/v1/perfume/contacts/removed-log", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => removedLog(c));
   });
   app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
