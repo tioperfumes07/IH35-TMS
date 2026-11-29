@@ -185,6 +185,22 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
   };
   const own: Record<ContactFacet, keyof ContactListQuery> = { country: "countries", state: "states", city: "cities", source: "sources", category: "categories", relationship: "relationships", industry: "industries", tag: "tags", how: "hows",
     region: "regions", ctype: "ctypes", vtype: "vtypes", segment: "segments", status: "statuses", show: "shows", reach: "reach", kind: "kinds" };
+  // Owner 2026-11-28 19:49 CT ("I need more speed"): measured in prod, each box's SQL runs in 3–50 ms but the 17 boxes were 17 round
+  // trips (~40 ms each) one after another. With no box picked every box reads the SAME companies — read them once, count every box
+  // from that, one round trip. With a pick, each box leaves out its own pick, so each keeps its own query (below).
+  if (CONTACT_FACETS.every((f) => { const v = q[own[f]]; return !(Array.isArray(v) && v.length); })) {
+    const { where, args } = contactWhere(q);
+    const parts = CONTACT_FACETS.map((f) => `SELECT '${f}'::text AS facet, ${expr[f]} AS v FROM base co`);
+    const rows = (await c.query<{ facet: ContactFacet; value: string; count: number }>(
+      `WITH base AS MATERIALIZED (SELECT co.id, co.country, co.state, co.city, co.main_category, co.categories, co.relationships, co.review_tags, co.source, co.region, co.customer_type, co.vendor_type, co.business_types, co.status, co.phone, co.source_kind FROM perfume.contact_companies co WHERE ${where.join(" AND ")}),
+            vals AS (${parts.join("\n UNION ALL ")}),
+            counted AS (SELECT facet, v, count(*)::int AS n FROM vals WHERE v IS NOT NULL AND v <> '' GROUP BY facet, v),
+            ranked AS (SELECT facet, v, n, row_number() OVER (PARTITION BY facet ORDER BY n DESC, v) AS pos FROM counted)
+       SELECT facet, v AS value, n AS count FROM ranked WHERE pos <= 2000 ORDER BY facet, pos`, args)).rows;
+    for (const f of CONTACT_FACETS) out[f] = [];
+    for (const r of rows) out[r.facet].push({ value: r.value, count: r.count });
+    return out;
+  }
   for (const f of CONTACT_FACETS) {
     const { where, args } = contactWhere({ ...q, [own[f]]: undefined });
     const rows = (await c.query<{ value: string; count: number }>(
