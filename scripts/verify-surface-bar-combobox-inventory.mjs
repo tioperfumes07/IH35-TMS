@@ -39,6 +39,8 @@ const ALLOWED_NESTED = new Set([
   // owner 2026-11-26 19:39 CT "You fix it. You have full peroission and authorizations").
   "pages/perfume/PerfumeMailPanel.tsx",
   // Pre-existing perfume sub-components that nest inside desk/panel shells (added to main in #30144, #30091, #30153, #30176, #30201; baseline catchup 2026-11-29).
+  // PerfumeReceiveVendorInvoice — L.62.0 panel nested inside PerfumeDeskPage; Combobox used for vendor picker (pre-existing in main, red since #30228).
+  "pages/perfume/PerfumeReceiveVendorInvoice.tsx",
   "pages/perfume/PerfumeAssignCompany.tsx",
   "pages/perfume/PerfumeItemControlFields.tsx",
   "pages/perfume/PerfumeItemFilePanel.tsx",
