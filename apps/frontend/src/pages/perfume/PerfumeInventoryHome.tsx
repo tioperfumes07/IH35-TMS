@@ -89,7 +89,7 @@ export function PerfumeInventoryHome() {
         <KpiCard label={tr("perfume.invhome.k_value", "Value on hand (avg cost)")} number={big(k?.value_cents)} onClick={() => setSort("value")} />
         <KpiCard label={tr("perfume.invhome.k_units", "Units on hand")} number={n0(k?.units)} onClick={() => setSort("qty")} />
         <KpiCard label={tr("perfume.invhome.k_skus", "Items in stock")} number={n0(k?.skus)} onClick={() => setMovement("")} />
-        <KpiCard label={tr("perfume.invhome.k_avg", "Average unit cost")} number={money(k?.avg_cost_cents)} />
+        <KpiCard label={tr("perfume.invhome.k_avg", "Average unit cost")} number={money(k?.avg_cost_cents)} disabled disabledReason="Value on hand ÷ units on hand — a ratio, not a list; each item's cost is in the item table below" />
         <KpiCard label={tr("perfume.invhome.k_aged", `Over 120 days · ${pct(k?.aged_120_pct)}`)} number={big(k?.aged_120_cents)} accent="#B83A3A" onClick={() => { setBucket("120"); setSort("aged_120"); }} />
         <KpiCard label={tr("perfume.invhome.k_sales", `Sales · ${n0(k?.sold_qty)} units`)} number={big(k?.sales_cents)} onClick={() => { setMovement("selling"); setSort("sales"); }} />
         <KpiCard label={tr("perfume.invhome.k_dos", `Days of supply · sell-through ${pct(k?.sell_through_pct)}`)} number={k?.days_of_supply == null ? DASH : n0(k.days_of_supply)} onClick={() => setSort("days_supply")} />
