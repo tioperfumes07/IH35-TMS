@@ -213,6 +213,27 @@ export function loanRowsOf(res: ListRelatedPartyLoansResponse | undefined): Rela
   return res.loans ?? res.rows ?? res.items ?? [];
 }
 
+/** L.58.2 — read-only amortization schedule for one facility (all entries + their schedule rows). */
+export type LoanScheduleRow = {
+  loan_id: string; entry_date: string; advance_cents: number;
+  interest_rate_bps: number; payment_frequency: string | null; payment_count: number | null;
+  first_payment_date: string | null; interest_method: string;
+  payment_number: number; due_date: string; payment_cents: number;
+  period_principal_cents: number; period_interest_cents: number;
+  remaining_balance_cents: number; posted: boolean;
+};
+export async function getRelatedPartyLoanFacilitySchedule(
+  facilityId: string,
+  operatingCompanyId: string,
+  signal?: AbortSignal,
+): Promise<{ schedule: LoanScheduleRow[] }> {
+  const p = new URLSearchParams({ operating_company_id: operatingCompanyId });
+  return apiRequest<{ schedule: LoanScheduleRow[] }>(
+    `${FACILITIES_BASE}/${facilityId}/schedule?${p.toString()}`,
+    { method: "GET", signal },
+  );
+}
+
 // ── 443.59 — Per-facility party ledger ─────────────────────────────────────────────────────────
 
 /** RULING 443.65 #2c — one movement on a party's "Due to / from" GL account. */
