@@ -13,6 +13,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { getScentsxItemBooks, makeScentsxItems, syncScentsxItemAccounts, type ScentsxItemBookRow, type ScentsxItemBooksFilter } from "../../api/scentsx";
 import { bulkEditPerfumeItems, listPerfumeCatalogs } from "../../api/perfume";
 import { DASH } from "./perfumeDocParts";
+import { ListErrorState } from "../../components/ListErrorState";
 
 const PAGE = 100;
 const ctl = "h-[28px] rounded-sm border border-[#C6D1DC] px-1 text-xs";
@@ -82,6 +83,7 @@ export function ScentsxItemBooks() {
     finally { setBusy(null); await refresh(); }
   };
 
+  if (q.isError) return <ListErrorState title="Couldn't load the items to books" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   return (
     <div className="space-y-2 rounded-[3px] border border-[#D8E0E8] p-3" data-testid="scentsx-item-books">
       <div className="text-xs font-bold uppercase text-[#14314F]">Items → books</div>

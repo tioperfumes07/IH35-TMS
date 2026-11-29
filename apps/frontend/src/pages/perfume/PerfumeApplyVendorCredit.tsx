@@ -22,6 +22,7 @@ import { applyVendorCredit } from "../../api/vendor-credits";
 import type { ScentsxApCredit, ScentsxApOpenBill, ScentsxBank } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, money, usDate } from "./perfumeDocParts";
+import { ListErrorState } from "../../components/ListErrorState";
 
 const METHOD_LABEL: Record<RefundMethod, string> = { check: "Check", ach: "ACH", wire: "Wire", card: "Card", cash: "Cash" };
 /** Where a vendor's refund can land: ScentsX's bank and cash accounts (never the credit card). */
@@ -36,6 +37,7 @@ export function PerfumeVendorCredits({ credits, openBills, companyId, vendorId, 
   const refundRows = refunds.data?.refunds ?? [];
   const refundTo = (banks ?? []).filter((b) => REFUND_TO_TYPES.test(b.account_type ?? ""));
   const after = async () => { setApplying(null); setRefunding(null); setVoiding(null); await refunds.refetch(); await onDone(); };
+  if (refunds.isError) return <ListErrorState title="Couldn't load the vendor refunds" status={0} message={(refunds.error as Error)?.message} onRetry={() => void refunds.refetch()} />;
   return (
     <>
       <ParityTable<ScentsxApCredit> selectable
