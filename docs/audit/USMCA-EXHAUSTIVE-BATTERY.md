@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 438 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 441 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 342 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
-| action (NOT a create) | 312 | `/:id/approve`, `/scan` — operates on an existing row |
+| action (NOT a create) | 313 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1165 | |
+| **TOTAL POST endpoints** | 1169 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 89 create-surface(s)
+### perfume — 92 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -96,7 +96,9 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/perfume/item-file` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/item-file-bulk` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/item-file-fill-codes` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/item-file-fill-missing` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/item-file-no-brand` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/item-file-pos-codes` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/item-file/:id/hk-codes` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/item-file/:id/upcs` | `apps/backend/src/perfume/items.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/items/canonicalize-brands` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
@@ -121,6 +123,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/people/:id/move` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/people/:id/remove` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/phone-contacts/delete` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/phone-contacts/merge-duplicates` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/price-levels` | `apps/backend/src/perfume/accounts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/prospects/google-run` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/prospects/google-search` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
