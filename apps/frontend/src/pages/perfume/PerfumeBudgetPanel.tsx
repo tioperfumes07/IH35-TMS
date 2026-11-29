@@ -12,7 +12,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import {
   listScentsxBudgets, getScentsxBudget, createScentsxBudget, setScentsxBudgetLines,
   voidScentsxBudget, copyScentsxBudgetFromActuals, spreadScentsxBudgetEvenly,
-  getScentsxBudgetVsActual, listScentsxAccounts,
+  getScentsxBudgetVsActual, listScentsxAccounts, downloadScentsxBudgetVsActualXlsx,
   type ScentsxBudgetLine, type ScentsxBudgetVsActual,
 } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
@@ -291,13 +291,14 @@ function BudgetVsActualView({ budgetId }: { budgetId: string }) {
           Budget vs Actual · {report.name} · {report.fiscal_year}
         </span>
         <span className="ml-1 text-xs text-[#6B7280]">as of {report.as_of}</span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-2">
           <span className="text-xs text-[#6B7280]">Month:</span>
           <select value={month ?? "ytd"} onChange={(e) => setMonth(e.target.value === "ytd" ? null : parseInt(e.target.value, 10))}
             className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-xs" data-testid="bva-month-select">
             <option value="ytd">YTD</option>
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
+          <a href={downloadScentsxBudgetVsActualXlsx(budgetId)} download className="inline-flex h-[26px] items-center rounded border border-[#E5E7EB] bg-white px-2 text-xs text-[#374151] hover:bg-[#F9FAFB]" data-testid="bva-export-xlsx">Export Excel</a>
         </div>
       </div>
       <div className="overflow-x-auto">

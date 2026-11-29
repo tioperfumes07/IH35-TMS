@@ -340,3 +340,6 @@ export const copyScentsxBudgetFromActuals = (id: string, source_year?: number) =
 export const spreadScentsxBudgetEvenly = (id: string, account_id: string, annual_cents: number) =>
   apiRequest<{ ok: boolean }>(`/api/v1/scentsx/budgets/${id}/spread-evenly`, { method: "POST", body: { account_id, annual_cents } });
 export const getScentsxBudgetVsActual = (id: string) => apiRequest<{ report: ScentsxBudgetVsActual }>(`/api/v1/scentsx/budgets/${id}/vs-actual`);
+export type ScentsxBudgetYtdKpi = { budget_id: string; fiscal_year: number; budget_name: string; budget_ytd_cents: number; actual_ytd_cents: number; variance_ytd_cents: number; variance_pct: number | null };
+export const getScentsxBudgetYtdKpi = () => apiRequest<{ kpi: ScentsxBudgetYtdKpi | null }>("/api/v1/scentsx/budgets/ytd-kpi");
+export const downloadScentsxBudgetVsActualXlsx = (id: string) => `/api/v1/scentsx/budgets/${id}/vs-actual.xlsx`;
