@@ -71,6 +71,29 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("catalog cleanup (real Po
     expect((await db.query(`SELECT count(*)::int n FROM perfume.lead_events WHERE entity_id = $1::uuid AND action = 'category_split'`, [b])).rows[0].n).toBe(1);
   });
 
+  it("plan v2 (owner 19:28 CT): a product type that is an item category moves to the category; Duty free leaves Industry for Business type", async () => {
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value) SELECT 'product_type', 'Body Mist' WHERE NOT EXISTS (SELECT 1 FROM perfume.catalog_values WHERE kind = 'product_type' AND value = 'Body Mist' AND archived_at IS NULL)`);
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value) SELECT 'industry', 'Duty free' WHERE NOT EXISTS (SELECT 1 FROM perfume.catalog_values WHERE kind = 'industry' AND value = 'Duty free' AND archived_at IS NULL)`);
+    const mk = async (name: string, cat: string | null) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, product_type, category, identity_key, loose_key, display_name)
+       VALUES ('ZQV', $1, 250, 'EDT', 'W', 'Body Mist', $2, 'ZQV|' || $1 || '|250|EDT|W|', 'x', 'ZQV · ' || $1) RETURNING id::text`, [name, cat])).rows[0]!.id;
+    const a = await mk("MIST A", "Perfume"); const b = await mk("MIST B", null); const k = await mk("MIST C", "Hair care");
+    const co = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, categories) VALUES ('Zqv Duty', 'test', ARRAY['Duty free', 'Perfume']) RETURNING id::text`)).rows[0]!.id;
+    const pv = await previewCleanup(db);
+    expect(pv.rows.find((r) => r.key === "split:type:Body Mist")).toMatchObject({ list: "Item categories", done: false });
+    await applyCleanup(db as unknown as pg.PoolClient, TEST_OWNER_USER_ID, ["split:type:Body Mist", "split:ind:Duty free"]);
+    const item = async (id: string) => (await db.query(`SELECT product_type, category FROM perfume.items WHERE id = $1::uuid`, [id])).rows[0];
+    expect(await item(a)).toEqual({ product_type: "Regular", category: "Body Mist" });
+    expect(await item(b)).toEqual({ product_type: "Regular", category: "Body Mist" });
+    expect(await item(k)).toEqual({ product_type: "Regular", category: "Hair care" });
+    expect((await db.query(`SELECT detail FROM perfume.item_events WHERE item_id = $1::uuid ORDER BY created_at DESC LIMIT 1`, [a])).rows[0].detail)
+      .toMatchObject({ from: { product_type: "Body Mist", category: "Perfume" }, to: { product_type: "Regular", category: "Body Mist" } });
+    expect((await db.query(`SELECT count(*)::int n FROM perfume.catalog_values WHERE kind = 'product_type' AND value = 'Body Mist' AND archived_at IS NULL`)).rows[0].n).toBe(0);
+    expect((await db.query(`SELECT categories, business_types FROM perfume.contact_companies WHERE id = $1::uuid`, [co])).rows[0])
+      .toMatchObject({ categories: ["Perfume"], business_types: expect.arrayContaining(["Duty free"]) });
+  });
+
   it("country of origin list holds the items' 2-letter codes (migration 202617210100); a name is refused", async () => {
     const codes = (await db.query<{ value: string }>(`SELECT value FROM perfume.catalog_values WHERE kind = 'origin_country' AND archived_at IS NULL`)).rows.map((r) => r.value);
     expect(codes).toEqual(expect.arrayContaining(["FR", "IT", "US", "AE"]));

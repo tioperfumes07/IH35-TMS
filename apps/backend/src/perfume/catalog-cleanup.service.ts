@@ -21,7 +21,7 @@ import { CATALOG_LABELS, moveCatalogCarriers, type CatalogKind } from "./leads.s
 /** op: merge (default) — the value becomes another value of the same list; to_tag — a review note leaves Relationship / Industry and
  *  becomes a review tag; directory — "X (Market Directory)" becomes X plus the review tag "Market Directory"; rel_out — a relationship
  *  value copied into the industry list leaves it (and fills the relationship when that is empty). */
-export type CleanupRow = { key: string; kind: CatalogKind; from: string; to: string; why: string; op?: "merge" | "to_tag" | "directory" | "rel_out" };
+export type CleanupRow = { key: string; kind: CatalogKind; from: string; to: string; why: string; op?: "merge" | "to_tag" | "directory" | "rel_out" | "type_to_category" | "industry_to_business_type" };
 
 const P = (kind: CatalogKind, to: string, why: string, ...from: string[]): CleanupRow[] =>
   from.map((f) => ({ key: `${kind}:${f}`, kind, from: f, to, why }));
@@ -57,18 +57,34 @@ export const CLEANUP_PLAN: CleanupRow[] = [
     key: `split:rel:${v}`, kind: "category", from: v, to: v, op: "rel_out", why: "A relationship copied into the industry list — stays the relationship only" })),
   // Vendor types.
   ...P("vendor_type", "Brand direct", "Same thing, other spelling", "Brand-direct", "Manufacturer / brand"),
+  // PLAN v2 — owner 2026-11-28 19:28 CT: "read each list, some are just worded different but duplicated … each is individual … the names
+  // should not be mixed". Measured on production 01:40 UTC 11-29: 12 item product types are the SAME words as item categories (Body Mist 538
+  // items, Body care 680, Deodorant 267, Bag 261, Cosmetics 138, Home fragrance 114, Gift with purchase 92, Hair care 68, Accessory 25,
+  // Display 18, Box / Packaging 4, Blotter 1). A product type says what form the bottle is in (Regular, Tester, Set, Mini, Sample, Vial,
+  // Dupe, Kids); the category says what the product is. Each item keeps the category it has unless it is blank or the default
+  // "Perfume" — then the category becomes the value; its product type becomes Regular. History on every item.
+  ...["Body Mist", "Body care", "Deodorant", "Bag", "Cosmetics", "Home fragrance", "Gift with purchase", "Hair care", "Accessory", "Display", "Box / Packaging", "Blotter"]
+    .map((v): CleanupRow => ({ key: `split:type:${v}`, kind: "product_type", from: v, to: v, op: "type_to_category",
+      why: "An item category, not a product type — the item's category becomes it (when blank / Perfume) and its product type Regular" })),
+  // Industry says what they sell; Business type says what kind of business they are. "Duty free" is a kind of business (a duty-free
+  // shop sells perfume, liquor, tobacco …) — measured 58 companies carry it as an industry.
+  { key: "split:ind:Duty free", kind: "industry", from: "Duty free", to: "Duty free", op: "industry_to_business_type",
+    why: "A kind of business, not what they sell — moves to Business type" },
 ];
 
 /** Values the owner named that the catalogs must carry (added once, never duplicated). */
 export const CLEANUP_ADD: Array<{ kind: CatalogKind; value: string }> = [
   { kind: "product_type", value: "Regular" }, { kind: "product_type", value: "Kids" }, { kind: "product_type", value: "Dupe" },
   { kind: "product_type", value: "Sample" }, { kind: "product_type", value: "Vial" }, { kind: "customer_type", value: "Perfume retail" }, { kind: "segment", value: "Beer depot" },
+  { kind: "segment", value: "Duty free" },
 ];
 
 type Q = Pick<pg.PoolClient, "query">;
 
 async function splitUsage(c: Q, r: CleanupRow): Promise<number> {
-  const sql = r.op === "rel_out"
+  if (r.op === "type_to_category") return (await c.query<{ n: number }>(`SELECT count(*)::int n FROM perfume.items WHERE product_type = $1 AND merged_into_id IS NULL`, [r.from])).rows[0]!.n;
+  const sql = r.op === "industry_to_business_type" ? `SELECT count(*)::int n FROM perfume.contact_companies WHERE archived_at IS NULL AND $1 = ANY(categories)`
+    : r.op === "rel_out"
     ? `SELECT count(*)::int n FROM perfume.contact_companies WHERE archived_at IS NULL AND $1 = ANY(categories)`
     : `SELECT count(*)::int n FROM perfume.contact_companies WHERE archived_at IS NULL AND (main_category = $1 OR $1 = ANY(categories))`;
   return (await c.query<{ n: number }>(sql, [r.from])).rows[0]!.n;
@@ -89,7 +105,7 @@ export async function previewCleanup(c: Q) {
   for (const r of CLEANUP_PLAN) {
     if (r.op && r.op !== "merge") {
       const n = await splitUsage(c, r);
-      rows.push({ ...r, list: r.op === "to_tag" ? "Review tags" : "Relationship", carriers: n, done: n === 0 });
+      rows.push({ ...r, list: r.op === "to_tag" ? "Review tags" : r.op === "type_to_category" ? "Item categories" : r.op === "industry_to_business_type" ? "Business types" : "Relationship", carriers: n, done: n === 0 });
       continue;
     }
     const n = await usage(c, r.kind, r.from);
@@ -151,9 +167,37 @@ export async function mergeCatalogValue(c: pg.PoolClient, uid: string, fromId: s
 }
 
 /** One contact-category split row (owner 16:54 CT): every company carrying the value moves, one history row each (perfume.lead_events). */
+/** A product type that is really an item category: the item keeps its own category unless blank or the default "Perfume", then takes
+ *  the value; its product type becomes Regular. One item history row each; the product-type value is archived (never deleted). */
+async function typeToCategory(c: pg.PoolClient, uid: string, r: CleanupRow): Promise<number> {
+  await c.query(`INSERT INTO perfume.catalog_values (kind, value, created_by) SELECT 'item_category', $1, $2
+                  WHERE NOT EXISTS (SELECT 1 FROM perfume.catalog_values WHERE kind = 'item_category' AND lower(btrim(value)) = lower(btrim($1)) AND archived_at IS NULL)`, [r.from, uid]);
+  const res = await c.query<{ id: string; old_category: string | null; new_category: string | null }>(
+    `WITH t AS (SELECT id, category AS old_category FROM perfume.items WHERE product_type = $1 AND merged_into_id IS NULL FOR UPDATE)
+     UPDATE perfume.items i SET product_type = 'Regular',
+            category = CASE WHEN t.old_category IS NULL OR t.old_category = 'Perfume' THEN $1 ELSE t.old_category END, updated_at = now()
+       FROM t WHERE i.id = t.id RETURNING i.id::text, t.old_category, i.category AS new_category`, [r.from]);
+  if (res.rows.length) {
+    await c.query(
+      `INSERT INTO perfume.item_events (item_id, kind, detail, created_by)
+       SELECT (x->>'id')::uuid, 'attributes', jsonb_build_object('from', jsonb_build_object('product_type', $2::text, 'category', x->'old'),
+                'to', jsonb_build_object('product_type', 'Regular', 'category', x->'new'), 'via', 'catalog_cleanup_v2'), $3
+         FROM jsonb_array_elements($1::jsonb) x`,
+      [JSON.stringify(res.rows.map((x) => ({ id: x.id, old: x.old_category, new: x.new_category }))), r.from, uid]);
+  }
+  const old = await c.query<{ id: string }>(`UPDATE perfume.catalog_values SET archived_at = now(), updated_at = now() WHERE kind = 'product_type' AND value = $1 AND archived_at IS NULL RETURNING id::text`, [r.from]);
+  for (const o of old.rows) await logEvent(c, uid, { entity: "catalog_value", entity_id: o.id, action: "merged", detail: { kind: "product_type", from: r.from, to: `item category ${r.from}`, items_moved: res.rowCount ?? 0 } });
+  return res.rowCount ?? 0;
+}
+
 async function applySplit(c: pg.PoolClient, uid: string, r: CleanupRow): Promise<number> {
+  if (r.op === "type_to_category") return typeToCategory(c, uid, r);
   let q: string;
-  if (r.op === "to_tag") {
+  if (r.op === "industry_to_business_type") {
+    q = `UPDATE perfume.contact_companies SET business_types = (SELECT array(SELECT DISTINCT unnest(business_types || ARRAY[$1::text]))),
+            segment = coalesce(segment, $1), categories = array_remove(categories, $1), updated_at = now()
+          WHERE archived_at IS NULL AND $1 = ANY(categories) RETURNING id::text`;
+  } else if (r.op === "to_tag") {
     q = `UPDATE perfume.contact_companies SET review_tags = (SELECT array(SELECT DISTINCT unnest(review_tags || ARRAY[$1::text]))),
             main_category = CASE WHEN main_category = $1 THEN (SELECT x FROM unnest(categories) x WHERE x IN ('Potential customer', 'Customer', 'Supplier / Brand', 'Other business contact') LIMIT 1) ELSE main_category END,
             categories = array_remove(categories, $1), updated_at = now()
@@ -169,9 +213,10 @@ async function applySplit(c: pg.PoolClient, uid: string, r: CleanupRow): Promise
   }
   const res = await c.query<{ id: string }>(q, r.op === "directory" ? [r.from, r.to] : [r.from]);
   await logEvents(c, uid, res.rows.map((x) => ({ entity: "company" as const, entity_id: x.id, company_id: x.id, action: "category_split", detail: { op: r.op, value: r.from, to: r.to } })));
-  if (r.op === "directory") {
-    const old = await c.query<{ id: string }>(`UPDATE perfume.catalog_values SET archived_at = now(), updated_at = now() WHERE kind = 'category' AND value = $1 AND archived_at IS NULL RETURNING id::text`, [r.from]);
-    for (const o of old.rows) await logEvent(c, uid, { entity: "catalog_value", entity_id: o.id, action: "merged", detail: { kind: "category", from: r.from, to: r.to, contacts_moved: res.rowCount ?? 0 } });
+  if (r.op === "directory" || r.op === "industry_to_business_type") {
+    const kind = r.op === "directory" ? "category" : "industry";
+    const old = await c.query<{ id: string }>(`UPDATE perfume.catalog_values SET archived_at = now(), updated_at = now() WHERE kind = $2 AND value = $1 AND archived_at IS NULL RETURNING id::text`, [r.from, kind]);
+    for (const o of old.rows) await logEvent(c, uid, { entity: "catalog_value", entity_id: o.id, action: "merged", detail: { kind, from: r.from, to: r.to, contacts_moved: res.rowCount ?? 0 } });
   }
   return res.rowCount ?? 0;
 }
