@@ -12,6 +12,8 @@ import type pg from "pg";
 import { z } from "zod";
 import { scopeToScentsx } from "./links.service.js";
 import { generalLedger } from "./general-ledger.service.js";
+import { createInvoiceLineInClientTx } from "../accounting/invoice-line-create.js";
+import { hasResaleCertificate } from "./sanctions.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 export const salesTaxQuery = z.object({
@@ -20,6 +22,76 @@ export const salesTaxQuery = z.object({
 }).refine((q) => q.from <= q.to, { message: "from must be on or before to" });
 
 export class ScentsxSalesTaxNotMapped extends Error {}
+export class ScentsxTaxRefused extends Error {}
+
+/** Texas 8.25% rate — owner confirmed 2026-11-29. */
+export const TX_RATE_BPS = 825; // basis points (÷10000 = 8.25%)
+
+/**
+ * "Add Texas sales tax" action — only valid on a ScentsX invoice that has no resale cert on file and
+ * no existing tax line. Adds a 'tax' line at 8.25% of the invoice subtotal, which causes
+ * recomputeInvoiceTotals to set tax_cents; the posting engine then posts tax_cents to 2100 (sales_tax_payable).
+ */
+export async function addTexasSalesTax(c: Q, uid: string, invoiceId: string) {
+  const co = await scopeToScentsx(c);
+  const inv = await c.query<{ id: string; status: string; subtotal_cents: string; customer_id: string }>(
+    `SELECT id::text, status, subtotal_cents::text, customer_id::text FROM accounting.invoices
+      WHERE operating_company_id = $1::uuid AND id = $2::uuid`,
+    [co, invoiceId]
+  );
+  const row = inv.rows[0];
+  if (!row) throw new ScentsxTaxRefused("Invoice not found in ScentsX");
+  if (!["draft", "sent"].includes(row.status))
+    throw new ScentsxTaxRefused(`Invoice is ${row.status} — sales tax can only be added to draft or sent invoices`);
+  const existing = await c.query(
+    `SELECT 1 FROM accounting.invoice_lines WHERE invoice_id = $1::uuid AND line_type = 'tax' AND soft_deleted_at IS NULL LIMIT 1`,
+    [invoiceId]
+  );
+  if ((existing.rowCount ?? 0) > 0)
+    throw new ScentsxTaxRefused("Invoice already has a tax line — remove it first");
+  // Check resale certificate via the customer → contact_company link.
+  const link = await c.query<{ contact_company_id: string }>(
+    `SELECT contact_company_id::text FROM scentsx.customer_links WHERE customer_id = $1::uuid AND voided_at IS NULL LIMIT 1`,
+    [row.customer_id]
+  );
+  const contactCompanyId = link.rows[0]?.contact_company_id ?? null;
+  if (contactCompanyId && (await hasResaleCertificate(c, contactCompanyId)))
+    throw new ScentsxTaxRefused("Customer has a resale certificate on file — Texas sales tax does not apply");
+  // 8.25% of the CURRENT subtotal (non-tax lines); round half-up.
+  const subtotal = Number(row.subtotal_cents);
+  if (subtotal <= 0) throw new ScentsxTaxRefused("Invoice subtotal is zero — nothing to tax");
+  const taxCents = Math.round(subtotal * TX_RATE_BPS / 10000);
+  // The posting engine posts tax_cents from the invoice HEADER to sales_tax_payable (2100) — it
+  // skips 'tax' lines entirely. The line's account_id must be a valid income account (assertExplicitIncomeAccount
+  // enforces Income/OtherIncome). Use the revenue account from the invoice's first existing non-tax line.
+  const lineAcct = await c.query<{ id: string }>(
+    `SELECT l.account_id::text AS id FROM accounting.invoice_lines l
+       JOIN catalogs.accounts a ON a.id = l.account_id
+      WHERE l.invoice_id = $1::uuid AND l.line_type <> 'tax' AND l.soft_deleted_at IS NULL
+        AND a.account_type IN ('Income', 'OtherIncome') LIMIT 1`,
+    [invoiceId]
+  );
+  // Also validate that sales_tax_payable IS mapped (the posting engine needs it when the invoice posts).
+  const acctRow = await c.query<{ id: string }>(
+    `SELECT a.id::text FROM accounting.chart_of_accounts_roles r JOIN catalogs.accounts a ON a.id = r.account_id
+      WHERE r.operating_company_id = $1::uuid AND r.role = 'sales_tax_payable' AND r.is_active LIMIT 1`,
+    [co]
+  );
+  if (!acctRow.rows[0]) throw new ScentsxSalesTaxNotMapped("ScentsX has no sales_tax_payable account bound");
+  if (!lineAcct.rows[0]) throw new ScentsxTaxRefused("Invoice has no income-type lines — cannot place a tax line");
+  const result = await createInvoiceLineInClientTx(c, {
+    operatingCompanyId: co,
+    invoiceId,
+    line_type: "tax",
+    description: "Texas sales tax 8.25%",
+    quantity: 1,
+    unit_amount_cents: taxCents,
+    account_id: lineAcct.rows[0].id,
+  }, uid);
+  if (!(result as { ok: boolean }).ok)
+    throw new Error(`Failed to add tax line: ${(result as { error?: string }).error ?? "unknown"}`);
+  return { invoice_id: invoiceId, tax_cents: taxCents, rate: "8.25%", subtotal_cents: subtotal };
+}
 
 export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) {
   const co = await scopeToScentsx(c);

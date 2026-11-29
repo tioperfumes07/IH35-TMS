@@ -24,7 +24,7 @@ import { hasExportProof, hasResaleCertificate, partyStatus, screenParty } from "
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "../perfume/desk.routes.js";
 import { generalLedger, glQuery } from "./general-ledger.service.js";
-import { salesTaxLiability, salesTaxQuery, ScentsxSalesTaxNotMapped } from "./sales-tax.service.js";
+import { salesTaxLiability, salesTaxQuery, ScentsxSalesTaxNotMapped, addTexasSalesTax, ScentsxTaxRefused } from "./sales-tax.service.js";
 import {
   createLink, eligibleForScentsxCustomer, listDocumentLinks, scopeToScentsx, listLinks, scentsxAccountRegister, scentsxChart, scentsxSummary, ScentsxLinkInvalid, ScentsxLinkNotFound, ScentsxNotSetUp, voidLink, type LinkKind,
 } from "./links.service.js";
@@ -67,6 +67,17 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => returnableLines(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  // "Add Texas sales tax" — adds a tax line at 8.25% of the invoice subtotal; refuses if the customer
+  // has a resale cert on file. The posting engine reads tax_cents from the header to post to 2100.
+  app.post("/api/v1/scentsx/invoices/:id/add-texas-sales-tax", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return reply.code(201).send(await withCurrentUser(uid, (c) => addTexasSalesTax(c, uid, id.data))); } catch (e) {
+      if (e instanceof ScentsxTaxRefused) return reply.code(409).send({ error: "tax_refused", message: e.message });
+      if (e instanceof ScentsxSalesTaxNotMapped) return reply.code(409).send({ error: "sales_tax_account_not_mapped", message: e.message });
+      return fail(reply, e);
+    }
   });
   app.post("/api/v1/scentsx/returns", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
