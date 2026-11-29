@@ -9,6 +9,7 @@
  * it, each vendor's own code and description; a line linked elsewhere is linked to the item in one click.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -99,13 +100,21 @@ const codes = (a: string[] | null | undefined) => (a && a.length ? a.join(", ") 
 
 export function PerfumeItemFilePanel() {
   const { openId, open } = useOpenDoc();
+  const [searchParams] = useSearchParams();
   const [q, setQ] = useState("");
   const [typed, setTyped] = useState("");
   const [has, setHas] = useState<PerfumeItemFileHas | undefined>(undefined);
   // Owner 23:23 CT: "TOGGLE ONLY OUR ITEMS AND THEN ONLY VENDORS OR ALL" — our stock items first.
   const [scope, setScope] = useState<PerfumeItemScope>("mine");
   const [offset, setOffset] = useState(0);
-  const [filters, setFilters] = useState<PerfumeItemFilters>({});
+  const [filters, setFilters] = useState<PerfumeItemFilters>(() => {
+    const f: PerfumeItemFilters = {};
+    const pt = searchParams.get("filter_product_type"); if (pt) f.product_type = [pt];
+    const g = searchParams.get("filter_gender"); if (g) f.gender = [g];
+    const ic = searchParams.get("filter_item_category"); if (ic) f.category = [ic];
+    const o = searchParams.get("filter_origin"); if (o) f.origin = [o];
+    return f;
+  });
   // Owner 2026-11-27 07:22 CT: "in items list should have multiple selector as well to edit in mass and bulk".
   const [picked, setPicked] = useState<string[]>([]);
   // Owner 2026-11-27 13:41 CT: "i click on an item and it does not take me to the profile" — every item here opens its profile (Items tab),
