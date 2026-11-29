@@ -8,12 +8,21 @@ import { BookOpen, Barcode, Boxes, CalendarDays, FileSearch, FileText, Landmark,
 import type { ComponentType } from "react";
 
 export type PerfumeModuleId = "desk" | "mail" | "leads" | "vendors" | "customers" | "campaigns" | "traders" | "shows" | "catalogs" | "sales" | "purchasing" | "items" | "inventory" | "reports" | "books" | "compliance";
-export type PerfumeModule = { id: PerfumeModuleId; label: string; Icon: ComponentType<{ className?: string }>; tabs: string[] };
+/** `subtabs`: a top tab's hover drop-down (Transportation format — owner 2026-11-28 21:37 CT "tabs on top, sub tabs are drop down
+ *  hover"); each is [sub key in the URL (?sub=), label]. */
+export type PerfumeModule = { id: PerfumeModuleId; label: string; Icon: ComponentType<{ className?: string }>; tabs: string[]; subtabs?: Record<string, ReadonlyArray<readonly [string, string]>> };
 
 export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "desk", label: "Price desk", Icon: Tags, tabs: ["buy", "trade", "wholesale", "comp", "analysis", "all", "lists", "review", "rules"] },
   { id: "mail", label: "Mail lists", Icon: Mail, tabs: ["mail"] },
-  { id: "leads", label: "Leads", Icon: Users, tabs: ["contacts", "excel"] },
+  // Owner 2026-11-28 21:35 CT: each job its own top tab — Cust-Vendor Approval, Leaked Emails, Assign Tel Contact, Assign Email — and
+  // inside each the sub tabs (hover), "this way we assign correctly".
+  { id: "leads", label: "Leads", Icon: Users, tabs: ["contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"],
+    subtabs: {
+      contacts: [["allcontacts", "All contacts A–Z"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"], ["all", "All leads"], ["similar", "Similar names"], ["tools", "Import & research tools"], ["deleted", "Deleted"]],
+      approval: [["all", "All leads"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"]],
+      leakedemails: [["leakedemails", "Leaked emails (one row per email)"], ["leaked", "Leaked companies"]],
+    } },
   // Owner 2026-11-27 17:25 CT ("WE CANNOT HAVE DATA IN MULTIPLE PLACES … LETS GO"): ONE company record (Contacts) with a role,
   // shown as a Vendors center and a Customers center like QuickBooks. A vendor's price lists, payables and its profile live under
   // Vendors; a customer's accounts, ranking and receivables under Customers. Leads keeps every company not converted yet.

@@ -102,7 +102,7 @@ describe("PERFUME-DESK page", () => {
     expect(screen.queryByText("$20.20")).toBeNull();
     expect(screen.getByText("$22.50")).toBeTruthy(); // my offer
     expect(screen.getByTestId("perfume-mine-offer").getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Competition · their margin" }));
+    fireEvent.click(screen.getByRole("link", { name: "Competition · their margin" }));
     await waitFor(() => expect(vi.mocked(clientApi.apiRequest).mock.calls.some(([p]) => String(p).includes("view=comp") && String(p).includes("mine=offer"))).toBe(true));
     expect(screen.getByTestId("perfume-mine-offer").getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByTestId("perfume-mine-all"));

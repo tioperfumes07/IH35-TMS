@@ -31,6 +31,6 @@ describe("Competition + List analysis (owner 2026-11-14)", () => {
     expect(box.checked).toBe(true);
     fireEvent.click(box);
     await waitFor(() => expect(paths.some((p) => p.includes("view=comp") && !p.includes("carried=1"))).toBe(true));
-    expect(screen.getByRole("button", { name: "List analysis" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "List analysis" })).toBeTruthy();
   });
 });
