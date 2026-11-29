@@ -249,40 +249,23 @@ function SubledgerTieOut({ showNumbers }: { showNumbers: boolean }) {
           {all_tie ? tr("scentsx.books.tieout_all_ok", "All accounts tie") : tr("scentsx.books.tieout_gap", "Discrepancy found")}
         </span>
       </div>
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="border-b border-[#E5E7EB]">
-            {(["Account", "GL Balance", "Sub-ledger", "Difference", ""] as const).map((h) => (
-              <th key={h} className={`px-3 py-1.5 text-section-header font-bold uppercase text-[#4B5563] ${h === "Account" ? "text-left" : h === "" ? "text-center" : "text-right"}`}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r: ScentsxSubledgerTieRow) => (
-            <tr key={r.key} className="border-b border-[#F3F4F6] last:border-0 hover:bg-[#F9FAFB]">
-              <td className="px-3 py-1.5 font-medium text-[#111827]">
-                {formatAccountDisplayLabel({ account_number: r.account_number ?? "", account_name: r.account_name }, { showNumber: showNumbers })}
-              </td>
-              <td className="px-3 py-1.5 text-right tabular-nums">
-                <Link className="text-[#14314F] underline" to="/reports/balance-sheet" data-testid={`scentsx-tieout-gl-${r.key}`}>{money(r.gl_cents)}</Link>
-              </td>
-              <td className="px-3 py-1.5 text-right tabular-nums">
-                <Link className="text-[#14314F] underline" to={SUB_LINK[r.key] ?? "#"} data-testid={`scentsx-tieout-sub-${r.key}`}>{money(r.subledger_cents)}</Link>
-              </td>
-              <td className={`px-3 py-1.5 text-right tabular-nums ${r.ties ? "text-[#15803D]" : "font-semibold text-[#B91C1C]"}`}
-                data-testid={`scentsx-tieout-diff-${r.key}`}>
-                {r.ties ? DASH : money(r.difference_cents)}
-              </td>
-              <td className="px-3 py-1.5 text-center">
-                <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-section-header font-semibold uppercase ${r.ties ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEE2E2] text-[#B91C1C]"}`}
-                  data-testid={`scentsx-tieout-badge-${r.key}`}>
-                  {r.ties ? tr("scentsx.books.tie", "Tie") : tr("scentsx.books.gap", "Gap")}
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ParityTable<ScentsxSubledgerTieRow> selectable
+        rows={rows} rowKey={(r) => r.key} storageKey="scentsx-subledger-tieout-v1" exportFilename="ScentsX sub-ledger tie-out"
+        columns={[
+          { key: "account_name", label: "Account", className: "text-left", cellClass: "text-left font-medium",
+            render: (r) => formatAccountDisplayLabel({ account_number: r.account_number ?? "", account_name: r.account_name }, { showNumber: showNumbers }), exportValue: (r) => r.account_name },
+          { key: "gl_cents", label: "GL Balance", kind: "number", cellClass: "text-right tabular-nums",
+            render: (r) => <Link className="text-[#14314F] underline" to="/reports/balance-sheet" data-testid={`scentsx-tieout-gl-${r.key}`}>{money(r.gl_cents)}</Link>, exportValue: (r) => r.gl_cents / 100 },
+          { key: "subledger_cents", label: "Sub-ledger", kind: "number", cellClass: "text-right tabular-nums",
+            render: (r) => <Link className="text-[#14314F] underline" to={SUB_LINK[r.key] ?? "#"} data-testid={`scentsx-tieout-sub-${r.key}`}>{money(r.subledger_cents)}</Link>, exportValue: (r) => r.subledger_cents / 100 },
+          { key: "difference_cents", label: "Difference", kind: "number", cellClass: "text-right tabular-nums",
+            render: (r) => <span className={r.ties ? "text-[#15803D]" : "font-semibold text-[#B91C1C]"} data-testid={`scentsx-tieout-diff-${r.key}`}>{r.ties ? DASH : money(r.difference_cents)}</span>, exportValue: (r) => r.difference_cents / 100 },
+          { key: "ties", label: "Status", render: (r) => (
+            <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-section-header font-semibold uppercase ${r.ties ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FEE2E2] text-[#B91C1C]"}`}
+              data-testid={`scentsx-tieout-badge-${r.key}`}>{r.ties ? tr("scentsx.books.tie", "Tie") : tr("scentsx.books.gap", "Gap")}</span>
+          ), exportValue: (r) => (r.ties ? "Tie" : "Gap") },
+        ]}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ListErrorState } from "../../components/ListErrorState";
+import { ParityTable, type ParityColumn } from "../../components/parity/ParityTable";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
@@ -22,6 +23,8 @@ const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: 
 const pct = (v: number | null) => v === null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const CURRENT_YEAR = new Date().getFullYear();
+const tone = (d: number) => (d === 0 ? "text-[#374151]" : d > 0 ? "text-[#15803D]" : "text-[#B91C1C]");
+type BvaRow = { account_id: string; account_name: string; bud: number; act: number; diff: number; diffPct: number | null };
 
 /** Main budget panel — list of budgets + detail view. */
 export function PerfumeBudgetPanel() {
@@ -226,50 +229,28 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
           to populate it, or pick an account in Add account above.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-b border-[#E5E7EB]">
-                <th className="px-3 py-1.5 text-left text-section-header font-bold uppercase text-[#4B5563]">Account</th>
-                {MONTHS.map((m) => <th key={m} className="px-1.5 py-1.5 text-right text-section-header font-bold uppercase text-[#4B5563] min-w-[80px]">{m}</th>)}
-                <th className="px-3 py-1.5 text-right text-section-header font-bold uppercase text-[#4B5563]">Total</th>
-                <th className="px-2 py-1.5 text-center text-section-header font-bold uppercase text-[#4B5563]">Spread</th>
-              </tr>
-            </thead>
-            <tbody>
-              {accts.map((a: ScentsxBudgetLine) => (
-                <tr key={a.account_id} className="border-b border-[#F3F4F6] last:border-0 hover:bg-[#F9FAFB]">
-                  <td className="px-3 py-1 font-medium text-[#111827] whitespace-nowrap">
-                    <a href={`/perfume?tab=books&account=${encodeURIComponent(a.account_id)}`} className="text-[#14314F] underline">{a.account_name}</a>
-                  </td>
-                  {Array.from({ length: 12 }, (_, i) => (
-                    <td key={i} className="px-0.5 py-0.5">
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={getCell(a.account_id, i + 1)}
-                        onChange={(e) => setCell(a.account_id, i + 1, e.target.value)}
-                        className="w-full rounded border border-[#E5E7EB] px-1 py-0.5 text-right tabular-nums text-xs focus:border-[#1B2333] focus:outline-none"
-                        data-testid={`budget-cell-${a.account_id}-${i + 1}`}
-                      />
-                    </td>
-                  ))}
-                  <td className="px-3 py-1 text-right tabular-nums font-semibold text-[#111827]">
-                    {money(yearTotalOf(a))}
-                  </td>
-                  <td className="px-2 py-1 text-center">
-                    <button type="button" className="text-section-header text-[#14314F] underline"
-                      onClick={() => void doSpreadEvenly(a.account_id)}
-                      title="Spread current total evenly across 12 months"
-                      data-testid={`budget-spread-${a.account_id}`}>
-                      ÷12
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ParityTable<ScentsxBudgetLine> selectable
+          rows={accts} rowKey={(a) => a.account_id} storageKey="scentsx-budget-grid-v1" exportFilename={`Budget ${header.fiscal_year}`} exportExcel
+          columns={[
+            { key: "account_name", label: "Account", className: "text-left", cellClass: "text-left font-medium whitespace-nowrap", sortable: true,
+              render: (a) => <a href={`/perfume?tab=books&account=${encodeURIComponent(a.account_id)}`} className="text-[#14314F] underline">{a.account_name}</a>, exportValue: (a) => a.account_name },
+            ...MONTHS.map((m, i): ParityColumn<ScentsxBudgetLine> => ({
+              key: `m${i + 1}`, label: m, kind: "number", cellClass: "text-right",
+              render: (a) => (
+                <input type="number" step="0.01" aria-label={`${a.account_name} ${m}`} value={getCell(a.account_id, i + 1)}
+                  onChange={(e) => setCell(a.account_id, i + 1, e.target.value)} onClick={(e) => e.stopPropagation()}
+                  className="w-[84px] rounded border border-[#E5E7EB] px-1 py-0.5 text-right tabular-nums text-xs focus:border-[#1B2333] focus:outline-none"
+                  data-testid={`budget-cell-${a.account_id}-${i + 1}`} />
+              ),
+              exportValue: (a) => Number(getCell(a.account_id, i + 1)) || 0,
+            })),
+            { key: "total", label: "Total", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (a) => money(yearTotalOf(a)), exportValue: (a) => yearTotalOf(a) / 100 },
+            { key: "spread", label: "Spread", render: (a) => (
+              <button type="button" className="text-section-header text-[#14314F] underline" onClick={(e) => { e.stopPropagation(); void doSpreadEvenly(a.account_id); }}
+                title="Spread current total evenly across 12 months" data-testid={`budget-spread-${a.account_id}`}>÷12</button>
+            ) },
+          ]}
+        />
       )}
     </div>
   );
@@ -286,6 +267,15 @@ function BudgetVsActualView({ budgetId }: { budgetId: string }) {
 
   const { report } = q.data;
   const { rows } = report as { rows: ScentsxBudgetVsActual["rows"] };
+  const bvaRows: BvaRow[] = rows.map((r) => {
+    const bud = month !== null ? (r.budget_by_month[month - 1] ?? 0) : r.budget_ytd;
+    const act = month !== null ? (r.actual_by_month[month - 1] ?? 0) : r.actual_ytd;
+    const diff = act - bud;
+    return { account_id: r.account_id, account_name: r.account_name, bud, act, diff, diffPct: bud !== 0 ? Math.round((diff / bud) * 10000) / 100 : null };
+  });
+  const totBud = bvaRows.reduce((t, r) => t + r.bud, 0);
+  const totAct = bvaRows.reduce((t, r) => t + r.act, 0);
+  const tot = { bud: totBud, act: totAct, diff: totAct - totBud, diffPct: totBud !== 0 ? Math.round(((totAct - totBud) / totBud) * 10000) / 100 : null };
 
   return (
     <div className="rounded-[3px] border border-[#E5E7EB] bg-white" data-testid="budget-vs-actual">
@@ -304,66 +294,27 @@ function BudgetVsActualView({ budgetId }: { budgetId: string }) {
           <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => { downloadScentsxBudgetVsActualXlsx(budgetId).catch((e) => pushToast(userFacingApiError(e, "Export failed"), "error")); }} data-testid="bva-export-xlsx">Export Excel</Button>
         </div>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-[#E5E7EB]">
-              <th className="px-3 py-1.5 text-left text-section-header font-bold uppercase text-[#4B5563]">Account</th>
-              <th className="px-3 py-1.5 text-right text-section-header font-bold uppercase text-[#4B5563]">Budget</th>
-              <th className="px-3 py-1.5 text-right text-section-header font-bold uppercase text-[#4B5563]">Actual</th>
-              <th className="px-3 py-1.5 text-right text-section-header font-bold uppercase text-[#4B5563]">$ Variance</th>
-              <th className="px-3 py-1.5 text-right text-section-header font-bold uppercase text-[#4B5563]">% Variance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const bud = month !== null ? (r.budget_by_month[month - 1] ?? 0) : r.budget_ytd;
-              const act = month !== null ? (r.actual_by_month[month - 1] ?? 0) : r.actual_ytd;
-              const diff = act - bud;
-              const diffPct = bud !== 0 ? Math.round((diff / bud) * 10000) / 100 : null;
-              return (
-                <tr key={r.account_id} className="border-b border-[#F3F4F6] last:border-0 hover:bg-[#F9FAFB]">
-                  <td className="px-3 py-1.5 font-medium text-[#111827]">
-                    <a href={`/perfume?tab=books&account=${encodeURIComponent(r.account_id)}`} className="text-[#14314F] underline" data-testid={`bva-acct-${r.account_id}`}>{r.account_name}</a>
-                  </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-[#374151]" data-testid={`bva-budget-${r.account_id}`}>{money(bud)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-[#374151]" data-testid={`bva-actual-${r.account_id}`}>{money(act)}</td>
-                  <td className={`px-3 py-1.5 text-right tabular-nums font-semibold ${diff === 0 ? "text-[#374151]" : diff > 0 ? "text-[#15803D]" : "text-[#B91C1C]"}`}
-                    data-testid={`bva-var-${r.account_id}`}>{diff >= 0 ? "+" : ""}{money(diff)}</td>
-                  <td className={`px-3 py-1.5 text-right tabular-nums ${diff === 0 ? "text-[#374151]" : diff > 0 ? "text-[#15803D]" : "text-[#B91C1C]"}`}
-                    data-testid={`bva-pct-${r.account_id}`}>{pct(diffPct)}</td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && (
-              <tr><td colSpan={5} className="px-3 py-4 text-center text-[#6B7280]">No budget lines yet. Add entries in the Entry grid tab.</td></tr>
-            )}
-          </tbody>
-          {rows.length > 0 && (
-            <tfoot>
-              <tr className="border-t border-[#E5E7EB] bg-[#F9FAFB]">
-                <td className="px-3 py-1.5 font-semibold text-[#111827]">Total</td>
-                {(["budget_ytd", "actual_ytd"] as const).map((k) => {
-                  const total = rows.reduce((s, r) => s + (month !== null ? (k === "budget_ytd" ? (r.budget_by_month[month - 1] ?? 0) : (r.actual_by_month[month - 1] ?? 0)) : r[k]), 0);
-                  return <td key={k} className="px-3 py-1.5 text-right tabular-nums font-semibold">{money(total)}</td>;
-                })}
-                {(() => {
-                  const totBud = rows.reduce((s, r) => s + (month !== null ? (r.budget_by_month[month - 1] ?? 0) : r.budget_ytd), 0);
-                  const totAct = rows.reduce((s, r) => s + (month !== null ? (r.actual_by_month[month - 1] ?? 0) : r.actual_ytd), 0);
-                  const totDiff = totAct - totBud;
-                  const totPct = totBud !== 0 ? Math.round((totDiff / totBud) * 10000) / 100 : null;
-                  return (
-                    <>
-                      <td className={`px-3 py-1.5 text-right tabular-nums font-semibold ${totDiff >= 0 ? "text-[#15803D]" : "text-[#B91C1C]"}`}>{totDiff >= 0 ? "+" : ""}{money(totDiff)}</td>
-                      <td className={`px-3 py-1.5 text-right tabular-nums font-semibold ${totDiff >= 0 ? "text-[#15803D]" : "text-[#B91C1C]"}`}>{pct(totPct)}</td>
-                    </>
-                  );
-                })()}
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
+      <ParityTable<BvaRow> selectable
+        rows={bvaRows} rowKey={(r) => r.account_id} storageKey="scentsx-bva-v1" exportFilename={`Budget vs Actual ${report.fiscal_year}`}
+        emptyText="No budget lines yet. Add entries in the Entry grid tab."
+        columns={[
+          { key: "account_name", label: "Account", className: "text-left", cellClass: "text-left font-medium", sortable: true,
+            render: (r) => <a href={`/perfume?tab=books&account=${encodeURIComponent(r.account_id)}`} className="text-[#14314F] underline" data-testid={`bva-acct-${r.account_id}`}>{r.account_name}</a>, exportValue: (r) => r.account_name },
+          { key: "bud", label: "Budget", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => <span data-testid={`bva-budget-${r.account_id}`}>{money(r.bud)}</span>, exportValue: (r) => r.bud / 100 },
+          { key: "act", label: "Actual", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => <span data-testid={`bva-actual-${r.account_id}`}>{money(r.act)}</span>, exportValue: (r) => r.act / 100 },
+          { key: "diff", label: "$ Variance", kind: "number", sortable: true, cellClass: "text-right tabular-nums font-semibold",
+            render: (r) => <span className={tone(r.diff)} data-testid={`bva-var-${r.account_id}`}>{r.diff >= 0 ? "+" : ""}{money(r.diff)}</span>, exportValue: (r) => r.diff / 100 },
+          { key: "diffPct", label: "% Variance", kind: "number", sortable: true, cellClass: "text-right tabular-nums",
+            render: (r) => <span className={tone(r.diff)} data-testid={`bva-pct-${r.account_id}`}>{pct(r.diffPct)}</span>, exportValue: (r) => r.diffPct ?? "" },
+        ]}
+        footerCells={bvaRows.length ? {
+          account_name: <span className="font-semibold">Total</span>,
+          bud: <span className="font-semibold">{money(tot.bud)}</span>,
+          act: <span className="font-semibold">{money(tot.act)}</span>,
+          diff: <span className={`font-semibold ${tone(tot.diff)}`}>{tot.diff >= 0 ? "+" : ""}{money(tot.diff)}</span>,
+          diffPct: <span className={`font-semibold ${tone(tot.diff)}`}>{pct(tot.diffPct)}</span>,
+        } : undefined}
+      />
     </div>
   );
 }
