@@ -22,6 +22,7 @@ import {
   recordScentsxCashReceipt, reviewScentsxStructuringAlert, addScentsxCmirDeclaration, voidScentsxCmirDeclaration, updateScentsxCashPayer, voidScentsxCashReceipt,
   clearScentsxScreening, confirmScentsxMatch, getScentsxSanctions, loadScentsxSanctionsList, type ScentsxScreening, getScentsxKycDesk, type ScentsxKycDesk,
   type Scentsx8300Case, type ScentsxCashReceipt, type ScentsxPayerInput, type ScentsxPaymentForm, type ScentsxStructuringAlert, type ScentsxUnloggedCash,
+  type ScentsxComplianceDesk, getScentsxAmlDeclarations,
 } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ScentsxKycBlock } from "./ScentsxKycBlock";
@@ -38,7 +39,49 @@ const FORMS: Array<[ScentsxPaymentForm, string]> = [
 const INSTRUMENT = new Set<ScentsxPaymentForm>(["cashiers_check", "money_order", "bank_draft", "travelers_check"]);
 const inputCls = "h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs";
 
+type ComplianceTab = "home" | "kyc" | "taxforms" | "aml" | "pagares" | "cash" | "fincen" | "sanctions";
+
+function AmlDeskTab({ companyId: _companyId }: { companyId: string | null }) {
+  const aml = useQuery({ queryKey: ["scentsx", "aml-desk"], queryFn: getScentsxAmlDeclarations });
+  const today = new Date().toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  type Row = { id: string; name: string; kind: string; signed_on: string; expires_on: string; voided_at: string | null };
+  const rows = (aml.data?.declarations ?? []) as Row[];
+  const live = rows.filter((r) => !r.voided_at);
+  const expired = live.filter((r) => r.expires_on < today).length;
+  const expiring = live.filter((r) => r.expires_on >= today && r.expires_on <= soon).length;
+  const none = rows.length === 0;
+  return (
+    <div className="space-y-3" data-testid="scentsx-aml-desk">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <KpiCard label="Active declarations" number={String(live.length)} to="/perfume?tab=compliance&sub=aml" />
+        <KpiCard label="Expired" number={String(expired)} to="/perfume?tab=compliance&sub=aml" />
+        <KpiCard label="Expiring ≤ 60 days" number={String(expiring)} to="/perfume?tab=compliance&sub=aml" />
+        <KpiCard label="Total (incl. voided)" number={String(rows.length)} to="/perfume?tab=compliance&sub=aml" />
+      </div>
+      <ParityTable<Row> selectable
+        cardTitle title="AML declarations — no association with money laundering"
+        rows={rows}
+        rowKey={(r) => r.id}
+        loading={aml.isLoading}
+        storageKey="scentsx-aml-desk-v1"
+        exportFilename="ScentsX AML declarations"
+        exportExcel
+        emptyText={none ? "No AML declarations on file. Every customer and vendor requires one." : "No declarations."}
+        columns={[
+          { key: "name", label: "Party", sortable: true },
+          { key: "kind", label: "Side", sortable: true, render: (r) => r.kind === "customer" ? "Customer" : "Vendor" },
+          { key: "signed_on", label: "Signed on", sortable: true, cellClass: "tabular-nums" },
+          { key: "expires_on", label: "Expires", sortable: true, cellClass: "tabular-nums", render: (r) => <span className={!r.voided_at && r.expires_on < today ? "font-semibold text-[#B91C1C]" : !r.voided_at && r.expires_on <= soon ? "text-[#A16207]" : ""}>{r.expires_on}</span> },
+          { key: "voided_at", label: "Voided", sortable: true, render: (r) => r.voided_at ? day(r.voided_at) : "Active" },
+        ]}
+      />
+    </div>
+  );
+}
+
 export function ScentsxCompliancePanel() {
+  const [compTab, setCompTab] = useState<ComplianceTab>("home");
   const { pushToast } = useToast();
   const desk = useQuery({ queryKey: ["scentsx", "compliance"], queryFn: getScentsxCompliance });
   const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
@@ -74,8 +117,59 @@ export function ScentsxCompliancePanel() {
       </span>
     ) : null;
 
+  const compTabBtn = (k: ComplianceTab, label: string) => (
+    <button key={k} type="button" role="tab" aria-selected={compTab === k} onClick={() => setCompTab(k)}
+      className={`h-[34px] border-b-2 px-3 text-xs whitespace-nowrap ${compTab === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent text-[#64748B] hover:text-[#14314F]"}`}>{label}</button>
+  );
+
   return (
     <section className="space-y-3" data-testid="scentsx-compliance">
+      <nav className="flex flex-wrap gap-1 border-b border-[#D8E0E8] overflow-x-auto" role="tablist" aria-label="Compliance tabs">
+        {compTabBtn("home", "Home")}
+        {compTabBtn("kyc", "KYC & documents")}
+        {compTabBtn("taxforms", "Tax forms")}
+        {compTabBtn("aml", "AML declarations")}
+        {compTabBtn("pagares", "Pagarés")}
+        {compTabBtn("cash", "Cash & Form 8300")}
+        {compTabBtn("fincen", "FinCEN 105")}
+        {compTabBtn("sanctions", "Sanctions")}
+      </nav>
+
+      {compTab === "home" ? (
+        <div className="space-y-3" data-testid="scentsx-compliance-home">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <KpiCard label="Form 8300 to file" number={String((d?.cases ?? []).filter((c) => c.status === "open").length)} onClick={() => setCompTab("cash")} />
+            <KpiCard label="Past due" number={String((d?.cases ?? []).filter((c) => c.status === "open" && c.overdue).length)} onClick={() => setCompTab("cash")} />
+            <KpiCard label="Structuring alerts" number={String((d?.alerts ?? []).filter((a) => !a.reviewed_at).length)} onClick={() => setCompTab("cash")} />
+            <KpiCard label="Cash payments not logged" number={String(d?.unlogged_cash_payments?.length ?? 0)} onClick={() => setCompTab("cash")} />
+          </div>
+          <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs text-[#64748B]">
+            <div className="text-card-title mb-1">About ScentsX compliance</div>
+            <ul className="list-disc list-inside space-y-1">
+              <li>KYC &amp; tax forms — RFC, CURP, passport, visa, EIN, W-9/W-8, Constancia Fiscal</li>
+              <li>AML declarations — every customer and vendor signs "no association with money laundering"</li>
+              <li>Pagarés — promissory notes held as security</li>
+              <li>Cash &amp; Form 8300 — log every cash receipt, file when over the threshold, review structuring alerts</li>
+              <li>FinCEN 105 — Mexico payers declare and file when carrying currency across the border</li>
+              <li>Sanctions / OFAC — screen every party against the SDN list</li>
+            </ul>
+          </div>
+        </div>
+      ) : compTab === "kyc" ? (
+        <KycDeskBlock companyId={co.data?.company.id ?? null} />
+      ) : compTab === "taxforms" ? (
+        <TaxFormsTab companyId={co.data?.company.id ?? null} />
+      ) : compTab === "aml" ? (
+        <AmlDeskTab companyId={co.data?.company.id ?? null} />
+      ) : compTab === "pagares" ? (
+        <PagaresTab companyId={co.data?.company.id ?? null} />
+      ) : compTab === "sanctions" ? (
+        <SanctionsBlock />
+      ) : compTab === "fincen" ? (
+        <FinCen105Tab d={d} loading={desk.isLoading} companyId={co.data?.company.id ?? null} />
+      ) : null}
+
+      {compTab === "cash" ? <>
       <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs">
         <div className="text-card-title">{tr("scentsx.cash.title", "Cash & Form 8300")}</div>
         <div className="mt-1 text-[#64748B]">
@@ -202,6 +296,7 @@ export function ScentsxCompliancePanel() {
         onClose={() => setVoiding(null)}
         onSubmit={async (why) => { if (!voiding) return; await voidScentsxCashReceipt(voiding.id, why); setVoiding(null); void desk.refetch(); }}
       />
+      </> : null}
     </section>
   );
 }
@@ -379,6 +474,93 @@ function SanctionsBlock() {
               <button type="button" className="font-semibold text-[#B91C1C] underline" onClick={() => void decide(s.id, true)}>{tr("scentsx.ofac.confirm", "It is them — block")}</button>
             </span>
           ) },
+        ]}
+      />
+    </div>
+  );
+}
+
+function TaxFormsTab({ companyId }: { companyId: string | null }) {
+  const q = useQuery({ queryKey: ["scentsx", "kyc-desk"], queryFn: getScentsxKycDesk });
+  type Row = ScentsxKycDesk["parties"][number];
+  const [open, setOpen] = useState<string | null>(null);
+  const TAX_KEYS = ["W-9", "W-8BEN", "W-8BEN-E", "ein", "rfc", "constancia_situacion_fiscal", "sales_tax_permit_number", "ssn_itin_last4"];
+  const rows = (q.data?.parties ?? []).filter((r) => r.missing.some((m) => TAX_KEYS.includes(m)) || r.warnings.some((w) => TAX_KEYS.some((k) => w.startsWith(k))));
+  return (
+    <div className="space-y-3" data-testid="scentsx-tax-forms">
+      <ParityTable<Row> selectable
+        cardTitle title="Tax forms — W-9, W-8BEN, W-8BEN-E, EIN, RFC, Constancia Fiscal, sales tax permit"
+        rows={rows}
+        rowKey={(r) => `${r.kind}:${r.party_id}`}
+        loading={q.isLoading}
+        storageKey="scentsx-taxforms-v1"
+        exportFilename="ScentsX tax forms"
+        exportExcel
+        emptyText="All parties have their tax forms on file."
+        columns={[
+          { key: "name", label: "Party", sortable: true, render: (r) => <EntityLink kind={r.kind === "customer" ? "customer" : "vendor"} id={r.engine_id} label={r.name} /> },
+          { key: "kind", label: "Side", sortable: true, render: (r) => r.kind === "customer" ? "Customer" : "Vendor" },
+          { key: "missing", label: "Missing tax forms", sortable: true, render: (r) => r.missing.filter((m) => TAX_KEYS.includes(m)).join(", ") || "—" },
+          { key: "actions", label: "", render: (r) => <button type="button" className="underline" onClick={() => setOpen(open === `${r.kind}:${r.party_id}` ? null : `${r.kind}:${r.party_id}`)}>{ open === `${r.kind}:${r.party_id}` ? "Close" : "Open"}</button> },
+        ]}
+      />
+      {open ? (() => {
+        const r = (q.data?.parties ?? []).find((x) => `${x.kind}:${x.party_id}` === open);
+        return r ? <div className="rounded-[3px] border border-[#D8E0E8] p-2 text-xs"><div className="font-semibold">{r.name}</div><ScentsxKycBlock kind={r.kind} partyId={r.party_id} companyId={companyId} defaultName={r.name} /></div> : null;
+      })() : null}
+    </div>
+  );
+}
+
+function PagaresTab({ companyId: _companyId }: { companyId: string | null }) {
+  const q = useQuery({ queryKey: ["scentsx", "kyc-desk"], queryFn: getScentsxKycDesk });
+  const pagares = q.data?.pagares_held ?? [];
+  return (
+    <div className="space-y-3" data-testid="scentsx-pagares-tab">
+      <ParityTable<typeof pagares[number]> selectable
+        cardTitle title="Pagarés held as security"
+        rows={pagares}
+        rowKey={(p) => p.id}
+        loading={q.isLoading}
+        storageKey="scentsx-pagares-v1"
+        exportFilename="ScentsX pagarés"
+        exportExcel
+        emptyText="No pagarés on file."
+        columns={[
+          { key: "pagare_no", label: "Pagaré #", sortable: true, render: (p) => <span className="font-semibold">{p.pagare_no}</span> },
+          { key: "customer_name", label: "Party", sortable: true },
+          { key: "amount_cents", label: "Amount", sortable: true, cellClass: "text-right tabular-nums", render: (p) => (p.amount_cents / 100).toLocaleString("en-US", { style: "currency", currency: p.currency }) },
+          { key: "issued_on", label: "Issued", sortable: true },
+          { key: "due_on", label: "Due", sortable: true, render: (p) => p.due_on ?? "A la vista" },
+        ]}
+      />
+    </div>
+  );
+}
+
+function FinCen105Tab({ d, loading }: { d: ScentsxComplianceDesk | undefined; loading: boolean; companyId: string | null }) {
+  return (
+    <div className="space-y-3" data-testid="scentsx-fincen-tab">
+      <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs text-[#64748B]">
+        <div className="text-card-title mb-1">FinCEN Form 105 — International Transportation of Currency</div>
+        <p>When a Mexico payer brings more than the Form 8300 threshold in currency into the U.S. they are required to file FinCEN Form 105 (Report of International Transportation of Currency or Monetary Instruments) under 31 U.S.C. §5316. ScentsX records their signed declaration and, when available, a copy of their FinCEN 105 filing. Manage these on each Form 8300 case in the Cash &amp; Form 8300 tab.</p>
+      </div>
+      <ParityTable<NonNullable<typeof d>["cases"][number]> selectable
+        cardTitle title="FinCEN 105 declarations (via Form 8300 cases)"
+        rows={(d?.cases ?? []).filter((c) => c.cmir_required)}
+        rowKey={(c) => c.id}
+        loading={loading}
+        storageKey="scentsx-fincen-tab-v1"
+        exportFilename="ScentsX FinCEN 105"
+        exportExcel
+        emptyText="No Form 8300 cases with Mexico-payer FinCEN 105 requirement."
+        columns={[
+          { key: "case_no", label: "Case", sortable: true, render: (c) => <span className="font-semibold">{c.case_no}</span> },
+          { key: "payer_name", label: "Payer", sortable: true },
+          { key: "payer_country", label: "Country", sortable: true },
+          { key: "total_cash_cents", label: "Amount", sortable: true, cellClass: "text-right tabular-nums", render: (c) => (Number(c.total_cash_cents) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }) },
+          { key: "cmir_declaration_no", label: "Declaration #", sortable: true, render: (c) => c.cmir_declaration_no ?? <span className="font-semibold text-[#B91C1C]">Missing</span> },
+          { key: "status", label: "Case status", sortable: true },
         ]}
       />
     </div>

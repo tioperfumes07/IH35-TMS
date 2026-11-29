@@ -10,6 +10,7 @@ import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { addPagare, addTaxForm, closePagare, kycDesk, markKycReviewed, normalizeKyc, partyKyc, requirements, saveKyc, voidTaxForm, w8ExpiresOn, type KycProfile } from "./kyc.service.js";
 import { creditExposure } from "./credit-exposure.service.js";
+import { addAmlDeclaration } from "./aml.service.js";
 
 describe("KYC rules (pure)", () => {
   it("normalizes codes and refuses what no real ID can look like", () => {
@@ -30,13 +31,18 @@ describe("KYC rules (pure)", () => {
     expect(mx.missing).toEqual(expect.arrayContaining(["rfc", "curp", "passport_number", "passport_copy", "visa_number", "W-8BEN"]));
     expect(mx.warnings).toEqual(["passport_expires_2026-12-10"]);
     const usb = requirements("customer", { ...base, country: "US", residency: "us", entity_kind: "business" }, [], "2026-11-26");
-    expect(usb.missing).toEqual(["ein", "sales_tax_permit_number", "sales_tax_permit_copy"]);
+    expect(usb.missing).toEqual(["ein", "sales_tax_permit_number", "sales_tax_permit_copy", "aml_declaration"]);
     const vend = requirements("vendor", { ...base, country: "US", residency: "us", entity_kind: "business", ein: "12-3456789" },
-      [{ id: "f", form_kind: "W-9", signed_on: "2026-01-02", expires_on: null, file_id: "f", voided_at: null }], "2026-11-26");
+      [{ id: "f", form_kind: "W-9", signed_on: "2026-01-02", expires_on: null, file_id: "f", voided_at: null }], "2026-11-26",
+      [{ signed_on: "2026-11-01", expires_on: "2027-11-01", voided_at: null }]);
     expect(vend).toMatchObject({ status: "complete", missing: [] });
+    // Owner 2026-11-28 21:58 CT: every customer and vendor needs a live AML declaration; an expired one counts as missing.
+    expect(requirements("vendor", { ...base, country: "US", residency: "us", entity_kind: "business", ein: "12-3456789" },
+      [{ id: "f", form_kind: "W-9", signed_on: "2026-01-02", expires_on: null, file_id: "f", voided_at: null }], "2026-11-26",
+      [{ signed_on: "2025-01-01", expires_on: "2026-01-01", voided_at: null }]).missing).toEqual(["aml_declaration_expired"]);
     const expired = requirements("vendor", { ...base, residency: "mexico", entity_kind: "business", rfc: "ABC800101AB1" },
       [{ id: "f", form_kind: "W-8BEN-E", signed_on: "2022-03-01", expires_on: "2025-12-31", file_id: "f", voided_at: null }], "2026-11-26");
-    expect(expired.missing).toEqual(["W-8BEN-E_expired"]);
+    expect(expired.missing).toEqual(["W-8BEN-E_expired", "aml_declaration"]);
   });
 });
 
@@ -76,7 +82,8 @@ describe("KYC, tax forms and pagarés (real Postgres, rolled back)", () => {
       curp: "GOMA800101MTSMRR09", passport_number: "g12345678", passport_country: "MX", passport_expires_on: "2031-05-01", passport_file_id: await file("pass.pdf"),
       visa_kind: "border_crossing_card", visa_number: "123456789", visa_expires_on: "2033-02-01", visa_file_id: await file("visa.pdf"),
     });
-    expect(k2.missing).toEqual(["W-8BEN"]);
+    expect(k2.missing).toEqual(["W-8BEN", "aml_declaration"]);
+    await addAmlDeclaration(db, u, { contact_company_id: cc, signed_by_name: "María Gómez", signed_on: "2026-11-01", file_id: await file("aml.pdf") });
     await db.query("SAVEPOINT rev");
     await expect(markKycReviewed(db, u, party)).rejects.toThrow(/W-8BEN/);
     await db.query("ROLLBACK TO SAVEPOINT rev");
@@ -114,7 +121,8 @@ describe("KYC, tax forms and pagarés (real Postgres, rolled back)", () => {
     const party = { kind: "vendor" as const, perfume_vendor_id: v };
     const k = await saveKyc(db, u, party, { residency: "us", entity_kind: "business", legal_name: "KYC Test Supplier LLC", email: "ap@supplier.test",
       address_line: "1 Main", city: "Miami", country: "US" });
-    expect(k.missing).toEqual(["W-9", "ein"]);
+    expect(k.missing).toEqual(["W-9", "ein", "aml_declaration"]);
+    await addAmlDeclaration(db, u, { perfume_vendor_id: v, signed_by_name: "AP Manager", signed_on: "2026-11-01", file_id: await file("aml-v.pdf") });
     await saveKyc(db, u, party, { ein: "98-7654321" });
     expect((await addTaxForm(db, u, party, { form_kind: "W-9", signed_on: "2026-11-02", file_id: await file("w9.pdf") })).status).toBe("complete");
 

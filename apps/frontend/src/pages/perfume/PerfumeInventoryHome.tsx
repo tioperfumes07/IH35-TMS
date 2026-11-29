@@ -93,7 +93,7 @@ export function PerfumeInventoryHome() {
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={tr("perfume.invhome.groups", "Item group")} data-testid="perfume-invhome-groups">
           {[{ code: "", name: "All groups", n: groups.reduce((t, g) => t + g.n, 0), value_cents: groups.reduce((t, g) => t + Number(g.value_cents), 0) }, ...groups].map((g) => (
             <button key={g.code || "all"} type="button" onClick={() => { setGroup(g.code); setBrand(""); setPtype(""); }} aria-pressed={group === g.code}
-              className={`h-[30px] rounded-sm border px-2 text-xs ${group === g.code ? "border-[#1F5FA8] bg-[#EEF5FC] font-semibold text-[#14314F]" : "border-[#C6D1DC] bg-white text-[#33414E]"}`}
+              className={`h-[30px] rounded-sm border px-2 text-xs ${group === g.code ? "border-[#1F5FA8] bg-[#EEF5FC] font-semibold text-[#14314F]" : "border-[#C6D1DC] bg-[var(--surface-unselected)] text-[#33414E] hover:bg-[var(--surface-hover)]"}`}
               data-testid={`perfume-invhome-group-${g.code || "all"}`}>
               {g.code ? `${g.code} · ` : ""}{g.name} <span className="tabular-nums text-[#5B6B7A]">· {big(g.value_cents)}</span>
             </button>

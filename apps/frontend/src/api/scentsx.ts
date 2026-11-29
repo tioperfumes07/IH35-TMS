@@ -136,7 +136,14 @@ export type ScentsxKycProfile = {
 };
 export type ScentsxTaxForm = { id: string; form_kind: "W-9" | "W-8BEN" | "W-8BEN-E" | "W-8ECI"; signed_on: string; expires_on: string | null; file_id: string; voided_at: string | null };
 export type ScentsxPagare = { id: string; pagare_no: string; amount_cents: number; currency: "USD" | "MXN"; issued_on: string; due_on: string | null; status: string; suscriptor_name: string; aval_name: string | null; place_of_payment: string; signed_file_id: string };
-export type ScentsxPartyKyc = { profile: ScentsxKycProfile | null; tax_forms: ScentsxTaxForm[]; pagares: ScentsxPagare[]; status: ScentsxKycStatus; missing: string[]; warnings: string[]; engine_id: string | null };
+// L.54 AML declarations
+export type ScentsxAmlDecl = { id: string; contact_company_id: string | null; perfume_vendor_id: string | null; signed_by_name: string; signed_by_title: string | null; signed_on: string; expires_on: string; file_id: string; voided_at: string | null; voided_reason: string | null };
+export type ScentsxAmlInput = { contact_company_id?: string | null; perfume_vendor_id?: string | null; signed_by_name: string; signed_by_title?: string | null; signed_on: string; expires_on?: string | null; file_id: string };
+export const getScentsxAmlDeclarations = () => apiRequest<{ declarations: Array<ScentsxAmlDecl & { name: string; kind: string }> }>("/api/v1/scentsx/compliance/aml");
+export const addScentsxAmlDeclaration = (input: ScentsxAmlInput) => apiRequest<{ id: string; expires_on: string }>("/api/v1/scentsx/compliance/aml", { method: "POST", body: input });
+export const voidScentsxAmlDeclaration = (id: string, reason: string) => apiRequest<{ id: string; voided: boolean }>(`/api/v1/scentsx/compliance/aml/${encodeURIComponent(id)}/void`, { method: "POST", body: { reason } });
+
+export type ScentsxPartyKyc = { profile: ScentsxKycProfile | null; tax_forms: ScentsxTaxForm[]; pagares: ScentsxPagare[]; aml_declarations: ScentsxAmlDecl[]; status: ScentsxKycStatus; missing: string[]; warnings: string[]; engine_id: string | null };
 export type ScentsxKycDesk = {
   parties: Array<{ kind: ScentsxKycKind; party_id: string; name: string; engine_id: string; reviewed_at: string | null; status: ScentsxKycStatus; missing: string[]; warnings: string[] }>;
   counts: { complete: number; incomplete: number; none: number; expiring: number };

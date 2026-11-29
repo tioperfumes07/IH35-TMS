@@ -16,6 +16,7 @@ import {
   addExportProof, addResaleCertificate, clearScreening, confirmMatch, loadSanctionsList, rescreenAll, sanctionsDesk, screenParty, voidTaxDocument,
 } from "./sanctions.service.js";
 import { addPagare, addTaxForm, closePagare, kycDesk, markKycReviewed, partyKyc, saveKyc, voidTaxForm, type KycParty } from "./kyc.service.js";
+import { addAmlDeclaration, voidAmlDeclaration, amlDesk } from "./aml.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -286,4 +287,27 @@ export async function registerScentsxComplianceRoutes(app: FastifyInstance) {
   };
   app.post("/api/v1/scentsx/compliance/pagares/:id/return", RL_WRITE, closePag("returned"));
   app.post("/api/v1/scentsx/compliance/pagares/:id/void", RL_WRITE, closePag("void"));
+
+  // ---- L.54: AML declarations (no-money-laundering) ----
+  app.get("/api/v1/scentsx/compliance/aml", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, async (c) => ({ declarations: await amlDesk(c) })); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/scentsx/compliance/aml", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({
+      contact_company_id: uuid.nullish(), perfume_vendor_id: uuid.nullish(),
+      signed_by_name: z.string().trim().min(1).max(200), signed_by_title: opt,
+      signed_on: date, expires_on: date.nullish(), file_id: uuid,
+    }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "invalid_body", issues: b.error.issues });
+    try { return await withCurrentUser(uid, async (c) => await addAmlDeclaration(c, uid, b.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/scentsx/compliance/aml/:id/void", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    const b = z.object({ reason: z.string().trim().min(10).max(500) }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, async (c) => await voidAmlDeclaration(c, uid, id.data, b.data.reason)); } catch (e) { return fail(reply, e); }
+  });
 }
