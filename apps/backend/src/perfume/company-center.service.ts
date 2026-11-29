@@ -92,7 +92,6 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
   const last_order_date = allOrderDates.length ? allOrderDates.sort().at(-1)! : null;
 
   // Last price list: most recent non-voided list for any vendor profile tied to this company.
-  // price_lists has: id, vendor_id, is_current, voided_at, imported_at (confirmed information_schema 2026-11-29)
   const lastListRow = await c.query<{ d: string }>(
     `SELECT l.imported_at::date::text AS d
        FROM perfume.price_lists l
@@ -102,8 +101,7 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
     [companyId]);
   const last_list_date = lastListRow.rows[0]?.d ?? null;
 
-  // Compliance missing: check AML declaration for the customer side and each vendor profile.
-  // aml_declarations has: contact_company_id, perfume_vendor_id, voided_at, expires_on (confirmed 2026-11-29)
+  // Compliance missing: count incomplete items (AML declaration for customer + vendor sides).
   let compliance_missing = 0;
   if (custIds.length) {
     const r = await c.query<{ has_aml: boolean }>(
@@ -111,6 +109,7 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
       [companyId]);
     if (!r.rows[0]?.has_aml) compliance_missing++;
   }
+  // Vendor AML: check each perfume_vendor_id linked to this company.
   const vendorRows = await c.query<{ id: string }>(
     `SELECT id::text FROM perfume.vendors WHERE company_id = $1::uuid AND archived_at IS NULL`, [companyId]);
   for (const v of vendorRows.rows) {
