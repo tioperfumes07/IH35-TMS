@@ -60,3 +60,21 @@ Sources read: this session's transcript (owner messages 13:24–17:04 CT; the se
 | 29 | 19:01 | Bobby, Sharad, Raj, Sharma, Lamba, Vikram, Sanjeev / Sanjib, Border Freight, Malik, HK = Perfumes Laredo | DONE: 6 phone cards restored (Lamba, Ricky Lamba, Sharad Hijo Sharma, Hk Juany, Hk-Ricardo Alvarez, Hkg Richie); Border Freight created (2 emails, never loaded); Sanjib: no record in any source | P1 |
 | 30 | 19:01 | Excel of ALL numbers, emails, contacts removed — keep updating; coordinate | DONE: #30139 GET /perfume/contacts/removed-log; `11-28-2026-P1-TIO-REMOVED-CONTACTS-LOG.xlsx` (Desktop + Downloads, 8 tabs, rebuilt from the live log); board note to all seats. Also: 15 non-perfume companies from his Removed-Check archived (17 people); TIO's own numbers removed from 5 vendor people + Lmdc Lab | P1 |
 | 31 | — | main red (locked-guards-heavy, verify-no-nested-box, 4 perfume files) | #30140 four inner frames flattened | P1 |
+
+## Update 20:10 CT (append-only) — owner 19:28 CT
+| # | Time CT | Owner ask (his words, short) | Status (proof) | Seat |
+|---|---|---|---|---|
+| 32 | 19:28 | read repo, add everything, what the other agent is missing / doing; plan + each coder's instructions | DONE: ROUND P1.4 `~/Downloads/11-28-2026-ALL-CODERS-ROUND-P1.4.md` (CC1 Compliance registers, CC2 catalog census + missing catalogs + one-list guard, CC3 Web & social block + module walk vs QBO / NetSuite), board 19:45 CT; LEAD section below | P1 |
+| 33 | 19:28 | lists worded differently but duplicated (perfumes / perfumerías, puros y tabacos / smoke shop); names not mixed | MEASURED + BUILT: Business types 13 values, 6 slug duplicates; Industry holds 1,454 relationship values + 129 review tags; 12 product types are item categories (≈2,500 items). Plan v1 rows (merges, splits) + v2 #30149 (type → category, Duty free → Business type) on Catalogs › Clean up. APPLY = owner's button: the session's safety check refused P1's bulk production apply | P1 → owner |
+| 34 | 19:28 | Business type vs Industry — what is the difference | ANSWER: Relationship = who they are to us; Industry = what they sell; Business type = what kind of business (store, wholesale, distributor, duty free). Customer type / Vendor type repeat Business type → CC2 P1.4.2 census + owner decision to keep one list | P1 / CC2 |
+| 35 | 19:28 | check the entire app, all missing catalogs | IN PROGRESS: CC2 P1.4.2 — no catalog today for payment terms, payment methods, return reasons, write-off reasons, units, concentration, sizes, incoterms. Deadline 06:00 UTC 11-29 | CC2 |
+| 36 | 19:28 | compliance module missing | DONE (menu): #30145 Compliance module (Cash & Form 8300 / FinCEN 105, OFAC screening, KYC + tax forms) out of Books. Missing registers (licenses & permits, W-9 / W-8, expiry) → CC1 P1.4.1, 06:00 UTC | P1 / CC1 |
+| 37 | 19:28 | left module menu a little wider | DONE: #30145 perfume menu 96px (carrier rail 66 kept by its guard), labels wrap | P1 |
+| 38 | 19:28 | customer / vendor profiles: Facebook, LinkedIn etc. | DONE: #30148 migration 202617380100 — Facebook, Instagram, LinkedIn, TikTok, X, WhatsApp, YouTube on create / edit / profile (links). CC3 P1.4.3 puts the Web & social block in the redesigned profile | P1 / CC3 |
+| 39 | 19:28 | what else are we missing | IN PROGRESS: CC3 P1.4.3 module walk (EXISTS / PARTIAL / MISSING vs QBO Advanced / NetSuite wholesale: shipping & fulfillment, RMA, budgets, commissions, tasks, documents, users & permissions …) | CC3 |
+
+### LEAD lane — what it holds and what is open (read from docs/perfume/11-28-2026-PERFUME-OWNER-ASKS-REGISTER.md rows 1–44 + board)
+- Holding: row 1 / 22 / 25 finish perfumes + full wiring (CC1 / CC2 / CC3 rounds L.42–L.48), row 35 data from the files, row 40 inventory size / EDT / gender / UPC fill (CC2 L.48), row 41 AR as-of dates in UTC shared function (CC3 L.48).
+- Waiting on the owner: row 44 Fill codes (owner presses Items › Item file › Fill codes — the session safety check refused the bulk write); open decisions: 5 duplicate sets, salespeople commission %, 2150 deposits vs unapplied, 2EMS amount, OFAC Haz / Victory.
+- Not answered on the board: which sheet of OWNER-EDITED-2245 loaded the phone contacts (P1 18:55 CT).
+- Seat load: CC3 holds P1.3.1 profile redesign + L.48 + P1.4.3 → order P1.3.1 → L.48 → P1.4.3.
