@@ -33,8 +33,8 @@ function HeaderBar({ title }: { title: string }) {
   return (
     <div className="rounded-t-[3px] bg-[#1B2333] px-3 py-2 text-xs font-mono text-white" data-testid="ctrl-header">
       <div className="flex items-center justify-between">
-        <span className="font-semibold">TIO PERFUMES LLC.</span>
-        <span>Date : {dateStr} &nbsp; Time : {timeStr}</span>
+        <span className="font-semibold">{tr("scentsx.company", "TIO PERFUMES LLC.")}</span>
+        <span>{tr("scentsx.ctrl.date_label", "Date :")} {dateStr} {" "} {tr("scentsx.ctrl.time_label", "Time :")} {timeStr}</span>
       </div>
       <div className="mt-1 text-center font-semibold uppercase tracking-widest">{title}</div>
     </div>
@@ -45,6 +45,7 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
   const { pushToast } = useToast();
   const qc = useQueryClient();
   const ticketInputId = useId();
+  const notesInputId = useId();
 
   const [ticketSearch, setTicketSearch] = useState("");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
@@ -98,11 +99,11 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
   if (submitted) {
     return (
       <div className="rounded-[3px] border border-[#E5E7EB] bg-white" data-testid="ctrl-returns-done">
-        <HeaderBar title="RETURNS" />
+        <HeaderBar title={tr("scentsx.ctrl.returns.title", "RETURNS")} />
         <div className="space-y-3 p-4">
-          <div className="text-xs font-semibold text-[#16A34A]">Return posted: {submitted.return_no}</div>
-          <div className="text-xs text-[#5B6B82]">Merchandise credited: {money(submitted.merchandise_cents)} · Tax credited: {money(submitted.tax_cents)}</div>
-          <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" onClick={() => { setSubmitted(null); setSelectedInvoiceId(null); setTicketSearch(""); setLines({}); }}>New return</Button>
+          <div className="text-xs font-semibold text-[#16A34A]">{tr("scentsx.ctrl.returns.posted", "Return posted:")} {submitted.return_no}</div>
+          <div className="text-xs text-[#5B6B82]">{tr("scentsx.ctrl.returns.merch_credited", "Merchandise credited:")} {money(submitted.merchandise_cents)} · {tr("scentsx.ctrl.returns.tax_credited", "Tax credited:")} {money(submitted.tax_cents)}</div>
+          <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" onClick={() => { setSubmitted(null); setSelectedInvoiceId(null); setTicketSearch(""); setLines({}); }}>{tr("scentsx.ctrl.returns.new_return", "New return")}</Button>
         </div>
       </div>
     );
@@ -110,24 +111,24 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
 
   return (
     <div className="rounded-[3px] border border-[#E5E7EB] bg-white" data-testid="ctrl-returns-entry">
-      <HeaderBar title="RETURNS" />
+      <HeaderBar title={tr("scentsx.ctrl.returns.title", "RETURNS")} />
       <div className="space-y-4 p-4">
 
         {/* Ticket No. field (CONTROL c-1-30-24 first field) */}
         <div className="space-y-1">
-          <label htmlFor={ticketInputId} className="block text-xs font-medium text-[#1F2A44]">Ticket No.</label>
+          <label htmlFor={ticketInputId} className="block text-xs font-medium text-[#1F2A44]">{tr("scentsx.ctrl.returns.ticket_no", "Ticket No.")}</label>
           <div className="flex items-center gap-2">
             <input
               id={ticketInputId}
               type="text"
               className={`${ctl} w-[180px] font-mono uppercase`}
-              placeholder="INV-2026-…"
+              placeholder={tr("scentsx.ctrl.returns.ticket_placeholder", "INV-2026-…")}
               value={ticketSearch}
               onChange={(e) => { setTicketSearch(e.target.value); setSelectedInvoiceId(null); setLines({}); }}
               data-testid="ctrl-returns-ticket-input"
               autoFocus
             />
-            {selectedInvoiceId ? <span className="text-xs text-[#16A34A] font-semibold">✓ Loaded</span> : null}
+            {selectedInvoiceId ? <span className="text-xs text-[#16A34A] font-semibold">{tr("scentsx.ctrl.returns.loaded", "✓ Loaded")}</span> : null}
           </div>
           {/* Lookup results */}
           {!selectedInvoiceId && (lookup.data?.invoices?.length ?? 0) > 0 ? (
@@ -144,7 +145,7 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
                     <span className="ml-3 text-[#5B6B82]">{inv.customer ?? "Walk-in"}</span>
                     <span className="ml-3">{inv.date ? usDate(inv.date) : DASH}</span>
                     <span className="ml-3 font-semibold">{money(inv.total_cents)}</span>
-                    {inv.tax_cents > 0 ? <span className="ml-2 text-[#5B6B82]">tax {money(inv.tax_cents)}</span> : null}
+                    {inv.tax_cents > 0 ? <span className="ml-2 text-[#5B6B82]">{tr("scentsx.ctrl.returns.tax_label", "tax")} {money(inv.tax_cents)}</span> : null}
                   </button>
                 </li>
               ))}
@@ -155,31 +156,31 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
         {/* Invoice header (CONTROL: Date, Sub-Total, Tax, Total) */}
         {inv ? (
           <div className="grid grid-cols-2 gap-x-6 gap-y-1 border-t border-[#E5E7EB] pt-3 text-xs md:grid-cols-4" data-testid="ctrl-returns-inv-header">
-            <div><dt className="text-[#5B6B82]">Date</dt><dd className="font-mono font-semibold">{usDate(inv.issue_date)}</dd></div>
-            <div><dt className="text-[#5B6B82]">Customer</dt><dd className="font-semibold">{inv.customer ?? "Walk-in"}</dd></div>
-            <div><dt className="text-[#5B6B82]">Status</dt><dd className="font-semibold capitalize">{inv.status}</dd></div>
-            <div><dt className="text-[#5B6B82]">Total</dt><dd className="font-mono font-semibold">{money(inv.total_cents)}</dd></div>
+            <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_date", "Date")}</dt><dd className="font-mono font-semibold">{usDate(inv.issue_date)}</dd></div>
+            <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_customer", "Customer")}</dt><dd className="font-semibold">{inv.customer ?? "Walk-in"}</dd></div>
+            <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_status", "Status")}</dt><dd className="font-semibold capitalize">{inv.status}</dd></div>
+            <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_total", "Total")}</dt><dd className="font-mono font-semibold">{money(inv.total_cents)}</dd></div>
           </div>
         ) : null}
 
         {/* Item lines (CONTROL: Item Code, Desc, Unit Price, Qty, Qty Return, New Qty, Reposition) */}
-        {selectedInvoiceId && returnable.isLoading ? <div className="text-xs text-[#5B6B82]">Loading invoice lines…</div> : null}
-        {returnable.isError ? <div className="text-xs text-[#B91C1C]">Could not load lines: {(returnable.error as Error)?.message}</div> : null}
+        {selectedInvoiceId && returnable.isLoading ? <div className="text-xs text-[#5B6B82]">{tr("scentsx.ctrl.returns.loading_lines", "Loading invoice lines…")}</div> : null}
+        {returnable.isError ? <div className="text-xs text-[#B91C1C]">{tr("scentsx.ctrl.returns.lines_error", "Could not load lines:")} {(returnable.error as Error)?.message}</div> : null}
         {returnableLines.length > 0 ? (
           <div className="border-t border-[#E5E7EB] pt-3" data-testid="ctrl-returns-lines">
-            <div className="text-xs font-medium text-[#1F2A44] mb-2 uppercase tracking-wide">Lines</div>
+            <div className="text-xs font-medium text-[#1F2A44] mb-2 uppercase tracking-wide">{tr("scentsx.ctrl.returns.lines_header", "Lines")}</div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-xs" data-testid="ctrl-returns-line-table">
                 <thead>
                   <tr className="border-b border-[#E5E7EB]">
-                    <th className="pb-1 text-left text-section-header font-semibold text-[#4B5563] uppercase pr-4">Description</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">Unit Price</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">Billed</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">Returned</th>
-                    <th className="pb-1 text-center text-section-header font-semibold text-[#4B5563] uppercase pr-3">Qty Return</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">New Qty</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">Tot. Return</th>
-                    <th className="pb-1 text-center text-section-header font-semibold text-[#4B5563] uppercase">Reposition</th>
+                    <th className="pb-1 text-left text-section-header font-semibold text-[#4B5563] uppercase pr-4">{tr("scentsx.ctrl.returns.th_desc", "Description")}</th>
+                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_unit_price", "Unit Price")}</th>
+                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_billed", "Billed")}</th>
+                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_returned", "Returned")}</th>
+                    <th className="pb-1 text-center text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_qty_return", "Qty Return")}</th>
+                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_new_qty", "New Qty")}</th>
+                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_tot_return", "Tot. Return")}</th>
+                    <th className="pb-1 text-center text-section-header font-semibold text-[#4B5563] uppercase">{tr("scentsx.ctrl.returns.th_reposition", "Reposition")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -198,6 +199,7 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
                           {l.can_return > 0 ? (
                             <input
                               type="number" min="0" max={l.can_return} step="1"
+                              aria-label={tr("scentsx.ctrl.returns.qty_return_aria", "Qty to return")}
                               className="w-14 rounded-sm border border-[#C6D1DC] px-1 py-0.5 text-right tabular-nums text-xs focus:border-[#1B2333] focus:outline-none"
                               value={qr === 0 ? "" : qr}
                               onChange={(e) => { const v = Math.min(l.can_return, Math.max(0, Number(e.target.value) || 0)); setQty(l.so_line_id, v); }}
@@ -225,8 +227,8 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
         {anyReturn ? (
           <div className="border border-[#E5E7EB] rounded-[3px] bg-[#F7F8FA] p-3 text-xs" data-testid="ctrl-returns-totals">
             <div className="grid grid-cols-2 gap-1 text-right">
-              <span className="text-left text-[#5B6B82]">Merchandise</span><span className="font-mono font-semibold">{money(totalMerch)}</span>
-              <span className="text-left text-[#5B6B82]">Sub-Total</span><span className="font-mono">{money(totalMerch)}</span>
+              <span className="text-left text-[#5B6B82]">{tr("scentsx.ctrl.returns.merch", "Merchandise")}</span><span className="font-mono font-semibold">{money(totalMerch)}</span>
+              <span className="text-left text-[#5B6B82]">{tr("scentsx.ctrl.returns.subtotal", "Sub-Total")}</span><span className="font-mono">{money(totalMerch)}</span>
             </div>
           </div>
         ) : null}
@@ -235,14 +237,22 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
         {selectedInvoiceId ? (
           <div className="flex flex-wrap gap-3 border-t border-[#E5E7EB] pt-3">
             <label className="text-xs">
-              <span className="block text-[#5B6B82] mb-0.5">Reason</span>
+              <span className="block text-[#5B6B82] mb-0.5">{tr("scentsx.ctrl.returns.reason_label", "Reason")}</span>
               <SelectCombobox className={`${ctl} block w-[200px]`} value={reason} onChange={(e) => setReason(e.target.value as ScentsxReturnReason)} data-testid="ctrl-returns-reason">
                 {REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
               </SelectCombobox>
             </label>
-            <label className="text-xs flex-1">
-              <span className="block text-[#5B6B82] mb-0.5">Notes (optional)</span>
-              <input type="text" className={`${ctl} block w-full`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional note" data-testid="ctrl-returns-notes" />
+            <label htmlFor={notesInputId} className="text-xs flex-1">
+              <span className="block text-[#5B6B82] mb-0.5">{tr("scentsx.ctrl.returns.notes_label", "Notes (optional)")}</span>
+              <input
+                id={notesInputId}
+                type="text"
+                className={`${ctl} block w-full`}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={tr("scentsx.ctrl.returns.notes_placeholder", "Optional note")}
+                data-testid="ctrl-returns-notes"
+              />
             </label>
           </div>
         ) : null}
@@ -252,7 +262,7 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
           <div className="flex items-center gap-3 border-t border-[#E5E7EB] pt-3">
             <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" disabled={!anyReturn || create.isPending}
               onClick={() => create.mutate()} data-testid="ctrl-returns-submit">
-              {create.isPending ? tr("common.posting", "Posting…") : "Post return"}
+              {create.isPending ? tr("common.posting", "Posting…") : tr("scentsx.ctrl.returns.submit", "Post return")}
             </Button>
             {create.isError ? <span className="text-xs text-[#B91C1C]">{userFacingApiError(create.error, "Error")}</span> : null}
           </div>

@@ -31,10 +31,10 @@ function HeaderBar() {
   return (
     <div className="rounded-t-[3px] bg-[#1B2333] px-3 py-2 text-xs font-mono text-white" data-testid="shipper-header">
       <div className="flex items-center justify-between">
-        <span className="font-semibold">TIO PERFUMES LLC.</span>
-        <span>Date : {dateStr} &nbsp; Time : {timeStr}</span>
+        <span className="font-semibold">{tr("scentsx.company", "TIO PERFUMES LLC.")}</span>
+        <span>{tr("scentsx.ctrl.date_label", "Date :")} {dateStr} {" "} {tr("scentsx.ctrl.time_label", "Time :")} {timeStr}</span>
       </div>
-      <div className="mt-1 text-center font-semibold uppercase tracking-widest">SHIPPER EXPORT — TAX REFUND</div>
+      <div className="mt-1 text-center font-semibold uppercase tracking-widest">{tr("scentsx.shipper.header_title", "SHIPPER EXPORT — TAX REFUND")}</div>
     </div>
   );
 }
@@ -43,6 +43,7 @@ export function ScentsxShipperExportPanel() {
   const { pushToast } = useToast();
   const ticketInputId = useId();
   const bankInputId = useId();
+  const refInputId = useId();
 
   const [ticketSearch, setTicketSearch] = useState("");
   const [selected, setSelected] = useState<ScentsxInvoiceLookup | null>(null);
@@ -81,20 +82,20 @@ export function ScentsxShipperExportPanel() {
       <div className="rounded-[3px] border border-[#E5E7EB] bg-white" data-testid="shipper-export-done">
         <HeaderBar />
         <div className="space-y-3 p-4">
-          <div className="text-xs font-semibold text-[#16A34A]" data-testid="shipper-export-success">Shipper export posted</div>
+          <div className="text-xs font-semibold text-[#16A34A]" data-testid="shipper-export-success">{tr("scentsx.shipper.posted", "Shipper export posted")}</div>
           <div className="rounded-[3px] border border-[#D1FAE5] bg-[#ECFDF5] p-3 text-xs" data-testid="shipper-export-summary">
             <div className="grid grid-cols-2 gap-1">
-              <span className="text-[#5B6B82]">Tax refunded</span>
+              <span className="text-[#5B6B82]">{tr("scentsx.shipper.tax_refunded", "Tax refunded")}</span>
               <span className="font-mono font-semibold text-[#16A34A]" data-testid="shipper-export-tax-amount">{money(done.tax_refunded_cents)}</span>
-              <span className="text-[#5B6B82]">Invoice</span>
+              <span className="text-[#5B6B82]">{tr("scentsx.shipper.invoice_label", "Invoice")}</span>
               <span className="font-semibold">{selected?.number ?? DASH}</span>
-              <span className="text-[#5B6B82]">Customer</span>
+              <span className="text-[#5B6B82]">{tr("scentsx.shipper.customer_label", "Customer")}</span>
               <span>{selected?.customer ?? "Walk-in"}</span>
             </div>
-            <p className="mt-2 text-[#5B6B82]">Account 2100 (Sales Tax Payable) returned to zero for this invoice.</p>
+            <p className="mt-2 text-[#5B6B82]">{tr("scentsx.shipper.acct_2100_note", "Account 2100 (Sales Tax Payable) returned to zero for this invoice.")}</p>
           </div>
           <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" onClick={() => { setDone(null); setSelected(null); setTicketSearch(""); setBankId(""); setReference(""); }}>
-            New export
+            {tr("scentsx.shipper.new_export", "New export")}
           </Button>
         </div>
       </div>
@@ -110,19 +111,19 @@ export function ScentsxShipperExportPanel() {
 
         {/* Ticket No. */}
         <div className="space-y-1">
-          <label htmlFor={ticketInputId} className="block text-xs font-medium text-[#1F2A44]">Ticket No.</label>
+          <label htmlFor={ticketInputId} className="block text-xs font-medium text-[#1F2A44]">{tr("scentsx.ctrl.returns.ticket_no", "Ticket No.")}</label>
           <div className="flex items-center gap-2">
             <input
               id={ticketInputId}
               type="text"
               className={`${ctl} w-[200px] font-mono uppercase`}
-              placeholder="INV-2026-…"
+              placeholder={tr("scentsx.ctrl.returns.ticket_placeholder", "INV-2026-…")}
               value={ticketSearch}
               onChange={(e) => { setTicketSearch(e.target.value); setSelected(null); }}
               data-testid="shipper-export-ticket-input"
               autoFocus
             />
-            {selected ? <span className="text-xs text-[#16A34A] font-semibold">✓ Loaded</span> : null}
+            {selected ? <span className="text-xs text-[#16A34A] font-semibold">{tr("scentsx.ctrl.returns.loaded", "✓ Loaded")}</span> : null}
           </div>
           {!selected && (lookup.data?.invoices?.length ?? 0) > 0 ? (
             <ul className="mt-1 max-h-48 w-[460px] overflow-auto rounded-[3px] border border-[#C6D1DC] bg-white shadow text-xs" data-testid="shipper-export-results">
@@ -139,15 +140,15 @@ export function ScentsxShipperExportPanel() {
                     <span className="ml-3">{inv.date ? usDate(inv.date) : DASH}</span>
                     <span className="ml-3 font-semibold">{money(inv.total_cents)}</span>
                     {inv.tax_cents > 0
-                      ? <span className="ml-2 rounded-sm bg-[#FEF9C3] px-1 text-[#854D0E]">tax {money(inv.tax_cents)}</span>
-                      : <span className="ml-2 text-[#9CA3AF]">no tax</span>}
+                      ? <span className="ml-2 rounded-sm bg-[#FEF9C3] px-1 text-[#854D0E]">{tr("scentsx.ctrl.returns.tax_label", "tax")} {money(inv.tax_cents)}</span>
+                      : <span className="ml-2 text-[#9CA3AF]">{tr("scentsx.shipper.no_tax", "no tax")}</span>}
                   </button>
                 </li>
               ))}
             </ul>
           ) : null}
           {!selected && lookup.isSuccess && (lookup.data?.invoices?.length ?? 0) === 0 && ticketSearch.trim().length >= 2 ? (
-            <p className="text-xs text-[#5B6B82]">No invoice found for "{ticketSearch}".</p>
+            <p className="text-xs text-[#5B6B82]">{`${tr("scentsx.shipper.no_invoice_found", "No invoice found for")} "${ticketSearch}".`}</p>
           ) : null}
         </div>
 
@@ -155,13 +156,13 @@ export function ScentsxShipperExportPanel() {
         {selected ? (
           <div className="rounded-[3px] border border-[#E5E7EB] bg-[#F7F8FA] p-3" data-testid="shipper-export-inv-summary">
             <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs md:grid-cols-4">
-              <div><dt className="text-[#5B6B82]">Invoice</dt><dd className="font-mono font-semibold">{selected.number ?? DASH}</dd></div>
-              <div><dt className="text-[#5B6B82]">Customer</dt><dd className="font-semibold">{selected.customer ?? "Walk-in"}</dd></div>
-              <div><dt className="text-[#5B6B82]">Date</dt><dd className="font-mono">{usDate(selected.date)}</dd></div>
-              <div><dt className="text-[#5B6B82]">Total</dt><dd className="font-mono font-semibold">{money(selected.total_cents)}</dd></div>
-              <div><dt className="text-[#5B6B82]">Status</dt><dd className="capitalize">{selected.status}</dd></div>
+              <div><dt className="text-[#5B6B82]">{tr("scentsx.shipper.invoice_label", "Invoice")}</dt><dd className="font-mono font-semibold">{selected.number ?? DASH}</dd></div>
+              <div><dt className="text-[#5B6B82]">{tr("scentsx.shipper.customer_label", "Customer")}</dt><dd className="font-semibold">{selected.customer ?? "Walk-in"}</dd></div>
+              <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_date", "Date")}</dt><dd className="font-mono">{usDate(selected.date)}</dd></div>
+              <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_total", "Total")}</dt><dd className="font-mono font-semibold">{money(selected.total_cents)}</dd></div>
+              <div><dt className="text-[#5B6B82]">{tr("scentsx.ctrl.returns.hdr_status", "Status")}</dt><dd className="capitalize">{selected.status}</dd></div>
               <div>
-                <dt className="text-[#5B6B82]">Tax to refund</dt>
+                <dt className="text-[#5B6B82]">{tr("scentsx.shipper.tax_to_refund", "Tax to refund")}</dt>
                 <dd className={`font-mono font-semibold ${selected.tax_cents > 0 ? "text-[#16A34A]" : "text-[#B91C1C]"}`} data-testid="shipper-export-tax-preview">
                   {selected.tax_cents > 0 ? money(selected.tax_cents) : "No tax on this invoice"}
                 </dd>
@@ -174,8 +175,8 @@ export function ScentsxShipperExportPanel() {
         {selected && selected.tax_cents > 0 ? (
           <div className="flex flex-wrap gap-3 border-t border-[#E5E7EB] pt-3">
             <div className="space-y-1">
-              <label htmlFor={bankInputId} className="block text-xs font-medium text-[#1F2A44]">Refund from account</label>
-              {banks.isLoading ? <div className="text-xs text-[#5B6B82]">Loading accounts…</div> : (
+              <label htmlFor={bankInputId} className="block text-xs font-medium text-[#1F2A44]">{tr("scentsx.shipper.refund_account_label", "Refund from account")}</label>
+              {banks.isLoading ? <div className="text-xs text-[#5B6B82]">{tr("scentsx.shipper.loading_accounts", "Loading accounts…")}</div> : (
                 <SelectCombobox
                   id={bankInputId}
                   className={`${ctl} w-[220px]`}
@@ -183,7 +184,7 @@ export function ScentsxShipperExportPanel() {
                   onChange={(e) => setBankId(e.target.value)}
                   data-testid="shipper-export-bank-select"
                 >
-                  <option value="">— select account —</option>
+                  <option value="">{tr("scentsx.shipper.select_account", "— select account —")}</option>
                   {bankList.map((b) => (
                     <option key={b.id} value={b.id}>{b.name}{b.account_number ? ` (${b.account_number})` : ""}</option>
                   ))}
@@ -202,11 +203,12 @@ export function ScentsxShipperExportPanel() {
               </SelectCombobox>
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-[#1F2A44]">Reference (optional)</label>
+              <label htmlFor={refInputId} className="block text-xs font-medium text-[#1F2A44]">{tr("scentsx.shipper.reference_label", "Reference (optional)")}</label>
               <input
+                id={refInputId}
                 type="text"
                 className={`${ctl} w-[160px]`}
-                placeholder="Check no., etc."
+                placeholder={tr("scentsx.shipper.reference_placeholder", "Check no., etc.")}
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 data-testid="shipper-export-reference"
@@ -219,10 +221,10 @@ export function ScentsxShipperExportPanel() {
         {selected && selected.tax_cents > 0 ? (
           <div className="border border-[#E5E7EB] rounded-[3px] bg-[#F7F8FA] p-3 text-xs" data-testid="shipper-export-totals">
             <div className="grid grid-cols-2 gap-1 text-right max-w-[220px] ml-auto">
-              <span className="text-left text-[#5B6B82]">Sub-Total</span><span className="font-mono">{money(selected.total_cents - selected.tax_cents)}</span>
-              <span className="text-left text-[#5B6B82]">Tax</span><span className="font-mono">{money(selected.tax_cents)}</span>
-              <span className="text-left text-[#5B6B82]">Total</span><span className="font-mono">{money(selected.total_cents)}</span>
-              <span className="text-left font-semibold text-[#16A34A]">Cash out (tax refund)</span>
+              <span className="text-left text-[#5B6B82]">{tr("scentsx.ctrl.returns.subtotal", "Sub-Total")}</span><span className="font-mono">{money(selected.total_cents - selected.tax_cents)}</span>
+              <span className="text-left text-[#5B6B82]">{tr("scentsx.shipper.tax_row", "Tax")}</span><span className="font-mono">{money(selected.tax_cents)}</span>
+              <span className="text-left text-[#5B6B82]">{tr("scentsx.shipper.total_row", "Total")}</span><span className="font-mono">{money(selected.total_cents)}</span>
+              <span className="text-left font-semibold text-[#16A34A]">{tr("scentsx.shipper.cash_out", "Cash out (tax refund)")}</span>
               <span className="font-mono font-semibold text-[#16A34A]" data-testid="shipper-export-cashout">{money(selected.tax_cents)}</span>
             </div>
           </div>
@@ -247,7 +249,7 @@ export function ScentsxShipperExportPanel() {
 
         {selected && selected.tax_cents <= 0 ? (
           <div className="text-xs text-[#B91C1C] border-t border-[#E5E7EB] pt-3" data-testid="shipper-export-no-tax">
-            This invoice has no sales tax — a shipper export refund is not applicable.
+            {tr("scentsx.shipper.no_tax_note", "This invoice has no sales tax — a shipper export refund is not applicable.")}
           </div>
         ) : null}
       </div>
