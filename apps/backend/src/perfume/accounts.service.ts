@@ -108,7 +108,7 @@ export async function costCoverage(c: pg.PoolClient) {
 
 /** A customer's price for an item at a quantity, from their account's level. null = no level, or the level has no rule and no
  *  fixed price for it (the caller then falls back or asks for the price). */
-type LevelRow = { id: string; name: string; method: "markup" | "margin"; pct: string | null; cost_basis: "avg" | "best_vendor"; floor_pct: string | null; tester_pct: string };
+export type LevelRow = { id: string; name: string; method: "markup" | "margin"; pct: string | null; cost_basis: "avg" | "best_vendor"; floor_pct: string | null; tester_pct: string };
 
 /** The cheapest current supplier price of an item (buy / both lists). */
 export async function bestBuyCents(c: pg.PoolClient, itemId: string): Promise<number | null> {

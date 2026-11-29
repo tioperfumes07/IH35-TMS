@@ -7,7 +7,8 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "../perfume/desk.routes.js";
 import { ScentsxLinkInvalid, ScentsxNotSetUp } from "./links.service.js";
-import { createStoreSale, StoreSaleError, storeSaleSchema } from "./store-sale.service.js";
+import { createStoreSale, StoreSaleError, storeSaleSchema, storeSalePrice, storeSaleTax } from "./store-sale.service.js";
+import { z } from "zod";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -18,7 +19,24 @@ async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<stri
 }
 const RL_WRITE = { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } } as const;
 
+const RL_READ = { config: { rateLimit: { max: 240, timeWindow: "1 minute" } } } as const;
+const priceQuery = z.object({ item_id: z.string().uuid(), company_id: z.string().uuid().optional(), qty: z.coerce.number().int().min(1).max(10_000).optional() });
+const taxQuery = z.object({ company_id: z.string().uuid().optional() });
+
 export function registerStoreSaleRoutes(app: FastifyInstance) {
+  // The store price of an item: the customer's price level, else the Retail level (never the supplier cost).
+  app.get("/api/v1/scentsx/store-sale/price", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = priceQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, async (c) => ({ price: await storeSalePrice(c, q.data.item_id, q.data.company_id ?? null, q.data.qty ?? 1) }));
+  });
+  // Texas sales tax for this customer (walk-in = taxed 8.25 %), the same decision the invoice engine makes.
+  app.get("/api/v1/scentsx/store-sale/tax", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = taxQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, async (c) => ({ tax: await storeSaleTax(c, q.data.company_id ?? null) }));
+  });
+
   app.post("/api/v1/scentsx/store-sale", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply);
     if (!uid) return;
