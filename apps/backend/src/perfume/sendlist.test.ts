@@ -49,10 +49,13 @@ describeIntegration("send list (real Postgres, rolled back)", () => {
     await line(off, 1, a, "H1", "DIOR ALPHA EDP 100ML (W)", 4600, null, null);
     await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('3348901250146', $1)`, [a]);
 
+    // Ricardo (HKG) 2026-11-23: the HK item number never goes to a customer — an old saved choice naming "hk_code" is dropped.
     const base = sendListSchema.parse({ columns: ["description", "upc", "tio_code", "hk_code", "qty", "my_price"] });
+    expect(base.columns).toEqual(["description", "upc", "tio_code", "qty", "my_price"]);
     const all = await buildSendList(db as never, base);
     expect(all.rows.map((r) => r.description)).toEqual(["ZZCHANEL BRAVO EDP 100", "DIOR ALPHA EDP 100ML (W)", "ZZDIOR CHARLIE TESTER"]);
-    expect(all.rows[1]).toMatchObject({ upc: "3348901250146", tio_code: "T-ALPHA", hk_code: "H1", qty: 10, my_price: 4600 });
+    expect(all.rows[1]).toMatchObject({ upc: "3348901250146", tio_code: "T-ALPHA", qty: 10, my_price: 4600 });
+    expect(JSON.stringify(all.rows)).not.toContain("H1");
 
     // Restricted brand (saved) + an unticked brand for this list + only site 008 + only testers.
     await setRestricted(db as never, TEST_OWNER_USER_ID, { brands: ["zzchanel"], item_ids: [] });

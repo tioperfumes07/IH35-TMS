@@ -481,7 +481,7 @@ export const updatePerfumeShowContact = (id: string, b: { status?: PerfumeShowCo
 export type PerfumeCampaignFilters = PerfumeContactPicks & { roles?: Array<PerfumeContactRole | "none">; q?: string; audience_section?: "all" | "my_contacts" | "research" | "customers" | "vendors" | "bought_in_year"; bought_year?: number };
 export type PerfumeSegment = { id: string; name: string; filters: PerfumeCampaignFilters; created_at: string; updated_at: string };
 export type PerfumeAudience = { companies: number; people: number; with_email: number; phone_only: number; opted_out: number; invalid: number;
-  bounced: number; deleted: number; left_out: number;
+  bounced: number; deleted: number; left_out: number; hkg_left_out?: number;
   recipients: number; en: number; es: number; sample: Array<{ email: string; language: "en" | "es" }> };
 export type PerfumeCampaignStatus = "draft" | "scheduled" | "sending" | "sent" | "stopped" | "failed";
 export type PerfumeCampaign = { id: string; name: string; segment_id: string | null; segment_name?: string | null; filters: PerfumeCampaignFilters;
@@ -1061,12 +1061,13 @@ export const getPerfumeStrictLinks = () => apiRequest<{ pairs: PerfumeStrictPair
 export const applyPerfumeStrictLinks = () => apiRequest<{ linked: number }>("/api/v1/perfume/stock-linkage/strict", { method: "POST", body: { confirm: true } });
 
 /* ------------------------------------------------------------------ Send list (owner 2026-11-26 23:23 CT) */
-export const PERFUME_SEND_COLUMNS = ["description", "brand", "category", "size", "conc", "upc", "tio_code", "hk_code", "qty", "my_price", "level_price"] as const;
+/** No HK item number: Ricardo (HKG) 2026-11-23 — "ese número no se le envía a nadie". */
+export const PERFUME_SEND_COLUMNS = ["description", "brand", "category", "size", "conc", "upc", "tio_code", "qty", "my_price", "level_price"] as const;
 export type PerfumeSendColumn = (typeof PERFUME_SEND_COLUMNS)[number];
 export type PerfumeSendListInput = { columns: PerfumeSendColumn[]; level_id?: string | null; sites: string[]; in_stock_only: boolean; exclude_restricted: boolean;
   exclude_brands: string[]; categories: string[]; title?: string };
 export type PerfumeSendRow = { item_id: string; description: string; brand: string; category: string; size: number | null; conc: string; upc: string; tio_code: string;
-  hk_code: string; qty: number; my_price: number | null; level_price: number | null };
+  qty: number; my_price: number | null; level_price: number | null };
 export type PerfumeSendPreview = { rows: PerfumeSendRow[]; total: number; level: string | null; our_items: number; brands: string[];
   left_out: { restricted: number; brand: number; no_stock: number; category: number } };
 export const getPerfumeRestricted = () => apiRequest<{ brands: string[]; items: Array<{ id: string; display_name: string }> }>("/api/v1/perfume/send-list/restricted");

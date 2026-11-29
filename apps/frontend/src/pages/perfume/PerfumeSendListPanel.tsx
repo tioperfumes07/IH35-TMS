@@ -21,7 +21,7 @@ import { ctl, DASH, money } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
 const COL_TEXT: Record<PerfumeSendColumn, string> = { description: "Description", brand: "Brand", category: "Type", size: "Size ml", conc: "Concentration", upc: "UPC",
-  tio_code: "TIO code", hk_code: "HK code", qty: "Qty", my_price: "My list price", level_price: "Price level's price" };
+  tio_code: "TIO code", qty: "Qty", my_price: "My list price", level_price: "Price level's price" };
 const CATEGORIES = ["Men", "Women", "Unisex", "Tester Men", "Tester Women", "Tester Unisex", "Set Men", "Set Women", "Set Unisex", "Cosmetics"];
 const fail = (push: (m: string, k: "error") => void, what = "Not saved") => (e: unknown) => push(userFacingApiError(e, what), "error");
 

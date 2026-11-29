@@ -250,7 +250,7 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
           <KpiCard label={tr("perfume.cmp.a_out", "Opted out / bad address")} number={`${(a?.opted_out ?? 0).toLocaleString()} / ${(a?.invalid ?? 0).toLocaleString()}`}
             disabled disabledReason={tr("perfume.cmp.a_out_why", "Counted only: an opted-out or malformed address is never sent to.")} />
         </div>
-        {a && a.left_out > 0 ? <div className="text-xs text-[#64748B]" data-testid="perfume-cmp-left-out">left out: {a.left_out.toLocaleString()} (deleted / opted out / bounced / no email)</div> : null}
+        {a && a.left_out > 0 ? <div className="text-xs text-[#64748B]" data-testid="perfume-cmp-left-out">left out: {a.left_out.toLocaleString()} (deleted / opted out / bounced / no email{a.hkg_left_out ? ` / ${a.hkg_left_out} HKG — never sent` : ""})</div> : null}
         {a?.sample?.length ? <div id="perfume-cmp-sample" className="text-xs text-[#64748B]">{tr("perfume.cmp.sample", "First addresses")}: {a.sample.map((s) => `${s.email} (${s.language.toUpperCase()})`).join(" · ")}</div> : null}
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${ctl} w-[260px] max-w-full`} placeholder={tr("perfume.cmp.segment_name", "Save these filters as a segment — name")} value={segName}

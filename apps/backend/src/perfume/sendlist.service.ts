@@ -4,7 +4,7 @@
  * export); his lists must exclude restricted items".
  *
  * The list he sends is built from OUR items (his current inventory file + offer list): he picks the columns (description, brand,
- * type, size, UPC, TIO code, HK code, quantity, my list price, a price level's price), which sites' stock counts, and leaves out the
+ * type, size, UPC, TIO code, quantity, my list price, a price level's price), which sites' stock counts, and leaves out the
  * restricted brands / items (kept in perfume.settings.rules: restricted_brands, restricted_item_ids) plus any brand he unticks for
  * this one list. Out comes an Excel; it can be attached straight to a campaign. Set-based: one query per table, never per item.
  * Nothing is sent from here and nothing posts to accounting.
@@ -17,13 +17,16 @@ import { roundRule, sellingPrice } from "./selling-price.js";
 
 export class SendListInvalid extends Error {}
 
-export const SEND_COLUMNS = ["description", "brand", "category", "size", "conc", "upc", "tio_code", "hk_code", "qty", "my_price", "level_price"] as const;
+// Ricardo (HKG) 2026-11-23: "recuerda quitar nuestro número de Item. Ese número no se le envía a nadie" — the HK item number is
+// never a column of a list that goes to a customer (it was "HK code" here until 2026-11-28).
+export const SEND_COLUMNS = ["description", "brand", "category", "size", "conc", "upc", "tio_code", "qty", "my_price", "level_price"] as const;
 export type SendColumn = (typeof SEND_COLUMNS)[number];
 const LABEL: Record<SendColumn, string> = { description: "Description", brand: "Brand", category: "Type", size: "Size ml", conc: "Concentration", upc: "UPC",
-  tio_code: "TIO code", hk_code: "HK code", qty: "Qty", my_price: "Price", level_price: "Price" };
+  tio_code: "TIO code", qty: "Qty", my_price: "Price", level_price: "Price" };
 
 export const sendListSchema = z.object({
-  columns: z.array(z.enum(SEND_COLUMNS)).min(1).max(SEND_COLUMNS.length),
+  // A saved choice from before 2026-11-28 may still name "hk_code": it is dropped, never sent.
+  columns: z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => x !== "hk_code") : v), z.array(z.enum(SEND_COLUMNS)).min(1).max(SEND_COLUMNS.length)),
   /** Price column source: my list price (offer list) or a price level's price on my cost. */
   level_id: z.string().uuid().nullable().optional(),
   /** Site codes whose stock counts; empty = every site. */
@@ -63,7 +66,7 @@ export async function setRestricted(c: pg.PoolClient, uid: string, x: z.infer<ty
 
 /* ------------------------------------------------------------------ our items, with everything a list can show */
 
-type Row = { item_id: string; description: string; brand: string; category: string; size: number | null; conc: string; upc: string; tio_code: string; hk_code: string;
+type Row = { item_id: string; description: string; brand: string; category: string; size: number | null; conc: string; upc: string; tio_code: string;
   qty: number; my_price: number | null; level_price: number | null };
 
 export async function buildSendList(c: pg.PoolClient, x: SendListInput) {
@@ -72,7 +75,7 @@ export async function buildSendList(c: pg.PoolClient, x: SendListInput) {
   const outItems = new Set(restricted.items.map((i) => i.id));
   // Our items: every item on my current inventory file or offer list, with the stock of the chosen sites and my list price.
   const base = (await c.query<{ item_id: string; display_name: string; brand: string; size_ml: string | null; conc: string | null; gender: string | null; flags: string[] | null;
-    tio_code: string | null; inv_desc: string | null; offer_desc: string | null; hk: string | null; qty: number; offer_cents: number | null }>(
+    tio_code: string | null; inv_desc: string | null; offer_desc: string | null; qty: number; offer_cents: number | null }>(
     `WITH cur AS (
        SELECT r.item_id, v.kind, r.description, r.sku, r.price_cents, r.qty, r.qty_by_location FROM perfume.price_list_rows r
          JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -81,11 +84,11 @@ export async function buildSendList(c: pg.PoolClient, x: SendListInput) {
        SELECT item_id, sum(CASE WHEN cardinality($1::text[]) = 0 THEN coalesce(qty, 0)
                                 ELSE (SELECT coalesce(sum((k.value)::int), 0) FROM jsonb_each_text(coalesce(qty_by_location, '{}'::jsonb)) k
                                        WHERE k.key = ANY($1::text[]) AND k.value ~ '^-?[0-9]+$') END)::int AS qty,
-              min(description) AS inv_desc, min(sku) AS hk
+              min(description) AS inv_desc
          FROM cur WHERE kind = 'inventory' GROUP BY item_id),
-     offer AS (SELECT item_id, min(price_cents)::int AS offer_cents, min(description) AS offer_desc, min(sku) AS hk FROM cur WHERE kind = 'offer' GROUP BY item_id)
+     offer AS (SELECT item_id, min(price_cents)::int AS offer_cents, min(description) AS offer_desc FROM cur WHERE kind = 'offer' GROUP BY item_id)
      SELECT i.id AS item_id, i.display_name, i.brand, i.size_ml::text, i.conc, i.gender, i.flags, i.internal_code AS tio_code,
-            s.inv_desc, o.offer_desc, coalesce(s.hk, o.hk) AS hk, coalesce(s.qty, 0) AS qty, o.offer_cents
+            s.inv_desc, o.offer_desc, coalesce(s.qty, 0) AS qty, o.offer_cents
        FROM perfume.items i LEFT JOIN stock s ON s.item_id = i.id LEFT JOIN offer o ON o.item_id = i.id
       WHERE (s.item_id IS NOT NULL OR o.item_id IS NOT NULL) AND i.merged_into_id IS NULL AND i.is_active AND i.is_stock_item`, [x.sites])).rows;
   const ids = base.map((b) => b.item_id);
@@ -138,7 +141,7 @@ export async function buildSendList(c: pg.PoolClient, x: SendListInput) {
     const category = categoryOf(b.gender, b.flags);
     if (x.categories.length && !x.categories.includes(category)) { leftOutCategory++; continue; }
     rows.push({ item_id: b.item_id, description: b.offer_desc ?? b.inv_desc ?? b.display_name, brand: b.brand ?? "", category, size: b.size_ml == null ? null : Number(b.size_ml),
-      conc: b.conc ?? "", upc: upcs.get(b.item_id) ?? "", tio_code: b.tio_code ?? "", hk_code: b.hk ?? "", qty: b.qty, my_price: b.offer_cents, level_price: levelPrice.get(b.item_id) ?? null });
+      conc: b.conc ?? "", upc: upcs.get(b.item_id) ?? "", tio_code: b.tio_code ?? "", qty: b.qty, my_price: b.offer_cents, level_price: levelPrice.get(b.item_id) ?? null });
   }
   rows.sort((a, b) => a.brand.localeCompare(b.brand) || a.description.localeCompare(b.description));
   return { rows, level: levelName, our_items: base.length, left_out: { restricted: leftOutRestricted, brand: leftOutBrand, no_stock: leftOutNoStock, category: leftOutCategory },
@@ -167,7 +170,7 @@ export async function sendListXlsx(c: pg.PoolClient, x: SendListInput): Promise<
     const col = ws.getColumn(i + 1);
     col.width = k === "description" ? 56 : k === "brand" ? 20 : k === "upc" ? 16 : 12;
     if (k === "my_price" || k === "level_price") col.numFmt = '"$"#,##0.00';
-    if (k === "upc" || k === "tio_code" || k === "hk_code") col.numFmt = "@";
+    if (k === "upc" || k === "tio_code") col.numFmt = "@";
     col.alignment = { horizontal: k === "my_price" || k === "level_price" || k === "qty" || k === "size" ? "right" : "left" };
   });
   const safe = title.replace(/[^A-Za-z0-9 ._-]/g, "").trim() || "TIO price list";
