@@ -1,0 +1,61 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as clientApi from "../../../api/client";
+import { ToastProvider } from "../../../components/Toast";
+import { PerfumeContactsView } from "../PerfumeContactsView";
+
+vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
+
+// Owner 2026-11-28 20:04 / 20:05 CT: leaked emails view, all contacts A–Z, select one or several and assign a company.
+const rows = [
+  { kind: "person", id: "p1", name: "Ana Leak", email: "ana@leak.com", phones: ["+1 (305) 555-0101"], company_id: "e1", company: "ana@leak.com", role: null, status: "pending",
+    sources: ["Leaked"], lists: "Updated Wholesale List", senders: "gkumar@parlux.com", first_leak_on: "2023-10-31" },
+  { kind: "person", id: "p2", name: "Bob Vendor", email: "bob@vend.com", phones: [], company_id: "c2", company: "Vend Co", role: "vendor", status: "approved",
+    sources: ["TIO email"], lists: null, senders: null, first_leak_on: null },
+  { kind: "phone_card", id: "k1", name: "Carla Card", email: null, phones: ["+1 (956) 555-0102"], company_id: null, company: null, role: null, status: "pending",
+    sources: ["Phone"], lists: null, senders: null, first_leak_on: null },
+];
+const calls: Array<[string, string | undefined, unknown]> = [];
+beforeEach(() => {
+  calls.length = 0;
+  vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
+    calls.push([path, opts?.method, opts?.body]);
+    if (path.startsWith("/api/v1/perfume/contacts/view")) return { counts: { all: 3, pending: 2, lead: 0, approved: 1, removed: 0 }, rows };
+    if (path.startsWith("/api/v1/perfume/contacts?")) return { total: 1, rows: [{ id: "c9", name: "Haz International Inc.", role: "vendor" }] };
+    if (path === "/api/v1/perfume/contacts/people/assign") return { company: "Haz International Inc.", merged_records: 1, moved: 0, already_there: 0, not_live: 0, phone_cards: { assigned: 1 } };
+    throw new Error(`unexpected ${path}`);
+  });
+});
+const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+  <PerfumeContactsView mode="all" onOpenCompany={() => {}} onChanged={() => {}} /></ToastProvider></QueryClientProvider>);
+
+describe("Leads › All contacts A–Z", () => {
+  it("lists every contact with email, phone, company, where it sits and its source; Pending filters to the ones with no company", async () => {
+    mount();
+    expect(await screen.findByText("Ana Leak")).toBeTruthy();
+    expect(screen.getByText("Carla Card")).toBeTruthy();
+    expect(screen.getByText("+1 (305) 555-0101")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("perfume-cview-status-pending"));
+    await waitFor(() => expect(screen.queryByText("Bob Vendor")).toBeNull());
+    expect(screen.getByText("Ana Leak")).toBeTruthy();
+  });
+  it("select several → assign sends the people and the phone cards to the company picked", async () => {
+    mount();
+    await screen.findByText("Ana Leak");
+    const table = screen.getByRole("table");
+    const boxes = within(table).getAllByRole("checkbox");
+    fireEvent.click(boxes[0]!);
+    const box = screen.getByTestId("perfume-cview-assign-company");
+    fireEvent.focus(box); fireEvent.change(box, { target: { value: "Haz" } });
+    const opt = await screen.findByText("Haz International Inc.", {}, { timeout: 3000 });
+    fireEvent.mouseDown(opt); fireEvent.click(opt);
+    fireEvent.click(await screen.findByTestId("perfume-cview-assign-go"));
+    await waitFor(() => {
+      const b = calls.find(([p]) => p === "/api/v1/perfume/contacts/people/assign")?.[2] as { ids: string[]; phone_card_ids: string[]; company_id: string } | undefined;
+      expect(b?.company_id).toBe("c9");
+      expect([...(b?.ids ?? []), ...(b?.phone_card_ids ?? [])].sort()).toEqual(["k1", "p1", "p2"]);
+      expect(b?.phone_card_ids).toEqual(["k1"]);
+    });
+  });
+});
