@@ -100,10 +100,10 @@ export async function listPayments(c: Q, from: string, to: string): Promise<{ fr
     `SELECT p.id::text AS payment_id, p.display_id AS number, p.payment_date::text AS date, p.payment_method AS method, p.reference,
             p.customer_id::text, coalesce(cu.customer_name, '(no customer)') AS customer,
             p.amount_cents::text AS amount,
-            coalesce(sum(pa.applied_cents), 0)::text AS applied
+            coalesce(sum(pa.amount_cents), 0)::text AS applied
        FROM accounting.payments p
        LEFT JOIN mdata.customers cu ON cu.id = p.customer_id
-       LEFT JOIN accounting.payment_applications pa ON pa.payment_id = p.id
+       LEFT JOIN accounting.payment_applications pa ON pa.payment_id = p.id AND pa.operating_company_id = p.operating_company_id AND pa.unapplied_at IS NULL
       WHERE p.operating_company_id = $1::uuid AND coalesce(p.is_sample_data, false) = false
         AND p.payment_date BETWEEN $2::date AND $3::date
       GROUP BY p.id, p.display_id, p.payment_date, p.payment_method, p.reference, p.customer_id, cu.customer_name, p.amount_cents

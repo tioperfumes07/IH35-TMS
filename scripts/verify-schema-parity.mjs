@@ -185,6 +185,39 @@ export function parseMigrations(migrationsDir) {
       });
     }
 
+    // ── DYNAMIC CREATE TABLE (EXECUTE format over a FOREACH array of bare table names) ──
+    // 2026-11-29 (P1): 0152_p6_t11187_lists_hub_accounting_catalog_completion.sql creates
+    // catalogs.chart_of_accounts_seeds / expense_categories / payment_methods / tax_codes / currency_codes as
+    // `FOREACH tbl IN ARRAY ARRAY['tax_codes', …] LOOP EXECUTE format('CREATE TABLE IF NOT EXISTS catalogs.%I (…)', tbl)`.
+    // createRe needs a literal schema.table, so all five tables were missing from the baseline although they exist on
+    // prod (verified: catalogs.tax_codes present) — CI then flagged real code reading catalogs.tax_codes as a phantom.
+    // Same defect class as the dynamic ALTER handling below: the parser missing a real DDL shape.
+    {
+      const bareNamesRe = /'([A-Za-z_][A-Za-z0-9_]*)'/g;
+      const loops = [];
+      const loopRe = /FOREACH\s+(\w+)\s+IN\s+ARRAY\s+ARRAY\s*\[([^\]]*)\]/gi;
+      let lm;
+      while ((lm = loopRe.exec(sql)) !== null) {
+        const names = [];
+        let nm;
+        bareNamesRe.lastIndex = 0;
+        while ((nm = bareNamesRe.exec(lm[2])) !== null) names.push(nm[1].toLowerCase());
+        loops.push({ idx: lm.index, loopVar: lm[1], names });
+      }
+      const dynCreateRe = /EXECUTE\s+format\(\s*'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\.%I\s*\(([\s\S]*?)\)'\s*,\s*(\w+)\s*\)/gi;
+      let dm;
+      while ((dm = dynCreateRe.exec(sql)) !== null) {
+        const schemaName = dm[1].toLowerCase();
+        if (EXCLUDED_SCHEMAS.has(schemaName)) continue;
+        const loop = [...loops].reverse().find((l) => l.idx < dm.index && l.loopVar === dm[3]);
+        if (!loop) continue;
+        const cols = parseCreateTableColumns(dm[2].replace(/''/g, "'"));
+        for (const name of loop.names) {
+          tableEvents.push({ idx: dm.index, kind: "create", relation: `${schemaName}.${name}`, cols, likeSources: [] });
+        }
+      }
+    }
+
     tableEvents.sort((a, b) => a.idx - b.idx);
     for (const ev of tableEvents) {
       const [evSchema] = ev.relation.split(".");

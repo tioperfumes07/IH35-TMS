@@ -119,7 +119,7 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
       `WITH d AS (SELECT * FROM perfume.contact_companies WHERE id = ANY($2::uuid[])),
             k0 AS (SELECT * FROM perfume.contact_companies WHERE id = $1::uuid),
             ph AS (
-              SELECT array_agg(x.p ORDER BY x.p) AS phones FROM (
+              SELECT array_agg(p ORDER BY p) AS phones FROM (
                 SELECT DISTINCT ON (right(regexp_replace(p, '\\D', '', 'g'), 10)) p FROM (
                   SELECT unnest(array_remove(ARRAY[d.phone], NULL) || d.other_phones) AS p FROM d
                   UNION ALL SELECT unnest(k0.other_phones) FROM k0) a

@@ -80,7 +80,7 @@ export type RankRow = { key: string; company_id: string | null; customer: string
 export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
   const rows = (await c.query<{ key: string; company_id: string | null; customer: string; role: string | null; sources: string[]; lifetime: string; last12: string;
     invoices: number; months: number; first_period: string | null; last_period: string | null }>(
-    `WITH h AS (
+    `WITH hist AS (
        SELECT coalesce(h.company_id::text, h.source || ':' || h.customer_no) AS key, h.company_id, h.customer_name, h.source, h.period_start, h.period_kind,
               h.invoices, h.amount_cents
          FROM perfume.customer_purchase_history h WHERE h.currency = $1
@@ -91,16 +91,16 @@ export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
          JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
         WHERE $1 = 'USD' AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
           AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.voided_at IS NULL AND i.is_sample_data = false)
-     SELECT h.key, (array_agg(h.company_id) FILTER (WHERE h.company_id IS NOT NULL))[1]::text AS company_id,
-            coalesce(max(cc.name), (array_agg(h.customer_name ORDER BY h.period_start DESC))[1]) AS customer, max(cc.role) AS role,
-            array_agg(DISTINCT h.source) AS sources, sum(h.amount_cents)::text AS lifetime,
-            coalesce(sum(h.amount_cents) FILTER (WHERE h.period_start >= (date_trunc('month', now() AT TIME ZONE 'America/Chicago') - interval '12 months')::date), 0)::text AS last12,
-            coalesce(sum(h.invoices), 0)::int AS invoices, count(DISTINCT h.period_start)::int AS months,
-            min(h.period_start)::text AS first_period, max(h.period_start)::text AS last_period
-       FROM h LEFT JOIN perfume.contact_companies cc ON cc.id = h.company_id
-      GROUP BY h.key
-     HAVING sum(h.amount_cents) > 0
-      ORDER BY sum(h.amount_cents) DESC, h.key`, [f.currency])).rows;
+     SELECT hist.key, (array_agg(hist.company_id) FILTER (WHERE hist.company_id IS NOT NULL))[1]::text AS company_id,
+            coalesce(max(cc.name), (array_agg(hist.customer_name ORDER BY hist.period_start DESC))[1]) AS customer, max(cc.role) AS role,
+            array_agg(DISTINCT hist.source) AS sources, sum(hist.amount_cents)::text AS lifetime,
+            coalesce(sum(hist.amount_cents) FILTER (WHERE hist.period_start >= (date_trunc('month', now() AT TIME ZONE 'America/Chicago') - interval '12 months')::date), 0)::text AS last12,
+            coalesce(sum(hist.invoices), 0)::int AS invoices, count(DISTINCT hist.period_start)::int AS months,
+            min(hist.period_start)::text AS first_period, max(hist.period_start)::text AS last_period
+       FROM hist LEFT JOIN perfume.contact_companies cc ON cc.id = hist.company_id
+      GROUP BY hist.key
+     HAVING sum(hist.amount_cents) > 0
+      ORDER BY sum(hist.amount_cents) DESC, hist.key`, [f.currency])).rows;
   const amounts = rows.map((r) => Number(r.lifetime));
   const tiers = abcTiers(amounts);
   const total = amounts.reduce((s, a) => s + a, 0);
