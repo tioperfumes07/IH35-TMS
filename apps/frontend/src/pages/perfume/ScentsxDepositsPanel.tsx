@@ -133,7 +133,7 @@ function DepositsContent({ companyId }: { companyId: string }) {
       />
 
       {selectedIds.length > 0 ? (
-        <div className="rounded-[3px] border border-[#D8E0E8] p-3 space-y-2" data-testid="scentsx-deposit-form">
+        <div className="border-t border-[#D8E0E8] pt-3 space-y-2" data-testid="scentsx-deposit-form">
           <div className="text-xs font-semibold text-[#1F2A44]">
             {tr("scentsx.deposits.form_title", "Make deposit")} · {selectedIds.length} receipt{selectedIds.length > 1 ? "s" : ""} · {money(totalSelected)}
           </div>

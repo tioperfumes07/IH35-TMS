@@ -97,7 +97,7 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
             <div className="col-span-12 space-y-1 rounded-[3px] border border-[#D8E0E8] bg-[var(--surface-unselected)] p-2" data-testid="perfume-create-lead-hits">
               <div className="text-section-header text-[#334155]">Already in Leads — approve it instead of creating a second record</div>
               {(leadHits.data?.rows ?? []).map((l) => (
-                <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-[#E5E7EB] bg-white px-2 py-1">
+                <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white px-2 py-1">
                   <span><span className="font-semibold">{l.name}</span><span className="text-[#64748B]">{` · ${[l.main_contact, l.main_email, l.main_phone, l.city, l.country].filter(Boolean).join(" · ")}`}</span></span>
                   <Button type="button" variant="primary" className="h-[30px] px-2 text-xs" disabled={busy} onClick={() => void approveLead(l.id, l.name)} data-testid={`perfume-create-approve-${l.id}`}>
                     {`Approve as ${isA === "both" ? "vendor + customer" : isA} and open`}

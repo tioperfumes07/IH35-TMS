@@ -132,7 +132,7 @@ function VendorAccount({ vendorId, asOf, onChanged }: { vendorId: string; asOf: 
         ]}
       />
       {selectedBills.length >= 2 && !showMultiPay && !paying ? (
-        <div className="flex items-center justify-between rounded-[3px] border border-[#D8E0E8] bg-[#F7F8FA] px-3 py-2 text-xs">
+        <div className="flex items-center justify-between border-y border-[#D8E0E8] bg-[#F7F8FA] px-3 py-2 text-xs">
           <span>{selectedBills.length} {tr("perfume.ap.bills_selected", "bills selected")} · {money(selectedBills.reduce((s, b) => s + b.open_cents, 0))} {tr("perfume.ap.total", "total")}</span>
           <Button type="button" className="h-[28px] px-3 text-xs" onClick={() => { setPaying(null); setShowMultiPay(true); }} data-testid="perfume-ap-multi-pay-btn">
             {tr("perfume.ap.pay_selected", "Pay selected with one check")}
