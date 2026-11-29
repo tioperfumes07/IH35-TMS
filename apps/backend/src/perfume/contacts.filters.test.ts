@@ -71,10 +71,14 @@ describeIntegration("contacts filter boxes (real Postgres, rolled back)", () => 
     await mk("ZZO Kumar", ["Kumar list"]);
     await mk("ZZO Research", ["BBB", "Contact info lookup"]);
     await mk("ZZO Approved Phone", ["Phone contacts"], true);
+    // A phone contact assigned later to a person of an email company: that company is from his phones too.
+    const mailCo = await mk("ZZO Mail Then Phone", ["Email"]);
+    const person = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_people (company_id, name) VALUES ($1, 'Zzo Person') RETURNING id::text`, [mailCo])).rows[0]!.id;
+    await db.query(`INSERT INTO perfume.phone_contacts (name, phones, import_key, assigned_person_id, assigned_at) VALUES ('Zzo Person', ARRAY['+15555550123'], 'zzo-key-1', $1, now())`, [person]);
     const names = async (origin: "phone" | "email" | "leaked" | "research") =>
       (await listContacts(db as never, { stage: "lead", origin, sources: ["ORIGINTEST"], limit: 50 })).rows.map((r) => r.name).sort();
-    expect(await names("phone")).toEqual(["ZZO Phone And Mail", "ZZO Phone Only"]);
-    expect(await names("email")).toEqual(["ZZO Phone And Mail", "ZZO Signature"]);
+    expect(await names("phone")).toEqual(["ZZO Mail Then Phone", "ZZO Phone And Mail", "ZZO Phone Only"]);
+    expect(await names("email")).toEqual(["ZZO Mail Then Phone", "ZZO Phone And Mail", "ZZO Signature"]);
     expect(await names("leaked")).toEqual(["ZZO Kumar", "ZZO Leaked"]);
     expect(await names("research")).toEqual(["ZZO Research"]);
   });

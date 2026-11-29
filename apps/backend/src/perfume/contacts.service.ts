@@ -49,7 +49,10 @@ export const MINE_SQL = `(EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE 
 export type LeadOrigin = "mine" | "research" | "phone" | "email" | "leaked";
 const originHas = (cond: string) => `EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND (${cond}))`;
 export const ORIGIN_SQL: Record<Exclude<LeadOrigin, "mine" | "research">, string> = {
-  phone: originHas(`o.source_kind = 'Phone contact'`),
+  // Owner 18:37 CT ("there are over 1000 contacts from my phone"): a company is from his phones when it was created from a phone
+  // contact OR a phone contact was later put on one of its people (the 140 counted only the first kind; 230 with both).
+  phone: `(${originHas(`o.source_kind = 'Phone contact'`)} OR EXISTS (SELECT 1 FROM perfume.phone_contacts pc JOIN perfume.contact_people pp ON pp.id = pc.assigned_person_id
+            WHERE pp.company_id = co.id AND pc.archived_at IS NULL))`,
   email: `(${originHas(`o.source_kind = 'Email' OR o.how IN ('Email signature', 'Email invoice')`)} OR co.source = 'Master Database' AND NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id))`,
   leaked: originHas(`o.source_kind IN ('Leaked email', 'Shared list (Kumar)')`),
 };
