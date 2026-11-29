@@ -6,7 +6,7 @@
  * purchase itself is the bill / expense / check coded to 1500 — registering posts nothing. QuickBooks-style pop-up.
  */
 import { CappedListNotice } from "../../components/CappedListNotice";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -34,6 +34,8 @@ export function PerfumeAssetsPanel() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const rows = list.data?.items ?? [];
+  const tableRef = useRef<HTMLDivElement>(null);
+  const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const post = async (a: FixedAssetListItem) => {
     setBusy(a.id);
     try {
@@ -50,12 +52,13 @@ export function PerfumeAssetsPanel() {
         <Button type="button" className="h-[34px] px-3 text-xs" disabled={!id} onClick={() => setAdding(true)} data-testid="scentsx-fa-new">{tr("scentsx.fa.new", "+ Register asset")}</Button>
       </div>
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-        <KpiCard label={tr("scentsx.fa.kpi_n", "Assets")} number={String(rows.length)} disabled />
-        <KpiCard label={tr("scentsx.fa.kpi_cost", "Cost")} number={formatUsdCents(rows.reduce((s, a) => s + Number(a.purchase_price_cents), 0))} disabled />
-        <KpiCard label={tr("scentsx.fa.kpi_dep", "Depreciation to date")} number={formatUsdCents(rows.reduce((s, a) => s + Number(a.depreciation_to_date_cents), 0))} disabled />
-        <KpiCard label={tr("scentsx.fa.kpi_nbv", "Book value")} number={formatUsdCents(rows.reduce((s, a) => s + Number(a.net_book_value_cents), 0))} disabled />
+        <KpiCard label={tr("scentsx.fa.kpi_n", "Assets")} number={String(rows.length)} onClick={scrollToTable} />
+        <KpiCard label={tr("scentsx.fa.kpi_cost", "Cost")} number={formatUsdCents(rows.reduce((s, a) => s + Number(a.purchase_price_cents), 0))} onClick={scrollToTable} />
+        <KpiCard label={tr("scentsx.fa.kpi_dep", "Depreciation to date")} number={formatUsdCents(rows.reduce((s, a) => s + Number(a.depreciation_to_date_cents), 0))} onClick={scrollToTable} />
+        <KpiCard label={tr("scentsx.fa.kpi_nbv", "Book value")} number={formatUsdCents(rows.reduce((s, a) => s + Number(a.net_book_value_cents), 0))} onClick={scrollToTable} />
       </div>
       <CappedListNotice shown={rows.length} limit={200} total={list.data?.total} />
+      <div ref={tableRef} />
       {list.isError ? <ListErrorState title={tr("scentsx.fa.error", "Couldn't load the assets")} status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} /> : (
         <ParityTable<FixedAssetListItem> selectable
           rows={rows} rowKey={(a) => a.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-fa-v1" exportFilename="ScentsX fixed assets" exportExcel

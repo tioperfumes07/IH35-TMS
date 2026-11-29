@@ -8,7 +8,7 @@
  * its document and a running balance, and the closing balance (read only — /api/v1/scentsx/general-ledger); Excel from the table.
  */
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -44,6 +44,8 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
   const [to, setTo] = useState(todayCT());
   const [basis, setBasis] = useState<AccountingBasis>("accrual");
   const [acct, setAcct] = useState<{ id: string; label: string } | null>(null);
+  const [sectionFilter, setSectionFilter] = useState<string>("");
+  const tableRef = useRef<HTMLDivElement>(null);
   const on = Boolean(id);
   const pl = useQuery({ queryKey: ["scentsx", "pl", id, from, to, basis], queryFn: () => getProfitLossReport({ operating_company_id: id, from_date: from, to_date: to, basis }), enabled: on && report === "pl" });
   const bs = useQuery({ queryKey: ["scentsx", "bs", id, to, basis], queryFn: () => getBalanceSheetReport({ operating_company_id: id, as_of_date: to, basis }), enabled: on && report === "bs" });
@@ -103,7 +105,7 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <div className="text-card-title mr-2">{tr("scentsx.st.title", "Financial statements")} · {co.data?.company.legal_name ?? "ScentsX"}</div>
           <span className="flex gap-1" role="group" aria-label="Report">
-            {REPORTS.map(([k, l]) => <Button key={k} type="button" variant={report === k ? "primary" : "secondary"} aria-pressed={report === k} className="h-[34px] px-3 text-xs" onClick={() => { setReport(k); setAcct(null); }} data-testid={`scentsx-st-${k}`}>{l}</Button>)}
+            {REPORTS.map(([k, l]) => <Button key={k} type="button" variant={report === k ? "primary" : "secondary"} aria-pressed={report === k} className="h-[34px] px-3 text-xs" onClick={() => { setReport(k); setAcct(null); setSectionFilter(""); }} data-testid={`scentsx-st-${k}`}>{l}</Button>)}
           </span>
           {report !== "bs" ? <label>{tr("scentsx.st.from", "From")} <DatePicker aria-label="From" value={from} onChange={(v) => setFrom(v || yearStart())} /></label> : null}
           <label>{report === "bs" ? tr("scentsx.st.as_of", "As of") : tr("scentsx.st.to", "To")} <DatePicker aria-label={report === "bs" ? "As of" : "To"} value={to} onChange={(v) => setTo(v || todayCT())} /></label>
@@ -117,8 +119,21 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!on} onClick={() => void exp("xlsx")} data-testid="scentsx-st-xlsx">Excel</Button>
           </> : null}
         </div>
-        {kpis.length ? <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5">{kpis.map(([l, v]) => <KpiCard key={l} label={l} number={formatUsdCents(v)} disabled />)}</div> : null}
+        {kpis.length ? (
+          <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5">
+            {kpis.map(([l, v]) => {
+              const sectionMap: Record<string, Record<string, string>> = {
+                pl: { "Income": "Income", "Cost of goods sold": "Cost of goods sold", "Expenses": "Expenses" },
+                bs: { "Assets": "Assets", "Liabilities": "Liabilities", "Equity": "Equity", "Current-year earnings": "Equity" },
+                cf: { "Operating": "Operating", "Investing": "Investing", "Financing": "Financing" },
+              };
+              const target = sectionMap[report]?.[l] ?? "";
+              return <KpiCard key={l} label={l} number={formatUsdCents(v)} onClick={() => { setSectionFilter(target); setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }} />;
+            })}
+          </div>
+        ) : null}
         {check ? <div className={`text-xs font-semibold ${/NOT/.test(check) ? "text-[#B91C1C]" : "text-[#166534]"}`} data-testid="scentsx-st-check">{check}</div> : null}
+        <div ref={tableRef} />
         {q.isError ? <ListErrorState title={tr("scentsx.st.error", "Couldn't load the report")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} /> : report === "gl" ? (
           <ParityTable<GlRow> selectable
             rows={glRows} rowKey={(r) => r.key} loading={gl.isLoading || co.isLoading} storageKey="scentsx-st-gl-v1" exportFilename={`ScentsX General ledger ${from} to ${to}`} exportExcel
@@ -135,7 +150,7 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
           />
         ) : (
           <ParityTable<Line> selectable
-            rows={lines} rowKey={(l) => l.key} loading={q.isLoading || co.isLoading} storageKey={`scentsx-st-${report}-v1`} exportFilename={`ScentsX ${REPORTS.find((r) => r[0] === report)![1]} ${from} to ${to}`} exportExcel
+            rows={sectionFilter ? lines.filter((l) => l.section === sectionFilter) : lines} rowKey={(l) => l.key} loading={q.isLoading || co.isLoading} storageKey={`scentsx-st-${report}-v1`} exportFilename={`ScentsX ${REPORTS.find((r) => r[0] === report)![1]} ${from} to ${to}`} exportExcel
             emptyText="Nothing posted in this period — ScentsX opened at $0." onRowClick={(l) => { if (l.account_id) setAcct({ id: l.account_id, label: l.account }); }}
             columns={[
               { className: "text-left", cellClass: "text-left", key: "section", label: report === "tb" ? "Debits / credits" : "Section", sortable: true, render: (l) => l.section, exportValue: (l) => l.section },

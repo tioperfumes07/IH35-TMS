@@ -7,7 +7,7 @@
  * L.58.2: amortization schedule panel (read-only) for each facility.
  */
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -75,6 +75,8 @@ export function PerfumeLoansPanel() {
     return { direction: "out", target_type: "repayment", account_id: open.f.account_id, counterparty_name: open.f.counterparty_name ?? "", entry_date: todayCT() };
   }, [open]);
   const sum = (k: keyof RelatedPartyLoanFacilityRow) => rows.reduce((s, f) => s + Number(f[k] ?? 0), 0);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   if (co.isError) return <ListErrorState title={tr("scentsx.ln.co_error", "Couldn't load ScentsX")} status={0} message={(co.error as Error)?.message} onRetry={() => void co.refetch()} />;
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-loans-panel" aria-label={tr("scentsx.ln.title", "Loans & notes payable")}>
@@ -86,11 +88,12 @@ export function PerfumeLoansPanel() {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-        <KpiCard label={tr("scentsx.ln.kpi_n", "Running loans")} number={String(rows.length)} disabled />
-        <KpiCard label={tr("scentsx.ln.kpi_adv", "Borrowed")} number={formatUsdCents(sum("principal_advanced_cents"))} disabled />
-        <KpiCard label={tr("scentsx.ln.kpi_rep", "Repaid")} number={formatUsdCents(sum("principal_repaid_cents"))} disabled />
-        <KpiCard label={tr("scentsx.ln.kpi_open", "Owed now")} number={formatUsdCents(sum("open_balance_cents"))} disabled />
+        <KpiCard label={tr("scentsx.ln.kpi_n", "Running loans")} number={String(rows.length)} onClick={scrollToTable} />
+        <KpiCard label={tr("scentsx.ln.kpi_adv", "Borrowed")} number={formatUsdCents(sum("principal_advanced_cents"))} onClick={scrollToTable} />
+        <KpiCard label={tr("scentsx.ln.kpi_rep", "Repaid")} number={formatUsdCents(sum("principal_repaid_cents"))} onClick={scrollToTable} />
+        <KpiCard label={tr("scentsx.ln.kpi_open", "Owed now")} number={formatUsdCents(sum("open_balance_cents"))} onClick={scrollToTable} />
       </div>
+      <div ref={tableRef} />
       {list.isError ? <ListErrorState title={tr("scentsx.ln.error", "Couldn't load the loans")} status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} /> : (
         <ParityTable<RelatedPartyLoanFacilityRow> selectable
           rows={rows} rowKey={(f) => f.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-loans-v1" exportFilename="ScentsX loans and notes payable" exportExcel

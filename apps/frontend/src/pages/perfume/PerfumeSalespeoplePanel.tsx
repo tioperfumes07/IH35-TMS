@@ -6,7 +6,7 @@
  * The owner's "LISTA DE CLIENTES POR VENDEDOR" holds customer names only (no salesperson column), so assignments are made here, never
  * guessed from it.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -40,6 +40,8 @@ export function PerfumeSalespeoplePanel() {
   const [assigning, setAssigning] = useState(false);
   const [open, setOpen] = useState<PerfumeRepRow | null>(null);
   const refresh = async () => { await Promise.all([people.refetch(), rep.refetch()]); };
+  const tableRef = useRef<HTMLDivElement>(null);
+  const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   if (people.isError) return <ListErrorState title={tr("perfume.sp.error", "Couldn't load the salespeople")} status={0} message={(people.error as Error)?.message} onRetry={() => void people.refetch()} />;
   const list = people.data?.salespeople ?? [];
   const byId = new Map(list.map((p) => [p.id, p]));
@@ -57,13 +59,14 @@ export function PerfumeSalespeoplePanel() {
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!list.some((p) => p.active)} onClick={() => setAssigning(true)} data-testid="perfume-sp-assign">{tr("perfume.sp.assign", "Assign customers")}</Button>
         </div>
         <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-          <KpiCard label={tr("perfume.sp.k_people", "Salespeople")} number={String(list.filter((p) => p.active).length)} disabled />
-          <KpiCard label={tr("perfume.sp.k_customers", "Customers assigned")} number={String(list.reduce((s, p) => s + p.customers, 0))} disabled />
-          <KpiCard label={tr("perfume.sp.k_sales", "Sales")} number={fmt(rep.data?.totals.sales_cents ?? 0, cur)} disabled />
-          <KpiCard label={tr("perfume.sp.k_comm", "Commission")} number={fmt(rep.data?.totals.commission_cents ?? 0, cur)} disabled />
+          <KpiCard label={tr("perfume.sp.k_people", "Salespeople")} number={String(list.filter((p) => p.active).length)} onClick={scrollToTable} />
+          <KpiCard label={tr("perfume.sp.k_customers", "Customers assigned")} number={String(list.reduce((s, p) => s + p.customers, 0))} onClick={scrollToTable} />
+          <KpiCard label={tr("perfume.sp.k_sales", "Sales")} number={fmt(rep.data?.totals.sales_cents ?? 0, cur)} onClick={scrollToTable} />
+          <KpiCard label={tr("perfume.sp.k_comm", "Commission")} number={fmt(rep.data?.totals.commission_cents ?? 0, cur)} onClick={scrollToTable} />
         </div>
         {rep.isError ? <ListErrorState title={tr("perfume.sp.rep_error", "Couldn't load sales by salesperson")} status={0} message={(rep.error as Error)?.message} onRetry={() => void rep.refetch()} /> : (
           <>
+            <div ref={tableRef} />
             {/* TABLE_DATE_OMIT: one row per salesperson for the chosen dates — a summary, not a dated event. */}
             <ParityTable<PerfumeRepRow> selectable
               cardTitle title={tr("perfume.sp.by_rep", "Sales & commission by salesperson")} rows={rep.data?.rows ?? []} rowKey={(r) => r.salesperson_id ?? "unassigned"} loading={rep.isLoading || people.isLoading}

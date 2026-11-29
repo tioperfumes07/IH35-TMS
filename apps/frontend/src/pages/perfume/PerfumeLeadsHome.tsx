@@ -8,6 +8,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
 import { ParityTable } from "../../components/parity/ParityTable";
+import { KpiDrillBar, useKpiDrill } from "./perfumeKpiDrill";
 import { getPerfumeLeadsHome, getPerfumeMyTasks, type PerfumeMyTask } from "../../api/perfume";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
@@ -20,18 +21,23 @@ function MyTasksCard() {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   const overdue = all.filter((t) => t.due_on && t.due_on < today).length;
   const dueToday = all.filter((t) => t.due_on === today).length;
-  const reason = "Count of my open tasks — each task is on its company's Tasks tab";
+  type K = "open" | "today" | "overdue";
+  const drill = useKpiDrill<K>("perfume-my-tasks-list");
+  const LABEL: Record<K, string> = { open: "Open", today: "Due today", overdue: "Overdue" };
+  const shown = drill.on === "today" ? all.filter((t) => t.due_on === today)
+    : drill.on === "overdue" ? all.filter((t) => t.due_on && t.due_on < today) : all;
   return (
     <section className="space-y-2" data-testid="perfume-my-tasks" aria-label="My tasks">
       <div className="text-card-title">My tasks</div>
       <div className="grid grid-cols-3 gap-[10px]">
-        <KpiCard label="Open" number={n(all.length)} disabled disabledReason={reason} />
-        <KpiCard label="Due today" number={n(dueToday)} disabled disabledReason={reason} />
-        <KpiCard label="Overdue" number={n(overdue)} disabled disabledReason={reason} />
+        <KpiCard label="Open" number={n(all.length)} accent={drill.accent("open")} onClick={() => drill.open("open")} />
+        <KpiCard label="Due today" number={n(dueToday)} accent={drill.accent("today")} onClick={() => drill.open("today")} />
+        <KpiCard label="Overdue" number={n(overdue)} accent={drill.accent("overdue")} onClick={() => drill.open("overdue")} />
       </div>
+      <div id="perfume-my-tasks-list"><KpiDrillBar label={drill.on ? LABEL[drill.on] : null} count={drill.on ? shown.length : undefined} onClear={drill.clear} /></div>
       {tasks.isError ? <ListErrorState title="Couldn't load my tasks" status={0} message={(tasks.error as Error)?.message} onRetry={() => void tasks.refetch()} /> : (
         <ParityTable<PerfumeMyTask> selectable
-          rows={all} rowKey={(t) => t.id} loading={tasks.isLoading} storageKey="perfume-my-tasks-v1" exportFilename="My tasks" exportExcel
+          rows={shown} rowKey={(t) => t.id} loading={tasks.isLoading} storageKey="perfume-my-tasks-v1" exportFilename="My tasks" exportExcel
           emptyText="No open tasks assigned to you."
           columns={[
             { className: "text-left", cellClass: "text-left font-semibold", key: "title", label: "Task", sortable: true, render: (t) => t.title, exportValue: (t) => t.title },
