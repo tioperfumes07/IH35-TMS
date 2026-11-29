@@ -11,7 +11,7 @@
  */
 import { accountIdByNumber, formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { payCheckBills } from "../../api/checks";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/Button";
@@ -37,15 +37,17 @@ import { SelectCombobox } from "../../components/Combobox";
 const METHODS: Array<[BillPaymentMethod, string]> = [["check", "Check"], ["ach", "ACH"], ["wire", "Wire"], ["cash", "Cash"], ["credit_card", "Card"]];
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
-function ApStrip({ b, testId }: { b: ScentsxApBuckets; testId: string }) {
+type BucketKey = "current" | "d1_30" | "d31_60" | "d61_90" | "d90_plus" | null;
+
+function ApStrip({ b, testId, onBucket }: { b: ScentsxApBuckets; testId: string; onBucket?: (bucket: BucketKey) => void }) {
   return (
     <div className="grid grid-cols-2 gap-[10px] md:grid-cols-6" data-testid={testId}>
-      <KpiCard label={tr("perfume.ap.current", "Current (not due)")} number={money(b.current)} disabled />
-      <KpiCard label={tr("perfume.ap.d1_30", "1–30 past due")} number={money(b.d1_30)} disabled />
-      <KpiCard label={tr("perfume.ap.d31_60", "31–60")} number={money(b.d31_60)} disabled />
-      <KpiCard label={tr("perfume.ap.d61_90", "61–90")} number={money(b.d61_90)} disabled />
-      <KpiCard label={tr("perfume.ap.d90", "90+")} number={money(b.d90_plus)} accent={b.d90_plus > 0 ? "#B91C1C" : undefined} disabled />
-      <KpiCard label={tr("perfume.ap.balance", "A/P balance")} number={money(b.total)} disabled />
+      <KpiCard label={tr("perfume.ap.current", "Current (not due)")} number={money(b.current)} onClick={onBucket ? () => onBucket("current") : undefined} />
+      <KpiCard label={tr("perfume.ap.d1_30", "1–30 past due")} number={money(b.d1_30)} onClick={onBucket ? () => onBucket("d1_30") : undefined} />
+      <KpiCard label={tr("perfume.ap.d31_60", "31–60")} number={money(b.d31_60)} onClick={onBucket ? () => onBucket("d31_60") : undefined} />
+      <KpiCard label={tr("perfume.ap.d61_90", "61–90")} number={money(b.d61_90)} onClick={onBucket ? () => onBucket("d61_90") : undefined} />
+      <KpiCard label={tr("perfume.ap.d90", "90+")} number={money(b.d90_plus)} accent={b.d90_plus > 0 ? "#B91C1C" : undefined} onClick={onBucket ? () => onBucket("d90_plus") : undefined} />
+      <KpiCard label={tr("perfume.ap.balance", "A/P balance")} number={money(b.total)} onClick={onBucket ? () => onBucket(null) : undefined} />
     </div>
   );
 }
@@ -53,9 +55,19 @@ function ApStrip({ b, testId }: { b: ScentsxApBuckets; testId: string }) {
 export function PerfumePayablesPanel() {
   const { openId, open } = useOpenDoc();
   const [asOf, setAsOf] = useState<string>(todayCT());
+  const [bucketFilter, setBucketFilter] = useState<BucketKey>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
   const aging = useQuery({ queryKey: ["scentsx", "ap-aging", asOf], queryFn: () => getScentsxPayablesAging(asOf) });
   if (aging.isError) return <ListErrorState title={tr("perfume.ap.error", "Couldn't load payables")} status={0} message={(aging.error as Error)?.message} onRetry={() => void aging.refetch()} />;
   const d = aging.data;
+  const handleBucket = (bucket: BucketKey) => {
+    setBucketFilter(bucket);
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  const visibleVendors = !d ? [] : (
+    bucketFilter === null ? d.vendors :
+    d.vendors.filter((r) => bucketFilter === "current" ? r.current > 0 : bucketFilter === "d1_30" ? r.d1_30 > 0 : bucketFilter === "d31_60" ? r.d31_60 > 0 : bucketFilter === "d61_90" ? r.d61_90 > 0 : r.d90_plus > 0)
+  );
   return (
     <div className="space-y-3" data-testid="perfume-payables-panel">
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.ap.aging", "A/P aging")}>
@@ -64,9 +76,10 @@ export function PerfumePayablesPanel() {
           <label>{tr("perfume.ap.as_of", "As of")} <DatePicker aria-label={tr("perfume.ap.as_of", "As of")} value={asOf} onChange={(v) => setAsOf(v || todayCT())} /></label>
           <span className="text-[#64748B]">{tr("perfume.ap.basis", "Days past the bill's due date. Balances are the books' own open amounts (A/P control account).")}</span>
         </div>
-        {d ? <ApStrip b={d.totals} testId="perfume-ap-totals" /> : null}
+        {d ? <ApStrip b={d.totals} testId="perfume-ap-totals" onBucket={handleBucket} /> : null}
+        <div ref={tableRef} />
         <ParityTable<ScentsxApAgingRow> selectable
-          rows={d?.vendors ?? []} rowKey={(r) => r.vendor_id ?? r.vendor} loading={aging.isLoading} storageKey="perfume-ap-aging-v1" exportFilename={`TIO payables ${asOf}`} exportExcel
+          rows={visibleVendors} rowKey={(r) => r.vendor_id ?? r.vendor} loading={aging.isLoading} storageKey="perfume-ap-aging-v1" exportFilename={`TIO payables ${asOf}`} exportExcel
           emptyText="No open bills — nothing owed to vendors on ScentsX's books." onRowClick={(r) => { if (r.vendor_id) open("payables", r.vendor_id); }}
           columns={[
             { className: "text-left", key: "vendor", label: "Vendor", sortable: true, render: (r) => r.vendor_id ? <span className="font-semibold"><DocLink tab="suppliers" id={r.vendor_id}>{r.vendor}</DocLink></span> : <span className="font-semibold">{r.vendor}</span>, exportValue: (r) => r.vendor },

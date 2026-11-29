@@ -5,7 +5,7 @@
  *   · D2 End-of-shift drawer count: the cash counted in a register vs what the books say is in it; the difference is booked through
  *     the one journal-entry writer (short = Dr 6450 Cash Over & Short / Cr the register, over = the reverse). Confirmed in a pop-up.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
@@ -31,6 +31,8 @@ export function ScentsxDailyReportPanel() {
   const [counting, setCounting] = useState(false);
   const q = useQuery({ queryKey: ["scentsx", "daily-report", date], queryFn: () => getScentsxDailyReport(date) });
   const d = q.data;
+  const tableRef = useRef<HTMLDivElement>(null);
+  const scrollToTable = () => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="scentsx-daily-report" aria-label={tr("scentsx.day.title", "The day")}>
       <div className="flex flex-wrap items-end gap-2 text-xs">
@@ -41,11 +43,12 @@ export function ScentsxDailyReportPanel() {
       {q.isError ? <ListErrorState title={tr("scentsx.day.error", "Couldn't load the day")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} /> : (
         <>
           <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-            <KpiCard label={tr("scentsx.day.entries", "Entries posted")} number={String(d?.totals.entries ?? 0)} disabled />
-            <KpiCard label={tr("scentsx.day.sales", "Sales")} number={money(d?.totals.sales_cents ?? 0)} disabled />
-            <KpiCard label={tr("scentsx.day.in", "Money in")} number={money(d?.totals.cash_in_cents ?? 0)} disabled />
-            <KpiCard label={tr("scentsx.day.out", "Money out")} number={money(d?.totals.cash_out_cents ?? 0)} disabled />
+            <KpiCard label={tr("scentsx.day.entries", "Entries posted")} number={String(d?.totals.entries ?? 0)} onClick={scrollToTable} />
+            <KpiCard label={tr("scentsx.day.sales", "Sales")} number={money(d?.totals.sales_cents ?? 0)} onClick={scrollToTable} />
+            <KpiCard label={tr("scentsx.day.in", "Money in")} number={money(d?.totals.cash_in_cents ?? 0)} onClick={scrollToTable} />
+            <KpiCard label={tr("scentsx.day.out", "Money out")} number={money(d?.totals.cash_out_cents ?? 0)} onClick={scrollToTable} />
           </div>
+          <div ref={tableRef} />
           <ParityTable<ScentsxDailyEntry> selectable
             cardTitle title={tr("scentsx.day.entries_t", "Posted today")} rows={d?.entries ?? []} rowKey={(e) => e.journal_entry_id} loading={q.isLoading}
             storageKey="scentsx-day-v1" exportFilename={`ScentsX day ${date}`} exportExcel emptyText="Nothing posted on this day."

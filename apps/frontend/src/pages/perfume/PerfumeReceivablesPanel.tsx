@@ -11,7 +11,7 @@
  * "Unapplied payments" applies them to an invoice when it arrives (POST /api/v1/accounting/payments/:id/applications; no second JE).
  */
 import { PerfumeCustomerCredits } from "./PerfumeCustomerCredits";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Modal } from "../../components/Modal";
@@ -34,14 +34,16 @@ import { SelectCombobox } from "../../components/Combobox";
 const TENDERS: Array<[PaymentMethod, string]> = [["cash", "Cash"], ["check", "Check"], ["wire", "Wire"], ["ach", "ACH"], ["credit_card", "Card"], ["other", "Other"]];
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
-function BucketStrip({ b, d, testId }: { b: ScentsxBuckets; d: ScentsxAgingDays; testId: string }) {
+type ArBucketKey = "current" | "b1" | "b2" | "b3" | null;
+
+function BucketStrip({ b, d, testId, onBucket }: { b: ScentsxBuckets; d: ScentsxAgingDays; testId: string; onBucket?: (bucket: ArBucketKey) => void }) {
   return (
     <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5" data-testid={testId}>
-      <KpiCard label={tr("perfume.ar.current", "Current")} number={money(b.current)} disabled />
-      <KpiCard label={`${d.d1} ${tr("perfume.ar.days", "days")}`} number={money(b.b1)} disabled />
-      <KpiCard label={`${d.d2} ${tr("perfume.ar.days", "days")}`} number={money(b.b2)} disabled />
-      <KpiCard label={`${d.d3}+ ${tr("perfume.ar.days", "days")}`} number={money(b.b3)} accent={b.b3 > 0 ? "#B91C1C" : undefined} disabled />
-      <KpiCard label={tr("perfume.ar.balance", "A/R balance")} number={money(b.total)} disabled />
+      <KpiCard label={tr("perfume.ar.current", "Current")} number={money(b.current)} onClick={onBucket ? () => onBucket("current") : undefined} />
+      <KpiCard label={`${d.d1} ${tr("perfume.ar.days", "days")}`} number={money(b.b1)} onClick={onBucket ? () => onBucket("b1") : undefined} />
+      <KpiCard label={`${d.d2} ${tr("perfume.ar.days", "days")}`} number={money(b.b2)} onClick={onBucket ? () => onBucket("b2") : undefined} />
+      <KpiCard label={`${d.d3}+ ${tr("perfume.ar.days", "days")}`} number={money(b.b3)} accent={b.b3 > 0 ? "#B91C1C" : undefined} onClick={onBucket ? () => onBucket("b3") : undefined} />
+      <KpiCard label={tr("perfume.ar.balance", "A/R balance")} number={money(b.total)} onClick={onBucket ? () => onBucket(null) : undefined} />
     </div>
   );
 }
@@ -50,10 +52,20 @@ export function PerfumeReceivablesPanel() {
   const { openId, open } = useOpenDoc();
   const [asOf, setAsOf] = useState<string>(todayCT());
   const [days, setDays] = useState<ScentsxAgingDays>({ d1: 30, d2: 60, d3: 90 });
+  const [bucketFilter, setBucketFilter] = useState<ArBucketKey>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
   const aging = useQuery({ queryKey: ["scentsx", "aging", asOf, days], queryFn: () => getScentsxAging(asOf, days) });
   const setDay = (k: keyof ScentsxAgingDays, v: string) => { const n = Number(v); if (Number.isInteger(n) && n > 0) setDays({ ...days, [k]: n }); };
   if (aging.isError) return <ListErrorState title={tr("perfume.ar.error", "Couldn't load receivables")} status={0} message={(aging.error as Error)?.message} onRetry={() => void aging.refetch()} />;
   const d = aging.data;
+  const handleBucket = (bucket: ArBucketKey) => {
+    setBucketFilter(bucket);
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+  const visibleCustomers = !d ? [] : (
+    bucketFilter === null ? d.customers :
+    d.customers.filter((r) => bucketFilter === "current" ? r.current > 0 : bucketFilter === "b1" ? r.b1 > 0 : bucketFilter === "b2" ? r.b2 > 0 : r.b3 > 0)
+  );
   return (
     <div className="space-y-3" data-testid="perfume-receivables-panel">
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.ar.aging", "Aging balance report")}>
@@ -65,9 +77,10 @@ export function PerfumeReceivablesPanel() {
           ))}
           <span className="text-[#64748B]">{tr("perfume.ar.basis", "Days counted from the invoice date. Balances are the books' own open amounts (A/R control account).")}</span>
         </div>
-        {d ? <BucketStrip b={d.totals} d={d.days} testId="perfume-ar-totals" /> : null}
+        {d ? <BucketStrip b={d.totals} d={d.days} testId="perfume-ar-totals" onBucket={handleBucket} /> : null}
+        <div ref={tableRef} />
         <ParityTable<ScentsxAgingRow> selectable
-          rows={d?.customers ?? []} rowKey={(r) => r.customer_id} loading={aging.isLoading} storageKey="perfume-ar-aging-v1" exportFilename={`TIO aging ${asOf}`} exportExcel
+          rows={visibleCustomers} rowKey={(r) => r.customer_id} loading={aging.isLoading} storageKey="perfume-ar-aging-v1" exportFilename={`TIO aging ${asOf}`} exportExcel
           emptyText="No open invoices — nothing owed on ScentsX's books." onRowClick={(r) => open("receivables", r.customer_id)}
           columns={[
             { className: "text-left", key: "customer", label: "Customer", sortable: true, render: (r) => <span className="font-semibold">{r.customer}</span>, exportValue: (r) => r.customer },

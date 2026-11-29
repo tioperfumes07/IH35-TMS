@@ -31,7 +31,7 @@ export function PerfumeVendorRankingPanel() {
       {d ? (
         <div className="grid grid-cols-2 gap-[10px] md:grid-cols-6" data-testid="perfume-vrank-kpis">
           <KpiCard label={tr("perfume.vrank.total", "Billed")} number={formatUsdCents(d.total_billed_cents)} onClick={() => setTier("")} />
-          <KpiCard label={tr("perfume.vrank.ordered", "On purchase orders")} number={formatUsdCents(d.ordered_cents)} disabled />
+          <KpiCard label={tr("perfume.vrank.ordered", "On purchase orders")} number={formatUsdCents(d.ordered_cents)} to="/perfume?tab=purchases" />
           <KpiCard label="A" number={d.tiers.A.toLocaleString("en-US")} onClick={() => setTier("A")} />
           <KpiCard label="B" number={d.tiers.B.toLocaleString("en-US")} onClick={() => setTier("B")} />
           <KpiCard label="C" number={d.tiers.C.toLocaleString("en-US")} onClick={() => setTier("C")} />

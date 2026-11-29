@@ -8,7 +8,7 @@
  *   · Returns: prepare a period (taxable / non-taxable / tax from the invoices), mark it filed, pay it.
  * No GL math here.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -48,6 +48,7 @@ export function PerfumeSalesTaxPanel() {
   const returns = useQuery({ queryKey: ["scentsx", "sales-tax-returns", id], queryFn: () => listSalesTaxReturns(id), enabled: Boolean(id) });
   const [paying, setPaying] = useState<SalesTaxReturn | null>(null);
   const [busy, setBusy] = useState(false);
+  const monthsTableRef = useRef<HTMLDivElement>(null);
   const { pushToast } = useToast();
   const agency = agencies.data?.agencies[0] ?? null;
   const refresh = async () => { await Promise.all([liab.refetch(), agencies.refetch(), returns.refetch()]); };
@@ -86,14 +87,15 @@ export function PerfumeSalesTaxPanel() {
         {liab.isError ? <ListErrorState title={tr("scentsx.stx.error", "Couldn't load the sales tax")} status={0} message={(liab.error as Error)?.message} onRetry={() => void liab.refetch()} /> : (
           <>
             <div className="grid grid-cols-2 gap-[10px] md:grid-cols-6">
-              <KpiCard label={tr("scentsx.stx.opening", "Owed at the start")} number={money(L?.liability.opening_cents ?? 0)} disabled />
-              <KpiCard label={tr("scentsx.stx.collected", "Tax collected")} number={money(L?.liability.collected_cents ?? 0)} disabled />
-              <KpiCard label={tr("scentsx.stx.paid", "Tax paid")} number={money(L?.liability.paid_cents ?? 0)} disabled />
-              <KpiCard label={tr("scentsx.stx.owed", "Owed now")} number={money(L?.liability.closing_cents ?? 0)} disabled />
-              <KpiCard label={tr("scentsx.stx.taxable", "Taxable sales")} number={money(L?.sales.taxable_sales_cents ?? 0)} disabled />
-              <KpiCard label={tr("scentsx.stx.exempt", "Exempt sales")} number={money(L?.sales.exempt_sales_cents ?? 0)} disabled />
+              <KpiCard label={tr("scentsx.stx.opening", "Owed at the start")} number={money(L?.liability.opening_cents ?? 0)} to="/perfume?tab=gl" />
+              <KpiCard label={tr("scentsx.stx.collected", "Tax collected")} number={money(L?.liability.collected_cents ?? 0)} onClick={() => monthsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+              <KpiCard label={tr("scentsx.stx.paid", "Tax paid")} number={money(L?.liability.paid_cents ?? 0)} to="/perfume?tab=gl" />
+              <KpiCard label={tr("scentsx.stx.owed", "Owed now")} number={money(L?.liability.closing_cents ?? 0)} to="/perfume?tab=gl" />
+              <KpiCard label={tr("scentsx.stx.taxable", "Taxable sales")} number={money(L?.sales.taxable_sales_cents ?? 0)} onClick={() => monthsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+              <KpiCard label={tr("scentsx.stx.exempt", "Exempt sales")} number={money(L?.sales.exempt_sales_cents ?? 0)} onClick={() => monthsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
             </div>
             {L ? <div className="text-xs text-[#5B6B7F]" data-testid="scentsx-stx-account">{`${tr("scentsx.stx.from_books", "From the books")}: ${formatAccountDisplayLabel({ account_number: L.account.account_number, account_name: L.account.account_name })}${agency ? ` · ${tr("scentsx.stx.agency", "Agency")}: ${agency.name}` : ""}`}</div> : null}
+            <div ref={monthsTableRef} />
             {/* TABLE_DATE_OMIT: one row per month of sales — the month IS the row, not a dated event. */}
             <ParityTable<SalesTaxMonth> selectable
               cardTitle title={tr("scentsx.stx.by_month", "Sales by month")} rows={L?.sales.months ?? []} rowKey={(m) => m.month} loading={liab.isLoading || co.isLoading}
