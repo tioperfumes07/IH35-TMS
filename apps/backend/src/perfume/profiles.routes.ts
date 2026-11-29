@@ -5,7 +5,7 @@ import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { addPerson, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
-import { archivePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
+import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -113,6 +113,11 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = idsSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     return withCurrentUser(uid, (c) => archivePhoneContacts(c, uid, b.data.ids, b.data.reason));
+  });
+  // Owner 2026-11-28 19:48 CT: the same person entered twice in his phones → one phone contact (rule in phone-contacts.service.ts).
+  app.post("/api/v1/perfume/phone-contacts/merge-duplicates", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => mergeDuplicatePhoneContacts(c, uid));
   });
   app.post("/api/v1/perfume/phone-contacts/restore", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
