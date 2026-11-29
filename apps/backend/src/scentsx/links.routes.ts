@@ -49,6 +49,8 @@ function fail(reply: FastifyReply, e: unknown) {
   if (e instanceof ScentsxLinkInvalid) return reply.code(400).send({ error: "invalid", message: e.message });
   if (e instanceof ScentsxLinkNotFound) return reply.code(404).send({ error: "not_found" });
   if (e instanceof ScentsxVendorNotOnBooks) return reply.code(409).send({ error: "vendor_not_on_books", message: e.message, supplier_name: e.supplierName });
+  // Sales tax refused (store without a rate, duty-free, posted invoice …): a plain message, never a 500.
+  if (e instanceof ScentsxTaxRefused) return reply.code(409).send({ error: "tax_refused", message: e.message });
   throw e;
 }
 

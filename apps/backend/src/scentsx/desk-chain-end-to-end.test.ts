@@ -91,6 +91,8 @@ describeIntegration("ScentsX desk chain end to end (real Postgres, rolled back)"
     // ── Sites: one warehouse, one store (both ours) ──
     await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own) VALUES ('ZZWH', 'ZZ Warehouse', 990, true, 'warehouse', true),
       ('ZZST', 'ZZ Store', 991, true, 'store', true) ON CONFLICT (code) DO NOTHING`);
+    // The site's own sales tax (migration 202617520100): Texas, Laredo combined 8.25 % — every sale names its store's rate.
+    await db.query(`UPDATE perfume.locations SET state = 'TX', tax_jurisdiction = 'Laredo, TX (test)', sales_tax_rate_pct = 8.25 WHERE code = ANY ($1::text[])`, [['ZZWH', 'ZZST']]);
 
     // ── Parties: a vendor and a customer, each made a ScentsX party and screened ──
     await loadSanctionsList(db, u, fixtureFetcher);

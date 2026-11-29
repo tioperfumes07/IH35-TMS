@@ -24,16 +24,27 @@ export const salesTaxQuery = z.object({
 export class ScentsxSalesTaxNotMapped extends Error {}
 export class ScentsxTaxRefused extends Error {}
 
-/** 8.25% = the Texas combined cap (6.25% state + up to 2% local). The rate is fixed here, not read from a tax-code catalog: ScentsX has no catalogs.tax_codes rows on prod (measured 2026-11-29). */
-export const TX_RATE_BPS = 825; // basis points (÷10000 = 8.25%)
+/** The Laredo combined rate, used only by tests that name it; a sale always takes its STORE's rate (perfume.locations.sales_tax_rate_pct,
+ *  migration 202617520100 — owner 2026-11-29 17:14 CT "for every location the sales tax might be different"). */
+export const TX_RATE_BPS = 825;
+const pct = (bps: number) => `${Number((bps / 100).toFixed(4))}%`; // 825 → "8.25%", 737.5 → "7.375%"
 
 /**
  * "Add Texas sales tax" action — only valid on a ScentsX invoice that has no resale cert on file and
  * no existing tax line. Adds a 'tax' line at 8.25% of the invoice subtotal, which causes
  * recomputeInvoiceTotals to set tax_cents; the posting engine then posts tax_cents to 2100 (sales_tax_payable).
  */
-export async function addTexasSalesTax(c: Q, uid: string, invoiceId: string) {
+export async function addTexasSalesTax(c: Q, uid: string, invoiceId: string, rate?: { rate_bps: number; jurisdiction: string }) {
   const co = await scopeToScentsx(c);
+  // No rate given (the manual "Add sales tax" action): the rate of the store the invoice's sales order sold from — never a constant.
+  if (!rate) {
+    const loc = (await c.query<{ location_code: string | null }>(
+      `SELECT so.location_code FROM scentsx.document_links d JOIN perfume.sales_orders so ON so.id = d.sales_order_id
+        WHERE d.invoice_id = $1::uuid AND d.sales_order_id IS NOT NULL LIMIT 1`, [invoiceId])).rows[0]?.location_code ?? null;
+    const st = await storeTaxOf(c, loc);
+    if (st.duty_free) throw new ScentsxTaxRefused(`${st.name} is a duty-free store — no sales tax`);
+    rate = { rate_bps: st.rate_bps, jurisdiction: st.jurisdiction };
+  }
   const inv = await c.query<{ id: string; status: string; subtotal_cents: string; customer_id: string }>(
     `SELECT id::text, status, subtotal_cents::text, customer_id::text FROM accounting.invoices
       WHERE operating_company_id = $1::uuid AND id = $2::uuid`,
@@ -66,11 +77,11 @@ export async function addTexasSalesTax(c: Q, uid: string, invoiceId: string) {
   );
   const contactCompanyId = link.rows[0]?.contact_company_id ?? null;
   if (contactCompanyId && (await hasResaleCertificate(c, contactCompanyId)))
-    throw new ScentsxTaxRefused("Customer has a resale certificate on file — Texas sales tax does not apply");
+    throw new ScentsxTaxRefused("Customer has a resale certificate on file — sales tax does not apply");
   // 8.25% of the CURRENT subtotal (non-tax lines); round half-up.
   const subtotal = Number(row.subtotal_cents);
   if (subtotal <= 0) throw new ScentsxTaxRefused("Invoice subtotal is zero — nothing to tax");
-  const taxCents = Math.round(subtotal * TX_RATE_BPS / 10000);
+  const taxCents = Math.round(subtotal * rate.rate_bps / 10000);
   // The posting engine posts tax_cents from the invoice HEADER to sales_tax_payable (2100) — it
   // skips 'tax' lines entirely. The line's account_id must be a valid income account (assertExplicitIncomeAccount
   // enforces Income/OtherIncome). Use the revenue account from the invoice's first existing non-tax line.
@@ -93,14 +104,14 @@ export async function addTexasSalesTax(c: Q, uid: string, invoiceId: string) {
     operatingCompanyId: co,
     invoiceId,
     line_type: "tax",
-    description: "Texas sales tax 8.25%",
+    description: `Sales tax ${pct(rate.rate_bps)} — ${rate.jurisdiction}`.slice(0, 400),
     quantity: 1,
     unit_amount_cents: taxCents,
     account_id: lineAcct.rows[0].id,
   }, uid);
   if (!(result as { ok: boolean }).ok)
     throw new Error(`Failed to add tax line: ${(result as { error?: string }).error ?? "unknown"}`);
-  return { invoice_id: invoiceId, tax_cents: taxCents, rate: "8.25%", subtotal_cents: subtotal };
+  return { invoice_id: invoiceId, tax_cents: taxCents, rate: pct(rate.rate_bps), jurisdiction: rate.jurisdiction, subtotal_cents: subtotal };
 }
 
 export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) {
@@ -143,30 +154,68 @@ export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) 
 }
 
 
+/** A store's sales tax (perfume.locations, migration 202617520100): its state, jurisdiction, combined rate; duty-free = the site's kind
+ *  (airport / border duty free, Inventory › Sites). A sale from a
+ *  location without a rate is refused — the rate is set on Inventory › Sites with its source, never guessed. */
+export type StoreTax = { code: string; name: string; state: string | null; jurisdiction: string; rate_bps: number; duty_free: boolean };
+/** The location's tax facts without requiring a rate (null = no location given). */
+async function storeOf(c: Q, locationCode: string | null | undefined) {
+  if (!locationCode) return null;
+  const l = (await c.query<{ code: string; name: string; state: string | null; tax_jurisdiction: string | null; sales_tax_rate_bps: number | null; duty_free: boolean }>(
+    `SELECT code, name, state, tax_jurisdiction, (sales_tax_rate_pct * 100)::float8 AS sales_tax_rate_bps, (kind IN ('airport_duty_free', 'border_duty_free')) AS duty_free FROM perfume.locations WHERE code = $1`, [locationCode])).rows[0];
+  if (!l) throw new ScentsxTaxRefused(`Site ${locationCode} is not on file`);
+  return l;
+}
+export async function storeTaxOf(c: Q, locationCode: string | null | undefined): Promise<StoreTax> {
+  if (!locationCode) throw new ScentsxTaxRefused("This sale names no store / site — pick the store it is sold from");
+  const l = (await c.query<{ code: string; name: string; state: string | null; tax_jurisdiction: string | null; sales_tax_rate_bps: number | null; duty_free: boolean }>(
+    `SELECT code, name, state, tax_jurisdiction, (sales_tax_rate_pct * 100)::float8 AS sales_tax_rate_bps, (kind IN ('airport_duty_free', 'border_duty_free')) AS duty_free FROM perfume.locations WHERE code = $1`, [locationCode])).rows[0];
+  if (!l) throw new ScentsxTaxRefused(`Site ${locationCode} is not on file`);
+  if (l.duty_free) return { code: l.code, name: l.name, state: l.state, jurisdiction: l.tax_jurisdiction ?? l.name, rate_bps: 0, duty_free: true };
+  if (l.sales_tax_rate_bps == null) throw new ScentsxTaxRefused(`Set the sales tax rate for ${l.name} (${l.code}) on Inventory › Sites before selling from it`);
+  return { code: l.code, name: l.name, state: l.state, jurisdiction: l.tax_jurisdiction ?? l.name, rate_bps: l.sales_tax_rate_bps, duty_free: false };
+}
+
 /**
- * Owner 2026-11-29 14:59 CT: "For store retail sales the sales tax should be automatic. For every customer if they have to. Or sales tax id,
- * are from out of state or out of country automatically no sales tax." Decided per invoice, in this order (first that holds wins):
- *   export with proof on file → no tax · resale certificate on file → no tax · sales tax permit number on the customer's compliance
- *   profile → no tax · customer outside the US → no tax · customer in another state → no tax · otherwise (Texas, or no address on
- *   file — a store sale in Laredo is a Texas sale) → Texas sales tax 8.25%.
+ * Sales tax for one sale (owner 2026-11-29 14:59 + 17:14 CT), first rule that holds wins:
+ *   duty-free store → none · export with proof → none · resale certificate → none · sales tax ID on the customer's compliance profile → none ·
+ *   customer type "Duty free" → none · customer outside the US → none · customer in another state than the store → none ·
+ *   otherwise → the STORE's combined rate (perfume.locations), named with its jurisdiction.
  */
-export type TaxDecision = { taxable: boolean; reason: string };
+export type TaxDecision = { taxable: boolean; reason: string; rate_bps: number; jurisdiction: string | null; location_code: string | null };
 const US = new Set(["US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA", "EEUU", "EE.UU.", "ESTADOS UNIDOS"]);
-const TX = new Set(["TX", "TEXAS"]);
-export async function taxDecision(c: Q, contactCompanyId: string | null, opts: { exportProof: boolean }): Promise<TaxDecision> {
-  if (opts.exportProof) return { taxable: false, reason: "Export proof on file — goods left the US, no Texas sales tax" };
-  if (!contactCompanyId) return { taxable: true, reason: "Texas store sale — Texas sales tax 8.25%" };
-  if (await hasResaleCertificate(c, contactCompanyId)) return { taxable: false, reason: "Resale certificate on file — no Texas sales tax" };
+const STATE_NAMES: Record<string, string> = { ALABAMA: "AL", ALASKA: "AK", ARIZONA: "AZ", ARKANSAS: "AR", CALIFORNIA: "CA", COLORADO: "CO", CONNECTICUT: "CT",
+  DELAWARE: "DE", "DISTRICT OF COLUMBIA": "DC", FLORIDA: "FL", GEORGIA: "GA", HAWAII: "HI", IDAHO: "ID", ILLINOIS: "IL", INDIANA: "IN", IOWA: "IA", KANSAS: "KS",
+  KENTUCKY: "KY", LOUISIANA: "LA", MAINE: "ME", MARYLAND: "MD", MASSACHUSETTS: "MA", MICHIGAN: "MI", MINNESOTA: "MN", MISSISSIPPI: "MS", MISSOURI: "MO",
+  MONTANA: "MT", NEBRASKA: "NE", NEVADA: "NV", "NEW HAMPSHIRE": "NH", "NEW JERSEY": "NJ", "NEW MEXICO": "NM", "NEW YORK": "NY", "NORTH CAROLINA": "NC",
+  "NORTH DAKOTA": "ND", OHIO: "OH", OKLAHOMA: "OK", OREGON: "OR", PENNSYLVANIA: "PA", "RHODE ISLAND": "RI", "SOUTH CAROLINA": "SC", "SOUTH DAKOTA": "SD",
+  TENNESSEE: "TN", TEXAS: "TX", UTAH: "UT", VERMONT: "VT", VIRGINIA: "VA", WASHINGTON: "WA", "WEST VIRGINIA": "WV", WISCONSIN: "WI", WYOMING: "WY" };
+const stateCode = (v: string) => { const x = v.trim().toUpperCase().replace(/\./g, ""); return /^[A-Z]{2}$/.test(x) ? x : STATE_NAMES[x] ?? x; };
+export async function taxDecision(c: Q, contactCompanyId: string | null, opts: { exportProof: boolean; locationCode?: string | null }): Promise<TaxDecision> {
+  const loc = await storeOf(c, opts.locationCode);
+  const none = (reason: string): TaxDecision => ({ taxable: false, reason, rate_bps: 0, jurisdiction: loc?.tax_jurisdiction ?? loc?.name ?? null, location_code: loc?.code ?? null });
+  if (loc?.duty_free) return none(`${loc.name} is a duty-free store — no sales tax`);
+  if (opts.exportProof) return none("Export proof on file — goods left the US, no sales tax");
+  // Taxed: the store's own rate is required (Inventory › Sites) — never a constant.
+  const taxed = async (reason: string): Promise<TaxDecision> => {
+    const st = await storeTaxOf(c, opts.locationCode);
+    return { taxable: true, reason: `${reason} — sales tax ${pct(st.rate_bps)} (${st.jurisdiction})`, rate_bps: st.rate_bps, jurisdiction: st.jurisdiction, location_code: st.code };
+  };
+  if (!contactCompanyId) return taxed(`Walk-in sale${loc ? ` at ${loc.name}` : ""}`);
+  if (await hasResaleCertificate(c, contactCompanyId)) return none("Resale certificate on file — no sales tax");
   const k = (await c.query<{ permit: string | null; permit_state: string | null; country: string | null; state: string | null }>(
     `SELECT sales_tax_permit_number AS permit, sales_tax_permit_state AS permit_state, country, state_region AS state
        FROM scentsx.party_kyc WHERE contact_company_id = $1::uuid AND voided_at IS NULL ORDER BY updated_at DESC NULLS LAST LIMIT 1`,
     [contactCompanyId])).rows[0];
-  if (k?.permit?.trim()) return { taxable: false, reason: `Sales tax ID on file (${k.permit_state ?? ""} ${k.permit}) — no Texas sales tax` };
-  const co = (await c.query<{ country: string | null; state: string | null }>(
-    `SELECT country, state FROM perfume.contact_companies WHERE id = $1::uuid`, [contactCompanyId])).rows[0];
+  if (k?.permit?.trim()) return none(`Sales tax ID on file (${k.permit_state ?? ""} ${k.permit}) — no sales tax`);
+  const co = (await c.query<{ country: string | null; state: string | null; customer_type: string | null }>(
+    `SELECT country, state, customer_type FROM perfume.contact_companies WHERE id = $1::uuid`, [contactCompanyId])).rows[0];
+  if (/duty[ -]?free/i.test(co?.customer_type ?? "")) return none(`Duty-free customer (${co!.customer_type}) — no sales tax`);
   const country = (k?.country ?? co?.country ?? "").trim().toUpperCase();
-  const state = (k?.state ?? co?.state ?? "").trim().toUpperCase();
-  if (country && !US.has(country)) return { taxable: false, reason: `Customer is out of the country (${country}) — no Texas sales tax` };
-  if (state && !TX.has(state)) return { taxable: false, reason: `Customer is out of state (${state}) — no Texas sales tax` };
-  return { taxable: true, reason: state ? "Texas customer — Texas sales tax 8.25%" : "No out-of-state / out-of-country address on file — Texas sales tax 8.25%" };
+  const state = stateCode(k?.state ?? co?.state ?? "");
+  if (country && !US.has(country)) return none(`Customer is out of the country (${country}) — no sales tax`);
+  // Out of state = a state other than the store's. A store without its state on file cannot decide this — it falls to the taxed path,
+  // which refuses until the store's tax (state + rate) is set on Inventory › Sites. Never a guessed state.
+  if (state && loc?.state && state !== loc.state) return none(`Customer is out of state (${state}; the store is in ${loc.state}) — no sales tax`);
+  return taxed(state ? `${state} customer` : "No out-of-state / out-of-country address on file");
 }

@@ -33,6 +33,8 @@ describeIntegration("ScentsX receivables (real Postgres, rolled back)", () => {
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
+    // A sale is sourced from a store (owner 17:14 — the rate is per location): a Texas test site at Laredo's combined 8.25 %.
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own, state, tax_jurisdiction, sales_tax_rate_pct) VALUES ('TX-TEST', 'TX test store', 979, true, 'store', true, 'TX', 'Laredo, TX (test)', 8.25) ON CONFLICT (code) DO UPDATE SET state = 'TX', sales_tax_rate_pct = 8.25`);
   });
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
@@ -51,7 +53,7 @@ describeIntegration("ScentsX receivables (real Postgres, rolled back)", () => {
     const today = (await db.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text d`)).rows[0]!.d;
     // Three orders → three invoices: $100 today, $200 45 days ago, $300 120 days ago; a fourth stays a draft.
     const mk = async (cents: number, ageDays: number | null) => {
-      const so = await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'AR test buyer') RETURNING id::text`, [co.rows[0]!.id]);
+      const so = await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name, location_code) VALUES ($1::uuid, 'AR test buyer', 'TX-TEST') RETURNING id::text`, [co.rows[0]!.id]);
       await db.query(`INSERT INTO perfume.sales_order_lines (order_id, line_no, item_id, description, qty, qty_shipped, unit_price_cents, cost_cents) VALUES ($1::uuid, 1, $2::uuid, 'AR EDP 100ml', 1, 1, $3, 100)`,
         [so.rows[0]!.id, item.rows[0]!.id, cents]);
       const inv = await invoiceSalesOrder(db, u, so.rows[0]!.id);

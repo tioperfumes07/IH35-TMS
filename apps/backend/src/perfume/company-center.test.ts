@@ -22,6 +22,8 @@ describeIntegration("company center (real Postgres, rolled back)", () => {
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
+    // A sale is sourced from a store (owner 17:14 — the rate is per location): a Texas test site at Laredo's combined 8.25 %.
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own, state, tax_jurisdiction, sales_tax_rate_pct) VALUES ('TX-TEST', 'TX test store', 979, true, 'store', true, 'TX', 'Laredo, TX (test)', 8.25) ON CONFLICT (code) DO UPDATE SET state = 'TX', sales_tax_rate_pct = 8.25`);
   });
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
@@ -32,7 +34,7 @@ describeIntegration("company center (real Postgres, rolled back)", () => {
     const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Center Co', 'test', 'both') RETURNING id::text`)).rows[0]!.id;
     const q = (await db.query<{ id: string }>(`INSERT INTO perfume.quotes (company_id, customer_name) VALUES ($1::uuid, 'ZZ Center Co') RETURNING id::text`, [co])).rows[0]!.id;
     await db.query(`INSERT INTO perfume.quote_lines (quote_id, line_no, description, qty, unit_price_cents) VALUES ($1::uuid, 1, 'ZZ EDP', 2, 1500)`, [q]);
-    const so = (await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'ZZ Center Co') RETURNING id::text`, [co])).rows[0]!.id;
+    const so = (await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name, location_code) VALUES ($1::uuid, 'ZZ Center Co', 'TX-TEST') RETURNING id::text`, [co])).rows[0]!.id;
     await db.query(`INSERT INTO perfume.sales_order_lines (order_id, line_no, description, qty, qty_shipped, unit_price_cents) VALUES ($1::uuid, 1, 'ZZ EDP', 4, 4, 2500)`, [so]);
     const cust = (await db.query<{ id: string }>(
       `INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data) VALUES ('ZZ Center Co', scentsx.company_id(), false) RETURNING id::text`)).rows[0]!.id;
@@ -47,7 +49,7 @@ describeIntegration("company center (real Postgres, rolled back)", () => {
     const by = Object.fromEntries(c1.transactions.map((t) => [t.type, t]));
     expect(by["Quote"]).toMatchObject({ id: q, tab: "quotes", amount_cents: 3000 });
     expect(by["Sales order"]).toMatchObject({ id: so, tab: "orders", amount_cents: 10000 });
-    expect(by["Invoice"]).toMatchObject({ id: inv.invoice_id, path: `/accounting/invoices/${inv.invoice_id}`, amount_cents: 10000 });
+    expect(by["Invoice"]).toMatchObject({ id: inv.invoice_id, path: `/accounting/invoices/${inv.invoice_id}`, amount_cents: 10825 }); // $100.00 + Texas sales tax 8.25 % at the TX test store (no out-of-state address on file)
     expect(by["Purchase order"]).toMatchObject({ id: po, tab: "purchases" });
     expect(c1.customer_ids).toEqual([cust]);
     // A draft invoice is not on the books' aging yet: the open balance is the aging's, never a sum made here.

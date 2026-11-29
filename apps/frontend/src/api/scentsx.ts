@@ -385,3 +385,13 @@ export const postStoreSale = (b: {
   contact_company_id?: string | null;
   walk_in_name?: string | null;
 }) => apiRequest<{ ok: true; result: StoreSaleResult }>("/api/v1/scentsx/store-sale", { method: "POST", body: b });
+
+/** The store price of an item (customer's price level, else the Retail level — never the supplier cost). null = no cost on file. */
+export const getStoreSalePrice = (itemId: string, qty: number, companyId?: string | null) =>
+  apiRequest<{ price: { cents: number; level: string } | null }>(
+    `/api/v1/scentsx/store-sale/price?item_id=${encodeURIComponent(itemId)}&qty=${qty}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}`);
+/** The sales tax the invoice will charge at this store for this customer (the same taxDecision the invoice engine runs). */
+export interface StoreSaleTax { taxable: boolean; reason: string; rate_bps: number; jurisdiction: string | null; location_code: string | null }
+export const getStoreSaleTax = (locationCode: string, companyId?: string | null) =>
+  apiRequest<{ tax: StoreSaleTax }>(
+    `/api/v1/scentsx/store-sale/tax?location_code=${encodeURIComponent(locationCode)}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}`);

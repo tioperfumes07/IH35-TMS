@@ -106,6 +106,7 @@ async function insertMove(c: pg.PoolClient, uid: string | null, kind: MoveKind, 
 export async function listSites(c: pg.PoolClient) {
   return (await c.query(
     `SELECT l.code, l.name, l.kind, l.own, l.active, l.address, l.sort_order,
+            l.state, l.tax_jurisdiction, l.sales_tax_rate_pct::text AS sales_tax_rate_pct, l.tax_rate_source, l.tax_rate_verified_on::text AS tax_rate_verified_on,
             coalesce(sum(s.qty), 0)::int AS units, count(s.item_id) FILTER (WHERE s.qty > 0)::int AS items,
             coalesce((SELECT sum(lt.qty_left * lt.unit_cost_cents) FROM perfume.inventory_lots lt WHERE lt.location_code = l.code), 0)::bigint AS fifo_value_cents
        FROM perfume.locations l LEFT JOIN perfume.item_stock s ON s.location_code = l.code
@@ -115,17 +116,36 @@ export async function listSites(c: pg.PoolClient) {
 export const siteSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(), kind: z.enum(["warehouse", "store", "consignment", "quarantine", "airport_duty_free", "border_duty_free"]).nullable().optional(),
   own: z.boolean().optional(), active: z.boolean().optional(), address: z.string().trim().max(500).nullable().optional(),
+  // The site's own sales tax (owner 2026-11-29 17:14 CT; migration 202617520100). A rate is never typed bare: it carries its source and date.
+  state: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(),
+  tax_jurisdiction: z.string().trim().min(1).max(200).nullable().optional(),
+  sales_tax_rate_pct: z.number().min(0).max(20).multipleOf(0.0001).nullable().optional(),
+  tax_rate_source: z.string().trim().min(1).max(500).nullable().optional(),
+  tax_rate_verified_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 export async function updateSite(c: pg.PoolClient, uid: string, code: string, x: z.infer<typeof siteSchema>) {
   if (code === "TRANSIT") throw new InvInvalid("In transit is the system's own site.");
-  const b = (await c.query(`SELECT * FROM perfume.locations WHERE code = $1`, [code])).rows[0];
+  // Dates and the rate come back as text — never a JS Date (its String() is not a date Postgres reads).
+  const b = (await c.query(`SELECT *, tax_rate_verified_on::text AS verified_text, sales_tax_rate_pct::text AS rate_text FROM perfume.locations WHERE code = $1`, [code])).rows[0];
   if (!b) throw new InvNotFound();
   if ((x.own === false || x.active === false) && (await c.query(`SELECT 1 FROM perfume.item_stock WHERE location_code = $1 AND qty > 0`, [code])).rowCount) {
     throw new InvInvalid("This site still holds stock — move or count it out first.");
   }
   const keep = <T>(v: T | undefined, old: T) => (v !== undefined ? v : old);
-  await c.query(`UPDATE perfume.locations SET name = $2, kind = $3, own = $4, active = $5, address = $6, updated_by = $7, updated_at = now() WHERE code = $1`,
-    [code, x.name ?? b.name, keep(x.kind, b.kind), keep(x.own, b.own), keep(x.active, b.active), keep(x.address, b.address), uid]);
+  const rate = keep(x.sales_tax_rate_pct, b.rate_text == null ? null : Number(b.rate_text));
+  const source = keep(x.tax_rate_source, b.tax_rate_source);
+  const verified = keep(x.tax_rate_verified_on, (b.verified_text as string | null) ?? null);
+  const state = keep(x.state, b.state);
+  const kind = keep(x.kind, b.kind);
+  const dutyFree = kind === "airport_duty_free" || kind === "border_duty_free";
+  // A taxed site's rate is a fact from the tax authority: it needs its state, source and verified date (never a guessed number).
+  if (rate != null && !dutyFree && (!state || !source || !verified)) {
+    throw new InvInvalid("A sales tax rate needs the site's state, the source it was taken from and the date it was verified.");
+  }
+  await c.query(`UPDATE perfume.locations SET name = $2, kind = $3, own = $4, active = $5, address = $6, updated_by = $7, updated_at = now(),
+                   state = $8, tax_jurisdiction = $9, sales_tax_rate_pct = $10, tax_rate_source = $11, tax_rate_verified_on = $12::date WHERE code = $1`,
+    [code, x.name ?? b.name, kind, keep(x.own, b.own), keep(x.active, b.active), keep(x.address, b.address), uid,
+     state, keep(x.tax_jurisdiction, b.tax_jurisdiction), rate, source, verified]);
 }
 
 /** On hand per item per site with FIFO value and moving average. */

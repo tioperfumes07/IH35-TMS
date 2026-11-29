@@ -35,6 +35,8 @@ describeIntegration("ScentsX sales returns (real Postgres, rolled back)", () => 
 
   it("credit memo to 4800 + restock at shipped cost; caps at what was billed; paid invoice → customer credit; draft refused", async () => {
     await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own) VALUES ('ZZRT', 'ZZ RT', 996, true, 'warehouse', true) ON CONFLICT (code) DO NOTHING`);
+    // The site's own sales tax (migration 202617520100): Texas, Laredo combined 8.25 % — every sale names its store's rate.
+    await db.query(`UPDATE perfume.locations SET state = 'TX', tax_jurisdiction = 'Laredo, TX (test)', sales_tax_rate_pct = 8.25 WHERE code = ANY ($1::text[])`, [['ZZRT']]);
     const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Return test buyer', 'test', 'OK', 'US') RETURNING id::text`);
     const item = (await db.query<{ id: string }>(
       `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ('RT-TEST-1', 'Test Brand', 'RT EDP', 'RT EDP 100ml', 'rt-edp-100-test', 'rt-edp-test') RETURNING id::text`)).rows[0]!.id;

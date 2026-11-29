@@ -33,6 +33,8 @@ describe("OFAC screening (real Postgres, rolled back)", () => {
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
+    // A sale is sourced from a store (owner 17:14 — the rate is per location): a Texas test site at Laredo's combined 8.25 %.
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own, state, tax_jurisdiction, sales_tax_rate_pct) VALUES ('TX-TEST', 'TX test store', 979, true, 'store', true, 'TX', 'Laredo, TX (test)', 8.25) ON CONFLICT (code) DO UPDATE SET state = 'TX', sales_tax_rate_pct = 8.25`);
   });
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
@@ -78,7 +80,7 @@ describe("OFAC screening (real Postgres, rolled back)", () => {
     await db.query("ROLLBACK TO SAVEPOINT t");
 
     const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Export test buyer', 'test') RETURNING id::text`);
-    const so = await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'Export test buyer') RETURNING id::text`, [co.rows[0]!.id]);
+    const so = await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name, location_code) VALUES ($1::uuid, 'Export test buyer', 'TX-TEST') RETURNING id::text`, [co.rows[0]!.id]);
     expect(await hasExportProof(db, so.rows[0]!.id)).toBe(false);
     const f = await db.query<{ id: string }>(
       `INSERT INTO docs.files (operating_company_id, original_filename, mime_type, size_bytes, r2_key, uploader_user_id)

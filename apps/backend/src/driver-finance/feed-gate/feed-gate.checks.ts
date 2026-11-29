@@ -239,9 +239,12 @@ const INVOICE_CHECKS: FeedCheckDef[] = [
       SELECT 'accounting.invoices', i.id, 'Invoice ' || i.display_id, EXISTS (SELECT 1 FROM accounting.invoice_lines il WHERE il.invoice_id = i.id AND il.soft_deleted_at IS NULL),
              CASE WHEN NOT EXISTS (SELECT 1 FROM accounting.invoice_lines il WHERE il.invoice_id = i.id AND il.soft_deleted_at IS NULL) THEN 'invoice has no live line' END,
              '/accounting/invoices/' || i.id::text, '{}'::jsonb FROM accounting.invoices i WHERE i.operating_company_id = $1::uuid AND i.id = $2::uuid` },
+  // Owner 2026-11-29 17:14 CT (trucking never charges sales tax; ScentsX does): tax lines ARE the header tax — recomputeInvoiceTotals
+  // (accounting/db-scope.ts) sets tax_cents = Σ line_type 'tax' and total = Σ other lines + tax — so the lines summed here exclude tax lines.
+  // Counting them too doubled the tax and refused every taxed invoice. Behavior-neutral for trucking: 0 tax lines in any company on prod.
   { key: "invoice.total_equals_lines", group: "controls", sql: `
-      SELECT 'accounting.invoices', i.id, 'Invoice ' || i.display_id, i.total_cents = coalesce((SELECT sum(il.line_total_cents) FROM accounting.invoice_lines il WHERE il.invoice_id = i.id AND il.soft_deleted_at IS NULL), 0) + coalesce(i.tax_cents, 0),
-             CASE WHEN i.total_cents <> coalesce((SELECT sum(il.line_total_cents) FROM accounting.invoice_lines il WHERE il.invoice_id = i.id AND il.soft_deleted_at IS NULL), 0) + coalesce(i.tax_cents, 0) THEN 'header total ' || i.total_cents || 'c ≠ Σ lines + tax' END,
+      SELECT 'accounting.invoices', i.id, 'Invoice ' || i.display_id, i.total_cents = coalesce((SELECT sum(il.line_total_cents) FROM accounting.invoice_lines il WHERE il.invoice_id = i.id AND il.soft_deleted_at IS NULL AND il.line_type <> 'tax'), 0) + coalesce(i.tax_cents, 0),
+             CASE WHEN i.total_cents <> coalesce((SELECT sum(il.line_total_cents) FROM accounting.invoice_lines il WHERE il.invoice_id = i.id AND il.soft_deleted_at IS NULL AND il.line_type <> 'tax'), 0) + coalesce(i.tax_cents, 0) THEN 'header total ' || i.total_cents || 'c ≠ Σ lines + tax' END,
              '/accounting/invoices/' || i.id::text, jsonb_build_object('total_cents', i.total_cents, 'tax_cents', i.tax_cents)
         FROM accounting.invoices i WHERE i.operating_company_id = $1::uuid AND i.id = $2::uuid` },
   ...loadChecks(INVOICE_LOAD).filter((d) => !d.key.startsWith("invoice.")),

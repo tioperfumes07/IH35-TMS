@@ -34,13 +34,15 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "catalogs", label: "Catalogs", Icon: BookOpen, tabs: ["catalogshome", "catalogs"] },
   // Owner 2026-11-26 18:13 CT: "we need quotations, and then historoy for quotations"; 19:12 CT: "sales order and purchase ordres
   // should already be created, i need my complete customer and vendors profile".
-  { id: "sales", label: "Sales", Icon: FileText, tabs: ["saleshome", "quotes", "orders", "shipments", "levels", "pricelists"] },
-  { id: "purchasing", label: "Purchasing", Icon: ShoppingCart, tabs: ["purchasinghome", "purchases", "receiving"] },
+  { id: "sales", label: "Sales", Icon: FileText, tabs: ["saleshome", "storesale", "quotes", "orders", "shipments", "levels", "pricelists"] },
+  { id: "purchasing", label: "Purchasing", Icon: ShoppingCart, tabs: ["purchasinghome", "purchases"] },
   // Owner 2026-11-26 22:51 CT: "THE ITEM FILE FOR EACH ITEM … SO WE CAN EDIT … AND THE LINKAGE SCREEN THAT SHOWS THE ITEM UPC AND
   // LINKED TO AND DESCRIPTIONS TO ALL LINKED".
   { id: "items", label: "Items", Icon: Barcode, tabs: ["itemshome", "itemfile", "stocklink", "linkage", "items", "families", "nobrand", "missingdata"] },
   // Owner 2026-11-26 20:21 CT: "multiple inventories warehouses retail locations" — the ScentsX stock ledger.
-  { id: "inventory", label: "Inventory", Icon: Boxes, tabs: ["invhome", "stock", "reorder", "moves", "transfers", "counts", "writeoffs", "valuation", "sites"] },
+  // Owner 2026-11-29 17:14 CT: "receive inventory should be in inventory module" — receiving (against a PO or straight off the vendor's
+  // invoice) lives with the stock it brings in.
+  { id: "inventory", label: "Inventory", Icon: Boxes, tabs: ["invhome", "receiving", "stock", "reorder", "moves", "transfers", "counts", "writeoffs", "valuation", "sites"] },
   // LEAD ROUND L.20 (owner 2026-11-27 13:50 CT "bring what we need from CONTROL"): CONTROL's inquiry screens and reports.
   // L.40 CC-2: "reportshub" is the grouped-by-type Reports Hub; individual tabs kept for direct URL access.
   { id: "reports", label: "Inquiry & reports", Icon: FileSearch, tabs: ["reportshub", "iteminquiry", "salesinquiry", "pricebook", "invstatus", "famreport", "vendortiers"] },
