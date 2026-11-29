@@ -11,7 +11,7 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { listPerfumeCatalogs, updatePerfumeCompanyDetails } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
-import { CompanyFields, type CompanyFormValues } from "./PerfumeCompanyForm";
+import { CompanyFields, SOCIAL_FIELDS, type CompanyFormValues, type SocialKey } from "./PerfumeCompanyForm";
 
 type Co = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -38,6 +38,7 @@ function EditModal({ id, co, onClose, onSaved }: { id: string; co: Co; onClose: 
     country: s(co["country"]), notes: s(co["notes"]),
     relationships: first(co["relationships"], co["main_category"]), business_types: first(co["business_types"], co["segment"]),
     categories: arr(co["categories"]), review_tags: arr(co["review_tags"]),
+    ...(Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, s(co[f.key])])) as Record<SocialKey, string>),
   });
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -45,7 +46,8 @@ function EditModal({ id, co, onClose, onSaved }: { id: string; co: Co; onClose: 
     try {
       const t = (x: string) => x.trim() || null;
       const r = await updatePerfumeCompanyDetails(id, { phone: t(v.phone), website: t(v.website), address: t(v.address), city: t(v.city), state: t(v.state), zip: t(v.zip),
-        country: t(v.country), notes: t(v.notes), relationships: v.relationships, business_types: v.business_types, categories: v.categories, review_tags: v.review_tags });
+        country: t(v.country), notes: t(v.notes), relationships: v.relationships, business_types: v.business_types, categories: v.categories, review_tags: v.review_tags,
+        ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, t(v[f.key])])) });
       pushToast(r.changed ? `${r.changed} field(s) saved — in the company's history` : "Nothing changed", r.changed ? "success" : "info");
       onSaved(); onClose();
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }

@@ -15,6 +15,8 @@ const txt = (max: number) => z.string().trim().max(max).nullable().optional().tr
 export const companyDetailsSchema = z.object({
   phone: txt(60), website: txt(300), domain: txt(200), address: txt(300), city: txt(120), state: txt(120), zip: txt(20), country: txt(60),
   notes: txt(5000), segment: txt(200), main_category: txt(200),
+  // Owner 2026-11-28 19:28 CT: Facebook, LinkedIn … on the customer / vendor profile (migration 202617380100).
+  linkedin: txt(300), facebook: txt(300), instagram: txt(300), tiktok: txt(300), x_handle: txt(300), whatsapp: txt(60), youtube: txt(300),
   categories: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   review_tags: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   // Owner 2026-11-28 14:58 CT (migration 202617330100): Relationship and Business type take several values; the first is the primary
@@ -32,7 +34,8 @@ const LIST_KIND: Record<string, string> = { segment: "segment", main_category: "
 
 export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: string, x: CompanyDetails) {
   const cur = (await c.query<Record<string, unknown>>(
-    `SELECT phone, website, domain, address, city, state, zip, country, notes, segment, main_category, categories, review_tags, relationships, business_types
+    `SELECT phone, website, domain, address, city, state, zip, country, notes, segment, main_category, categories, review_tags, relationships, business_types,
+            linkedin, facebook, instagram, tiktok, x_handle, whatsapp, youtube
        FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [id])).rows[0];
   if (!cur) throw new CompanyDetailsError("not_found", "Company not found.");
   // Every list value must be a live value of its own list (no free text sneaking a new category in).

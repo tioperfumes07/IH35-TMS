@@ -13,7 +13,7 @@
  * Read from the one company record (GET /api/v1/perfume/contacts/:id); edits go through PerfumeCompanyEdit (the one writer).
  */
 import { PerfumeCompanyBrandsTab } from "./PerfumeCompanyBrandsTab";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -28,6 +28,7 @@ import { PerfumeCompanyLocations } from "./PerfumeDuplicatesCard";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { ScentsxCustomerLink } from "./ScentsxCustomerLink";
 import { PersonDrawer, RemovePersonModal, RenameCompanyButton, type EditablePerson } from "./PerfumeCompanyPeople";
+import { SOCIAL_FIELDS, socialHref } from "./PerfumeCompanyForm";
 
 const DASH = "—";
 const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
@@ -145,6 +146,10 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
               {field("Main phone", mainPhone)}
               {field("Other phones", otherPhones.length ? otherPhones.join(" · ") : null)}
               {field("Website", website)}
+              {SOCIAL_FIELDS.map((f) => {
+                const raw = s(f.key);
+                return <Fragment key={f.key}>{field(f.label, raw ? <a className="underline" href={socialHref(f.key, raw)} target="_blank" rel="noreferrer" data-testid={`perfume-profile-${f.key}`}>{raw}</a> : null)}</Fragment>;
+              })}
               {field("Customer type", s("customer_type"))}
               {field("Vendor type", s("vendor_type"))}
               {field("Relationship", s("relationships") ?? s("main_category"))}

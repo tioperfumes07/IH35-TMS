@@ -42,4 +42,17 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company details (real Po
       .toEqual({ relationships: ["Zqm Supplier", "Zqm Customer"], main_category: "Zqm Supplier", business_types: ["Zqm Wholesale", "Zqm Retail"], segment: "Zqm Wholesale" });
     await expect(u({ business_types: ["Zqm Retail", "Not A Business Type"] })).rejects.toThrow(/not in the Business types list/);
   });
+
+  it("owner 19:28 CT: Facebook, Instagram, LinkedIn, TikTok, X, WhatsApp, YouTube saved with the history row; blank clears", async () => {
+    const id = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Zqs Co', 'test') RETURNING id::text`)).rows[0]!.id;
+    const u = (x: unknown) => updateCompanyDetails(db as unknown as pg.PoolClient, TEST_OWNER_USER_ID, id, companyDetailsSchema.parse(x));
+    const links = { facebook: "facebook.com/zqsco", instagram: "@zqsco", linkedin: "linkedin.com/company/zqsco", tiktok: "@zqsco", x_handle: "@zqsco",
+      whatsapp: "+1 956 555 0100", youtube: "youtube.com/@zqsco" };
+    expect(await u(links)).toEqual({ changed: 7 });
+    expect((await db.query(`SELECT facebook, instagram, linkedin, tiktok, x_handle, whatsapp, youtube FROM perfume.contact_companies WHERE id = $1::uuid`, [id])).rows[0]).toEqual(links);
+    const ev = (await db.query(`SELECT detail FROM perfume.lead_events WHERE entity_id = $1::uuid AND action = 'details_edited'`, [id])).rows;
+    expect(ev[0].detail.facebook).toEqual({ from: null, to: "facebook.com/zqsco" });
+    expect(await u({ tiktok: "" })).toEqual({ changed: 1 });
+    expect((await db.query(`SELECT tiktok FROM perfume.contact_companies WHERE id = $1::uuid`, [id])).rows[0]).toEqual({ tiktok: null });
+  });
 });

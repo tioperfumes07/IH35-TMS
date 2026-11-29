@@ -15,9 +15,37 @@ import { ctl } from "./perfumeDocParts";
 export type CompanyFormValues = {
   phone: string; website: string; address: string; city: string; state: string; zip: string; country: string; notes: string;
   relationships: string[]; business_types: string[]; categories: string[]; review_tags: string[];
-};
+} & Record<SocialKey, string>;
+
+/** Owner 2026-11-28 19:28 CT: "in customer and vendor profiles we need to have for facebook profiles, linkedin profiles etc."
+ *  (migration 202617380100). One list drives the form, the profile and the save. */
+export const SOCIAL_FIELDS = [
+  { key: "facebook", label: "Facebook", placeholder: "facebook.com/…" }, { key: "instagram", label: "Instagram", placeholder: "@handle or URL" },
+  { key: "linkedin", label: "LinkedIn", placeholder: "linkedin.com/company/…" }, { key: "tiktok", label: "TikTok", placeholder: "@handle or URL" },
+  { key: "x_handle", label: "X (Twitter)", placeholder: "@handle or URL" }, { key: "whatsapp", label: "WhatsApp", placeholder: "+1 956 … or wa.me/…" },
+  { key: "youtube", label: "YouTube", placeholder: "youtube.com/@…" },
+] as const;
+export type SocialKey = (typeof SOCIAL_FIELDS)[number]["key"];
+const EMPTY_SOCIAL = Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, ""])) as Record<SocialKey, string>;
+
+/** A link that opens the profile: full URLs as they are, @handles and bare names on the network's site, WhatsApp numbers on wa.me. */
+export function socialHref(key: SocialKey, raw: string): string {
+  const v = raw.trim();
+  if (/^https?:\/\//i.test(v)) return v;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}\//i.test(v)) return `https://${v}`;
+  const h = v.replace(/^@/, "");
+  switch (key) {
+    case "facebook": return `https://www.facebook.com/${h}`;
+    case "instagram": return `https://www.instagram.com/${h}`;
+    case "linkedin": return `https://www.linkedin.com/company/${h}`;
+    case "tiktok": return `https://www.tiktok.com/@${h}`;
+    case "x_handle": return `https://x.com/${h}`;
+    case "whatsapp": return `https://wa.me/${v.replace(/\D/g, "")}`;
+    case "youtube": return `https://www.youtube.com/@${h}`;
+  }
+}
 export const EMPTY_COMPANY_FORM: CompanyFormValues = { phone: "", website: "", address: "", city: "", state: "", zip: "", country: "", notes: "",
-  relationships: [], business_types: [], categories: [], review_tags: [] };
+  relationships: [], business_types: [], categories: [], review_tags: [], ...EMPTY_SOCIAL };
 
 export type ContactRow = { name: string; title: string; email: string; phone: string };
 export const EMPTY_CONTACT: ContactRow = { name: "", title: "", email: "", phone: "" };
@@ -64,6 +92,16 @@ export function CompanyFields({ v, set, lists, showTags = true, testPrefix }: {
       <div className="grid grid-cols-12 gap-2">
         <Field label="Main phone" span="col-span-12 md:col-span-4">{text("phone", 60, { autoComplete: "tel", inputMode: "tel" })}</Field>
         <Field label="Website" span="col-span-12 md:col-span-8">{text("website", 300, { inputMode: "url" })}</Field>
+      </div>
+      <div className="text-card-title">Web & social</div>
+      <div className="grid grid-cols-12 gap-2" data-testid={`${testPrefix}-social-grid`}>
+        {SOCIAL_FIELDS.map((f) => (
+          <Field key={f.key} label={f.label} span="col-span-12 md:col-span-6">
+            <input className={`${ctl} w-full`} value={v[f.key]} maxLength={f.key === "whatsapp" ? 60 : 300} placeholder={f.placeholder}
+              onChange={(e) => set({ ...v, [f.key]: e.target.value })} aria-label={f.label} inputMode={f.key === "whatsapp" ? "tel" : "url"}
+              data-testid={`${testPrefix}-${f.key}`} />
+          </Field>
+        ))}
       </div>
       <div className="text-card-title">Address</div>
       <div className="grid grid-cols-12 gap-2" data-testid={`${testPrefix}-address-grid`}>
