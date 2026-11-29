@@ -1,6 +1,8 @@
 /**
- * ScentsX store sale routes — L.62.1 (owner 2026-11-29).
+ * ScentsX store sale routes — L.62.1 + L.64.1 (owner 2026-11-29).
  * POST /api/v1/scentsx/store-sale — POS register sale: one atomic chain.
+ * GET  /api/v1/scentsx/store-sale/price — preview item price for customer + location.
+ * GET  /api/v1/scentsx/store-sale/tax — preview tax decision for location + customer.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireAuth } from "../auth/session-middleware.js";
