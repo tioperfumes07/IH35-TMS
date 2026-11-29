@@ -15,6 +15,11 @@
 | action (NOT a create) | 322 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
 | **TOTAL POST endpoints** | 1194 | |
+| **create** (collection POST) | 446 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **nested create** (child POST) | 350 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
+| action (NOT a create) | 322 | `/:id/approve`, `/scan` — operates on an existing row |
+| infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
+| **TOTAL POST endpoints** | 1191 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -595,6 +600,41 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/driver-finance/settlements/header-backlink-restamp` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
 | create | `/api/v1/driver-finance/settlements/header-boundaries-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
 | create | `/api/v1/driver-finance/settlements/stuck-close-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
+
+### scentsx — 30 create-surface(s)
+
+| kind | endpoint | route file | created | registered | gap |
+|---|---|---|---|---|---|
+| create | `/api/v1/scentsx/budgets` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/budgets/:id/copy-from-actuals` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/budgets/:id/lines` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/budgets/:id/spread-evenly` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/aml` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/cases/:id/filed` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/cases/:id/fincen105` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/cases/:id/statement-sent` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/export-proofs` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/kyc/:kind/:partyId/reviewed` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/kyc/:kind/:partyId/tax-forms` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/pagares` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/pagares/:id/return` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/payers` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/receipts` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/receipts/:id/suspicious` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/resale-certificates` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/sanctions/:id/clear` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/compliance/sanctions/:id/confirm` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/sanctions/load` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/compliance/sanctions/screen` | `apps/backend/src/scentsx/compliance.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/drawer-count` | `apps/backend/src/scentsx/inquiry.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/item-books/make-items` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/item-books/repair-merged` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/item-books/sync-accounts` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/purchase-orders/:id/bill` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/purchase-orders/:id/vendor-credit` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/returns` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| nested | `/api/v1/scentsx/sales-orders/:id/invoice` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/stock-moves/post-pending` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
 
 ### catalogs — 29 create-surface(s)
 
