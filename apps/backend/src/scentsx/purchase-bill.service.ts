@@ -22,7 +22,7 @@ import { createBillInClientTx, postBillDocumentInClientTx } from "../accounting/
 import { createVendorCreditInClientTx } from "../accounting/vendor-credits.service.js";
 import { createJournalEntryOnClient } from "../accounting/journal-entries.service.js";
 import { resolveRoleAccount } from "../accounting/coa-roles/resolver.service.js";
-import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound } from "./links.service.js";
+import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound, ensureScentsxVendorLink, ScentsxLeadRefused } from "./links.service.js";
 import { assertNotSanctionsBlocked } from "./sanctions.service.js";
 import { itemPostingAccounts } from "./item-accounts.service.js";
 
@@ -134,8 +134,15 @@ export async function billPurchaseOrder(c: Q, uid: string, poId: string, x: Purc
   if (po.currency !== "USD") throw new ScentsxLinkInvalid(`${po.number} is in ${po.currency}; ScentsX bills are in USD`);
   const link = await c.query<{ vendor_id: string }>(
     `SELECT vendor_id::text FROM scentsx.vendor_links WHERE perfume_vendor_id = $1::uuid AND voided_at IS NULL LIMIT 1`, [po.vendor_id]);
-  const vendorId = link.rows[0]?.vendor_id;
-  if (!vendorId) throw new ScentsxLinkInvalid(`${po.vendor_name} is not a ScentsX vendor yet — use "Make ScentsX vendor" on its profile`);
+  let vendorId = link.rows[0]?.vendor_id;
+  if (!vendorId) {
+    try {
+      vendorId = await ensureScentsxVendorLink(c, uid, po.vendor_id);
+    } catch (e) {
+      if (e instanceof ScentsxLeadRefused) throw new ScentsxLinkInvalid(`${po.vendor_name} is not approved as a vendor yet — approve them on their profile first`);
+      throw e;
+    }
+  }
   await assertNotSanctionsBlocked(c, { kind: "vendor", id: vendorId }, `${po.vendor_name} cannot be billed`);
 
   const lines = await billablePoLines(c, poId);

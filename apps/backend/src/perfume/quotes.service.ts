@@ -7,6 +7,7 @@
  * supplier lists); a customer → its quotes (quotesOfCompany) and an item → the quotes it is on (quotesOfItem).
  */
 import { applyDocCatalogs, docCatalogColumns, docCatalogFields } from "./doc-catalogs.service.js";
+import { ensureScentsxCustomerLink, ScentsxLeadRefused } from "../scentsx/links.service.js";
 import type pg from "pg";
 import { z } from "zod";
 import ExcelJS from "exceljs";
@@ -110,6 +111,9 @@ export async function createQuote(c: pg.PoolClient, uid: string, x: z.infer<type
     [x.company_id ?? null, name, x.customer_email ?? cu?.email ?? null, x.customer_phone ?? cu?.phone ?? null, x.quote_date ?? null, x.valid_until ?? null,
      x.currency ?? null, x.terms, x.notes, uid]);
   await applyDocCatalogs(c, "quotes", r.rows[0]!.id, x);
+  if (x.company_id) {
+    try { await ensureScentsxCustomerLink(c, uid, x.company_id); } catch (e) { if (!(e instanceof ScentsxLeadRefused)) throw e; }
+  }
   await quoteEvent(c, r.rows[0]!.id, uid, "created", { number: r.rows[0]!.number, customer: name });
   return r.rows[0]!;
 }
