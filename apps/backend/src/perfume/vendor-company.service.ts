@@ -6,6 +6,7 @@
  * owner changes what he wants and applies. Linking a supplier's list makes the company a vendor (customer → both). Nothing is
  * deleted; every link and every company made here writes one perfume.lead_events row.
  */
+import { isFreeMail } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
 import { companySuggestions, matchKey, ProfileInvalid, ProfileNotFound } from "./profiles.service.js";
@@ -20,7 +21,7 @@ export function companyNameOf(listName: string): string {
 
 type Candidate = { id: string; name: string; role: string | null; city: string | null; state: string | null; country: string | null; people: number; exact: boolean;
   /** "email": a person of this company has the address the list came from; "domain": same company domain. */ by_email?: "email" | "domain" };
-const FREE_MAIL = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "aol.com", "icloud.com", "live.com", "msn.com"];
+
 /** Every email the list came from: the vendor's contact and the addresses in its price-list file names ("… mail x@y.com"). */
 async function vendorEmails(c: pg.PoolClient, vendorId: string): Promise<string[]> {
   const r = (await c.query<{ t: string }>(
@@ -61,7 +62,7 @@ export async function vendorLinkPreview(c: pg.PoolClient): Promise<{ proposals: 
     // "Jizanperfumes"; QFG's from @parlux.com): the strongest proof of which company it is.
     const emails = await vendorEmails(c, v.id);
     if (emails.length) {
-      const domains = [...new Set(emails.map((e) => e.split("@")[1]!).filter((d) => !FREE_MAIL.includes(d)))];
+      const domains = [...new Set(emails.map((e) => e.split("@")[1]!).filter((d) => !isFreeMail(d)))];
       const hits = (await c.query<{ id: string; name: string; role: string | null; city: string | null; state: string | null; country: string | null; people: number; how: "email" | "domain" }>(
         `SELECT cc.id, cc.name, cc.role, cc.city, cc.state, cc.country,
                 (SELECT count(*)::int FROM perfume.contact_people x WHERE x.company_id = cc.id AND x.archived_at IS NULL) AS people,

@@ -16,6 +16,7 @@
  * other becomes its location); dismissDuplicate() records "not a duplicate". The engine runs after every contacts import / Excel update /
  * merge and when the queue is opened.
  */
+import { FREE_MAIL_LIST, isFreeMail } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
 import { mergeCompanies } from "./company-merge.service.js";
@@ -23,7 +24,7 @@ import { logEvents } from "./leads.events.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
-const FREE_DOMAINS = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "aol.com", "icloud.com", "live.com", "msn.com", "yahoo.com.mx", "hotmail.es", "prodigy.net.mx", "me.com", "comcast.net"];
+const FREE_DOMAINS = [...FREE_MAIL_LIST];
 
 /** Finds the probable duplicate pairs among live companies and upserts them as open recommendations. Returns how many are open. */
 export async function scanDuplicates(c: Q) {
@@ -170,7 +171,7 @@ async function extraPairs(c: Q): Promise<Extra[]> {
   const root = (d: string | null) => (d ? (d.replace(/^www\./, "").split(".")[0] ?? "") : "");
   const BRANCH = /^(usa|us|mx|mex|mexico|intl|international|global|group|inc|llc|corp|latam|europe|eu|uk|es|spain)$/;
   const byRoot = new Map<string, string[]>();
-  for (const co of doms) { const r0 = root(co.domain); if (r0.length >= 3 && !FREE_DOMAINS.includes(co.domain ?? "")) byRoot.set(r0, [...(byRoot.get(r0) ?? []), co.id]); }
+  for (const co of doms) { const r0 = root(co.domain); if (r0.length >= 3 && !isFreeMail(co.domain)) byRoot.set(r0, [...(byRoot.get(r0) ?? []), co.id]); }
   for (const co of doms) {
     const r0 = root(co.domain);
     const words = keyOf(co.name.replace(/\([^)]*\)/g, " ")).split(" ").filter(Boolean);
