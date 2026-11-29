@@ -15,6 +15,7 @@ import {
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
 import { applyBrandToPrefix, brandPrefixSchema, noBrandGroups } from "./items-brand.service.js";
+import { posCodesRun } from "./items-pos-codes.service.js";
 import { archiveFamily, createFamily, FamilyInvalid, familyListQuery, FamilyNotFound, familyProfile, familySchema, listFamilies, updateFamily } from "./families.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -177,6 +178,13 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const p = z.object({ confirm: z.literal(true) }).safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error" });
     return withCurrentUser(uid, (c) => fillCodesApply(c, uid));
+  });
+  // MY codes from MY POS item file (owner 2026-11-28 19:48 CT): preview by default, apply:true writes the ones that fit one item.
+  app.post("/api/v1/perfume/item-file-pos-codes", { bodyLimit: 8 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = z.object({ rows: z.array(z.object({ code: z.string().trim().min(1).max(30), description: z.string().max(200) })).min(1).max(20000), apply: z.boolean().default(false) }).safeParse(req.body ?? {});
+    if (!p.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => posCodesRun(c, uid, p.data.rows, p.data.apply));
   });
   app.get("/api/v1/perfume/linkage", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
