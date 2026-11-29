@@ -144,7 +144,7 @@ function ReceiveRefund({ credit, banks, companyId, onClose, onDone }: { credit: 
     } catch (e) { pushToast(userFacingApiError(e, "Not recorded"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`${tr("perfume.ap.refund_received", "Refund received")} · ${credit.display_id}`} size="md" variant="drawer" data-testid="perfume-ap-refund-modal">
+    <Modal open onClose={onClose} title={`${tr("perfume.ap.refund_received", "Refund received")} · ${credit.display_id}`} size="md" variant="drawer" drawerWidth="wide" data-testid="perfume-ap-refund-modal">
       <div className="space-y-3 text-xs">
         <p>{`${money(credit.unapplied_cents)} ${tr("perfume.ap.left_refund", "of credit the vendor still owes")}`}</p>
         <label className="block">{tr("perfume.ap.apply_amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Vendor refund amount" valueCents={cents} onChangeCents={setCents} /></label>
