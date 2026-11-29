@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { useOpenDoc } from "./perfumeDocParts";
 import { useSearchParams } from "react-router-dom";
 import { PerfumeCompanyProfile } from "./PerfumeCompanyProfile";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -109,7 +109,8 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   // Owner 2026-11-28 17:17 / 17:24 CT: every review lives in Leads, one tab each, with its real count (no 500 cap).
   const phoneCounts = useQuery({ queryKey: ["perfume", "phone-review", "counts"], queryFn: () => getPerfumePhoneReview({ status: "unassigned", limit: 1 }), enabled: isLeads });
   const similar = useQuery({ queryKey: ["perfume", "dup-recs", "count"], queryFn: async () => (await getPerfumeDupRecommendations()).open, enabled: isLeads });
-  const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }) });
+  // Owner 2026-11-28 19:49 CT "the back buttons take forever": going back / switching a tab shows the last list at once while it refreshes.
+  const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }), placeholderData: keepPreviousData });
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
   const { pushToast } = useToast();
@@ -324,10 +325,11 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
           ) : null}
         </div>
         )}
+        {list.isPlaceholderData ? <div className="text-xs text-[#4B5563]" data-testid="perfume-contacts-refreshing">Refreshing…</div> : null}
         <ParityTable<PerfumeContactRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
-          rows={list.data?.rows ?? []}
+          rows={list.isPlaceholderData ? [] : list.data?.rows ?? []}
           rowKey={(r) => r.id}
-          loading={list.isLoading}
+          loading={list.isLoading || list.isPlaceholderData}
           storageKey="perfume-contacts-v1"
 
           exportFilename="TIO contacts"

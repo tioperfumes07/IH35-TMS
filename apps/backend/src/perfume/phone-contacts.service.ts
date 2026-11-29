@@ -42,7 +42,9 @@ export async function importPhoneContacts(c: Q, uid: string, rows: z.infer<typeo
      RETURNING (xmax = 0) AS inserted`, [JSON.stringify(data), uid]);
   // A phone number already on a person in the app is that person: stamp it assigned so the pick list never offers it twice.
   const linked = await linkKnownPhoneContacts(c);
-  return { rows: res.rowCount ?? 0, inserted: res.rows.filter((x) => x.inserted).length, updated: res.rows.filter((x) => !x.inserted).length, linked };
+  // The same person twice in his phones is one phone contact (owner 2026-11-28 19:48 CT) — every import folds them.
+  const duplicates = await mergeDuplicatePhoneContacts(c, uid);
+  return { rows: res.rowCount ?? 0, inserted: res.rows.filter((x) => x.inserted).length, updated: res.rows.filter((x) => !x.inserted).length, linked, duplicates_merged: duplicates.removed };
 }
 
 export async function linkKnownPhoneContacts(c: Q) {
@@ -143,4 +145,91 @@ export async function restorePhoneContacts(c: Q, ids: string[]) {
   const r = await c.query(`UPDATE perfume.phone_contacts SET archived_at = NULL, archived_by = NULL, archive_reason = NULL
                             WHERE id = ANY($1::uuid[]) AND archived_at IS NOT NULL`, [ids]);
   return { restored: r.rowCount ?? 0 };
+}
+
+/**
+ * The same person entered twice in his phones (owner 2026-11-28 19:48 CT: "i saw a few that were duplicated … make sure in the entire
+ * app that they are not duplicated, if so, merge"). Measured live 19:55 CT: 10 numbers sat on 28 live phone contacts — e.g. one
+ * +52 81 8064 7161 on "Luis Gerardo Lopez", "Luis Lopez", "Sr Luis Gerardo Lopez Pulga Rio" and "Sr Luis López".
+ * Two phone contacts are one person only when they share a number AND their names agree: the same name once titles (Sr, Lic, Ing …),
+ * accents and punctuation are dropped, one name's words all inside the other's (two words or more), or one letter apart
+ * ("Vinni" / "Vinnie Shabra"). People who only share an office line ("Max" / "M&r Distributors" / "Danny Benoliel") are left apart.
+ * Two contacts already put on DIFFERENT companies are never merged. The one kept: the assigned one, then the one in more address books,
+ * then more numbers, then the first imported. It takes every number, email and address book of the others; the others are deleted
+ * (restorable) with the reason, so nothing is lost.
+ */
+const TITLES = new Set(["sr", "sra", "srta", "lic", "ing", "dr", "dra", "don", "dona", "mr", "mrs", "ms", "c"]);
+export function phoneNameWords(name: string | null | undefined): string[] {
+  return String(name ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ")
+    .split(/\s+/).filter((w) => w && !TITLES.has(w));
+}
+function oneApart(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+export function samePhoneName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = phoneNameWords(a), y = phoneNameWords(b);
+  if (!x.length || !y.length) return false;
+  const jx = x.join(" "), jy = y.join(" ");
+  if (jx === jy) return true;
+  const [small, big] = x.length <= y.length ? [x, y] : [y, x];
+  if (small.length >= 2 && small.every((w) => big.includes(w))) return true;
+  return x.length === y.length && x.length >= 2 && jx.length >= 6 && oneApart(jx, jy);
+}
+
+type PcRow = { id: string; name: string | null; phones: string[]; phone_keys: string[]; emails: string[]; books: string | null;
+  assigned_person_id: string | null; assigned_company_id: string | null; imported_at: string };
+export async function mergeDuplicatePhoneContacts(c: Q, uid: string | null) {
+  const rows = (await c.query<PcRow>(
+    `SELECT id::text, name, phones, phone_keys, emails, books, assigned_person_id::text, assigned_company_id::text, imported_at::text
+       FROM perfume.phone_contacts WHERE archived_at IS NULL AND cardinality(phone_keys) > 0 ORDER BY imported_at, id`)).rows;
+  const byKey = new Map<string, PcRow[]>();
+  for (const r of rows) for (const k of new Set(r.phone_keys)) if (k.length >= 10) byKey.set(k, [...(byKey.get(k) ?? []), r]);
+  // Union-find over the pairs that are one person.
+  const parent = new Map<string, string>(rows.map((r) => [r.id, r.id]));
+  const find = (x: string): string => { const p = parent.get(x)!; if (p === x) return x; const r = find(p); parent.set(x, r); return r; };
+  const company = new Map<string, string | null>(rows.map((r) => [r.id, r.assigned_company_id]));
+  for (const g of byKey.values()) for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+    const a = g[i]!, b = g[j]!;
+    if (!samePhoneName(a.name, b.name)) continue;
+    const ra = find(a.id), rb = find(b.id);
+    if (ra === rb) continue;
+    const ca = company.get(ra), cb = company.get(rb);
+    if (ca && cb && ca !== cb) continue;
+    parent.set(rb, ra); company.set(ra, ca ?? cb ?? null);
+  }
+  const groups = new Map<string, PcRow[]>();
+  for (const r of rows) { const k = find(r.id); groups.set(k, [...(groups.get(k) ?? []), r]); }
+  const books = (b: string | null) => (b ?? "").split(";").map((x) => x.trim()).filter(Boolean);
+  const merged: Array<{ kept: string; name: string | null; gone: Array<string | null> }> = [];
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const keep = [...g].sort((a, b) => Number(Boolean(b.assigned_company_id)) - Number(Boolean(a.assigned_company_id))
+      || books(b.books).length - books(a.books).length || b.phones.length - a.phones.length || (a.imported_at < b.imported_at ? -1 : 1))[0]!;
+    const rest = g.filter((x) => x.id !== keep.id);
+    const phones: string[] = [];
+    for (const p of [...keep.phones, ...rest.flatMap((x) => x.phones)]) {
+      const k = p.replace(/\D/g, "").slice(-10);
+      if (!phones.some((q) => q.replace(/\D/g, "").slice(-10) === k)) phones.push(p);
+    }
+    const emails = [...new Set([...keep.emails, ...rest.flatMap((x) => x.emails)].map((e) => e.toLowerCase()))];
+    const allBooks = [...new Set([...books(keep.books), ...rest.flatMap((x) => books(x.books))])].join("; ") || null;
+    const assigned = keep.assigned_company_id ? keep : rest.find((x) => x.assigned_company_id) ?? null;
+    await c.query(`UPDATE perfume.phone_contacts SET phones = $2::text[], emails = $3::text[], books = $4,
+                     assigned_person_id = coalesce(assigned_person_id, $5::uuid), assigned_company_id = coalesce(assigned_company_id, $6::uuid),
+                     assigned_at = CASE WHEN assigned_company_id IS NULL AND $6::uuid IS NOT NULL THEN now() ELSE assigned_at END
+                   WHERE id = $1::uuid`, [keep.id, phones, emails, allBooks, assigned?.assigned_person_id ?? null, assigned?.assigned_company_id ?? null]);
+    await c.query(`UPDATE perfume.phone_contacts SET archived_at = now(), archived_by = $2::uuid, archive_reason = $3
+                    WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`,
+      [rest.map((x) => x.id), uid, `duplicate of "${keep.name ?? ""}" (same phone number, same person) — merged into it`]);
+    merged.push({ kept: keep.id, name: keep.name, gone: rest.map((x) => x.name) });
+  }
+  return { groups: merged.length, removed: merged.reduce((s, m) => s + m.gone.length, 0), merged };
 }

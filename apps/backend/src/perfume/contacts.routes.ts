@@ -80,13 +80,32 @@ export function contactQueryFrom(d: z.infer<typeof listSchema>) {
     relationships: many(d.relationships), industries: many(d.industries), tags: many(d.tags) };
 }
 
+/** Owner 2026-11-28 19:49 CT ("it takes forever to delete"): the duplicate re-scan reads every company (measured 19.5 s once) and ran
+ *  inside each delete / merge / create before the answer came back. It now runs right after the answer, on its own connection — one
+ *  at a time; asked again while one runs, it runs once more after. The duplicate list is fresh a few seconds later, the click is not held. */
+let scanRunning = false, scanAgain = false;
+export function rescanDuplicatesSoon(uid: string, log?: { error: (o: object, m: string) => void }) {
+  if (scanRunning) { scanAgain = true; return; }
+  scanRunning = true;
+  setImmediate(async () => {
+    try { do { scanAgain = false; await withCurrentUser(uid, (c) => scanDuplicates(c)); } while (scanAgain); }
+    catch (e) { log?.error({ err: (e as Error).message }, "perfume duplicate re-scan failed"); }
+    finally { scanRunning = false; }
+  });
+}
+
 export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/contacts", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = listSchema.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "invalid_query", details: q.error.flatten() });
     const query = contactQueryFrom(q.data);
-    return withCurrentUser(uid, async (c) => ({ counts: await contactCounts(c), in_view: await roleCountsInView(c, query), facets: await contactFacets(c, query), ...(await listContacts(c, query)) }));
+    // Owner 2026-11-28 19:49 CT "I need more speed": the four reads run side by side (each its own read-only connection) instead of one after another.
+    const [counts, in_view, facets, list] = await Promise.all([
+      withCurrentUser(uid, (c) => contactCounts(c)), withCurrentUser(uid, (c) => roleCountsInView(c, query)),
+      withCurrentUser(uid, (c) => contactFacets(c, query)), withCurrentUser(uid, (c) => listContacts(c, query)),
+    ]);
+    return { counts, in_view, facets, ...list };
   });
 
   // ROUND L.31 M18 E3 — salespeople, a customer's salesperson (with history), sales / commission by salesperson (read only).
@@ -171,7 +190,7 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/delete", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = deleteContactsSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, async (c) => { const r = await deleteContacts(c, uid, b.data.ids); await scanDuplicates(c); return r; });
+    const r = await withCurrentUser(uid, (c) => deleteContacts(c, uid, b.data.ids)); rescanDuplicatesSoon(uid, req.log); return r;
   });
   // Owner 2026-11-28 14:30 CT: leads become customers / vendors only when approved; "Send back to leads" undoes it.
   app.post("/api/v1/perfume/contacts/approve", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
@@ -232,16 +251,14 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/duplicates/merge", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = mergeSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, async (c) => { const r = await mergeDuplicateGroups(c, uid, b.data.keys); await scanDuplicates(c); return r; });
+    const r = await withCurrentUser(uid, (c) => mergeDuplicateGroups(c, uid, b.data.keys)); rescanDuplicatesSoon(uid, req.log); return r;
   });
   // Owner 17:25 CT: click a duplicate company → pop-up with every record of it → pick the one that stays → Confirm.
   app.post("/api/v1/perfume/contacts/duplicates/merge-one", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = mergeOneSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, async (c) => {
-      const merged = await mergeCompanies(c, uid, b.data.keep, b.data.ids, "duplicate companies: owner confirmed in the pop-up");
-      await scanDuplicates(c); return { merged };
-    });
+    const merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.keep, b.data.ids, "duplicate companies: owner confirmed in the pop-up"));
+    rescanDuplicatesSoon(uid, req.log); return { merged };
   });
   // Owner 17:17 CT: automatic duplicate detector — recommendations (same / similar name, phone, domain, address); the owner confirms.
   app.get("/api/v1/perfume/contacts/duplicate-recommendations", RL_READ, async (req, reply) => {
@@ -307,9 +324,8 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
       }
       const role = (b.data as { company?: { role?: string | null } }).company?.role;
       if (id && (role === "customer" || role === "vendor" || role === "both")) await approveCompanies(c, uid, [id], role);
-      await scanDuplicates(c);
       return { id, existed: !inserted };
-    });
+    }).then((r) => { rescanDuplicatesSoon(uid, req.log); return r; });
   });
 
   // The Master Database and the INEGI DENUE pull, sent from the Contacts tab in batches of up to 500 (one transaction each).
@@ -324,8 +340,8 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
       const t = await importRecords(c, body.data.records, uid, emptyTally(), (id) => { touched.add(id); });
       let people_merged = 0;
       for (const id of touched) people_merged += await mergeSamePeople(c, uid, id);
-      await scanDuplicates(c); return { ...t, people_merged };
-    });
+      return { ...t, people_merged };
+    }).then((r) => { rescanDuplicatesSoon(uid, req.log); return r; });
   });
 
   app.get("/api/v1/perfume/prospects/google-plan", RL_READ, async (req, reply) => {
