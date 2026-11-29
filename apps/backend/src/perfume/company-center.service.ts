@@ -10,7 +10,7 @@ import { z } from "zod";
 import { companyActivity } from "./profiles.service.js";
 import { customerAccount, agingQuery } from "../scentsx/receivables.service.js";
 import { vendorAccount, payablesQuery } from "../scentsx/payables.service.js";
-import { scopeToScentsx } from "../scentsx/links.service.js";
+import { scopeToScentsx, scentsxBooksDate } from "../scentsx/links.service.js";
 import { companyPurchaseHistory } from "./customer-ranking.service.js";
 
 export type CenterTxn = {
@@ -82,12 +82,13 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
   }
   txns.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.type.localeCompare(b.type));
   const history_rows = await companyPurchaseHistory(c, companyId);
+  const scentsx_books_since = await scentsxBooksDate(c, companyId);
   return {
     company: act.company, notes,
     customer_ids: custIds, vendor_ids: vendIds,
     open_ar_cents: arOpen, open_ap_cents: apOpen, ar_aging: ar, ap_aging: ap,
     quoted_cents: act.quoted_cents, ordered_cents: act.ordered_cents, bought_cents: act.bought_cents,
-    transactions: txns, history_rows,
+    transactions: txns, history_rows, scentsx_books_since,
     operating_company_id: await scopeToScentsx(c),
   };
 }

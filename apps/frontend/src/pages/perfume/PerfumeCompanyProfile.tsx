@@ -96,6 +96,11 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             <div className="text-xs text-[#334155]" data-testid="perfume-profile-kind">
               {[role ? ROLE_TEXT[role] : "Lead (not a customer or vendor yet)", s("customer_type"), s("vendor_type")].filter(Boolean).join(" · ")}
             </div>
+            <div className="text-xs text-[#64748B]" data-testid="perfume-profile-books-since">
+              {center.data?.scentsx_books_since
+                ? `On the books since ${usDate(center.data.scentsx_books_since.slice(0, 10))}`
+                : "Not on the books yet — added with the first quote / PO"}
+            </div>
           </div>
           {co ? (
             <div className="flex flex-wrap gap-2">

@@ -800,7 +800,7 @@ type PerfumeAging = { current: number; b1: number; b2: number; b3: number; total
 export type PerfumeHistoryTxnRow = { period_start: string; period_kind: string; invoices: number | null; amount_cents: number; currency: string; source: string };
 export type PerfumeCompanyCenter = { company: { id: string; name: string } & Record<string, unknown>; notes: string | null; customer_ids: string[]; vendor_ids: string[];
   open_ar_cents: number; open_ap_cents: number; ar_aging: PerfumeAging; ap_aging: PerfumeAging; quoted_cents: number; ordered_cents: number; bought_cents: number;
-  transactions: PerfumeCenterTxn[]; history_rows: PerfumeHistoryTxnRow[]; operating_company_id: string };
+  transactions: PerfumeCenterTxn[]; history_rows: PerfumeHistoryTxnRow[]; operating_company_id: string; scentsx_books_since: string | null };
 export const getPerfumeCompanyCenter = (companyId: string) => apiRequest<PerfumeCompanyCenter>(`/api/v1/perfume/companies/${companyId}/center`);
 export const savePerfumeCompanyNotes = (companyId: string, notes: string | null) =>
   apiRequest<{ updated: number }>(`/api/v1/perfume/companies/${companyId}/notes`, { method: "PUT", body: { notes } });

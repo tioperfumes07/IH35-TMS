@@ -16,7 +16,7 @@ import { createExpandedInvoice } from "../accounting/invoices.service.js";
 import { createInvoiceLineInClientTx } from "../accounting/invoice-line-create.js";
 import { companyBusinessDate } from "../lib/company-business-date.js";
 import { dueFromPickedTerms } from "../perfume/doc-catalogs.service.js";
-import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound } from "./links.service.js";
+import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound, ensureScentsxCustomerLink, ScentsxLeadRefused } from "./links.service.js";
 import { assertNotSanctionsBlocked, hasExportProof, hasResaleCertificate } from "./sanctions.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
@@ -65,8 +65,15 @@ export async function invoiceSalesOrder(c: Q, uid: string, salesOrderId: string,
     `SELECT customer_id::text FROM scentsx.customer_links WHERE contact_company_id = $1::uuid AND voided_at IS NULL LIMIT 1`,
     [order.company_id]
   );
-  const customerId = link.rows[0]?.customer_id;
-  if (!customerId) throw new ScentsxLinkInvalid(`${order.customer_name} is not a ScentsX customer yet — use "Make ScentsX customer" on its profile`);
+  let customerId = link.rows[0]?.customer_id;
+  if (!customerId) {
+    try {
+      customerId = await ensureScentsxCustomerLink(c, uid, order.company_id);
+    } catch (e) {
+      if (e instanceof ScentsxLeadRefused) throw new ScentsxLinkInvalid(`${order.customer_name} is not approved as a customer yet — approve them on their profile first`);
+      throw e;
+    }
+  }
   // OFAC (design §8): no sale to a party that is not screened against the newest list, or is an uncleared possible match.
   await assertNotSanctionsBlocked(c, { kind: "customer", id: customerId }, `${order.customer_name} cannot be invoiced`);
   // Texas: an export is tax-free only with proof the goods left the US — the export channel is refused without it.

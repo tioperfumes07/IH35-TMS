@@ -34,14 +34,19 @@ const DEFAULT_SKIP = ["Unclassified - review", "Other contact - review", "Local 
 
 /** Every sheet of the workbook as rows of cells; dates come out as YYYY-MM-DD so first / last email dates survive. */
 export async function readWorkbook(file: File) {
-  const XLSX = await import("xlsx");
-  const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
-  const p2 = (x: number) => String(x).padStart(2, "0");
-  const cell = (v: unknown): string | number | boolean | null =>
-    v instanceof Date ? `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}` : typeof v === "number" ? String(v) : (v as string | boolean | null) ?? null;
-  return wb.SheetNames.map((name) => ({
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch("/api/v1/perfume/workbook-preview", { method: "POST", body: form, credentials: "include" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string; message?: string };
+    throw new Error(body.message ?? body.error ?? `Upload failed (${res.status})`);
+  }
+  const { sheets } = await res.json() as { sheets: Array<{ name: string; cells: Array<Array<string | number | boolean | null>> }> };
+  const cell = (v: string | number | boolean | null): string | number | boolean | null =>
+    typeof v === "number" ? String(v) : v;
+  return sheets.map(({ name, cells }) => ({
     name,
-    rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name]!, { header: 1, raw: true, defval: null, blankrows: false }).map((r) => r.map(cell)),
+    rows: cells.map((r) => r.map(cell)),
   }));
 }
 

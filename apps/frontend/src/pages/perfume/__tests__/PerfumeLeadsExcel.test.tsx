@@ -73,14 +73,18 @@ describe("catalogs", () => {
 });
 
 describe("reading the workbook in the browser", () => {
-  it("keeps every sheet, dates as YYYY-MM-DD and long phone numbers as typed", async () => {
-    const XLSX = await import("xlsx");
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Leak #", "Date sent", "Phone"], [1, new Date(2026, 10, 24), 9565550101]], { cellDates: true }), "Leaked emails");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Summary"]]), "Summary");
-    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx", cellDates: true }) as ArrayBuffer;
-    const sheets = await readWorkbook(new File([buf], "x.xlsx"));
+  it("calls the preview endpoint and maps cells to rows with numbers coerced to strings", async () => {
+    const mockSheets = [
+      { name: "Leaked emails", cells: [["Leak #", "Date sent", "Phone"], [1, "2026-11-24", 9565550101]] },
+      { name: "Summary", cells: [["Summary"]] },
+    ];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ sheets: mockSheets }), { status: 200, headers: { "Content-Type": "application/json" } })
+    );
+    const file = new File(["dummy"], "x.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const sheets = await readWorkbook(file);
     expect(sheets.map((s) => s.name)).toEqual(["Leaked emails", "Summary"]);
     expect(sheets[0]!.rows[1]).toEqual(["1", "2026-11-24", "9565550101"]);
+    fetchSpy.mockRestore();
   });
 });

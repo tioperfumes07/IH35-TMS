@@ -28,7 +28,7 @@ import {
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
   getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations,
 } from "../../api/perfume";
-import { createScentsxCustomer, getEligibleScentsxCustomers, getScentsxCompany, linkScentsxCustomer, type EligibleScentsxContact } from "../../api/scentsx";
+import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { PerfumeNameFormatCard } from "./PerfumeNameFormatCard";
 import { PerfumeFindContactInfo } from "./PerfumeFindContactInfo";
@@ -587,52 +587,6 @@ export async function makeScentsxCustomers(companyId: string, contacts: Eligible
     }
     onEach(r);
   }
-}
-
-export function BulkMakeScentsxCustomerCard({ onDone }: { onDone: () => void }) {
-  const eligible = useQuery({ queryKey: ["scentsx", "eligible-customers"], queryFn: () => getEligibleScentsxCustomers(500), staleTime: 30_000 });
-  const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<BulkResult[]>([]);
-  const total = eligible.data?.total ?? 0;
-  const contacts = eligible.data?.contacts ?? [];
-  const companyId = co.data?.company.id ?? "";
-  const go = async () => {
-    setBusy(true); setResults([]);
-    try { await makeScentsxCustomers(companyId, contacts, (r) => setResults((x) => [...x, r])); } finally { setBusy(false); void eligible.refetch(); onDone(); }
-  };
-  if (eligible.isError) return <ListErrorState title={tr("perfume.sctx.bulk_error", "Couldn't load the customers to make")} status={0} message={(eligible.error as Error)?.message} onRetry={() => void eligible.refetch()} />;
-  return (
-    <section className="flex flex-wrap items-center gap-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs" aria-label={tr("perfume.sctx.bulk_section", "Make ScentsX customers")} data-testid="perfume-bulk-scentsx-card">
-      <span className="text-card-title">{tr("perfume.sctx.bulk_title", "Make ScentsX customers")}</span>
-      <span className="text-[#64748B]">{`${total.toLocaleString("en-US")} ${tr("perfume.sctx.bulk_sub", "customer companies with an email are not ScentsX customers yet")}`}</span>
-      <Button type="button" className="h-[30px] px-3 text-xs" disabled={!companyId || !contacts.length} onClick={() => { setResults([]); setOpen(true); }} data-testid="perfume-bulk-scentsx-open">
-        {`${tr("perfume.sctx.bulk_btn", "Make ScentsX customers")} (${contacts.length})`}</Button>
-      {open ? (
-        <Modal open onClose={() => { if (!busy) setOpen(false); }} title={tr("perfume.sctx.bulk_title", "Make ScentsX customers")} size="md" data-testid="perfume-bulk-scentsx-modal">
-          <div className="space-y-3 text-xs">
-            <p>{`${contacts.length} ${tr("perfume.sctx.bulk_confirm", "customer companies become ScentsX LLC customers (A/R), one by one.")}${total > contacts.length ? ` ${tr("perfume.sctx.bulk_more", "The rest follow on the next run")} (${total - contacts.length}).` : ""}`}</p>
-            {/* TABLE_DATE_OMIT: a run result — one row per company and what happened to it, not a dated event. */}
-            {results.length ? (
-              <ParityTable<BulkResult> selectable rows={results} rowKey={(r) => r.id} storageKey="perfume-bulk-scentsx-v1" exportFilename="ScentsX customers made" exportExcel emptyText="—"
-                columns={[
-                  { className: "text-left", cellClass: "text-left font-semibold", key: "name", sortable: true, label: "Company", render: (r) => r.name, exportValue: (r) => r.name },
-                  { className: "text-left", cellClass: "text-left", key: "outcome", sortable: true, label: "Result", render: (r) => (r.outcome === "created" ? "Created + linked" : r.outcome === "linked_existing" ? "Linked to the existing customer" : "NOT done"), exportValue: (r) => r.outcome },
-                  { className: "text-left", cellClass: "text-left", key: "detail", sortable: true, label: "Detail", render: (r) => r.detail, exportValue: (r) => r.detail },
-                ]} />
-            ) : null}
-            {results.length ? <p data-testid="perfume-bulk-scentsx-summary">{`${results.filter((r) => r.outcome !== "failed").length} ${tr("perfume.sctx.bulk_done", "done")} · ${results.filter((r) => r.outcome === "failed").length} ${tr("perfume.sctx.bulk_failed", "not done")} · ${contacts.length - results.length} ${tr("perfume.sctx.bulk_left", "left")}`}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => setOpen(false)}>{tr("perfume.sctx.close", "Close")}</Button>
-              <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !contacts.length || results.length > 0} onClick={() => void go()} data-testid="perfume-bulk-scentsx-apply">
-                {busy ? tr("perfume.sctx.working", "Working…") : `${tr("perfume.sctx.make", "Make")} ${contacts.length}`}</Button>
-            </div>
-          </div>
-        </Modal>
-      ) : null}
-    </section>
-  );
 }
 
 function GoogleCard({ onChanged }: { onChanged: () => void }) {
