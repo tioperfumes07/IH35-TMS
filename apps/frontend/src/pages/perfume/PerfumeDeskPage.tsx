@@ -199,9 +199,17 @@ export default function PerfumeDeskPage() {
           : { label: text, to: `/perfume?tab=${k}${keep}`, testId: `perfume-tab-${k}` };
       })} /></div> : null
       )}
-      {/* Owner 2026-11-12: "each tab should have its header so I can make sure I am in the correct one." */}
-      <h2 className="border-b-2 border-[#1F2A44] pb-1 text-section-header font-bold uppercase tracking-wide text-[#4B5563]" data-testid="perfume-tab-header">
-        {TABS.find(([k]) => k === tab)?.[1]}
+      {/* Owner 2026-11-12: "each tab should have its header so I can make sure I am in the correct one." Owner 2026-11-29 17:19 CT:
+          "each page or tab must have the header name of the tab we clicked on ... i clicik on assign tel contact the header sohuld be
+          larger" — the clicked tab's name is the large page header (22px / 600), with the open sub tab after it; "Home" names its module. */}
+      <h2 className="border-b-2 border-[#1F2A44] pb-1 text-page-title font-semibold text-[#1F2A44]" data-testid="perfume-tab-header">
+        {(() => {
+          const label = TABS.find(([k]) => k === tab)?.[1] ?? "";
+          const head = label === "Home" ? `${tr(`perfume.module.${mod.id}`, mod.label)} home` : label;
+          const subKey = params.get("sub");
+          const subLabel = subKey ? mod.subtabs?.[tab]?.find(([k]) => k === subKey)?.[1] : undefined;
+          return subLabel ? `${head} › ${subLabel}` : head;
+        })()}
       </h2>
       {mod.id !== "desk" || tab === "rules" ? null : <PerfumeSavedListsBar />}
       {!priceTab || tab === "analysis" ? null : (
