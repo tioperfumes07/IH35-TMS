@@ -503,7 +503,6 @@ import { registerScentsxLinkRoutes } from "./scentsx/links.routes.js";
 import { initializeScentsxStockMovePosterCron } from "./scentsx/stock-move-poster.cron.js";
 import { registerScentsxComplianceRoutes } from "./scentsx/compliance.routes.js";
 import { registerScentsxInquiryRoutes } from "./scentsx/inquiry.routes.js";
-import { registerStoreSaleRoutes } from "./scentsx/store-sale.routes.js";
 import { initializeScentsxSanctionsCron } from "./scentsx/sanctions.cron.js";
 import { registerPerfumePurchaseRoutes } from "./perfume/purchases.routes.js";
 import { registerPerfumeProfileRoutes } from "./perfume/profiles.routes.js";
@@ -1497,7 +1496,6 @@ async function main() {
   await registerScentsxLinkRoutes(app);
   await registerScentsxComplianceRoutes(app);
   await registerScentsxInquiryRoutes(app);
-  registerStoreSaleRoutes(app);
   await registerPerfumePurchaseRoutes(app);
   await registerPerfumeProfileRoutes(app);
   await registerPerfumeInventoryRoutes(app);

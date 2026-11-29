@@ -23,7 +23,6 @@ export function PerfumeSalesHome() {
   return (
     <div className="space-y-4" data-testid="perfume-sales-home">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Store sale" number="POS" to="/perfume?tab=storesale" />
         <KpiCard label="Open quotes" number={n(k?.quotes_open)} to="/perfume?tab=quotes" />
         <KpiCard label="Open orders" number={n(k?.orders_open)} to="/perfume?tab=orders" />
         <KpiCard label="Shipped this month" number={k?.shipped_this_month_cents != null ? money(k.shipped_this_month_cents) : "—"} to="/perfume?tab=orders" />
