@@ -680,7 +680,8 @@
     "202613860000_cash_flow_row_adjustments.sql::document_id",
     "202613880000_cash_flow_row_adjustments_canonical_check.sql::document_id",
     "202614131200_invoice_disputes.sql::resolution_ref_id",
-    "202614291200_reconciler_exceptions.sql::entity_id"
+    "202614291200_reconciler_exceptions.sql::entity_id",
+    "202617290100_vendor_refunds.sql::vendor_id"
   ],
   "measured_at": "2026-09-24T00:30:00Z"
 }
