@@ -131,6 +131,9 @@ export const spacing = {
   topbarPaddingY: 0,
   topbarPaddingX: 12,
   sidebarWidth: 66,
+  // Owner 2026-11-28 19:28 CT: "the left hand side where the modules are need to be a little wider" — the perfume workspace menu
+  // carries 16 named modules ("Inquiry & reports", "Compliance"); the carrier rail stays 66.
+  perfumeSidebarWidth: 96,
   sidebarItemHeight: 56,
   sidebarItemPaddingY: 8,
   pageContentPadding: 24,

@@ -4,10 +4,10 @@
  * and nothing from the carriers; on any carrier page none of these show. Each module is a set of desk tabs.
  * The data stays walled (perfume schema, FORCE RLS owner-only) — this file only decides what the menu shows.
  */
-import { BookOpen, Barcode, Boxes, CalendarDays, FileSearch, FileText, Landmark, Handshake, Mail, Send, ShoppingCart, Store, Tags, UserRound, Users } from "lucide-react";
+import { BookOpen, Barcode, Boxes, CalendarDays, FileSearch, FileText, Landmark, Handshake, Mail, Send, ShieldCheck, ShoppingCart, Store, Tags, UserRound, Users } from "lucide-react";
 import type { ComponentType } from "react";
 
-export type PerfumeModuleId = "desk" | "mail" | "leads" | "vendors" | "customers" | "campaigns" | "traders" | "shows" | "catalogs" | "sales" | "purchasing" | "items" | "inventory" | "reports" | "books";
+export type PerfumeModuleId = "desk" | "mail" | "leads" | "vendors" | "customers" | "campaigns" | "traders" | "shows" | "catalogs" | "sales" | "purchasing" | "items" | "inventory" | "reports" | "books" | "compliance";
 export type PerfumeModule = { id: PerfumeModuleId; label: string; Icon: ComponentType<{ className?: string }>; tabs: string[] };
 
 export const PERFUME_MODULES: PerfumeModule[] = [
@@ -37,6 +37,9 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "reports", label: "Inquiry & reports", Icon: FileSearch, tabs: ["reportshub", "iteminquiry", "salesinquiry", "pricebook", "invstatus", "famreport", "vendortiers"] },
   // Owner 2026-11-26 20:13 CT "Own company, same engine": ScentsX LLC's own books (chart, roles, balances).
   { id: "books", label: "Books", Icon: Landmark, tabs: ["books", "statements", "journal", "banking", "expenses", "salestax", "assets", "loans", "periods"] },
+  // Owner 2026-11-28 19:28 CT: "we are still missing compliance module". Cash & Form 8300 / FinCEN 105, OFAC sanctions screening and
+  // KYC + tax forms already run (scentsx compliance engine) — they lived at the bottom of Books; now one module of their own.
+  { id: "compliance", label: "Compliance", Icon: ShieldCheck, tabs: ["compliance"] },
 ];
 
 /** The module a desk tab belongs to (unknown / missing tab → the price desk). */
