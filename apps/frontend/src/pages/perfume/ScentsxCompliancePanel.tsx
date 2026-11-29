@@ -24,6 +24,7 @@ import {
   type Scentsx8300Case, type ScentsxCashReceipt, type ScentsxPayerInput, type ScentsxPaymentForm, type ScentsxStructuringAlert, type ScentsxUnloggedCash,
   type ScentsxComplianceDesk, getScentsxAmlDeclarations,
 } from "../../api/scentsx";
+import { downloadAmlTemplate } from "./amlTemplate";
 import { tr } from "./perfumeI18n";
 import { ScentsxKycBlock } from "./ScentsxKycBlock";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -53,6 +54,10 @@ function AmlDeskTab({ companyId: _companyId }: { companyId: string | null }) {
   const none = rows.length === 0;
   return (
     <div className="space-y-3" data-testid="scentsx-aml-desk">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-card-title">AML declarations — no association with money laundering</div>
+        <Button type="button" variant="secondary" className="h-[28px] px-3 text-xs shrink-0" onClick={() => downloadAmlTemplate("", "")} title="Download bilingual EN/ES blank template to print and sign">↓ Blank template (EN/ES)</Button>
+      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <KpiCard label="Active declarations" number={String(live.length)} to="/perfume?tab=compliance&sub=aml" />
         <KpiCard label="Expired" number={String(expired)} to="/perfume?tab=compliance&sub=aml" />
@@ -60,7 +65,6 @@ function AmlDeskTab({ companyId: _companyId }: { companyId: string | null }) {
         <KpiCard label="Total (incl. voided)" number={String(rows.length)} to="/perfume?tab=compliance&sub=aml" />
       </div>
       <ParityTable<Row> selectable
-        cardTitle title="AML declarations — no association with money laundering"
         rows={rows}
         rowKey={(r) => r.id}
         loading={aml.isLoading}
@@ -85,6 +89,7 @@ export function ScentsxCompliancePanel() {
   const { pushToast } = useToast();
   const desk = useQuery({ queryKey: ["scentsx", "compliance"], queryFn: getScentsxCompliance });
   const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
+  const amlDesk = useQuery({ queryKey: ["scentsx", "aml-desk"], queryFn: getScentsxAmlDeclarations, enabled: compTab === "home" || compTab === "aml" });
   // Notes for the three non-void actions (suspicious reason, BSA confirmation, alert review). A VOID goes through VoidReasonModal.
   const [noteFor, setNoteFor] = useState<{ id: string; action: "suspicious" | "filed" | "review" } | null>(null);
   const [note, setNote] = useState("");
@@ -137,6 +142,24 @@ export function ScentsxCompliancePanel() {
 
       {compTab === "home" ? (
         <div className="space-y-3" data-testid="scentsx-compliance-home">
+          <div className="text-card-title">AML declarations</div>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {(() => {
+              const today = new Date().toISOString().slice(0, 10);
+              const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+              const all = (amlDesk.data?.declarations ?? []) as Array<{ expires_on: string; voided_at: string | null }>;
+              const live = all.filter((r) => !r.voided_at);
+              const expired = live.filter((r) => r.expires_on < today).length;
+              const expiring = live.filter((r) => r.expires_on >= today && r.expires_on <= soon).length;
+              return <>
+                <KpiCard label="Active" number={amlDesk.isLoading ? "…" : String(live.length)} onClick={() => setCompTab("aml")} />
+                <KpiCard label="Expired" number={amlDesk.isLoading ? "…" : String(expired)} onClick={() => setCompTab("aml")} />
+                <KpiCard label="Expiring ≤ 60 days" number={amlDesk.isLoading ? "…" : String(expiring)} onClick={() => setCompTab("aml")} />
+                <KpiCard label="Total on file" number={amlDesk.isLoading ? "…" : String(all.length)} onClick={() => setCompTab("aml")} />
+              </>;
+            })()}
+          </div>
+          <div className="text-card-title">Cash &amp; Form 8300</div>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             <KpiCard label="Form 8300 to file" number={String((d?.cases ?? []).filter((c) => c.status === "open").length)} onClick={() => setCompTab("cash")} />
             <KpiCard label="Past due" number={String((d?.cases ?? []).filter((c) => c.status === "open" && c.overdue).length)} onClick={() => setCompTab("cash")} />
@@ -147,7 +170,7 @@ export function ScentsxCompliancePanel() {
             <div className="text-card-title mb-1">About ScentsX compliance</div>
             <ul className="list-disc list-inside space-y-1">
               <li>KYC &amp; tax forms — RFC, CURP, passport, visa, EIN, W-9/W-8, Constancia Fiscal</li>
-              <li>AML declarations — every customer and vendor signs "no association with money laundering"</li>
+              <li>AML declarations — every customer and vendor signs "no association with money laundering" · <button type="button" className="underline text-[#1B2333]" onClick={() => downloadAmlTemplate()}>↓ Blank template (EN/ES)</button></li>
               <li>Pagarés — promissory notes held as security</li>
               <li>Cash &amp; Form 8300 — log every cash receipt, file when over the threshold, review structuring alerts</li>
               <li>FinCEN 105 — Mexico payers declare and file when carrying currency across the border</li>
