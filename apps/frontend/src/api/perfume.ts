@@ -984,6 +984,11 @@ export const addPerfumeItemUpc = (id: string, upc: string) =>
 export const addPerfumeItemHkCode = (id: string, hk_code: string) =>
   apiRequest<{ hk_code: string; moved_from: string | null; lines_relinked: number }>(`/api/v1/perfume/item-file/${id}/hk-codes`, { method: "POST", body: { hk_code } });
 export const getPerfumeFillCodes = () => apiRequest<{ codes_on_list: number; will_fill: number; sample: Array<{ code: string; item_id: string; display_name: string }> }>("/api/v1/perfume/item-file-fill-codes");
+export type PerfumeNoBrandGroup = { prefix: string; items: number; on_inventory: number; samples: string[]; alias_brand: string | null };
+export const getPerfumeNoBrand = () => apiRequest<{ total: number; on_inventory: number; groups: PerfumeNoBrandGroup[] }>("/api/v1/perfume/item-file-no-brand");
+export const applyPerfumeNoBrand = (body: { prefix: string; brand: string; remember: boolean }) =>
+  apiRequest<{ prefix: string; brand: string; remembered: boolean; updated: number; already_an_item: Array<{ id: string; display_name: string; reason: string }> }>(
+    "/api/v1/perfume/item-file-no-brand", { method: "POST", body });
 export const applyPerfumeFillCodes = () => apiRequest<{ filled: number; previewed: number }>("/api/v1/perfume/item-file-fill-codes", { method: "POST", body: { confirm: true } });
 export const getPerfumeLinkage = (q: string) => apiRequest<PerfumeLinkage>(`/api/v1/perfume/linkage?q=${encodeURIComponent(q)}`);
 
