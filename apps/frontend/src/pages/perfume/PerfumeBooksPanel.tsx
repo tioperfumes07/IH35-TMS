@@ -30,6 +30,22 @@ import { useShowAccountNumbers } from "../../lib/useShowAccountNumbers";
 
 const DASH = "—";
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/** Map a register line's source_transaction_type + id → the right accounting page (forward AND reverse drill). */
+function scentsxSourceRoute(type: string | null, id: string | null, jeId: string | null): string {
+  const t = (type ?? "").toLowerCase();
+  if (t === "invoice" && id) return `/accounting/invoices/${id}`;
+  if (t === "customer_payment" && id) return `/accounting/payments/${id}`;
+  if (t === "bill" && id) return `/accounting/bills/${id}`;
+  if (t === "bill_payment" && id) return `/accounting/bill-payments/${id}`;
+  if (t === "credit_memo" && id) return `/accounting/credit-memos?credit_memo_id=${id}`;
+  if (t === "bank_deposit" && id) return `/banking/deposits/${id}`;
+  if (t === "expense" && id) return `/accounting/expenses/${id}`;
+  if (t === "perfume_stock_move") return "/perfume?tab=moves";
+  if ((t === "journal_entry" || t === "manual_je") && id) return `/accounting/journal-entries/${id}`;
+  if (jeId) return `/accounting/journal-entries/${jeId}`;
+  return "/accounting/journal-entries";
+}
 const DEBIT_NORMAL = new Set(["Asset", "Expense", "CostOfGoodsSold", "OtherExpense"]);
 /** Balance on the account's normal side (debit-normal for assets and expenses, credit-normal otherwise). */
 export const normalBalance = (a: Pick<ScentsxAccount, "account_type" | "debit_cents" | "credit_cents">) =>
@@ -176,7 +192,11 @@ function AccountRegister({ account, label }: { account: ScentsxAccount; label: s
       columns={[
         { key: "entry_date", label: "Entry date", sortable: true, render: (l) => new Date(`${l.entry_date}T12:00:00`).toLocaleDateString("en-US") },
         { key: "memo", label: "Memo", sortable: true, render: (l) => l.memo ?? DASH },
-        { key: "source_transaction_type", label: "From", sortable: true, render: (l) => (l.source_transaction_type ?? "journal entry").replace(/_/g, " ") },
+        { key: "source_transaction_type", label: "From", sortable: true, render: (l) => {
+            const label = (l.source_transaction_type ?? "journal entry").replace(/_/g, " ");
+            const route = scentsxSourceRoute(l.source_transaction_type, l.source_transaction_id, l.journal_entry_id);
+            return <Link className="underline text-[#14314F]" to={route}>{label}</Link>;
+          }, exportValue: (l) => (l.source_transaction_type ?? "journal entry").replace(/_/g, " ") },
         { key: "debit", label: "Debit", sortable: true, cellClass: "text-right tabular-nums", render: (l) => (l.debit_or_credit === "debit" ? money(Number(l.amount_cents)) : "") },
         { key: "credit", label: "Credit", sortable: true, cellClass: "text-right tabular-nums", render: (l) => (l.debit_or_credit === "credit" ? money(Number(l.amount_cents)) : "") },
       ]}
