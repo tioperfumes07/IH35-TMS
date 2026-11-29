@@ -1144,7 +1144,8 @@
     "202617410100",
     "202617420100",
     "202617450100",
-    "202617450200"
+    "202617450200",
+    "202617460100"
   ],
   "202616330100": {
     "claimed_at": "2026-11-03",
@@ -1479,5 +1480,6 @@
   "202617420100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME inventory home: ih35_app UPDATE (item_id) on inventory_snapshot_lines + item_sales_periods — finish links HK item numbers and was refused 42501 live"},
   "202617450100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME contact_people.division (Perfume / Liquor) — owner 2026-11-28 21:45 CT"},
   "202617450200": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME person_titles catalog + contact_people.title_id — owner 2026-11-28 21:58 CT"},
+  "202617460100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME inventory home: sales cost + lines (margin) and HK report site on snapshot lines — HKG invoiced sales order lines, owner 2026-11-28 22:15 CT"},
   "202617400100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME phone_contacts index on assigned_person_id / assigned_company_id — contacts list counts 595 ms seq scans — owner 2026-11-28 19:49 CT speed"}
 }
