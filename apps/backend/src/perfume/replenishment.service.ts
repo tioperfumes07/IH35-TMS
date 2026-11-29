@@ -48,7 +48,7 @@ export async function reorderReport(c: pg.PoolClient, f: z.infer<typeof reorderQ
          SELECT l2.vendor_id, v.name AS vendor, r.price_cents::bigint AS cents
            FROM perfume.price_list_rows r JOIN perfume.price_lists l2 ON l2.id = r.list_id JOIN perfume.vendors v ON v.id = l2.vendor_id
           WHERE r.item_id = s.item_id AND l2.is_current AND l2.voided_at IS NULL AND r.price_cents > 0 AND v.kind IN ('buy', 'both') AND v.archived_at IS NULL
-          ORDER BY r.price_cents, v.name LIMIT 1) best ON true
+          ORDER BY CASE WHEN v.id = i.preferred_vendor_id THEN 0 ELSE 1 END, r.price_cents, v.name LIMIT 1) best ON true
       WHERE ${where}
       ORDER BY l.sort_order, i.display_name`, args);
   const rows: ReorderRow[] = [];
@@ -63,7 +63,7 @@ export async function reorderReport(c: pg.PoolClient, f: z.infer<typeof reorderQ
   return { rows };
 }
 
-/** The chosen reorder rows become purchase orders (one per cheapest vendor) to that site, through the existing PO engine. */
+/** The chosen reorder rows become purchase orders (one per vendor, preferred vendor first then cheapest) to that site, through the existing PO engine. */
 export async function reorderToPurchaseOrders(c: pg.PoolClient, uid: string, x: z.infer<typeof reorderMakeSchema>) {
   const want = new Set(x.item_ids);
   const rows = (await reorderReport(c, { location_code: x.location_code })).rows.filter((r) => want.has(r.item_id));
