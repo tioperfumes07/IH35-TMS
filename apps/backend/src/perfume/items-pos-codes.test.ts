@@ -62,4 +62,13 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("POS item codes (real Pos
     expect(await posCodesRun(db as never, TEST_OWNER_USER_ID, [rows[0]!], true)).toMatchObject({ written: 0, already: 1 });
     expect((await db.query(`SELECT count(*)::int n FROM perfume.item_events WHERE item_id = $1::uuid AND kind IN ('tio_code','edited')`, [a])).rows[0].n).toBe(2);
   });
+
+  it("owner's own code shape: a dot in the code and a 45-character ticket are written (ADETSALE has 471 such codes)", async () => {
+    const x = await item("RALPH LAUREN", "ZZQDOT ROMANCE", 100, "EDP", "W");
+    const desc = "RL-ZZQDOT ROMANCE MUJER 100 Ml-EDP SPY NEW PACK SPRAY"; // 50 characters
+    const r = await posCodesRun(db as never, TEST_OWNER_USER_ID, [{ code: "MZZQ3.30101", description: desc }], true);
+    expect(r.written).toBe(1);
+    expect((await db.query(`SELECT internal_code, pos_code, ticket_description FROM perfume.items WHERE id = $1::uuid`, [x])).rows[0])
+      .toEqual({ internal_code: "MZZQ3.30101", pos_code: "MZZQ3.30101", ticket_description: desc });
+  });
 });
