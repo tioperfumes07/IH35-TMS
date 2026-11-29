@@ -14,7 +14,7 @@ import { approvePerfumeContacts, assignPerfumePhoneContacts, createPerfumeCompan
 import { ContactFinder } from "./PerfumeCompanyPeople";
 import { tr } from "./perfumeI18n";
 import { ctl } from "./perfumeDocParts";
-import { CompanyFields, ContactsFields, EMPTY_COMPANY_FORM, EMPTY_CONTACT, type CompanyFormValues, type ContactRow } from "./PerfumeCompanyForm";
+import { CompanyFields, ContactsFields, EMPTY_COMPANY_FORM, EMPTY_CONTACT, SOCIAL_FIELDS, type CompanyFormValues, type ContactRow } from "./PerfumeCompanyForm";
 
 type Role = "vendor" | "customer" | "both";
 export function PerfumeCreateCompany({ role, onCreated, onOpen }: { role: "vendor" | "customer"; onCreated: (name: string) => void; onOpen: (id: string) => void }) {
@@ -69,6 +69,7 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
           state: nul(co.state), zip: nul(co.zip), country: nul(co.country), notes: nul(co.notes),
           main_category: co.relationships[0] ?? null, segment: co.business_types[0] ?? null,
           relationships: co.relationships, business_types: co.business_types, categories: co.categories,
+          ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, nul(co[f.key])])),
           vendor_type: isA !== "customer" ? nul(type) : null, customer_type: isA !== "vendor" ? nul(type) : null, status: "active" },
         people: filled.map((p) => ({ name: nul(p.name), title: nul(p.title), email: nul(p.email.toLowerCase()), phones: p.phone.trim() ? [p.phone.trim()] : [], role: isA })),
         origins: [{ how: "Created in app", source: role === "vendor" ? "Vendors · Create vendor" : "Customers · Create customer" }],

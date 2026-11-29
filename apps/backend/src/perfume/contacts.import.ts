@@ -21,6 +21,7 @@ export const importRecordSchema = z.object({
     name: z.string().trim().min(1).max(300), domain: str, role: z.enum(["vendor", "customer", "both"]).nullable().optional(),
     vendor_type: str, customer_type: str, main_category: str, address: str, city: str, state: str, zip: str, country: str, region: str, website: str,
     phone: str, phone_intl: str, maps_uri: str, google_place_id: str, linkedin: str, owner_name: str,
+    facebook: str, instagram: str, tiktok: str, x_handle: str, whatsapp: str, youtube: str,
     status: z.enum(["prospect", "active", "dormant", "do_not_email"]).nullable().optional(), source: z.string().trim().min(1).max(120),
     first_contact_on: date, last_email_on: date, notes: z.string().max(5000).nullable().optional(),
     external_source: str, external_directory_id: str, external_ref: z.record(z.string(), z.unknown()).nullable().optional(), segment: str, scian_code: str,
@@ -54,7 +55,7 @@ export const FREE_MAIL = new Set(["gmail.com", "hotmail.com", "yahoo.com", "outl
 const ROLE_MERGE = (a: string | null, b: string | null) => (!a ? b ?? null : !b || a === b ? a : "both");
 
 const COMPANY_COLS: Array<keyof ImportRecord["company"]> = ["name", "domain", "role", "vendor_type", "customer_type", "main_category", "address", "city", "state", "zip", "country", "region", "website",
-  "phone", "phone_intl", "maps_uri", "google_place_id", "linkedin", "owner_name", "status", "source", "first_contact_on", "last_email_on", "notes",
+  "phone", "phone_intl", "maps_uri", "google_place_id", "linkedin", "facebook", "instagram", "tiktok", "x_handle", "whatsapp", "youtube", "owner_name", "status", "source", "first_contact_on", "last_email_on", "notes",
   "external_source", "external_directory_id", "external_ref", "segment", "scian_code"];
 
 /** Which company this record is, by the matcher's in-memory keys (one read per batch — see contacts.matcher.ts). */
