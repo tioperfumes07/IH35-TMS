@@ -49,6 +49,8 @@ const ALLOWED_NESTED = new Set([
   "pages/perfume/PerfumeOriginSelect.tsx",
   "pages/perfume/PerfumePhoneContactsReview.tsx",
   "pages/perfume/PerfumeReceivingPanel.tsx",
+  // PerfumeReceiveVendorInvoice nests inside PerfumeReceivingPanel (added to main in #30226; baseline catchup 2026-11-29).
+  "pages/perfume/PerfumeReceiveVendorInvoice.tsx",
 ]);
 
 /** Combobox hosts owned by an existing matrix leaf (page/section nests). */

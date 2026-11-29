@@ -34,6 +34,8 @@ const F = {
   lineRoutes: `${B}/accounting/invoice-lines.routes.ts`,
   resync: `${B}/accounting/resync-proforma-from-load-rate.ts`,
   cmRoutes: `${B}/accounting/credit-memos.routes.ts`,
+  // #29947 moved the create handler inline to a service (credit-memo-create.service.ts); check that file, not the route.
+  cmCreate: `${B}/accounting/credit-memo-create.service.ts`,
   cmFromInvoice: `${B}/accounting/credit-memo-from-invoice.service.ts`,
   cmApply: `${B}/accounting/credit-memo-apply.service.ts`,
   shortPay: `${B}/factoring/short-pay-resolution.service.ts`,
@@ -88,7 +90,8 @@ export function failures(read, writerFiles) {
   if (!/i\.status IN \('draft', 'proforma'\)/.test(src("resync"))) f.push("the load-rate re-sync must stay limited to draft / proforma");
   // 4
   const cm = src("cmRoutes");
-  const create = cm.match(/app\.post\("\/api\/v1\/accounting\/credit-memos",[\s\S]*?\n {2}\}\);/)?.[0] ?? "";
+  // #29947 moved the inline create handler to credit-memo-create.service.ts; check the service directly.
+  const create = src("cmCreate");
   if (!/related_invoice_id: z\.string\(\)\.trim\(\)\.uuid\(\)\.optional\(\)/.test(cm)) f.push("credit memo create must accept related_invoice_id");
   const refuseAt = create.indexOf("creditMemoTargetInvoiceRefusal(");
   const insertAt = create.indexOf("INSERT INTO accounting.credit_memos");
@@ -140,9 +143,9 @@ if (process.argv.includes("--selftest")) {
   plant("refusal text stops naming the credit memo", F.cmFromInvoice, '"This invoice has been sent, so its amount and lines cannot be edited. Use \\"Create credit memo\\"', '"Not editable."; const _x = "');
   plant("new ungated invoice amount writer", F.cmPage, "", "", [`${B}/accounting/rogue-invoice-editor.ts`]);
   plant("re-sync rewrites sent invoices", F.resync, "i.status IN ('draft', 'proforma')", "i.status IN ('draft', 'proforma', 'sent')");
-  plant("target check after the INSERT", F.cmRoutes, /const refusal = await creditMemoTargetInvoiceRefusal\(/, "const refusal = await creditMemoTargetCheckLater(");
-  plant("create no longer applies through THE apply service", F.cmRoutes, /const applied = await applyCreditMemoToInvoicesInClientTx\(/, "const applied = await rawApply(");
-  plant("factored invoice not linked to Faro", F.cmRoutes, /credit\.factoring = await recordFactoredInvoiceCreditMemoLink\(/, "credit.factoring = await nothing(");
+  plant("target check after the INSERT", F.cmCreate, /const refusal = await creditMemoTargetInvoiceRefusal\(/, "const refusal = await creditMemoTargetCheckLater(");
+  plant("create no longer applies through THE apply service", F.cmCreate, /const applied = await applyCreditMemoToInvoicesInClientTx\(/, "const applied = await rawApply(");
+  plant("factored invoice not linked to Faro", F.cmCreate, /credit\.factoring = await recordFactoredInvoiceCreditMemoLink\(/, "credit.factoring = await nothing(");
   plant("invented Faro posting", F.cmFromInvoice, "export async function recordFactoredInvoiceCreditMemoLink(", "const x = `INSERT INTO accounting.faro_reserve_entries`;\nexport async function recordFactoredInvoiceCreditMemoLink(");
   plant("short-pay writes the shortfall down a second time", F.shortPay, /async function linkShortPayToExistingCreditMemo\(([\s\S]*?)const legs = /, "async function linkShortPayToExistingCreditMemo($1await createJournalEntryOnClient(client, {});\n  const legs = ");
   plant("UI keeps no Create credit memo", F.invoiceDetail, 'data-testid="invoice-sent-edit-refused"', 'data-testid="x"');
