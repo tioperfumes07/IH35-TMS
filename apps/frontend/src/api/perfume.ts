@@ -860,6 +860,20 @@ export const getPerfumePersonTitles = () =>
   apiRequest<{ titles: PerfumePersonTitle[]; divisions: Array<{ division: string; people: number }>; unlinked_titles: number }>("/api/v1/perfume/person-titles");
 export const addPerfumePersonTitle = (b: { department: string; name: string; aliases?: string[] }) =>
   apiRequest<{ title: PerfumePersonTitle }>("/api/v1/perfume/person-titles", { method: "POST", body: b });
+/** L.60.3: rename a person title. */
+export const renamePerfumePersonTitle = (id: string, name: string) =>
+  apiRequest<{ title: PerfumePersonTitle }>(`/api/v1/perfume/person-titles/${encodeURIComponent(id)}/rename`, { method: "POST", body: { name } });
+/** L.60.3: merge a person title into another (moves all contact_people, unions aliases, archives merged). */
+export const mergePerfumePersonTitle = (id: string, intoId: string) =>
+  apiRequest<{ moved: number; from: string; into: string }>(`/api/v1/perfume/person-titles/${encodeURIComponent(id)}/merge`, { method: "POST", body: { into_id: intoId } });
+/** L.60.3: archive a person title (refused if people still use it). */
+export const archivePerfumePersonTitle = (id: string) =>
+  apiRequest<{ ok: boolean }>(`/api/v1/perfume/person-titles/${encodeURIComponent(id)}/archive`, { method: "POST" });
+/** L.60.3: computed near-duplicate detector across all catalog_values + person_titles. */
+export type CatalogDuplicateEntry = { id: string; value: string; contacts: number };
+export type CatalogDuplicateGroup = { kind: string; label: string; norm: string; entries: CatalogDuplicateEntry[] };
+export const getPerfumeCatalogDuplicates = () =>
+  apiRequest<{ groups: CatalogDuplicateGroup[] }>("/api/v1/perfume/catalogs/duplicates");
 /** Owner 2026-11-28 15:12 CT: one search box over every person on file and the phone contacts of both phones (migration 202617340100). */
 export type PerfumePickerPerson = { id: string; name: string | null; title: string | null; email: string | null; phones: string[]; company_id: string; company: string; in_leads?: boolean };
 export type PerfumePickerPhone = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null; section: string | null; books: string | null; assigned_company_id: string | null; assigned_company: string | null };

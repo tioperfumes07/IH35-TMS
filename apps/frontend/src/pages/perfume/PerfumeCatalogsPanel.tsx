@@ -5,7 +5,7 @@
  * it. Add, rename (the contacts carrying it move with it) or archive. The Excel download offers these as drop-downs.
  */
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -13,7 +13,9 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
   addPerfumeCatalogValue, archivePerfumeCatalogValue, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
-  getPerfumePersonTitles, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle,
+  getPerfumePersonTitles, renamePerfumePersonTitle, mergePerfumePersonTitle, archivePerfumePersonTitle,
+  getPerfumeCatalogDuplicates,
+  type CatalogDuplicateGroup, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { downloadXlsx } from "../../components/parity/useParityServerView";
@@ -53,18 +55,22 @@ const GROUPS: Array<{ key: string; title: string; note: string; kinds: string[] 
 const DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;
 
 export function PerfumeCatalogsPanel() {
+  const qc = useQueryClient();
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs });
   const people = useQuery({ queryKey: ["perfume", "person-titles"], queryFn: getPerfumePersonTitles });
+  const dupes = useQuery({ queryKey: ["perfume", "catalog-duplicates"], queryFn: getPerfumeCatalogDuplicates });
+  const refetchAll = () => { void cats.refetch(); void people.refetch(); void qc.invalidateQueries({ queryKey: ["perfume", "catalog-duplicates"] }); };
   const exportAll = () => void downloadXlsx("TIO catalogs.xlsx", ["List", "Value", "Contacts / items using it"],
     (cats.data?.kinds ?? []).flatMap((k) => k.values.map((v) => [k.label, v.value, v.contacts])));
   if (cats.isError) return <ListErrorState title={tr("perfume.cat.error", "Couldn't load the catalogs")} status={0} message={(cats.error as Error)?.message} onRetry={() => void cats.refetch()} />;
   return (
     <div className="space-y-2" data-testid="perfume-catalogs-panel">
     <div className="flex justify-end gap-2">
-      <PerfumeCatalogCleanup onDone={() => void cats.refetch()} />
+      <PerfumeCatalogCleanup onDone={refetchAll} />
       <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={exportAll} disabled={!cats.data} data-testid="perfume-catalogs-export">
         {tr("perfume.cat.export", "Export all lists (Excel)")}</Button>
     </div>
+    <DuplicateDetector groups={dupes.data?.groups ?? []} loading={dupes.isLoading} onChanged={refetchAll} />
     {cats.isLoading ? <div className="text-xs text-gray-500">{tr("perfume.cat.loading", "Loading…")}</div> : null}
     {GROUPS.map((g) => {
       const kinds = (cats.data?.kinds ?? []).filter((k) => g.kinds.includes(k.kind));
@@ -74,17 +80,17 @@ export function PerfumeCatalogsPanel() {
           <div className="text-page-title">{tr(`perfume.cat.group_${g.key}`, g.title)}</div>
           <div className="text-xs text-[#64748B]">{tr(`perfume.cat.group_${g.key}_note`, g.note)}</div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {kinds.map((k) => <CatalogBox key={k.kind} cat={k} onChanged={() => void cats.refetch()} />)}
+            {kinds.map((k) => <CatalogBox key={k.kind} cat={k} onChanged={refetchAll} />)}
           </div>
         </section>
       );
     })}
-    <PersonTitlesSection titles={people.data?.titles ?? []} divisions={people.data?.divisions ?? []} loading={people.isLoading} />
+    <PersonTitlesSection titles={people.data?.titles ?? []} divisions={people.data?.divisions ?? []} loading={people.isLoading} onChanged={refetchAll} />
     </div>
   );
 }
 
-function PersonTitlesSection({ titles, divisions, loading }: { titles: PerfumePersonTitle[]; divisions: Array<{ division: string; people: number }>; loading: boolean }) {
+function PersonTitlesSection({ titles, divisions, loading, onChanged }: { titles: PerfumePersonTitle[]; divisions: Array<{ division: string; people: number }>; loading: boolean; onChanged: () => void }) {
   if (loading) return <div className="text-xs text-gray-500">Loading people catalog…</div>;
   const byDept = DEPARTMENTS.map((dept) => ({ dept, rows: titles.filter((t) => t.department === dept) })).filter((g) => g.rows.length > 0);
   return (
@@ -93,17 +99,7 @@ function PersonTitlesSection({ titles, divisions, loading }: { titles: PerfumePe
       <div className="text-xs text-[#64748B]">Job titles on file and departments at your contacts. The number is how many people carry each; click to see them in the contacts list.</div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {byDept.map(({ dept, rows }) => (
-          <section key={dept} className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={dept} data-testid={`perfume-catalog-titles-${dept}`}>
-            <div className="text-card-title">{dept}</div>
-            <ul className="max-h-[260px] divide-y divide-[#EEF2F6] overflow-y-auto">
-              {rows.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-2 py-1 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{t.name}</span>
-                  <a href={`/perfume?tab=contacts&title_ids[]=${encodeURIComponent(t.id)}`} className="tabular-nums text-[#14314F] underline" title="Contacts with this title">{t.people.toLocaleString()}</a>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <TitleDeptBox key={dept} dept={dept} titles={rows} allTitles={titles} onChanged={onChanged} />
         ))}
         {divisions.length > 0 ? (
           <section className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label="Divisions" data-testid="perfume-catalog-divisions">
@@ -126,6 +122,132 @@ function PersonTitlesSection({ titles, divisions, loading }: { titles: PerfumePe
 const ITEM_FILTER_PARAM: Partial<Record<string, string>> = {
   product_type: "filter_product_type", gender: "filter_gender", item_category: "filter_item_category", origin_country: "filter_origin",
 };
+
+function TitleDeptBox({ dept, titles, allTitles, onChanged }: { dept: string; titles: PerfumePersonTitle[]; allTitles: PerfumePersonTitle[]; onChanged: () => void }) {
+  const { pushToast } = useToast();
+  const [edit, setEdit] = useState<{ id: string; value: string } | null>(null);
+  const [mergeOf, setMergeOf] = useState<{ id: string; value: string; n: number } | null>(null);
+  const [mergeInto, setMergeInto] = useState("");
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try { await fn(); onChanged(); pushToast(ok, "success"); } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); }
+  };
+  return (
+    <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={dept} data-testid={`perfume-catalog-titles-${dept}`}>
+      <div className="text-card-title">{dept}</div>
+      <ul className="max-h-[320px] divide-y divide-[#EEF2F6] overflow-y-auto">
+        {titles.map((t) => (
+          <li key={t.id} className="flex items-center gap-2 py-1 text-xs">
+            {edit?.id === t.id ? (
+              <>
+                <input className={`${ctl} min-w-0 flex-1`} value={edit.value} aria-label={`Rename ${t.name}`} onChange={(e) => setEdit({ id: t.id, value: e.target.value })} />
+                <Button type="button" className="h-[28px] px-2 text-xs" disabled={!edit.value.trim()}
+                  onClick={() => void run(async () => { const r = await renamePerfumePersonTitle(t.id, edit.value.trim()); setEdit(null); return r; }, `${t.name} → ${edit.value.trim()}`)}>
+                  Save</Button>
+                <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={() => setEdit(null)}>Cancel</Button>
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{t.name}</span>
+                <a href={`/perfume?tab=contacts&title_ids[]=${encodeURIComponent(t.id)}`} className="tabular-nums text-[#14314F] underline" title="Contacts with this title">{t.people.toLocaleString()}</a>
+                <button type="button" className="text-xs text-[#14314F] underline" onClick={() => setEdit({ id: t.id, value: t.name })}>Rename</button>
+                {allTitles.length > 1 ? (
+                  <button type="button" className="text-xs text-[#14314F] underline" data-testid={`perfume-title-merge-${t.id}`}
+                    onClick={() => { setMergeOf({ id: t.id, value: t.name, n: t.people }); setMergeInto(""); }}>Merge into…</button>
+                ) : null}
+                <button type="button" className="text-xs text-[#64748B] underline" data-testid={`perfume-title-archive-${t.id}`}
+                  onClick={() => void run(() => archivePerfumePersonTitle(t.id), `${t.name} archived`)}>Archive</button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {mergeOf ? (
+        <Modal open onClose={() => setMergeOf(null)} title={`Merge "${mergeOf.value}"`} size="sm" data-testid="perfume-title-merge-modal">
+          <div className="space-y-3 text-xs">
+            <p>{`${mergeOf.n.toLocaleString("en-US")} ${mergeOf.n === 1 ? "person moves" : "people move"} to the title you pick, each with a history row. The merged title is archived, never deleted.`}</p>
+            <label className="block">Merge into
+              <SelectCombobox className={`${ctl} block w-full`} value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} data-testid="perfume-title-merge-into">
+                <option value="">Pick a title…</option>
+                {allTitles.filter((x) => x.id !== mergeOf.id).map((x) => <option key={x.id} value={x.id}>{`${x.name} (${x.people.toLocaleString("en-US")})`}</option>)}
+              </SelectCombobox>
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setMergeOf(null)}>Cancel</Button>
+              <Button type="button" className="h-[34px] px-3 text-xs" disabled={!mergeInto} data-testid="perfume-title-merge-confirm"
+                onClick={() => void run(async () => { const r = await mergePerfumePersonTitle(mergeOf.id, mergeInto); setMergeOf(null); return r; }, `${mergeOf.value} merged`)}>
+                Confirm — merge</Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+    </section>
+  );
+}
+
+function DuplicateDetector({ groups, loading, onChanged }: { groups: CatalogDuplicateGroup[]; loading: boolean; onChanged: () => void }) {
+  const { pushToast } = useToast();
+  const [merging, setMerging] = useState<{ kind: string; fromId: string; fromValue: string; intoId: string; intoValue: string } | null>(null);
+  if (loading || groups.length === 0) return null;
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try { await fn(); onChanged(); pushToast(ok, "success"); setMerging(null); } catch (e) { pushToast(userFacingApiError(e, "Not merged"), "error"); }
+  };
+  return (
+    <section className="space-y-2 rounded-[3px] border border-[#F59E0B] bg-[#FFFBEB] p-3" aria-label="Duplicate detector" data-testid="perfume-catalog-duplicates">
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="text-card-title text-[#92400E]">Near-duplicate values found</div>
+        <span className="text-xs text-[#92400E]">{groups.length} group{groups.length !== 1 ? "s" : ""} · case/space-insensitive</span>
+      </div>
+      <div className="text-xs text-[#78350F]">These values look like duplicates. Use "Merge" to consolidate — people and contacts move to the value you keep.</div>
+      <ul className="space-y-1">
+        {groups.map((g) => (
+          <li key={`${g.kind}:${g.norm}`} className="rounded-[2px] border border-[#FDE68A] bg-white p-2 text-xs">
+            <span className="font-semibold text-[#78350F]">{g.label}: </span>
+            {g.entries.map((e, i) => (
+              <span key={e.id}>
+                {i > 0 ? <span className="mx-1 text-[#9CA3AF]">/</span> : null}
+                <span className="text-[#1F2A44]">"{e.value}"</span>
+                {e.contacts > 0 ? <span className="ml-1 tabular-nums text-[#64748B]">({e.contacts})</span> : null}
+              </span>
+            ))}
+            <span className="ml-2 space-x-1">
+              {g.entries.map((keep, ki) => (
+                <button key={keep.id} type="button" className="text-[#14314F] underline"
+                  data-testid={`perfume-dup-merge-into-${keep.id}`}
+                  onClick={() => {
+                    const other = g.entries.find((_, j) => j !== ki)!;
+                    setMerging({ kind: g.kind, fromId: other.id, fromValue: other.value, intoId: keep.id, intoValue: keep.value });
+                  }}>
+                  Keep "{keep.value}"
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {merging ? (
+        <Modal open onClose={() => setMerging(null)} title={`Merge duplicate`} size="sm" data-testid="perfume-dup-merge-modal">
+          <div className="space-y-3 text-xs">
+            <p>Move everything from <strong>"{merging.fromValue}"</strong> into <strong>"{merging.intoValue}"</strong>. The merged value is archived, never deleted.</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setMerging(null)}>Cancel</Button>
+              <Button type="button" className="h-[34px] px-3 text-xs" data-testid="perfume-dup-merge-confirm"
+                onClick={() => {
+                  const m = merging;
+                  void run(
+                    () => m.kind === "person_title"
+                      ? mergePerfumePersonTitle(m.fromId, m.intoId)
+                      : mergePerfumeCatalogValue(m.fromId, m.intoId),
+                    `"${m.fromValue}" merged into "${m.intoValue}"`,
+                  );
+                }}>
+                Confirm — merge</Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+    </section>
+  );
+}
 
 function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number]; onChanged: () => void }) {
   const { pushToast } = useToast();
