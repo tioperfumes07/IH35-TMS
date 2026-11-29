@@ -97,8 +97,8 @@ export function CompanyFields({ v, set, lists, showTags = true, testPrefix }: {
       <div className="grid grid-cols-12 gap-2" data-testid={`${testPrefix}-social-grid`}>
         {SOCIAL_FIELDS.map((f) => (
           <Field key={f.key} label={f.label} span="col-span-12 md:col-span-6">
-            <input className={`${ctl} w-full`} value={v[f.key]} maxLength={f.key === "whatsapp" ? 60 : 300} placeholder={f.placeholder}
-              onChange={(e) => set({ ...v, [f.key]: e.target.value })} aria-label={f.label} inputMode={f.key === "whatsapp" ? "tel" : "url"}
+            <input className={`${ctl} w-full`} value={v[f.key]} maxLength={f.key === "whatsapp" ? 60 : 300} placeholder={f.placeholder} aria-label={f.label}
+              onChange={(e) => set({ ...v, [f.key]: e.target.value })} inputMode={f.key === "whatsapp" ? "tel" : "url"}
               data-testid={`${testPrefix}-${f.key}`} />
           </Field>
         ))}
