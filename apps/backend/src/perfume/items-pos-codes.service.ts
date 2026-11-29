@@ -94,5 +94,5 @@ export async function posCodesRun(c: pg.PoolClient, uid: string, rows: PosRow[],
       } catch (e) { await c.query("ROLLBACK TO SAVEPOINT pos_one"); held.push({ ...w, why: (e as Error).message }); }
     }
   }
-  return { codes: seen.size, fit: write.length, already, written, held, review, no_item: none, sample: write.slice(0, 50) };
+  return { codes: seen.size, fit: write.length, already, written, held, review, no_item: none, sample: write.slice(0, 50), fits: write };
 }
