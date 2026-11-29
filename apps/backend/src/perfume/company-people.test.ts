@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { addPerson, CompanyPeopleError, personSchema, removePerson, updatePerson } from "./company-people.service.js";
+import { addPerson, CompanyPeopleError, personPatchSchema, personSchema, removePerson, updatePerson } from "./company-people.service.js";
 import { companyHistory } from "./leads.events.js";
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company people (real Postgres, rolled back)", () => {
@@ -43,5 +43,14 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company people (real Pos
     expect(acts).toContain("person_changed");
     expect(acts).toContain("person_removed");
     expect(() => personSchema.parse({})).toThrow(); // a person needs a name, an email or a phone
+  });
+
+  it("owner 20:57 CT: a PATCH changes only the fields sent — a title-only change keeps name, email, phones and role", async () => {
+    const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('ZZ Patch Co', 'test') RETURNING id::text`)).rows[0]!.id;
+    const p = await addPerson(db as never, TEST_OWNER_USER_ID, co, personSchema.parse({ name: "Ajay Singh", email: "zz.ajay@zzpatch.com", phones: ["(954) 555-0101"], role: "vendor" }));
+    const r = await updatePerson(db as never, TEST_OWNER_USER_ID, p.person.id, personPatchSchema.parse({ title: "President" }));
+    expect(r.person).toMatchObject({ name: "Ajay Singh", title: "President", email: "zz.ajay@zzpatch.com", phones: ["(954) 555-0101"], role: "vendor" });
+    expect(r.changed).toEqual(["title"]);
+    await expect(updatePerson(db as never, TEST_OWNER_USER_ID, p.person.id, personPatchSchema.parse({ name: null, email: null, phones: [] }))).rejects.toThrow(/needs a name/);
   });
 });
