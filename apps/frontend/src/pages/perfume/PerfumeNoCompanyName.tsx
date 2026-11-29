@@ -7,6 +7,7 @@
  *  - type a name that is not on file → "Create company" names this record, with the role picked (vendor / customer / both).
  * Each change is a history row on the company (merge / renamed / role).
  */
+import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -109,7 +110,8 @@ function RecommendedCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () =>
   };
   return (
     <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-      <span className="font-semibold text-[#14314F]">{row.rec_company}</span>
+      <Link to={`/perfume?tab=contacts&open=${row.rec_company_id}`} className="font-semibold text-[#14314F] underline hover:text-[#16A34A]"
+        title={`Open ${row.rec_company}'s profile`} onClick={(e) => e.stopPropagation()} data-testid={`perfume-noname-rec-open-${row.person_id ?? row.id}`}>{row.rec_company}</Link>
       <span className="tabular-nums text-[#64748B]">{Math.round((row.rec_score ?? 0) * 100)}% match</span>
       <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" disabled={busy} onClick={() => void go()} data-testid={`perfume-noname-rec-${row.person_id ?? row.id}`}>Add to {row.rec_company}</Button>
     </span>
