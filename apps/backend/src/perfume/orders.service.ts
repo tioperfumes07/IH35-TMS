@@ -7,6 +7,7 @@
  * customer → its orders (ordersOfCompany); item → the orders it is on (ordersOfItem).
  */
 import { applyDocCatalogs, docCatalogColumns, docCatalogFields } from "./doc-catalogs.service.js";
+import { ensureScentsxCustomerLink, ScentsxLeadRefused } from "../scentsx/links.service.js";
 import type pg from "pg";
 import { z } from "zod";
 import ExcelJS from "exceljs";
@@ -102,6 +103,9 @@ export async function createOrder(c: pg.PoolClient, uid: string, x: z.infer<type
     [x.company_id ?? null, name, x.customer_email ?? cu?.email ?? null, x.customer_phone ?? cu?.phone ?? null, x.ship_to, x.order_date ?? null, x.ship_by ?? null,
      x.currency ?? null, x.terms, x.notes, uid, x.location_code ?? null]);
   await applyDocCatalogs(c, "sales_orders", r.rows[0]!.id, x);
+  if (x.company_id) {
+    try { await ensureScentsxCustomerLink(c, uid, x.company_id); } catch (e) { if (!(e instanceof ScentsxLeadRefused)) throw e; }
+  }
   await event(c, r.rows[0]!.id, uid, "created", { number: r.rows[0]!.number, customer: name });
   return r.rows[0]!;
 }

@@ -10,6 +10,7 @@
  * item → its POs (purchaseOrdersOfItem); sales order → its POs (purchaseOrdersOfOrder) and its history ('purchased').
  */
 import { applyDocCatalogs, docCatalogColumns, docCatalogFields } from "./doc-catalogs.service.js";
+import { ensureScentsxVendorLink, ScentsxLeadRefused } from "../scentsx/links.service.js";
 import type pg from "pg";
 import { assertNotSanctionsBlocked } from "../scentsx/sanctions.service.js";
 import { ScentsxLinkInvalid } from "../scentsx/links.service.js";
@@ -187,6 +188,7 @@ export async function createPurchaseOrder(c: pg.PoolClient, uid: string, x: z.in
      VALUES ($1,$2,coalesce($3::date, current_date),$4,coalesce($5,'USD'),$6,$7,$8,$9) RETURNING id, number`,
     [x.vendor_id, salesOrderId, x.order_date ?? null, x.expected_by ?? null, x.currency ?? null, x.terms, x.notes, uid, x.location_code ?? null]);
   await applyDocCatalogs(c, "purchase_orders", r.rows[0]!.id, x);
+  try { await ensureScentsxVendorLink(c, uid, x.vendor_id); } catch (e) { if (!(e instanceof ScentsxLeadRefused)) throw e; }
   await event(c, r.rows[0]!.id, uid, "created", { number: r.rows[0]!.number, vendor_id: x.vendor_id, sales_order_id: salesOrderId });
   return r.rows[0]!;
 }

@@ -94,6 +94,109 @@ export async function createLink(c: Q, uid: string, kind: LinkKind, deskId: stri
   }
 }
 
+export class ScentsxLeadRefused extends Error {}
+
+/**
+ * L.46.1 — ensure a ScentsX customer link exists for an APPROVED contact company.
+ * Called inside the same transaction as the first quote / sales order / invoice.
+ * Returns the engine customer_id (existing or newly created).
+ * Throws ScentsxLeadRefused if the company is not yet approved.
+ */
+export async function ensureScentsxCustomerLink(c: Q, uid: string, companyId: string): Promise<string> {
+  const existing = await c.query<{ customer_id: string }>(
+    `SELECT customer_id::text FROM scentsx.customer_links WHERE contact_company_id = $1::uuid AND voided_at IS NULL LIMIT 1`,
+    [companyId]
+  );
+  if (existing.rows.length) return existing.rows[0]!.customer_id;
+
+  const co = await c.query<{ approved_at: string | null; name: string }>(
+    `SELECT approved_at, name FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`,
+    [companyId]
+  );
+  if (!co.rows.length) throw new ScentsxLinkInvalid("Contact company not found");
+  if (!co.rows[0]!.approved_at) throw new ScentsxLeadRefused(`Approve this company as a customer first (${co.rows[0]!.name})`);
+
+  const opco = await scopeToScentsx(c);
+  const email = (await c.query<{ email: string | null }>(
+    `SELECT p.email FROM perfume.contact_people p WHERE p.company_id = $1::uuid AND p.archived_at IS NULL AND p.email IS NOT NULL AND p.email <> '' ORDER BY p.last_email_on DESC NULLS LAST LIMIT 1`,
+    [companyId]
+  )).rows[0]?.email ?? null;
+  const { name } = co.rows[0]!;
+  const cust = await c.query<{ id: string }>(
+    `INSERT INTO mdata.customers (customer_name, customer_type, status, operating_company_id, created_by_user_id, updated_by_user_id, billing_email)
+     VALUES ($1, 'direct_shipper', 'active', $2::uuid, $3::uuid, $3::uuid, $4) RETURNING id::text`,
+    [name, opco, uid, email]
+  );
+  const customerId = cust.rows[0]!.id;
+  await appendCrudAudit(c, uid, "scentsx.customer.auto_created", { customer_id: customerId, company_id: companyId, operating_company_id: opco });
+  const link = await c.query<{ id: string }>(
+    `INSERT INTO scentsx.customer_links (operating_company_id, contact_company_id, customer_id, created_by) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+    [opco, companyId, customerId, uid]
+  );
+  await appendCrudAudit(c, uid, "scentsx.customer_link.auto_created", { link_id: link.rows[0]!.id, company_id: companyId, customer_id: customerId, operating_company_id: opco });
+  return customerId;
+}
+
+/**
+ * L.46.1 — ensure a ScentsX vendor link exists for an APPROVED perfume vendor.
+ * Called inside the same transaction as the first PO / bill.
+ * Returns the engine vendor_id (existing or newly created).
+ * Throws ScentsxLeadRefused if the vendor's company is not yet approved.
+ */
+export async function ensureScentsxVendorLink(c: Q, uid: string, perfumeVendorId: string): Promise<string> {
+  const existing = await c.query<{ vendor_id: string }>(
+    `SELECT vendor_id::text FROM scentsx.vendor_links WHERE perfume_vendor_id = $1::uuid AND voided_at IS NULL LIMIT 1`,
+    [perfumeVendorId]
+  );
+  if (existing.rows.length) return existing.rows[0]!.vendor_id;
+
+  const vendor = await c.query<{ name: string; company_id: string | null; approved_at: string | null }>(
+    `SELECT v.name, v.company_id::text, cc.approved_at
+       FROM perfume.vendors v LEFT JOIN perfume.contact_companies cc ON cc.id = v.company_id
+      WHERE v.id = $1::uuid AND v.archived_at IS NULL`,
+    [perfumeVendorId]
+  );
+  if (!vendor.rows.length) throw new ScentsxLinkInvalid("Vendor not found");
+  const vrow = vendor.rows[0]!;
+  if (!vrow.company_id || !vrow.approved_at) {
+    throw new ScentsxLeadRefused(`Approve this vendor as a vendor first (${vrow.name})`);
+  }
+
+  const opco = await scopeToScentsx(c);
+  const email = (await c.query<{ email: string | null }>(
+    `SELECT p.email FROM perfume.contact_people p WHERE p.company_id = $1::uuid AND p.archived_at IS NULL AND p.email IS NOT NULL AND p.email <> '' LIMIT 1`,
+    [vrow.company_id]
+  )).rows[0]?.email ?? null;
+  const engVendor = await c.query<{ id: string }>(
+    `INSERT INTO mdata.vendors (vendor_name, vendor_code, vendor_type, phone, email, operating_company_id, address_line1, tax_id, notes, created_by_user_id, updated_by_user_id)
+     VALUES ($1, null, 'Supplier', null, $2, $3::uuid, null, null, null, $4::uuid, $4::uuid) RETURNING id::text`,
+    [vrow.name, email, opco, uid]
+  );
+  const vendorId = engVendor.rows[0]!.id;
+  await appendCrudAudit(c, uid, "scentsx.vendor.auto_created", { vendor_id: vendorId, perfume_vendor_id: perfumeVendorId, operating_company_id: opco });
+  const link = await c.query<{ id: string }>(
+    `INSERT INTO scentsx.vendor_links (operating_company_id, perfume_vendor_id, vendor_id, created_by) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid) RETURNING id::text`,
+    [opco, perfumeVendorId, vendorId, uid]
+  );
+  await appendCrudAudit(c, uid, "scentsx.vendor_link.auto_created", { link_id: link.rows[0]!.id, perfume_vendor_id: perfumeVendorId, vendor_id: vendorId, operating_company_id: opco });
+  return vendorId;
+}
+
+/** L.46.1 — the date a contact company first went on ScentsX's books (earliest customer_link.created_at). */
+export async function scentsxBooksDate(c: Q, companyId: string): Promise<string | null> {
+  await scopeToScentsx(c);
+  const r = await c.query<{ d: string | null }>(
+    `SELECT min(created_at)::text AS d FROM scentsx.customer_links WHERE contact_company_id = $1::uuid AND voided_at IS NULL`,
+    [companyId]
+  );
+  if (r.rows[0]?.d) return r.rows[0].d;
+  const v = await c.query<{ d: string | null }>(
+    `SELECT min(l.created_at)::text AS d FROM scentsx.vendor_links l JOIN perfume.vendors pv ON pv.id = l.perfume_vendor_id WHERE pv.company_id = $1::uuid AND l.voided_at IS NULL`,
+    [companyId]
+  );
+  return v.rows[0]?.d ?? null;
+}
+
 export async function voidLink(c: Q, uid: string, kind: LinkKind, id: string, reason: string) {
   const s = SPEC[kind];
   const co = await scopeToScentsx(c);
