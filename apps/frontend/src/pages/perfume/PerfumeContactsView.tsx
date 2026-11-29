@@ -15,7 +15,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { assignPerfumeContactsToCompany, getPerfumeContactsView, type PerfumeContactViewRow, type PerfumeContactViewStatus } from "../../api/perfume";
-import { AssignCompanyPicker } from "./PerfumeAssignCompany";
+import { AssignCompanyPicker, type AssignAs } from "./PerfumeAssignCompany";
 import { ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -40,11 +40,11 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
     && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql]);
   if (list.error) return <ListErrorState title="Couldn't load the contacts" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
   const counts = list.data?.counts;
-  const assign = async (companyId: string, companyName: string) => {
+  const assign = async (companyId: string, companyName: string, as: AssignAs) => {
     const pick = rows.filter((r) => checked.includes(keyOf(r)));
     setBusy(true);
     try {
-      const res = await assignPerfumeContactsToCompany({ company_id: companyId,
+      const res = await assignPerfumeContactsToCompany({ company_id: companyId, title_id: as.title_id, division: as.division,
         ids: pick.filter((r) => r.kind === "person").map((r) => r.id), phone_card_ids: pick.filter((r) => r.kind === "phone_card").map((r) => r.id) });
       const n = res.moved + res.merged_records + (res.phone_cards?.assigned ?? 0);
       pushToast(`${n.toLocaleString("en-US")} assigned to ${companyName}${res.already_there ? ` · ${res.already_there} already there` : ""}`, "success");
@@ -78,7 +78,7 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
         <input type="search" className={`${ctl} min-w-[240px] flex-1`} placeholder="Search name, email, phone, company" aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)}
           data-testid="perfume-cview-search" />
       </div>
-      <AssignCompanyPicker count={checked.length} busy={busy} onAssign={(id, name) => void assign(id, name)} testId="perfume-cview-assign" />
+      <AssignCompanyPicker count={checked.length} busy={busy} withTitle onAssign={(id, name, as) => void assign(id, name, as)} testId="perfume-cview-assign" />
       <ParityTable<PerfumeContactViewRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
         rows={rows} rowKey={keyOf} loading={list.isLoading} storageKey={`perfume-cview-${mode}-v1`}
         exportFilename={mode === "leaked" ? "TIO leaked emails" : "TIO all contacts"} exportExcel

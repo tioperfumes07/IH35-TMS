@@ -223,7 +223,7 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/phone-contacts/assign", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = assignSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    try { return await withCurrentUser(uid, (c) => assignPhoneContacts(c, uid, b.data.ids, b.data.company_id)); } catch (e) { return peopleFail(reply, e); }
+    try { return await withCurrentUser(uid, (c) => assignPhoneContacts(c, uid, b.data.ids, b.data.company_id, { title_id: b.data.title_id ?? null, division: b.data.division ?? null })); } catch (e) { return peopleFail(reply, e); }
   });
   app.post("/api/v1/perfume/phone-contacts/import", { bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

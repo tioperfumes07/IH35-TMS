@@ -236,7 +236,7 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/people/assign", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = assignPeopleSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    try { return await withCurrentUser(uid, (c) => assignPeopleToCompany(c, uid, b.data.ids, b.data.company_id, b.data.phone_card_ids)); }
+    try { return await withCurrentUser(uid, (c) => assignPeopleToCompany(c, uid, b.data.ids, b.data.company_id, b.data.phone_card_ids, { title_id: b.data.title_id ?? null, division: b.data.division ?? null })); }
     catch (e) { if ((e as Error).message === "company_not_found") return reply.code(404).send({ error: "company_not_found" }); throw e; }
   });
   app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {

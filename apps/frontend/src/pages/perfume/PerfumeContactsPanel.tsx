@@ -78,6 +78,9 @@ function RoleBadge({ role }: { role: PerfumeContactRole | null }) {
 export type LeadSection = "phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails";
 /** Owner 2026-11-28 21:35 CT: Leads has its own top tabs (Leads · Cust-Vendor Approval · Leaked Emails · Assign Tel Contact · Assign Email);
  *  each top tab is this list showing ONLY its own sub tabs (`sections`), the one open read from the URL (`sub`, the hover sub tabs). */
+/** "Needs email" = the company has no person with an email: phone only, or nothing (REACH_SQL in contacts.service.ts). */
+const NEEDS_EMAIL_REACH = ["Phone only", "No email or phone"];
+
 export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSection }: { initialRole?: PerfumeContactRole | "none" | "all"; sections?: readonly LeadSection[]; defaultSection?: LeadSection } = {}) {
   const [role, setRole] = useState<PerfumeContactRole | "none" | "all">(initialRole);
   const isLeads = initialRole === "all" || initialRole === "none";
@@ -106,7 +109,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   // L.59 reverse-route: pre-seed filter picks from URL params (e.g., ?ctypes[]=Retailer from catalog drill-through).
   const [picks, setPicks] = useState<PerfumeContactPicks>(() => {
     const p: PerfumeContactPicks = {};
-    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources", "title_ids", "divisions"];
+    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources", "title_ids", "divisions", "reach"];
     for (const k of pickKeys) { const vals = urlParams.getAll(`${k}[]`); if (vals.length) p[k] = vals; }
     return p;
   });
@@ -116,7 +119,9 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   const subParam = urlParams.get("sub") as LeadSection | null;
   const section: LeadSection = subParam && (!sections || sections.includes(subParam)) ? subParam : defaultSection ?? sections?.[0] ?? "phone";
   const setSection = (k: LeadSection) => setParams((prev) => { const n = new URLSearchParams(prev); n.set("sub", k); n.delete("open"); return n; });
-  const stage: "lead" | "approved" | "deleted" = !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
+  // ?stage=all (the "All companies" KPI): every company on file — leads and approved — in one list.
+  const stageAll = isLeads && section === "all" && urlParams.get("stage") === "all";
+  const stage: "lead" | "approved" | "deleted" | "all" = stageAll ? "all" : !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
   const origin = isLeads && (section === "phone" || section === "email" || section === "leaked" || section === "research") ? section : undefined;
   const isDeleted = stage === "deleted";
   const noName = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName, enabled: isLeads });
@@ -217,16 +222,35 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
     </button>
   );
 
+  /** A KPI tile opens the company list it counts (owner 2026-11-29 14:45 CT: "make sure all kpis … take you where you need to go").
+   *  On Leads that is the "All leads" list (?sub=all, with ?stage=all for every company); a Leads view without that list (Assign email,
+   *  Assign tel …) goes to Leads › All leads. Customers / Vendors filter their own list in place. */
+  const goList = (o: { stage?: "all"; reach?: string[] }) => {
+    if (!isLeads) { setRole(initialRole); setSource(""); setPicks(o.reach ? { reach: o.reach } : {}); return; }
+    setRole("all"); setSource(""); setPicks(o.reach ? { reach: o.reach } : {});
+    setParams((prev) => {
+      const n = new URLSearchParams(prev);
+      if (!sections || sections.includes("all")) { n.set("sub", "all"); } else { n.set("tab", "contacts"); n.set("sub", "all"); }
+      n.delete("open"); n.delete("stage"); n.delete("reach[]");
+      if (o.stage) n.set("stage", o.stage);
+      for (const r of o.reach ?? []) n.append("reach[]", r);
+      return n;
+    });
+    setTimeout(() => document.querySelector('[data-testid="perfume-contacts-list"]')?.scrollIntoView?.({ block: "start" }), 80);
+  };
+
   return (
     <div className="space-y-3" data-testid="perfume-contacts-panel">
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-7" data-testid="perfume-contacts-kpis">
-        <KpiCard label={isLeads ? "Leads — not approved yet" : initialRole === "vendor" ? "Approved vendors" : "Approved customers"} number={n(isLeads ? c?.leads : initialRole === "vendor" ? c?.approved_vendors : c?.approved_customers)} onClick={() => { setRole("all"); setSource(""); }} />
-        <KpiCard label={`All companies · ${n(c?.people)} people`} number={n(c?.companies)} disabled disabledReason="Every company on file — leads plus approved customers and vendors." />
+        <KpiCard label={isLeads ? "Leads — not approved yet" : initialRole === "vendor" ? "Approved vendors" : "Approved customers"} number={n(isLeads ? c?.leads : initialRole === "vendor" ? c?.approved_vendors : c?.approved_customers)}
+          onClick={() => { setRole("all"); setSource(""); setPicks({}); if (isLeads) goList({}); }} />
+        <KpiCard label={`All companies · ${n(c?.people)} people`} number={n(c?.companies)} onClick={() => goList({ stage: "all" })} />
         <KpiCard label={tr("perfume.contacts.vendors", "Vendors")} number={n(c?.vendors)} onClick={() => setRole("vendor")} />
         <KpiCard label={tr("perfume.contacts.customers", "Customers")} number={n(c?.customers)} onClick={() => setRole("customer")} />
         <KpiCard label={tr("perfume.contacts.vendor_customer", "Vendor + customer")} number={n(c?.both)} onClick={() => setRole("both")} />
         <KpiCard label={tr("perfume.contacts.from_google", "From Google")} number={n(c?.from_google)} onClick={() => setSource("Google")} />
-        <KpiCard label={tr("perfume.contacts.needs_email_never_in_a_send", "Needs email — never in a send")} number={n(c?.needs_email)} disabled disabledReason="Companies with no email on file; Google gives no email." />
+        <KpiCard label={tr("perfume.contacts.needs_email_never_in_a_send", "Needs email — never in a send")} number={n(c?.needs_email)}
+          onClick={() => goList({ reach: NEEDS_EMAIL_REACH })} />
       </div>
 
       {/* Owner 2026-11-27 18:21 CT: "the google business search should be in leads not customers, customers is for customer accounts and
@@ -358,6 +382,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
         </div>
         )}
         {list.isPlaceholderData ? <div className="text-xs text-[#4B5563]" data-testid="perfume-contacts-refreshing">Refreshing…</div> : null}
+        <div data-testid="perfume-contacts-list" aria-hidden="true" />
         <ParityTable<PerfumeContactRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
           rows={list.isPlaceholderData ? [] : list.data?.rows ?? []}
           rowKey={(r) => r.id}
