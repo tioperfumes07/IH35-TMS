@@ -759,6 +759,17 @@ export const addPerfumePerson = (companyId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string } }>(`/api/v1/perfume/companies/${encodeURIComponent(companyId)}/people`, { method: "POST", body: b });
 export const updatePerfumePerson = (personId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string }; changed: string[] }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}`, { method: "PATCH", body: b });
+/** Owner 2026-11-28 21:09 + 21:37 CT: the Leads home — live counts, origin / country mix, 12-week intake vs approvals. */
+export type PerfumeLeadsHome = {
+  as_of: string;
+  kpis: { leads: number; approval_waiting: number; leads_phone: number; leads_email: number; leads_leaked: number; leads_research: number;
+    approved_customers: number; approved_vendors: number; needs_email: number; unclassified: number; phone_total: number; phone_unassigned: number;
+    phone_unassigned_with_email: number; emails_to_assign: number; people: number };
+  by_country: Array<{ country: string; leads: number; approved: number }>;
+  weeks: Array<{ week: string; added: number; approved: number }>;
+  by_source: Array<{ source: string; n: number }>;
+};
+export const getPerfumeLeadsHome = () => apiRequest<PerfumeLeadsHome>("/api/v1/perfume/leads/home");
 /** Owner 2026-11-28 21:58 CT: the person-title catalog (migration 202617450200) and the divisions on file. */
 export type PerfumePersonTitle = { id: string; department: string; name: string; aliases: string[]; sort_order: number; people: number };
 export const PERFUME_TITLE_DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;

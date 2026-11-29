@@ -17,7 +17,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "mail", label: "Mail lists", Icon: Mail, tabs: ["mail"] },
   // Owner 2026-11-28 21:35 CT: each job its own top tab — Cust-Vendor Approval, Leaked Emails, Assign Tel Contact, Assign Email — and
   // inside each the sub tabs (hover), "this way we assign correctly".
-  { id: "leads", label: "Leads", Icon: Users, tabs: ["contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"],
+  { id: "leads", label: "Leads", Icon: Users, tabs: ["leadshome", "contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"],
     subtabs: {
       contacts: [["allcontacts", "All contacts A–Z"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"], ["all", "All leads"], ["similar", "Similar names"], ["tools", "Import & research tools"], ["deleted", "Deleted"]],
       approval: [["all", "All leads"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"]],
