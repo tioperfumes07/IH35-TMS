@@ -14,6 +14,7 @@ import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
 import { getPerfumeInventoryHome, type PerfumeInvHome, type PerfumeAgingBucket, type PerfumeInvHomeFilters, type PerfumeInvHomeRow, type PerfumeInvHomeTop } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
+import { scrollToList } from "./perfumeKpiDrill";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -102,14 +103,14 @@ export function PerfumeInventoryHome() {
       ) : null}
 
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4 xl:grid-cols-8" data-testid="perfume-invhome-kpis">
-        <KpiCard label={tr("perfume.invhome.k_value", "Value on hand (avg cost)")} number={big(k?.value_cents)} onClick={() => setSort("value")} />
-        <KpiCard label={tr("perfume.invhome.k_units", "Units on hand")} number={n0(k?.units)} onClick={() => setSort("qty")} />
-        <KpiCard label={tr("perfume.invhome.k_skus", "Items in stock")} number={n0(k?.skus)} onClick={() => setMovement("")} />
-        <KpiCard label={tr("perfume.invhome.k_avg", "Average unit cost")} number={money(k?.avg_cost_cents)} disabled disabledReason="Value on hand ÷ units on hand — a ratio, not a list; each item's cost is in the item table below" />
-        <KpiCard label={tr("perfume.invhome.k_aged", `Over 120 days · ${pct(k?.aged_120_pct)}`)} number={big(k?.aged_120_cents)} accent="#B83A3A" onClick={() => { setBucket("120"); setSort("aged_120"); }} />
-        <KpiCard label={tr("perfume.invhome.k_sales", `Sales · ${n0(k?.sold_qty)} units · margin ${pct(k?.margin_pct)}`)} number={big(k?.sales_cents)} onClick={() => { setMovement("selling"); setSort("sales"); }} />
-        <KpiCard label={tr("perfume.invhome.k_dos", `Days of supply · sell-through ${pct(k?.sell_through_pct)}`)} number={k?.days_of_supply == null ? DASH : n0(k.days_of_supply)} onClick={() => setSort("days_supply")} />
-        <KpiCard label={tr("perfume.invhome.k_dead", `No sales · ${n0(k?.no_sale_skus)} items`)} number={big(k?.no_sale_value_cents)} accent="#D9733A" onClick={() => { setMovement("no_sales"); setSort("value"); }} />
+        <KpiCard label={tr("perfume.invhome.k_value", "Value on hand (avg cost)")} number={big(k?.value_cents)} onClick={() => { setSort("value"); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_units", "Units on hand")} number={n0(k?.units)} onClick={() => { setSort("qty"); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_skus", "Items in stock")} number={n0(k?.skus)} onClick={() => { setMovement(""); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_avg", "Average unit cost")} number={money(k?.avg_cost_cents)} onClick={() => { setSort("unit_cost"); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_aged", `Over 120 days · ${pct(k?.aged_120_pct)}`)} number={big(k?.aged_120_cents)} accent="#B83A3A" onClick={() => { setBucket("120"); setSort("aged_120"); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_sales", `Sales · ${n0(k?.sold_qty)} units · margin ${pct(k?.margin_pct)}`)} number={big(k?.sales_cents)} onClick={() => { setMovement("selling"); setSort("sales"); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_dos", `Days of supply · sell-through ${pct(k?.sell_through_pct)}`)} number={k?.days_of_supply == null ? DASH : n0(k.days_of_supply)} onClick={() => { setSort("days_supply"); scrollToList("perfume-invhome-items"); }} />
+        <KpiCard label={tr("perfume.invhome.k_dead", `No sales · ${n0(k?.no_sale_skus)} items`)} number={big(k?.no_sale_value_cents)} accent="#D9733A" onClick={() => { setMovement("no_sales"); setSort("value"); scrollToList("perfume-invhome-items"); }} />
       </div>
 
       {k && (k.wholesale.sales_cents || k.stores.sales_cents) ? (
@@ -210,7 +211,7 @@ export function PerfumeInventoryHome() {
           value={(r) => money(r.value_cents)} sub={(r) => `${n0(r.qty)} on hand${Number(r.aged_120_cents) ? ` · ${money(r.aged_120_cents)} over 120 d` : ""}`} />
       </div>
 
-      <section className={section} aria-label={tr("perfume.invhome.items_title", "Items")} data-testid="perfume-invhome-items">
+      <section id="perfume-invhome-items" className={section} aria-label={tr("perfume.invhome.items_title", "Items")} data-testid="perfume-invhome-items">
         <div className="flex flex-wrap items-center gap-2" data-testid="perfume-invhome-filters">
           <input type="search" className={`${ctl} min-w-[240px] flex-1`} aria-label={tr("perfume.invhome.search", "Search items")}
             placeholder={tr("perfume.invhome.search_ph", "Search name, item number, brand or UPC")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-invhome-search" />

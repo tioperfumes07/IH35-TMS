@@ -19,6 +19,7 @@ import {
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
+import { KpiDrillBar, scrollToList, useKpiDrill } from "./perfumeKpiDrill";
 
 const GENDER: Record<string, string> = { M: "Men", W: "Women", U: "Unisex" };
 
@@ -29,11 +30,15 @@ export function PerfumeWholesalePanel() {
   const fams = useQuery({ queryKey: ["perfume", "families", ""], queryFn: () => listPerfumeFamilies(""), staleTime: 30_000 });
   const [f, setF] = useState<Omit<PerfumeWholesaleFilter, "level_id"> & { level_id: string }>({ level_id: "" });
   const [typed, setTyped] = useState("");
+  const drill = useKpiDrill<"priced" | "stock" | "noprice">("perfume-wl-list");
   const levelId = f.level_id || (levels.data?.levels?.find((l) => l.active && l.channel === "wholesale")?.id ?? levels.data?.levels?.[0]?.id ?? "");
   const filter: PerfumeWholesaleFilter = { ...f, level_id: levelId };
   const list = useQuery({ queryKey: ["perfume", "wholesale-list", filter], queryFn: () => getPerfumeWholesaleList(filter), enabled: Boolean(levelId) });
   if (list.isError) return <ListErrorState title={tr("perfume.wl.error", "Couldn't build the list")} status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
-  const rows = list.data?.rows ?? [];
+  const allRows = list.data?.rows ?? [];
+  const DRILL = { priced: (r: PerfumeWholesaleRow) => r.price_cents != null, stock: (r: PerfumeWholesaleRow) => r.available > 0, noprice: (r: PerfumeWholesaleRow) => r.price_cents == null } as const;
+  const DRILL_LABEL = { priced: "With a price", stock: "In stock", noprice: "No price yet" } as const;
+  const rows = drill.on ? allRows.filter(DRILL[drill.on]) : allRows;
   const tester = list.data?.level.tester_pct ?? 70;
   const categories = (cats.data?.kinds?.find((k) => k.kind === "item_category")?.values ?? []).map((v) => v.value);
   const download = () => void downloadPerfumeFile(perfumeWholesaleExportPath(filter), `TIO Perfumes ${list.data?.level.name ?? ""} price list.xlsx`)
@@ -41,12 +46,12 @@ export function PerfumeWholesalePanel() {
   return (
     <div className="space-y-3" data-testid="perfume-wholesale-panel">
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-        <KpiCard label={tr("perfume.wl.kpi_items", "Items on the list")} number={rows.length.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.wl.kpi_priced", "With a price")} number={(list.data?.priced ?? 0).toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.wl.kpi_stock", "In stock")} number={rows.filter((r) => r.available > 0).length.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.wl.kpi_noprice", "No price yet")} number={rows.filter((r) => r.price_cents == null).length.toLocaleString("en-US")} disabled />
+        <KpiCard label={tr("perfume.wl.kpi_items", "Items on the list")} number={allRows.length.toLocaleString("en-US")} onClick={() => { drill.clear(); scrollToList("perfume-wl-list"); }} />
+        <KpiCard label={tr("perfume.wl.kpi_priced", "With a price")} number={allRows.filter(DRILL.priced).length.toLocaleString("en-US")} accent={drill.accent("priced")} onClick={() => drill.open("priced")} />
+        <KpiCard label={tr("perfume.wl.kpi_stock", "In stock")} number={allRows.filter(DRILL.stock).length.toLocaleString("en-US")} accent={drill.accent("stock")} onClick={() => drill.open("stock")} />
+        <KpiCard label={tr("perfume.wl.kpi_noprice", "No price yet")} number={allRows.filter(DRILL.noprice).length.toLocaleString("en-US")} accent={drill.accent("noprice")} onClick={() => drill.open("noprice")} />
       </div>
-      <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
+      <section id="perfume-wl-list" className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>{tr("perfume.wl.level", "Price level")}
             <SelectCombobox className={`${ctl} block`} value={levelId} onChange={(e) => setF({ ...f, level_id: e.target.value })} data-testid="perfume-wl-level">
@@ -66,9 +71,10 @@ export function PerfumeWholesalePanel() {
           <label className="flex items-center gap-1"><input type="checkbox" checked={f.in_stock === "1"} onChange={(e) => setF({ ...f, in_stock: e.target.checked ? "1" : undefined })} data-testid="perfume-wl-instock" />{tr("perfume.wl.in_stock", "In stock only")}</label>
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} placeholder={tr("perfume.wl.search", "Item or TIO code — Enter")} value={typed} aria-label="Search the list"
             onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setF({ ...f, q: typed.trim() || undefined }); }} />
-          <Button type="button" className="h-[34px] px-3 text-xs" disabled={!rows.length} onClick={download} data-testid="perfume-wl-xlsx">{tr("perfume.wl.xlsx", "Download Excel to send")}</Button>
+          <Button type="button" className="h-[34px] px-3 text-xs" disabled={!allRows.length} onClick={download} data-testid="perfume-wl-xlsx">{tr("perfume.wl.xlsx", "Download Excel to send")}</Button>
         </div>
         <div className="text-xs text-[#64748B]">{tr("perfume.wl.how", "Price = this level's fixed price at the item's minimum order (Price levels → fixed prices and quantity breaks), else the level's markup / margin on cost. A tester with no fixed price of its own = the level's testers % (Price levels) of its regular version's price. Set case pack, minimum order, origin and HS code on each item (or with the bulk bar on Item file).")}</div>
+        <KpiDrillBar label={drill.on ? DRILL_LABEL[drill.on] : null} count={rows.length} onClear={drill.clear} />
         <ParityTable<PerfumeWholesaleRow> selectable rows={rows} rowKey={(r) => r.item_id} loading={list.isLoading} storageKey="perfume-wholesale-list-v1" exportFilename={`TIO ${list.data?.level.name ?? ""} price list`} exportExcel
           emptyText="No items — our items are the ones in stock or on my inventory / offer list."
           columns={[

@@ -1007,7 +1007,7 @@ export type PerfumeInvHome = {
 };
 export type PerfumeInvHomeFilters = { q?: string; sites?: string; bucket?: PerfumeAgingBucket; brand?: string; gender?: "M" | "W" | "U"; product_type?: string;
   group?: string; movement?: "selling" | "no_sales" | "aged_no_sales" | "store_selling" | "wholesale_only";
-  sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty" | "margin" | "store_sales"; dir?: "asc" | "desc"; limit?: number; offset?: number };
+  sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty" | "margin" | "store_sales" | "unit_cost"; dir?: "asc" | "desc"; limit?: number; offset?: number };
 export const getPerfumeInventoryHome = (f: PerfumeInvHomeFilters = {}) => apiRequest<PerfumeInvHome>(`/api/v1/perfume/inventory/home${qs(f)}`);
 export const listPerfumeSites = () => apiRequest<{ sites: PerfumeSite[] }>("/api/v1/perfume/inventory/sites");
 export const updatePerfumeSite = (code: string, b: { name?: string; kind?: Exclude<PerfumeSiteKind, "transit"> | null; own?: boolean; active?: boolean; address?: string | null }) =>
