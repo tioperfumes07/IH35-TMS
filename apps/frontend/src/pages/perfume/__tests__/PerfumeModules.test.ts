@@ -15,3 +15,12 @@ describe("perfume modules — Vendors and Customers centers on the one company r
     expect(new Set(all).size).toBe(all.length);
   });
 });
+
+// Owner 2026-11-28 19:28 CT: "we are still missing compliance module".
+describe("perfume modules — Compliance is its own module", () => {
+  it("the Compliance tab sits in the Compliance module, not in Books", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "compliance")?.tabs).toEqual(["compliance"]);
+    expect(perfumeModuleOf("compliance").id).toBe("compliance");
+    expect(PERFUME_MODULES.find((m) => m.id === "books")?.tabs).not.toContain("compliance");
+  });
+});

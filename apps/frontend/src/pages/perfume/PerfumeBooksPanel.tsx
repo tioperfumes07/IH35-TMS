@@ -20,7 +20,6 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { tr } from "./perfumeI18n";
 import { ScentsxDepositsPanel } from "./ScentsxDepositsPanel";
 import { ScentsxDailyReportPanel } from "./ScentsxDailyReportPanel";
-import { ScentsxCompliancePanel } from "./ScentsxCompliancePanel";
 import { ScentsxSalesReport } from "./ScentsxSalesReport";
 import { ScentsxItemAccountsBlock } from "./ScentsxItemAccounts";
 import { ScentsxItemBooks } from "./ScentsxItemBooks";
@@ -156,7 +155,6 @@ export function PerfumeBooksPanel() {
         )}
       </div>
       {openAcct ? <AccountRegister account={openAcct} label={formatAccountDisplayLabel(openAcct, { showNumber: showNumbers })} /> : null}
-      <ScentsxCompliancePanel />
     </div>
   );
 }

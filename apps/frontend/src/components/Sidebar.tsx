@@ -87,7 +87,7 @@ export function Sidebar({ role, mobileOpen = false, onMobileClose }: SidebarProp
         // already owner-approved for the table header row (#14314F, 2026-09-03).
         // ROUND 8.5 S1 — board rail is 66px (V3 chrome), not Tailwind w-20 (80px).
         style={{
-          width: spacing.sidebarWidth,
+          width: isPerfumePath(location.pathname) || scentsxWorkspace ? spacing.perfumeSidebarWidth : spacing.sidebarWidth,
           background: colors.sidebarBg,
           borderRight: `1px solid ${colors.sidebarBorder}`,
         }}
@@ -188,7 +188,7 @@ function PerfumeSidebarItems({ search, onNavigate }: { search: string; onNavigat
             >
               <m.Icon className="h-4 w-4" />
               <span className="mt-1 leading-none uppercase"
-                style={{ color: "white", fontSize: 8.5, fontWeight: on ? 600 : 400, letterSpacing: "0.03em", textAlign: "center", maxWidth: "100%", padding: "0 2px", overflow: "hidden", textOverflow: "ellipsis" }}>
+                style={{ color: "white", fontSize: 9, fontWeight: on ? 600 : 400, letterSpacing: "0.03em", textAlign: "center", maxWidth: "100%", padding: "0 4px", lineHeight: 1.15, whiteSpace: "normal", overflowWrap: "anywhere" }}>
                 {m.label}
               </span>
             </NavLink>

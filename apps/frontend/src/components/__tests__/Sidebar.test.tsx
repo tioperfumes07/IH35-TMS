@@ -1,3 +1,4 @@
+import { PERFUME_MODULES } from "../../pages/perfume/perfumeModules";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -138,7 +139,10 @@ describe("TIO Perfumes workspace rail", () => {
   it("on /perfume shows only the perfume modules, lit by the tab's module; on a carrier page none of them", () => {
     const { unmount } = render(<MemoryRouter initialEntries={["/perfume?tab=campaign"]}><Sidebar role="Owner" /></MemoryRouter>);
     const rail = screen.getByTestId("perfume-sidebar");
-    expect(within(rail).getAllByRole("link").map((a) => a.textContent)).toEqual(["Price desk", "Mail lists", "Leads", "Campaigns", "Traders", "Trade shows", "Catalogs", "Sales", "Purchasing", "Items", "Inventory", "Books"]);
+    expect(within(rail).getAllByRole("link").map((a) => a.textContent)).toEqual(PERFUME_MODULES.map((m) => m.label));
+    expect(within(rail).getByText("Compliance")).toBeTruthy();
+    // Owner 2026-11-28 19:28 CT: the perfume menu is a little wider than the carrier rail (labels wrap, never cut).
+    expect((rail.closest("aside") as HTMLElement).style.width).toBe("96px");
     expect(screen.getByTestId("perfume-nav-campaigns").getAttribute("aria-current")).toBe("page");
     expect(screen.getByTestId("perfume-nav-leads").getAttribute("href")).toBe("/perfume?tab=contacts");
     expect(screen.queryByText("Dispatch")).toBeNull();
