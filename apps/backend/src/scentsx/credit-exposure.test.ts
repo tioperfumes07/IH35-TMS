@@ -28,7 +28,7 @@ describe("ScentsX credit exposure (real Postgres, rolled back)", () => {
   });
 
   it("counts open orders, shipped-not-billed and draft invoices against the credit limit", async () => {
-    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Credit test buyer', 'test') RETURNING id::text`);
+    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Credit test buyer', 'test', 'OK', 'US') RETURNING id::text`);
     const companyId = co.rows[0]!.id;
     await db.query(
       `INSERT INTO perfume.customer_accounts (company_id, account_type, terms_days, credit_limit_cents, approved_by, approved_at)

@@ -98,7 +98,7 @@ describeIntegration("ScentsX desk chain end to end (real Postgres, rolled back)"
     const mv = (await db.query<{ id: string }>(`INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type) VALUES ($1::uuid, 'Chain test supplier', 'Other') RETURNING id::text`, [co])).rows[0]!.id;
     await createLink(db, u, "vendor", pv, mv);
     await screenParty(db, u, { kind: "vendor", id: mv });
-    const buyer = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Chain test buyer', 'test') RETURNING id::text`)).rows[0]!.id;
+    const buyer = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Chain test buyer', 'test', 'OK', 'US') RETURNING id::text`)).rows[0]!.id;
     const cust = (await db.query<{ id: string }>(`INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data) VALUES ('Chain test buyer', $1::uuid, false) RETURNING id::text`, [co])).rows[0]!.id;
     await createLink(db, u, "customer", buyer, cust);
     await screenParty(db, u, { kind: "customer", id: cust });

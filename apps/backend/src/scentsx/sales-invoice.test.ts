@@ -26,7 +26,7 @@ describe("ScentsX sales-order invoicing (real Postgres, rolled back)", () => {
   });
 
   it("bills shipped units only, once each, on ScentsX's wholesale revenue account", async () => {
-    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Invoice test buyer', 'test') RETURNING id::text`);
+    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Invoice test buyer', 'test', 'OK', 'US') RETURNING id::text`);
     const so = await db.query<{ id: string }>(
       `INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'Invoice test buyer') RETURNING id::text`, [co.rows[0]!.id]
     );

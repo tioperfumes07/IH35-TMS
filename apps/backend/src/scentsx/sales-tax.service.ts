@@ -141,3 +141,32 @@ export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) 
     sales: { months, taxable_sales_cents: sum("taxable_sales_cents"), exempt_sales_cents: sum("exempt_sales_cents"), tax_on_invoices_cents: sum("tax_cents") },
   };
 }
+
+
+/**
+ * Owner 2026-11-29 14:59 CT: "For store retail sales the sales tax should be automatic. For every customer if they have to. Or sales tax id,
+ * are from out of state or out of country automatically no sales tax." Decided per invoice, in this order (first that holds wins):
+ *   export with proof on file → no tax · resale certificate on file → no tax · sales tax permit number on the customer's compliance
+ *   profile → no tax · customer outside the US → no tax · customer in another state → no tax · otherwise (Texas, or no address on
+ *   file — a store sale in Laredo is a Texas sale) → Texas sales tax 8.25%.
+ */
+export type TaxDecision = { taxable: boolean; reason: string };
+const US = new Set(["US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA", "EEUU", "EE.UU.", "ESTADOS UNIDOS"]);
+const TX = new Set(["TX", "TEXAS"]);
+export async function taxDecision(c: Q, contactCompanyId: string | null, opts: { exportProof: boolean }): Promise<TaxDecision> {
+  if (opts.exportProof) return { taxable: false, reason: "Export proof on file — goods left the US, no Texas sales tax" };
+  if (!contactCompanyId) return { taxable: true, reason: "Texas store sale — Texas sales tax 8.25%" };
+  if (await hasResaleCertificate(c, contactCompanyId)) return { taxable: false, reason: "Resale certificate on file — no Texas sales tax" };
+  const k = (await c.query<{ permit: string | null; permit_state: string | null; country: string | null; state: string | null }>(
+    `SELECT sales_tax_permit_number AS permit, sales_tax_permit_state AS permit_state, country, state_region AS state
+       FROM scentsx.party_kyc WHERE contact_company_id = $1::uuid AND voided_at IS NULL ORDER BY updated_at DESC NULLS LAST LIMIT 1`,
+    [contactCompanyId])).rows[0];
+  if (k?.permit?.trim()) return { taxable: false, reason: `Sales tax ID on file (${k.permit_state ?? ""} ${k.permit}) — no Texas sales tax` };
+  const co = (await c.query<{ country: string | null; state: string | null }>(
+    `SELECT country, state FROM perfume.contact_companies WHERE id = $1::uuid`, [contactCompanyId])).rows[0];
+  const country = (k?.country ?? co?.country ?? "").trim().toUpperCase();
+  const state = (k?.state ?? co?.state ?? "").trim().toUpperCase();
+  if (country && !US.has(country)) return { taxable: false, reason: `Customer is out of the country (${country}) — no Texas sales tax` };
+  if (state && !TX.has(state)) return { taxable: false, reason: `Customer is out of state (${state}) — no Texas sales tax` };
+  return { taxable: true, reason: state ? "Texas customer — Texas sales tax 8.25%" : "No out-of-state / out-of-country address on file — Texas sales tax 8.25%" };
+}
