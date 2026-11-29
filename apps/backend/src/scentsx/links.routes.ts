@@ -13,6 +13,8 @@ import { creditExposure } from "./credit-exposure.service.js";
 import { salesReport } from "./sales-report.service.js";
 import { agingQuery, agingReport, customerAccount } from "./receivables.service.js";
 import { createReturn, listReturns, returnableLines, returnSchema } from "./returns.service.js";
+import { receiveVendorInvoice, receiveVendorInvoiceSchema } from "./receive-vendor-invoice.service.js";
+import { PoInvalid } from "../perfume/purchases.service.js";
 import { billablePoLines, billPurchaseOrder, creditVendorReturn, purchaseBillSchema, purchaseOrderBills, vendorReturnCreditSchema } from "./purchase-bill.service.js";
 import { payablesAging, payablesQuery, ScentsxVendorNotOnBooks, vendorAccount } from "./payables.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
@@ -113,6 +115,15 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     const b = purchaseBillSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "invalid", message: b.error.issues[0]?.message ?? "Bad bill" });
     try { return reply.code(201).send(await withCurrentUser(uid, (c) => billPurchaseOrder(c, uid, id.data, b.data))); } catch (e) { return fail(reply, e); }
+  });
+  // L.62.0 — receive inventory straight from the vendor's invoice, no PO (owner 2026-11-29 15:01 CT).
+  app.post("/api/v1/scentsx/receive-vendor-invoice", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = receiveVendorInvoiceSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "invalid", message: b.error.issues[0]?.message ?? "Bad vendor invoice" });
+    try { return reply.code(201).send(await withCurrentUser(uid, (c) => receiveVendorInvoice(c, uid, b.data))); } catch (e) {
+      if (e instanceof PoInvalid) return reply.code(409).send({ error: "invalid", message: e.message });
+      return fail(reply, e);
+    }
   });
   app.get("/api/v1/scentsx/receivables/customers/:id", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

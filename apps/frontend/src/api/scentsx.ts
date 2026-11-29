@@ -358,3 +358,11 @@ export async function downloadScentsxBudgetVsActualXlsx(id: string) {
 /** Add Texas sales tax (8.25% of the subtotal) to a ScentsX invoice not yet posted; refused with a resale certificate on file. */
 export const addScentsxTexasSalesTax = (invoiceId: string) =>
   apiRequest<{ invoice_id: string; tax_cents: number; rate: string; subtotal_cents: number }>(`/api/v1/scentsx/invoices/${encodeURIComponent(invoiceId)}/add-texas-sales-tax`, { method: "POST", body: {} });
+
+/** L.62.0 — receive inventory from the vendor's invoice, no PO: stock in at the invoice cost + the bill (A/P) with the vendor's number. */
+export const receiveScentsxVendorInvoice = (b: {
+  vendor_id: string; vendor_invoice_number: string; invoice_date: string; due_date?: string | null; location_code: string; memo?: string | null;
+  lines: Array<{ item_id: string; qty: number; unit_cost_cents: number; lot_code?: string | null }>;
+  charges: Array<{ description: string; amount_cents: number; landed?: "freight_in" | "customs"; account_id?: string }>;
+}) => apiRequest<{ purchase_order_id: string; purchase_number: string; units: number; lines: number; bill: { bill_id: string; display_id: string | null; amount_cents: number } }>(
+  "/api/v1/scentsx/receive-vendor-invoice", { method: "POST", body: b });
