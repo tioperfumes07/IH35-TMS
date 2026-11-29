@@ -6,6 +6,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
+import { ListErrorState } from "../../components/ListErrorState";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -76,6 +77,7 @@ export function StoreSalePanel() {
     }
   };
 
+  if (co.isError) return <ListErrorState title="Couldn't load ScentsX" status={0} message={(co.error as Error)?.message} onRetry={() => void co.refetch()} />;
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="store-sale-panel" aria-label={tr("scentsx.sale.title", "Store sale")}>
       {/* Header line */}
@@ -204,17 +206,17 @@ function ItemSearch({ onAdd }: { onAdd: (item: PerfumeQuoteItem) => void }) {
           type="text"
           className={`${ctl} flex-1`}
           placeholder={tr("scentsx.sale.item_placeholder", "Item code, name or UPC… (2+ chars)")}
+          aria-label="Item search"
           value={q}
           autoFocus
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => window.setTimeout(() => setOpen(false), 150)}
           data-testid="store-sale-item-search"
-          aria-label="Item search"
-          aria-expanded={open && Boolean(hits.data?.items.length)}
+          aria-expanded={open && Boolean(hits.data?.items?.length)}
         />
       </div>
-      {open && hits.data?.items.length ? (
+      {open && hits.data?.items?.length ? (
         <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded border border-[#E5E7EB] bg-white shadow text-xs" role="listbox">
           {hits.data.items.map((item) => (
             <li key={item.id} role="option" aria-selected={false}
