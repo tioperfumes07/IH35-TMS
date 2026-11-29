@@ -350,6 +350,7 @@
     "verify-seat-distance-from-main.mjs",
     "verify-seat-surface-ownership.mjs",
     "verify-selftests-can-fail.mjs",
+    "verify-sent-invoice-corrected-by-credit-memo.mjs",
     "verify-settlement-dispute-adjustment-lines-and-aggregation.mjs",
     "verify-settlement-line-load-link-ratchet.mjs",
     "verify-settlement-line-totals.mjs",
