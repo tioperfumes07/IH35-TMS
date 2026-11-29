@@ -1293,3 +1293,17 @@ export const getPerfumeContactsView = (only?: "leaked") =>
 export const assignPerfumeContactsToCompany = (b: { ids: string[]; phone_card_ids: string[]; company_id: string }) =>
   apiRequest<{ company: string; merged_records: number; moved: number; already_there: number; not_live: number; phone_cards: { assigned: number } | null }>(
     "/api/v1/perfume/contacts/people/assign", { method: "POST", body: b });
+
+/** L.53 — unassigned lead suggestions while typing in create-contact forms. */
+export type PerfumeUnassignedSuggestRow = {
+  source: "Tel contact" | "Lead" | "No company name";
+  /** Tel contact: the phone card. Lead / No company name: the person (Use moves it here; an email-only record joins whole). */
+  id: string;
+  name: string | null;
+  emails: string[];
+  phones: string[];
+  lead_company_id: string | null;
+  lead_company_name: string | null;
+};
+export const getPerfumeUnassignedSuggest = (field: "name" | "email" | "phone", q: string, limit = 20) =>
+  apiRequest<PerfumeUnassignedSuggestRow[]>(`/api/v1/perfume/contacts/unassigned-suggest?field=${field}&q=${encodeURIComponent(q)}&limit=${limit}`);

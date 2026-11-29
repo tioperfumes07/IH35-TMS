@@ -96,7 +96,7 @@ function AmlSection({ contactId, vendorId, companyId }: { contactId?: string | n
         </div>
       ) : <div className="text-xs text-[#64748B]">No active AML declaration — required for all customers and vendors.</div>}
       {adding ? (
-        <div className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-[#F8FAFC] p-2 text-xs">
+        <div className="space-y-2 border-t border-[#D8E0E8] bg-[#F8FAFC] p-2 text-xs">
           <div className="flex flex-wrap gap-2">
             <input aria-label="Signed by name" className="h-9 flex-1 min-w-[180px] rounded-sm border border-[#C6D1DC] px-2 text-xs" placeholder="Signed by name *" value={signedBy} onChange={(e) => setSignedBy(e.target.value)} data-testid="aml-signed-by" />
             <input aria-label="Signer title" className="h-9 flex-1 min-w-[140px] rounded-sm border border-[#C6D1DC] px-2 text-xs" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />

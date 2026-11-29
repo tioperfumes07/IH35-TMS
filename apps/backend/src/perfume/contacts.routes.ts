@@ -30,6 +30,7 @@ import { assignPeopleSchema, assignPeopleToCompany, listContactsView } from "./l
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
+import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -239,6 +240,13 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => listNoCompanyName(c));
+  });
+
+  app.get("/api/v1/perfume/contacts/unassigned-suggest", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = unassignedSuggestQuery.safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ error: "invalid_query", details: q.error.flatten() });
+    return withCurrentUser(uid, (c) => unassignedSuggest(c, q.data.field, q.data.q, q.data.limit));
   });
   app.post("/api/v1/perfume/contacts/find-contact-info", RL_SEARCH, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

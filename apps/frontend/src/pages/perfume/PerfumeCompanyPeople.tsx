@@ -12,7 +12,7 @@ import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { addPerfumePerson, addPerfumePersonTitle, getPerfumePersonTitles, PERFUME_TITLE_DEPARTMENTS, type PerfumePersonTitle, getPerfumeContactPicker, movePerfumePerson, removePerfumePerson, renamePerfumeCompany, updatePerfumePerson, type PerfumeContactRole, type PerfumePersonInput, type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
+import { addPerfumePerson, addPerfumePersonTitle, getPerfumePersonTitles, PERFUME_TITLE_DEPARTMENTS, type PerfumePersonTitle, getPerfumeContactPicker, getPerfumeUnassignedSuggest, type PerfumeUnassignedSuggestRow, assignPerfumeContactsToCompany, movePerfumePerson, removePerfumePerson, renamePerfumeCompany, updatePerfumePerson, type PerfumeContactRole, type PerfumePersonInput, type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
 import { ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -65,6 +65,34 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
   const [busy, setBusy] = useState(false);
   const [phoneContactId, setPhoneContactId] = useState<string | null>(null);
   const ok = Boolean(name.trim() || email.trim() || phones.trim());
+  const nameSuggest = useQuery({ queryKey: ["perfume", "unassigned-suggest", "name", name.trim()], queryFn: () => getPerfumeUnassignedSuggest("name", name.trim()), enabled: !person && name.trim().length >= 2, staleTime: 10_000 });
+  const emailSuggest = useQuery({ queryKey: ["perfume", "unassigned-suggest", "email", email.trim()], queryFn: () => getPerfumeUnassignedSuggest("email", email.trim()), enabled: !person && email.trim().length >= 2, staleTime: 10_000 });
+  const phoneSuggest = useQuery({ queryKey: ["perfume", "unassigned-suggest", "phone", phones.trim()], queryFn: () => getPerfumeUnassignedSuggest("phone", phones.trim()), enabled: !person && phones.trim().length >= 4, staleTime: 10_000 });
+  // Owner 21:13 CT: typing a name / email / phone shows the contacts not on a company yet. Picking one USES that record — a phone card
+  // fills the form and is linked on save; a lead person moves to this company (an email-only record joins whole, with its leak origins)
+  // — so no second copy of the same person is ever made.
+  const pickSuggest = async (r: PerfumeUnassignedSuggestRow) => {
+    if (r.source === "Tel contact") {
+      setPhoneContactId(r.id); if (r.name) setName(r.name); if (r.emails[0]) setEmail(r.emails[0]); setOthers(r.emails.slice(1).join(", ")); if (r.phones.length) setPhones(r.phones.join(", "));
+      return;
+    }
+    setBusy(true);
+    try {
+      await assignPerfumeContactsToCompany({ ids: [r.id], phone_card_ids: [], company_id: companyId });
+      pushToast(`${r.name ?? r.emails[0] ?? "The contact"} joined this company${r.lead_company_name ? ` (from ${r.lead_company_name})` : ""}`, "success"); onSaved(); onClose();
+    } catch (e) { pushToast(userFacingApiError(e, "Not moved"), "error"); } finally { setBusy(false); }
+  };
+  const SuggestList = ({ rows, show, testId }: { rows: PerfumeUnassignedSuggestRow[] | undefined; show: (r: PerfumeUnassignedSuggestRow) => string; testId: string }) =>
+    !person && rows?.length ? (
+      <div className="mt-0.5 max-h-40 overflow-y-auto bg-[#F8FAFC] text-xs" role="listbox" aria-label="Contacts not on a company yet" data-testid={testId}>
+        {rows.map((r) => (
+          <button key={`${r.source}:${r.id}`} type="button" role="option" aria-selected={false} disabled={busy} className="block w-full px-2 py-1.5 text-left hover:bg-[#EEF4FB]" onClick={() => void pickSuggest(r)}>
+            <span className="font-medium">{show(r)}</span>
+            <span className="ml-1 text-[#6B7280]">· {r.source}{r.lead_company_name && r.source !== "No company name" ? ` — ${r.lead_company_name}` : ""} · Use</span>
+          </button>
+        ))}
+      </div>
+    ) : null;
   const moveHere = async (personId: string, who: string) => {
     setBusy(true);
     try { await movePerfumePerson(personId, companyId); pushToast(`${who} moved to this company`, "success"); onSaved(); onClose(); }
@@ -95,7 +123,10 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
             onPickPerson={(p) => void moveHere(p.id, p.name ?? p.email ?? "The person")} companyId={companyId} />
         )}
         {phoneContactId && !person ? <div className="rounded-[3px] bg-[#EEF4FB] px-2 py-1 text-[#14314F]" data-testid="perfume-person-from-phone">From your phone contacts — check the boxes, then Add person.</div> : null}
-        {field("Name", name, setName, "name")}
+        <label className="block">Name
+          <input className={`${ctl} mt-0.5 block w-full`} value={name} onChange={(e) => setName(e.target.value)} data-testid="perfume-person-name" />
+          <SuggestList rows={nameSuggest.data} show={(r) => r.name ?? r.emails[0] ?? ""} testId="perfume-unassigned-suggest-name" />
+        </label>
         <label className="block">Title
           <SelectCombobox className={`${ctl} mt-0.5 block w-full`} value={titleId} aria-label="Title" data-testid="perfume-person-title-pick"
             onChange={(e) => { const v = e.target.value; if (v === "__add") { setAddingTitle(true); return; } setTitleId(v); if (v) setTitle(cat.data?.titles.find((t) => t.id === v)?.name ?? ""); }}>
@@ -118,9 +149,15 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
           </SelectCombobox>
           {division === "__new" ? <input className={`${ctl} mt-1 block w-full`} aria-label="New division name" value={newDivision} onChange={(e) => setNewDivision(e.target.value)} placeholder="Cosmetics, Watches …" data-testid="perfume-person-division-new" /> : null}
         </label>
-        {field("Email", email, setEmail, "email")}
+        <label className="block">Email
+          <input className={`${ctl} mt-0.5 block w-full`} value={email} onChange={(e) => setEmail(e.target.value)} data-testid="perfume-person-email" />
+          <SuggestList rows={emailSuggest.data} show={(r) => r.emails[0] ?? r.name ?? ""} testId="perfume-unassigned-suggest-email" />
+        </label>
         {field("Other emails", others, setOthers, "others", "Separate with commas")}
-        {field("Phones", phones, setPhones, "phones", "Separate with commas")}
+        <label className="block">Phones
+          <input className={`${ctl} mt-0.5 block w-full`} value={phones} onChange={(e) => setPhones(e.target.value)} data-testid="perfume-person-phones" placeholder="Separate with commas" />
+          <SuggestList rows={phoneSuggest.data} show={(r) => r.phones[0] ?? r.name ?? ""} testId="perfume-unassigned-suggest-phones" />
+        </label>
         <label className="block">Role
           <SelectCombobox className={`${ctl} mt-0.5 block w-full`} value={role} onChange={(e) => setRole(e.target.value as PerfumeContactRole | "")} data-testid="perfume-person-role">
             <option value="">Not set</option><option value="customer">Customer</option><option value="vendor">Vendor</option><option value="both">Vendor + customer</option>
