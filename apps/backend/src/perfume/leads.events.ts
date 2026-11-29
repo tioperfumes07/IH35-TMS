@@ -5,7 +5,7 @@
  */
 import type pg from "pg";
 
-export type LeadEntity = "company" | "person" | "catalog_value" | "campaign" | "segment" | "trade" | "trade_buyer" | "contact_upload";
+export type LeadEntity = "company" | "person" | "catalog_value" | "campaign" | "segment" | "trade" | "trade_buyer" | "contact_upload" | "person_title";
 export type LeadEvent = { entity: LeadEntity; entity_id: string; company_id?: string | null; action: string; detail?: Record<string, unknown>; upload_id?: string | null };
 
 export async function logEvent(c: pg.PoolClient, uid: string | null, e: LeadEvent) {

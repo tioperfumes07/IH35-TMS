@@ -185,3 +185,53 @@ export async function addPersonTitle(c: Q, uid: string, x: z.infer<typeof addPer
     [x.department, x.name.trim(), keys.slice(1), uid])).rows[0];
   return { title: r };
 }
+
+/** Rename a person title. Refused if the new name is already in the catalog (case-insensitive). */
+export async function renamePersonTitle(c: pg.PoolClient, uid: string, titleId: string, newName: string) {
+  const name = newName.trim();
+  const clash = (await c.query<{ id: string }>(
+    `SELECT id FROM perfume.person_titles WHERE archived_at IS NULL AND lower(name) = lower($1) AND id != $2::uuid LIMIT 1`, [name, titleId])).rows[0];
+  if (clash) throw new CompanyPeopleError("invalid", `"${name}" is already in the catalog.`);
+  const r = (await c.query<{ id: string; name: string; department: string }>(
+    `UPDATE perfume.person_titles SET name = $1, updated_at = now() WHERE id = $2::uuid AND archived_at IS NULL RETURNING id::text, name, department`,
+    [name, titleId])).rows[0];
+  if (!r) throw new CompanyPeopleError("not_found", "Title not found or already archived.");
+  await logEvent(c, uid, { entity: "person_title", entity_id: titleId, action: "title_renamed", detail: { to: name } });
+  return { title: r };
+}
+
+/** Merge `fromId` into `intoId`: move all contact_people, union aliases, archive the merged title. */
+export async function mergePersonTitle(c: pg.PoolClient, uid: string, fromId: string, intoId: string) {
+  if (fromId === intoId) throw new CompanyPeopleError("invalid", "Pick a different title to merge into.");
+  const rows = (await c.query<{ id: string; name: string; aliases: string[] }>(
+    `SELECT id::text, name, aliases FROM perfume.person_titles WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [[fromId, intoId]])).rows;
+  const from = rows.find((r) => r.id === fromId);
+  const into = rows.find((r) => r.id === intoId);
+  if (!from) throw new CompanyPeopleError("not_found", "Source title not found or already archived.");
+  if (!into) throw new CompanyPeopleError("not_found", "Target title not found or archived.");
+  const moved = (await c.query<{ n: number }>(
+    `WITH u AS (UPDATE perfume.contact_people SET title_id = $2::uuid WHERE title_id = $1::uuid AND archived_at IS NULL RETURNING 1) SELECT count(*)::int AS n FROM u`,
+    [fromId, intoId])).rows[0]!.n;
+  // Union aliases: keep those from both titles, exclude the kept title's own name, deduplicate by lowercase
+  const seen = new Set<string>([into.name.toLowerCase()]);
+  const newAliases = [...into.aliases, from.name, ...from.aliases]
+    .filter((a) => { const k = a.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 20);
+  await c.query(`UPDATE perfume.person_titles SET aliases = $1::text[], updated_at = now() WHERE id = $2::uuid`, [newAliases, intoId]);
+  await c.query(`UPDATE perfume.person_titles SET archived_at = now(), updated_at = now() WHERE id = $1::uuid`, [fromId]);
+  await logEvent(c, uid, { entity: "person_title", entity_id: fromId, action: "title_merged", detail: { from: from.name, into: into.name, into_id: intoId, people_moved: moved } });
+  await logEvent(c, uid, { entity: "person_title", entity_id: intoId, action: "title_absorbed", detail: { from: from.name, from_id: fromId, people_moved: moved } });
+  return { moved, from: from.name, into: into.name };
+}
+
+/** Archive a person title (soft-delete — sets archived_at). Refused if any live people still use it. */
+export async function archivePersonTitle(c: pg.PoolClient, uid: string, titleId: string) {
+  const inUse = (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.contact_people WHERE title_id = $1::uuid AND archived_at IS NULL`, [titleId])).rows[0]!.n;
+  if (inUse > 0) throw new CompanyPeopleError("invalid", `${inUse} ${inUse === 1 ? "person still uses" : "people still use"} this title. Merge it into another first.`);
+  const r = (await c.query<{ id: string }>(
+    `UPDATE perfume.person_titles SET archived_at = now(), updated_at = now() WHERE id = $1::uuid AND archived_at IS NULL RETURNING id::text`, [titleId])).rows[0];
+  if (!r) throw new CompanyPeopleError("not_found", "Title not found or already archived.");
+  await logEvent(c, uid, { entity: "person_title", entity_id: titleId, action: "title_archived", detail: {} });
+  return { ok: true };
+}

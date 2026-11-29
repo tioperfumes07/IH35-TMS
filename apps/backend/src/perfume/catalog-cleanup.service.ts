@@ -218,3 +218,49 @@ async function applySplit(c: pg.PoolClient, uid: string, r: CleanupRow): Promise
   }
   return res.rowCount ?? 0;
 }
+
+export type CatalogDuplicateEntry = { id: string; value: string; contacts: number };
+export type CatalogDuplicateGroup = { kind: string; label: string; norm: string; entries: CatalogDuplicateEntry[] };
+
+/** Computed duplicate detector (L.60.3): finds near-duplicate groups (case/space-insensitive) across catalog_values + person_titles. */
+export async function findCatalogDuplicates(c: Q): Promise<{ groups: CatalogDuplicateGroup[] }> {
+  // catalog_values: group by kind + normalized value (lowercase, trim, collapse whitespace)
+  const catRows = (await c.query<{ kind: string; norm: string; ids: string[]; values: string[] }>(`
+    SELECT kind,
+           lower(regexp_replace(btrim(value), '[[:space:]]+', ' ', 'g')) AS norm,
+           array_agg(id::text ORDER BY created_at) AS ids,
+           array_agg(value       ORDER BY created_at) AS values
+    FROM perfume.catalog_values WHERE archived_at IS NULL
+    GROUP BY kind, lower(regexp_replace(btrim(value), '[[:space:]]+', ' ', 'g'))
+    HAVING count(*) > 1
+    ORDER BY kind, norm
+  `)).rows;
+
+  // person_titles: group by normalized name
+  const titleRows = (await c.query<{ norm: string; ids: string[]; names: string[]; counts: number[] }>(`
+    WITH t AS (
+      SELECT pt.id::text, pt.name, pt.created_at,
+             lower(regexp_replace(btrim(pt.name), '[[:space:]]+', ' ', 'g')) AS norm,
+             (SELECT count(*)::int FROM perfume.contact_people cp WHERE cp.title_id = pt.id AND cp.archived_at IS NULL) AS people
+      FROM perfume.person_titles pt WHERE pt.archived_at IS NULL
+    )
+    SELECT norm,
+           array_agg(id      ORDER BY created_at) AS ids,
+           array_agg(name    ORDER BY created_at) AS names,
+           array_agg(people  ORDER BY created_at) AS counts
+    FROM t GROUP BY norm HAVING count(*) > 1 ORDER BY norm
+  `)).rows;
+
+  const groups: CatalogDuplicateGroup[] = [
+    ...catRows.map((r) => ({
+      kind: r.kind, label: CATALOG_LABELS[r.kind as CatalogKind] ?? r.kind, norm: r.norm,
+      entries: r.ids.map((id, i) => ({ id, value: r.values[i]!, contacts: 0 })),
+    })),
+    ...titleRows.map((r) => ({
+      kind: "person_title", label: "Job titles", norm: r.norm,
+      entries: r.ids.map((id, i) => ({ id, value: r.names[i]!, contacts: r.counts[i]! })),
+    })),
+  ];
+
+  return { groups };
+}

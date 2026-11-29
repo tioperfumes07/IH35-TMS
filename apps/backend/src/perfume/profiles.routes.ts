@@ -19,7 +19,7 @@ import { tradersHome } from "./traders-home.service.js";
 import { showsHome } from "./shows-home.service.js";
 import { catalogsHome } from "./catalogs-home.service.js";
 import { mailHome } from "./mail-home.service.js";
-import { addPerson, addPersonTitle, addPersonTitleSchema, listPersonTitles, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
+import { addPerson, addPersonTitle, addPersonTitleSchema, archivePersonTitle, listPersonTitles, mergePersonTitle, renamePersonTitle, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
 import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -165,6 +165,26 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const p = addPersonTitleSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", message: p.error.issues[0]?.message ?? "Invalid." });
     try { return reply.code(201).send(await withCurrentUser(uid, (c) => addPersonTitle(c, uid, p.data))); } catch (e) { return peopleFail(reply, e); }
+  });
+  // L.60.3: rename a person title (case-insensitive duplicate check).
+  app.post("/api/v1/perfume/person-titles/:id/rename", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); const b = z.object({ name: z.string().trim().min(1).max(80) }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => renamePersonTitle(c, uid, id.data, b.data.name)); } catch (e) { return peopleFail(reply, e); }
+  });
+  // L.60.3: merge a person title into another (moves contact_people.title_id, unions aliases, archives merged).
+  app.post("/api/v1/perfume/person-titles/:id/merge", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); const b = z.object({ into_id: z.string().uuid() }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => mergePersonTitle(c, uid, id.data, b.data.into_id)); } catch (e) { return peopleFail(reply, e); }
+  });
+  // L.60.3: archive a person title (soft-delete; refused if any live people still use it).
+  app.post("/api/v1/perfume/person-titles/:id/archive", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => archivePersonTitle(c, uid, id.data)); } catch (e) { return peopleFail(reply, e); }
   });
   app.post("/api/v1/perfume/people/:id/move", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
