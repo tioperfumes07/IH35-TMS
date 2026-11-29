@@ -41,7 +41,7 @@ function LoanSchedulePanel({ facilityId, operatingCompanyId }: { facilityId: str
   const rows = q.data?.schedule ?? [];
   if (q.isError) return <ListErrorState title={tr("scentsx.ln.sched_error", "Couldn't load the schedule")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   return (
-    <ParityTable<LoanScheduleRow>
+    <ParityTable<LoanScheduleRow> selectable
       rows={rows} rowKey={(r) => `${r.loan_id}-${r.payment_number}`} loading={q.isLoading} storageKey="scentsx-loan-sched-v1" exportFilename="ScentsX loan amortization schedule" exportExcel
       emptyText="No amortization schedule — this loan was not set up with an amortized payment plan. Payments post through the loan engine directly."
       columns={[
