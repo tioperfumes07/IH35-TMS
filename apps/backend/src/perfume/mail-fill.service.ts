@@ -12,6 +12,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
+import { FREE_MAIL_LIST } from "./free-mail.js";
 
 const s = (n: number) => z.string().trim().min(1).max(n).nullable().optional();
 export const mailFillRecordSchema = z.object({
@@ -64,16 +65,44 @@ export async function fillFromMail(c: pg.PoolClient, uid: string, records: MailF
 }
 
 /** Owner 16:40 CT: "as leads put only those emails without company name and I will add to profile or create vendors". A company whose
- *  name is only an email address — the owner types in a company box: an existing company takes the person (merge), or he names it. */
+ *  name is only an email address — the owner types in a company box: an existing company takes the person (merge), or he names it.
+ *  Owner 2026-11-29 16:13 CT: "the emails without a company name, i decide which company name to give it, if they are peoples names i
+ *  confirm or create, do not assign automatically, recommend, but not assigned automatically". So the list also holds the companies an
+ *  import named after a mail provider ("Bellsouth" held 4 unrelated businesses, "Verizon", "Yahoo", "Gmail" …) — one row PER PERSON there,
+ *  because each person goes to their own company — and every row carries a RECOMMENDED company on file (closest name to the person or the
+ *  e-mail's name part). The recommendation is only shown / pre-filled; nothing moves until the owner presses Add or Create. */
 export async function listNoCompanyName(c: pg.PoolClient) {
+  const providers = [...new Set(FREE_MAIL_LIST.map((d) => d.split(".")[0]!).filter((r) => r.length >= 3))];
   const rows = (await c.query(
-    `SELECT co.id::text, co.name, co.role, co.approved_at IS NOT NULL AS approved, co.first_contact_on, co.last_email_on, co.city, co.country,
-            p.name AS person, p.email, p.phones, p.found_in,
-            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1) AS how_started
-       FROM perfume.contact_companies co
-       LEFT JOIN LATERAL (SELECT name, email, phones, found_in FROM perfume.contact_people x
-                           WHERE x.company_id = co.id AND x.archived_at IS NULL ORDER BY x.email_count DESC NULLS LAST, x.created_at LIMIT 1) p ON true
-      WHERE co.archived_at IS NULL AND co.name LIKE '%@%'
-      ORDER BY co.last_email_on DESC NULLS LAST, co.name`)).rows;
+    `WITH base AS (
+       SELECT co.id::text AS id, co.name, co.role, co.approved_at IS NOT NULL AS approved, co.first_contact_on, co.last_email_on, co.city, co.country,
+              p.id::text AS person_id, p.name AS person, p.email, p.phones, p.found_in, false AS shared_provider,
+              (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1) AS how_started
+         FROM perfume.contact_companies co
+         LEFT JOIN LATERAL (SELECT id, name, email, phones, found_in FROM perfume.contact_people x
+                             WHERE x.company_id = co.id AND x.archived_at IS NULL ORDER BY x.email_count DESC NULLS LAST, x.created_at LIMIT 1) p ON true
+        WHERE co.archived_at IS NULL AND co.name LIKE '%@%'
+       UNION ALL
+       SELECT co.id::text, co.name, co.role, co.approved_at IS NOT NULL, co.first_contact_on, co.last_email_on, co.city, co.country,
+              p.id::text, p.name, p.email, p.phones, p.found_in, true,
+              (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1)
+         FROM perfume.contact_companies co JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
+        WHERE co.archived_at IS NULL AND co.name NOT LIKE '%@%' AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = ANY ($1::text[])
+          -- only when the name IS the provider of this person's own address ("Bellsouth" ↔ @bellsouth.net) — a real "Orange" stays.
+          AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = split_part(split_part(lower(coalesce(p.email, '')), '@', 2), '.', 1))
+     SELECT b.*, rec.id::text AS rec_company_id, rec.name AS rec_company, rec.sim::float8 AS rec_score
+       FROM base b
+       LEFT JOIN LATERAL (
+         SELECT id, name, sim FROM (
+           SELECT cc.id, cc.name, greatest(similarity(cc.name_key, k.person_key), similarity(cc.name_key, k.box_key)) AS sim
+             FROM (SELECT lower(coalesce(b.person, '')) AS person_key,
+                          lower(regexp_replace(split_part(coalesce(b.email, ''), '@', 1), '[^A-Za-z]+', ' ', 'g')) AS box_key) k
+             JOIN perfume.contact_companies cc ON cc.archived_at IS NULL AND cc.id::text <> b.id AND cc.name NOT LIKE '%@%'
+                  AND (cc.name_key % k.person_key OR cc.name_key % k.box_key)
+                  AND lower(regexp_replace(cc.name, '[^A-Za-z]', '', 'g')) <> ALL ($1::text[])
+                  -- a one-word generic name ("Perfumes", "Parfum", "Dutyfree") matches every perfume mailbox: never recommended.
+                  AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$') cand
+          WHERE sim >= 0.5 ORDER BY sim DESC, name LIMIT 1) rec ON true
+      ORDER BY b.last_email_on DESC NULLS LAST, b.name, b.email`, [providers])).rows;
   return { total: rows.length, rows };
 }

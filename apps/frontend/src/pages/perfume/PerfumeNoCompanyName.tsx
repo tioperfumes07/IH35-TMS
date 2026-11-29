@@ -15,7 +15,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { approvePerfumeContacts, getPerfumeNoCompanyName, listPerfumeContacts, mergeOnePerfumeDuplicate, renamePerfumeCompany, setPerfumeCompanyRole,
+import { approvePerfumeContacts, createPerfumeCompany, getPerfumeNoCompanyName, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson, renamePerfumeCompany, setPerfumeCompanyRole,
   type PerfumeNoNameRow } from "../../api/perfume";
 
 const DASH = "—";
@@ -36,15 +36,26 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
   const options = useMemo(() => (found.data?.rows ?? []).filter((c) => c.id !== row.id && !c.name.includes("@"))
     .map((c) => ({ value: c.id, label: c.name, sublabel: [c.role, c.city, c.state, c.country].filter(Boolean).join(" · ") })), [found.data, row.id]);
   const picked = options.find((o) => o.value === pick) ?? null;
+  // A provider-named company ("Bellsouth" with 4 unrelated people) never moves whole: only this row's person goes to the company picked.
+  const attach = (companyId: string) => (row.shared_provider && row.person_id ? movePerfumePerson(row.person_id, companyId) : mergeOnePerfumeDuplicate(companyId, [row.id]));
   const addTo = async () => {
     if (!pick) return; setBusy(true);
-    try { await mergeOnePerfumeDuplicate(pick, [row.id]); pushToast(`${row.email ?? row.name} added to ${picked?.label ?? "the company"}`, "success"); onDone(); }
+    try { await attach(pick); pushToast(`${row.email ?? row.name} added to ${picked?.label ?? "the company"}`, "success"); onDone(); }
     catch (e) { pushToast(userFacingApiError(e, "Could not add to the company"), "error"); }
     finally { setBusy(false); }
   };
   const create = async () => {
     const name = (newName ?? "").trim(); if (!name) return; setBusy(true);
     try {
+      if (row.shared_provider && row.person_id) {
+        // Only this person: a new company of its own (the provider-named company keeps its other people for the owner to place).
+        const r = await createPerfumeCompany({ company: { name, role, source: "Created in app", status: "active" }, people: [],
+          origins: [{ how: "Created in app", source: "Leads · Emails without a company name" }] });
+        if (!r.id) throw new Error("Not created");
+        await movePerfumePerson(row.person_id, r.id);
+        pushToast(r.existed ? `${name} is already on file — ${row.email ?? "the contact"} added to it` : `Created ${name} with ${row.email ?? "the contact"}`, "success"); onDone();
+        return;
+      }
       await renamePerfumeCompany(row.id, name);
       if (role !== row.role) await setPerfumeCompanyRole(row.id, { role });
       // Owner 2026-11-28 19:19 CT: "I CREATED COMPANY AND THE EMAIL WAS REMOVED, BUT THE COMPANY I DO NOT SEE IN CUSTOMERS OR VENDORS" —
@@ -83,6 +94,28 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
   );
 }
 
+/** The recommendation for a row — the owner presses it to confirm; nothing is assigned without that click. */
+function RecommendedCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => void }) {
+  const { pushToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!row.rec_company_id || !row.rec_company) return <span className="text-[#64748B]">{DASH}</span>;
+  const go = async () => {
+    setBusy(true);
+    try {
+      if (row.shared_provider && row.person_id) await movePerfumePerson(row.person_id, row.rec_company_id!);
+      else await mergeOnePerfumeDuplicate(row.rec_company_id!, [row.id]);
+      pushToast(`${row.email ?? row.name} added to ${row.rec_company}`, "success"); onDone();
+    } catch (e) { pushToast(userFacingApiError(e, "Could not add to the company"), "error"); } finally { setBusy(false); }
+  };
+  return (
+    <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <span className="font-semibold text-[#14314F]">{row.rec_company}</span>
+      <span className="tabular-nums text-[#64748B]">{Math.round((row.rec_score ?? 0) * 100)}% match</span>
+      <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" disabled={busy} onClick={() => void go()} data-testid={`perfume-noname-rec-${row.person_id ?? row.id}`}>Add to {row.rec_company}</Button>
+    </span>
+  );
+}
+
 export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName });
@@ -94,25 +127,29 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="space-y-2" data-testid="perfume-noname">
       <p className="text-xs text-[#475569]">
-        {`${(list.data?.total ?? 0).toLocaleString("en-US")} emails have no company name. Type in the Company box: a company already on file shows as you type — pick it and Add. A new one: Create company.`}
+        {`${(list.data?.total ?? 0).toLocaleString("en-US")} emails have no company name. Recommended = the closest company on file (you confirm with Add — nothing is assigned on its own). Or type in the Company box: a company already on file shows as you type — pick it and Add. A new one: Create company.`}
       </p>
       <input type="search" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
         aria-label="Search emails without a company name" data-testid="perfume-noname-search" />
       <ParityTable<PerfumeNoNameRow> selectable
         rows={rows}
-        rowKey={(r) => r.id}
+        rowKey={(r) => `${r.id}-${r.person_id ?? ""}`}
         loading={list.isLoading}
         storageKey="perfume-noname-v1"
         exportFilename="TIO emails without a company name"
         exportExcel
         emptyText={ql ? "No email matches." : "Every email has a company name."}
         columns={[
-          { key: "email", label: "Email", sortable: true, render: (r) => <span className="font-semibold text-[#14314F]">{r.email ?? r.name}</span>, exportValue: (r) => r.email ?? r.name },
+          { key: "email", label: "Email", sortable: true, render: (r) => (
+            <span><span className="font-semibold text-[#14314F]">{r.email ?? r.name}</span>
+              {r.shared_provider ? <span className="ml-1 text-[#B45309]" title={`Filed under "${r.name}" — the mail provider, not a company`}>· filed under {r.name}</span> : null}</span>
+          ), exportValue: (r) => r.email ?? r.name },
           { key: "person", label: "Name", sortable: true, render: (r) => r.person ?? DASH, exportValue: (r) => r.person ?? "" },
           { key: "phones", label: "Phone", sortable: true, render: (r) => (r.phones ?? [])[0] ?? DASH, exportValue: (r) => (r.phones ?? []).join(", ") },
           { key: "role", label: "Role now", sortable: true, render: (r) => r.role ?? DASH },
           { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
           { key: "last_email_on", label: "Last email date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.last_email_on) },
+          { key: "rec_company", label: "Recommended", sortable: true, render: (r) => <RecommendedCell row={r} onDone={done} />, exportValue: (r) => r.rec_company ?? "" },
           { key: "company", label: "Company", sortable: false, render: (r) => <CompanyCell row={r} onDone={done} />, exportValue: () => "" },
         ]}
       />
