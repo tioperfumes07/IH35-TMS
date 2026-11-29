@@ -990,6 +990,15 @@ export const applyPerfumeNoBrand = (body: { prefix: string; brand: string; remem
   apiRequest<{ prefix: string; brand: string; remembered: boolean; updated: number; already_an_item: Array<{ id: string; display_name: string; reason: string }> }>(
     "/api/v1/perfume/item-file-no-brand", { method: "POST", body });
 export const applyPerfumeFillCodes = () => apiRequest<{ filled: number; previewed: number }>("/api/v1/perfume/item-file-fill-codes", { method: "POST", body: { confirm: true } });
+export type FillFieldId = "size_ml" | "conc" | "gender" | "upc";
+export type FillProposedRow = { item_id: string; display_name: string; proposed: string | number; from_lines: number };
+export type FillConflictRow = { item_id: string; display_name: string; possible: Array<string | number>; from_lines: number };
+export type FillFieldPreview = { field: FillFieldId; missing: number; proposed: FillProposedRow[]; conflicts: FillConflictRow[] };
+export type FillMissingPreview = { fields: FillFieldPreview[] };
+export type FillMissingResult = { updated: number; already_an_item: Array<{ id: string; display_name: string; reason: string }>; no_proposal: number };
+export const getPerfumeFillMissing = () => apiRequest<FillMissingPreview>("/api/v1/perfume/item-file-fill-missing");
+export const applyPerfumeFillMissing = (body: { field: FillFieldId; item_ids: string[] }) =>
+  apiRequest<FillMissingResult>("/api/v1/perfume/item-file-fill-missing", { method: "POST", body });
 export const getPerfumeLinkage = (q: string) => apiRequest<PerfumeLinkage>(`/api/v1/perfume/linkage?q=${encodeURIComponent(q)}`);
 
 /* ------------------------------------------------------------------ Stock linkage (owner 2026-11-27 06:19 CT) */
