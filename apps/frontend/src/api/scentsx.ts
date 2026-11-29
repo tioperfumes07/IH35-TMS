@@ -366,3 +366,22 @@ export const receiveScentsxVendorInvoice = (b: {
   charges: Array<{ description: string; amount_cents: number; landed?: "freight_in" | "customs"; account_id?: string }>;
 }) => apiRequest<{ purchase_order_id: string; purchase_number: string; units: number; lines: number; bill: { bill_id: string; display_id: string | null; amount_cents: number } }>(
   "/api/v1/scentsx/receive-vendor-invoice", { method: "POST", body: b });
+
+/** L.62.1 — POS store sale line. */
+export interface StoreSaleLine { item_id: string; qty: number; unit_price_cents: number; price_override_reason?: string }
+
+/** L.62.1 — result returned from POST /api/v1/scentsx/store-sale. */
+export interface StoreSaleResult {
+  order_id: string; order_number: string;
+  invoice_id: string; invoice_display_id: string;
+  total_cents: number; tax_cents: number; tax_reason: string; change_cents: number;
+}
+
+/** L.62.1 — post a POS store sale (order → ship → invoice(retail) → payment). Walk-in if no contact_company_id. */
+export const postStoreSale = (b: {
+  lines: StoreSaleLine[];
+  location_code?: string | null;
+  payment: { method: "cash" | "card" | "zelle" | "check" | "other"; bank_account_id: string; amount_cents: number; reference?: string | null };
+  contact_company_id?: string | null;
+  walk_in_name?: string | null;
+}) => apiRequest<{ ok: true; result: StoreSaleResult }>("/api/v1/scentsx/store-sale", { method: "POST", body: b });
