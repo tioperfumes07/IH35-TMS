@@ -115,7 +115,7 @@ describeIntegration("ScentsX sales chain wiring (real Postgres, rolled back)", (
 
     // Contact company (perfume customer)
     const pCompany = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('CW Buyer', 'test', 'customer') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, role, state, country) VALUES ('CW Buyer', 'test', 'customer', 'OK', 'US') RETURNING id::text`)).rows[0]!.id;
 
     // ScentsX mdata.customer
     const mCustomer = (await db.query<{ id: string }>(

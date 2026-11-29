@@ -31,7 +31,7 @@ export function ScentsxSalesOrderInvoice({ salesOrderId }: { salesOrderId: strin
     setBusy(true);
     try {
       const { invoice } = await invoiceScentsxSalesOrder(salesOrderId, channel);
-      pushToast(`Invoice ${invoice.display_id} drafted in ScentsX's books (${invoice.units} units)`, "success");
+      pushToast(`Invoice ${invoice.display_id} drafted in ScentsX's books (${invoice.units} units)${invoice.tax_cents ? ` · sales tax ${money(invoice.tax_cents)}` : ""} — ${invoice.tax_reason ?? ""}`, "success");
       void bill.refetch();
     } catch (e) { pushToast(userFacingApiError(e, "Not invoiced"), "error"); } finally { setBusy(false); }
   };
@@ -82,7 +82,7 @@ function ComplianceLine({ data }: { data?: { export_proof_on_file: boolean; resa
     <div className="space-y-0.5" data-testid="scentsx-so-compliance">
       {data.sanctions?.blocked && data.sanctions.reason ? <div className="font-semibold text-[#B91C1C]">{SANCTIONS_TEXT[data.sanctions.reason]}</div> : null}
       <div className="text-[#64748B]">
-        {tr("scentsx.inv.tax", "Texas sales tax")}: {data.export_proof_on_file ? "export proof on file — an export invoice is tax-free" : data.resale_certificate_on_file ? "resale certificate on file — tax-free resale" : "no resale certificate and no export proof — add sales tax on the invoice before finalizing"}
+        {tr("scentsx.inv.tax", "Texas sales tax")}: {data.export_proof_on_file ? "export proof on file — an export invoice is tax-free" : data.resale_certificate_on_file ? "resale certificate on file — tax-free resale" : "no resale certificate and no export proof — Texas sales tax 8.25% is added automatically unless the customer has a sales tax ID or is out of state / out of the country"}
       </div>
     </div>
   );

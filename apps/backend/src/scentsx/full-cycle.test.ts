@@ -153,7 +153,7 @@ describeIntegration("ScentsX full business cycle (real Postgres, rolled back)", 
 
     // Customer (perfume.contact_companies + mdata.customers)
     const pCompany = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source) VALUES ('FC Buyer', 'test') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('FC Buyer', 'test', 'OK', 'US') RETURNING id::text`)).rows[0]!.id;
     const mCustomer = (await db.query<{ id: string }>(
       `INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data)
        VALUES ('FC Buyer', $1::uuid, false) RETURNING id::text`, [co])).rows[0]!.id;

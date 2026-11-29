@@ -39,7 +39,7 @@ describe("ScentsX sales reports and periods (real Postgres, rolled back)", () =>
   });
 
   it("counts issued invoices only, by customer and by item, income lines only", async () => {
-    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Report test buyer', 'test') RETURNING id::text`);
+    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Report test buyer', 'test', 'OK', 'US') RETURNING id::text`);
     const item = await db.query<{ id: string }>(
       `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ('RPT-TEST-1', 'Test Brand', 'Report EDP', 'Report EDP 100ml', 'report-edp-100-test', 'report-edp-test') RETURNING id::text`
     );

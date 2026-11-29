@@ -18,6 +18,7 @@ import { companyBusinessDate } from "../lib/company-business-date.js";
 import { dueFromPickedTerms } from "../perfume/doc-catalogs.service.js";
 import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound, ensureScentsxCustomerLink, ScentsxLeadRefused } from "./links.service.js";
 import { assertNotSanctionsBlocked, hasExportProof, hasResaleCertificate } from "./sanctions.service.js";
+import { addTexasSalesTax, taxDecision } from "./sales-tax.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 export type SalesChannel = "wholesale" | "retail" | "export";
@@ -140,5 +141,11 @@ export async function invoiceSalesOrder(c: Q, uid: string, salesOrderId: string,
      ON CONFLICT DO NOTHING`,
     [co, salesOrderId, inv.id, uid]
   );
-  return { invoice_id: inv.id, display_id: inv.display_id, lines: lines.length, units: lines.reduce((s, l) => s + l.to_bill, 0) };
+  // Owner 2026-11-29 14:59 CT: sales tax is automatic — decided per customer (resale certificate, sales tax ID, out of state /
+  // out of country, export proof → none; otherwise Texas 8.25%) and added to the draft before anyone sees it.
+  const tax = await taxDecision(c, order.company_id, { exportProof: channel === "export" });
+  let tax_cents = 0;
+  if (tax.taxable) tax_cents = (await addTexasSalesTax(c, uid, inv.id)).tax_cents;
+  await c.query(`UPDATE accounting.invoices SET internal_notes = concat_ws(' ', internal_notes, $2::text) WHERE id = $1::uuid`, [inv.id, `Sales tax: ${tax.reason}.`]);
+  return { invoice_id: inv.id, display_id: inv.display_id, lines: lines.length, units: lines.reduce((s, l) => s + l.to_bill, 0), tax_cents, tax_reason: tax.reason };
 }

@@ -30,7 +30,7 @@ describe("ScentsX sales inquiry (real Postgres, rolled back)", () => {
   });
 
   it("lists sale lines by item, customer and invoice; lists invoices by customer; drafts, voids and other dates stay out", async () => {
-    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('Inquiry test buyer', 'test') RETURNING id::text`);
+    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Inquiry test buyer', 'test', 'OK', 'US') RETURNING id::text`);
     const item = (await db.query<{ id: string }>(
       `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ('INQ-TEST-1', 'Test Brand', 'Inquiry EDP', 'Inquiry EDP 100ml', 'inquiry-edp-100-test', 'inquiry-edp-test') RETURNING id::text`)).rows[0]!.id;
     const so = await db.query<{ id: string }>(`INSERT INTO perfume.sales_orders (company_id, customer_name) VALUES ($1::uuid, 'Inquiry test buyer') RETURNING id::text`, [co.rows[0]!.id]);

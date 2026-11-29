@@ -131,7 +131,7 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
     await screenParty(db, u, { kind: "vendor", id: mVendor });
 
     const pCompany = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source) VALUES ('Proof Buyer', 'test') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, state, country) VALUES ('Proof Buyer', 'test', 'TX', 'US') RETURNING id::text`)).rows[0]!.id;
     const mCustomer = (await db.query<{ id: string }>(
       `INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data)
        VALUES ('Proof Buyer', $1::uuid, false) RETURNING id::text`, [co])).rows[0]!.id;
@@ -226,36 +226,36 @@ describeIntegration("ScentsX sell + buy chain proof (real Postgres, rolled back)
     expect(await pendingMoves(itemId)).toBe(0);
     expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
 
-    // S4 — INVOICE from SO. Texas sales tax is not auto-added (resale certificate / export / owner adds it on the Invoices page);
-    // the invoice engine refuses a line coded to a liability account, so this chain proves the untaxed sale.
+    // S4 — INVOICE from SO. Texas buyer, no resale certificate / sales tax ID → Texas sales tax is added automatically
+    // (owner 2026-11-29 14:59 CT): 8.25% of $75.00 = $6.1875 → $6.19.
     const inv = await invoiceSalesOrder(db, u, so.id);
-    expect(inv).toMatchObject({ lines: 1, units: 3 });
+    expect(inv).toMatchObject({ lines: 1, units: 3, tax_cents: 619 });
     await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now() WHERE id = $1::uuid`, [inv.invoice_id]);
     await postInvoiceGlIfEnabled(db, co, inv.invoice_id, { userId: u });
-    // FINANCIAL: A/R (1100) Dr 7500; Revenue (4000) Cr 7500; Sales tax payable (2100) untouched
-    expect(await net("1100")).toBe(7500);
+    // FINANCIAL: A/R (1100) Dr 8119; Revenue (4000) Cr 7500; Sales tax payable (2100) Cr 619
+    expect(await net("1100")).toBe(8119);
     expect(await net("4000")).toBe(-7500);
-    expect(await net("2100")).toBe(0);
+    expect(await net("2100")).toBe(-619);
     expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
 
-    // S5 — CUSTOMER PAYMENT / DEPOSIT (full $75.00 to Operating Checking 1000)
+    // S5 — CUSTOMER PAYMENT / DEPOSIT (full $81.19 to Operating Checking 1000)
     const payment = await recordCustomerPaymentInClientTx(db, {
       row: {
         operating_company_id: co, customer_id: mCustomer, payment_method: "check",
-        payment_date: TODAY, reference: "PROOF-CHK-001", amount_cents: 7500,
+        payment_date: TODAY, reference: "PROOF-CHK-001", amount_cents: 8119,
         deposited_to_account_id: await acct("1000"), notes: null,
         created_by_user_id: u, is_sample_data: false,
       },
-      applications: [{ invoice_id: inv.invoice_id, amount_cents: 7500 }],
+      applications: [{ invoice_id: inv.invoice_id, amount_cents: 8119 }],
       validate_application: async () => null,
       skip_context: {},
       audit: { action: "accounting.payment.create", module: "accounting" },
       spine: { event_type: "payment.recorded" as never, entity_type: "payment" },
     } as never);
     expect(payment).toBeTruthy();
-    // FINANCIAL: A/R (1100) = 0 (cleared); Cash (1000): -15000 (paid vendor) + 7500 (received) = -7500
+    // FINANCIAL: A/R (1100) = 0 (cleared); Cash (1000): -15000 (paid vendor) + 8119 (received) = -6881
     expect(await net("1100")).toBe(0);
-    expect(await net("1000")).toBe(-7500);
+    expect(await net("1000")).toBe(-6881);
     expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
 
     /* ── GLOBAL ASSERTIONS ──────────────────────────────────────────── */
