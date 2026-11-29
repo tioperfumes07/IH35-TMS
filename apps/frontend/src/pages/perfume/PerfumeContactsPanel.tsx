@@ -207,7 +207,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
           <div className="flex flex-wrap items-center gap-0 border-b border-[#D8E0E8]" role="tablist" aria-label="Lead sections" data-testid="perfume-leads-sections">
             {/* Owner 2026-11-28 17:46 CT: one tab per source "SO I CAN KNOW WHAT COMES FROM WHAT"; approved companies are in Vendors /
                 Customers, never here. A company that came from two sources is in both tabs. */}
-            {([["phone", "Tel Contacts", c?.leads_phone, "From your two phones' contacts — not approved yet"],
+            {([["phone", "Tel Contacts", c?.leads_phone, "Companies from your two phones (created from a phone contact or with a phone contact on one of its people) — not approved yet. Phone contacts on no company yet are in Phone contacts to assign"],
                ["email", "TIO Emails", c?.leads_email, "From your 5 TIO mailboxes (emails sent / received, invoices, signatures) — not approved yet"],
                ["leaked", "Leaked", c?.leads_leaked, "From the vendor lists other people sent (copied on a vendor email) and the shared Kumar list — not approved yet"],
                ["research", "Research", c?.leads_research, "Found by research only: BBB, Google, Sección Amarilla, customs import / export, LinkedIn, duty free — nothing of your own"],
