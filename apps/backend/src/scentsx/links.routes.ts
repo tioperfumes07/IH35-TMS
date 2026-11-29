@@ -17,7 +17,8 @@ import { billablePoLines, billPurchaseOrder, creditVendorReturn, purchaseBillSch
 import { payablesAging, payablesQuery, ScentsxVendorNotOnBooks, vendorAccount } from "./payables.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
 import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
-import { budgetVsActual, copyFromActuals, getBudget, listBudgets, setBudgetLines, spreadEvenly, upsertBudget, voidBudget } from "./budget.service.js";
+import ExcelJS from "exceljs";
+import { budgetVsActual, copyFromActuals, getBudget, getBudgetYtdKpi, netIncomeSign, listBudgets, setBudgetLines, spreadEvenly, upsertBudget, voidBudget } from "./budget.service.js";
 import { accountMapSchema, itemAccountMap, itemPostingAccounts, setCategoryAccounts, setItemAccounts } from "./item-accounts.service.js";
 import { hasExportProof, hasResaleCertificate, partyStatus, screenParty } from "./sanctions.service.js";
 import { withCurrentUser } from "../auth/db.js";
@@ -309,6 +310,12 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     try { return await withCurrentUser(uid, async (c) => ({ budgets: await listBudgets(c) })); } catch (e) { return fail(reply, e); }
   });
 
+  // Static route — must be registered BEFORE /:id so "ytd-kpi" is not treated as a UUID.
+  app.get("/api/v1/scentsx/budgets/ytd-kpi", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, async (c) => ({ kpi: await getBudgetYtdKpi(c) })); } catch (e) { return fail(reply, e); }
+  });
+
   app.post("/api/v1/scentsx/budgets", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = z.object({ fiscal_year: z.number().int().min(2000).max(2100), name: z.string().trim().min(1).max(200), description: z.string().trim().max(500).nullable().optional() }).safeParse(req.body ?? {});
@@ -366,6 +373,72 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     const id = uuid.safeParse((req.params as { id?: string }).id);
     if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, async (c) => ({ report: await budgetVsActual(c, id.data) })); } catch (e) { return fail(reply, e); }
+  });
+
+  app.get("/api/v1/scentsx/budgets/:id/vs-actual.xlsx", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    let report; try { report = await withCurrentUser(uid, (c) => budgetVsActual(c, id.data)); } catch (e) { return fail(reply, e); }
+
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "ScentsX TMS";
+    const ws = wb.addWorksheet(`FY${report.fiscal_year} Budget vs Actual`);
+
+    ws.columns = [
+      { header: "Account #", width: 12 },
+      { header: "Account Name", width: 36 },
+      { header: "Type", width: 18 },
+      ...MONTHS.map((m) => ({ header: `Budget ${m}`, width: 13 })),
+      { header: "Budget Total", width: 14 },
+      { header: "Actual Total", width: 14 },
+      { header: "Variance $", width: 14 },
+      { header: "Variance %", width: 11 },
+    ];
+
+    const USD = '"$"#,##0.00';
+    const PCT = '0.00"%"';
+    // Column indices for money formatting (1-indexed): months = 4..15, totals = 16,17,18; variance% = 19
+    for (let i = 4; i <= 18; i++) ws.getColumn(i).numFmt = USD;
+    ws.getColumn(19).numFmt = PCT;
+
+    // QBO Budget vs. Actuals layout: one section per account type with its subtotal, then Net Income
+    // (income adds, expense subtracts). Revenue and expense are never summed together.
+    const TYPE_ORDER = ["Income", "OtherIncome", "CostOfGoodsSold", "Expense", "OtherExpense", "Asset", "Liability", "Equity"];
+    const pctOf = (v: number, b: number) => (b !== 0 ? Math.round((v / Math.abs(b)) * 10000) / 100 : "");
+    const sumRows = (rs: typeof report.rows, sign: (t: string) => number) => ({
+      months: Array.from({ length: 12 }, (_, m) => rs.reduce((s2, r) => s2 + sign(r.account_type) * r.budget_by_month[m]!, 0)),
+      budget: rs.reduce((s2, r) => s2 + sign(r.account_type) * r.budget_ytd, 0),
+      actual: rs.reduce((s2, r) => s2 + sign(r.account_type) * r.actual_ytd, 0),
+    });
+    const types = [...new Set(report.rows.map((r) => r.account_type))].sort((x, y) => { const rank = (t: string) => { const i = TYPE_ORDER.indexOf(t); return i < 0 ? 99 : i; }; return rank(x) - rank(y); });
+    for (const t of types) {
+      const rs = report.rows.filter((r) => r.account_type === t);
+      for (const row of rs) {
+        ws.addRow([
+          row.account_number, row.account_name, row.account_type,
+          ...Array.from({ length: 12 }, (_, m) => row.budget_by_month[m]! / 100),
+          row.budget_ytd / 100, row.actual_ytd / 100, row.variance_ytd / 100, row.variance_pct ?? "",
+        ]);
+      }
+      const t1 = sumRows(rs, () => 1);
+      const sub = ws.addRow(["", `Total ${t}`, "", ...t1.months.map((v) => v / 100), t1.budget / 100, t1.actual / 100, (t1.actual - t1.budget) / 100, pctOf(t1.actual - t1.budget, t1.budget)]);
+      sub.font = { bold: true, name: "Arial" };
+    }
+    const ni = sumRows(report.rows, (t) => netIncomeSign(t));
+    const niRow = ws.addRow(["", "Net Income", "", ...ni.months.map((v) => v / 100), ni.budget / 100, ni.actual / 100, (ni.actual - ni.budget) / 100, pctOf(ni.actual - ni.budget, ni.budget)]);
+    niRow.font = { bold: true, name: "Arial" };
+
+    ws.getRow(1).font = { bold: true, name: "Arial" };
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+
+    const filename = `ScentsX Budget vs Actual FY${report.fiscal_year} ${report.as_of}.xlsx`;
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    return reply
+      .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+      .header("Content-Disposition", `attachment; filename="${filename}"`)
+      .send(buf);
   });
 
   app.get("/api/v1/scentsx/document-links", RL_READ, async (req, reply) => {

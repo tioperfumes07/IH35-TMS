@@ -13,7 +13,7 @@ import { switchIdentityCompany } from "../../api/identity";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { KpiCard } from "../../components/layout/KpiCard";
-import { getScentsxAccountRegister, getScentsxCompany, getScentsxPendingMoves, type ScentsxRegisterLine, listScentsxAccounts, postScentsxPendingMoves, type ScentsxAccount } from "../../api/scentsx";
+import { getScentsxAccountRegister, getScentsxBudgetYtdKpi, getScentsxCompany, getScentsxPendingMoves, type ScentsxRegisterLine, listScentsxAccounts, postScentsxPendingMoves, type ScentsxAccount } from "../../api/scentsx";
 import { Button } from "../../components/Button";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -77,6 +77,7 @@ export function PerfumeBooksPanel() {
     } catch (e) { pushToast(userFacingApiError(e, "Could not open ScentsX's books"), "error"); }
   };
   const pending = useQuery({ queryKey: ["scentsx", "pending-moves"], queryFn: getScentsxPendingMoves });
+  const budgetKpi = useQuery({ queryKey: ["scentsx", "budget-ytd-kpi"], queryFn: getScentsxBudgetYtdKpi });
   const { pushToast } = useToast();
   const postNow = async () => {
     try {
@@ -116,12 +117,22 @@ export function PerfumeBooksPanel() {
           </>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
         <KpiCard label={tr("scentsx.books.kpi_accounts", "Accounts")} number={String(c?.accounts ?? 0)} onClick={() => jump("scentsx-chart")} />
         <KpiCard label={tr("scentsx.books.kpi_roles", "Poster roles bound")} number={String(c?.roles ?? 0)} onClick={() => jump("scentsx-chart")} />
         <KpiCard label={tr("scentsx.books.kpi_periods", "Accounting periods")} number={String(c?.periods ?? 0)} onClick={() => jump("scentsx-chart")} />
         <KpiCard label={tr("scentsx.books.kpi_customers", "Customers linked")} number={String(c?.customers_linked ?? 0)} to="/perfume?tab=customers" />
         <KpiCard label={tr("scentsx.books.kpi_vendors", "Vendors linked")} number={String(c?.vendors_linked ?? 0)} to="/perfume?tab=vendors" />
+        {budgetKpi.data?.kpi ? (
+          <KpiCard
+            label={tr("scentsx.books.kpi_budget", `FY${budgetKpi.data.kpi.fiscal_year} net income YTD · budget ${money(budgetKpi.data.kpi.budget_ytd_cents)}`)}
+            number={money(budgetKpi.data.kpi.actual_ytd_cents)}
+            to="/perfume?tab=budgets"
+            data-testid="scentsx-books-kpi-budget"
+          />
+        ) : (
+          <KpiCard label={tr("scentsx.books.kpi_budget_none", "Budget vs Actual")} number="—" to="/perfume?tab=budgets" disabled={!budgetKpi.isLoading && !budgetKpi.data?.kpi} disabledReason="No active budget for this year" />
+        )}
       </div>
       <div className="flex items-center gap-2 rounded-[3px] border border-[#D8E0E8] bg-white p-2 text-xs" data-testid="scentsx-books-pending">
         <span>{tr("scentsx.books.pending", "Stock moves not yet in the books")}: <b className="tabular-nums">{pending.isError ? "?" : (pending.data?.pending ?? 0).toLocaleString()}</b></span>

@@ -12,7 +12,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import {
   listScentsxBudgets, getScentsxBudget, createScentsxBudget, setScentsxBudgetLines,
   voidScentsxBudget, copyScentsxBudgetFromActuals, spreadScentsxBudgetEvenly,
-  getScentsxBudgetVsActual, listScentsxAccounts,
+  getScentsxBudgetVsActual, listScentsxAccounts, downloadScentsxBudgetVsActualXlsx,
   type ScentsxBudgetLine, type ScentsxBudgetVsActual,
 } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
@@ -275,6 +275,7 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
 
 /** Budget vs Actual comparison: month columns + YTD, $ variance + % variance. */
 function BudgetVsActualView({ budgetId }: { budgetId: string }) {
+  const { pushToast } = useToast();
   const q = useQuery({ queryKey: ["scentsx", "budget-vs-actual", budgetId], queryFn: () => getScentsxBudgetVsActual(budgetId) });
   const [month, setMonth] = useState<number | null>(null); // null = show all months
 
@@ -291,13 +292,14 @@ function BudgetVsActualView({ budgetId }: { budgetId: string }) {
           Budget vs Actual · {report.name} · {report.fiscal_year}
         </span>
         <span className="ml-1 text-xs text-[#6B7280]">as of {report.as_of}</span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-2">
           <span className="text-xs text-[#6B7280]">Month:</span>
           <select value={month ?? "ytd"} onChange={(e) => setMonth(e.target.value === "ytd" ? null : parseInt(e.target.value, 10))}
             className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-xs" data-testid="bva-month-select">
             <option value="ytd">YTD</option>
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
+          <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => { downloadScentsxBudgetVsActualXlsx(budgetId).catch((e) => pushToast(userFacingApiError(e, "Export failed"), "error")); }} data-testid="bva-export-xlsx">Export Excel</Button>
         </div>
       </div>
       <div className="overflow-x-auto">

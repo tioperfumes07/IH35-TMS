@@ -208,6 +208,50 @@ export async function spreadEvenly(c: Q, budgetId: string, accountId: string, an
   await setBudgetLines(c, budgetId, lines);
 }
 
+export type BudgetYtdKpi = {
+  budget_id: string;
+  fiscal_year: number;
+  budget_name: string;
+  budget_ytd_cents: number;
+  actual_ytd_cents: number;
+  variance_ytd_cents: number;
+  variance_pct: number | null;
+};
+
+/** P&L sign for net income: income types add, expense types subtract, balance-sheet types are not in net income. */
+export function netIncomeSign(accountType: string): 1 | -1 | 0 {
+  if (accountType === "Income" || accountType === "OtherIncome") return 1;
+  if (accountType === "Expense" || accountType === "CostOfGoodsSold" || accountType === "OtherExpense") return -1;
+  return 0;
+}
+
+/**
+ * Books home KPI: NET INCOME budget vs actual, year to date (through the current month, Central time), for this year's live budget.
+ * QBO "Budget vs. Actuals" bottom line. Revenue and expense are never added together: income adds, expense subtracts,
+ * balance-sheet budget lines are left out of net income. Built from budgetVsActual so the tile and the report are one number.
+ */
+export async function getBudgetYtdKpi(c: Q): Promise<BudgetYtdKpi | null> {
+  const co = await scopeToScentsx(c);
+  const now = (await c.query<{ y: number; m: number }>(
+    `SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'America/Chicago')::int y, EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Chicago')::int m`)).rows[0]!;
+  const hdr = await c.query<{ id: string; name: string }>(
+    `SELECT id::text, name FROM scentsx.budgets WHERE operating_company_id = $1::uuid AND fiscal_year = $2 AND voided_at IS NULL LIMIT 1`,
+    [co, now.y]
+  );
+  if (!hdr.rows[0]) return null;
+  const { id: budget_id, name: budget_name } = hdr.rows[0];
+  const report = await budgetVsActual(c, budget_id);
+  let budget_ytd_cents = 0, actual_ytd_cents = 0;
+  for (const r of report.rows) {
+    const sign = netIncomeSign(r.account_type);
+    if (!sign) continue;
+    for (let i = 0; i < now.m; i++) { budget_ytd_cents += sign * r.budget_by_month[i]!; actual_ytd_cents += sign * r.actual_by_month[i]!; }
+  }
+  const variance_ytd_cents = actual_ytd_cents - budget_ytd_cents;
+  const variance_pct = budget_ytd_cents !== 0 ? Math.round((variance_ytd_cents / Math.abs(budget_ytd_cents)) * 10000) / 100 : null;
+  return { budget_id, fiscal_year: now.y, budget_name, budget_ytd_cents, actual_ytd_cents, variance_ytd_cents, variance_pct };
+}
+
 /** Budget vs Actual comparison for the entire budget year. */
 export async function budgetVsActual(c: Q, budgetId: string): Promise<BudgetVsActual> {
   const co = await scopeToScentsx(c);
