@@ -14,7 +14,7 @@ import { markPhoneContactAssigned } from "./phone-contacts.service.js";
 type Q = pg.PoolClient;
 
 const email = z.string().trim().toLowerCase().email().max(200);
-export const personSchema = z.object({
+const personFields = z.object({
   name: z.string().trim().max(200).optional().nullable(),
   title: z.string().trim().max(120).optional().nullable(),
   email: email.optional().nullable().or(z.literal("").transform(() => null)),
@@ -23,7 +23,11 @@ export const personSchema = z.object({
   role: z.enum(["vendor", "customer", "both"]).optional().nullable(),
   /** Owner 2026-11-28 15:12 CT: the person was picked from the phone contacts — stamp that phone contact with who it became. */
   phone_contact_id: z.string().uuid().optional().nullable(),
-}).refine((p) => Boolean(p.name?.trim() || p.email || (p.phones?.length ?? 0) > 0), { message: "A person needs a name, an email or a phone." });
+});
+export const personSchema = personFields.refine((p) => Boolean(p.name?.trim() || p.email || (p.phones?.length ?? 0) > 0), { message: "A person needs a name, an email or a phone." });
+/** PATCH: only the fields sent change (owner 2026-11-28 20:57 CT — a title-only change wiped the name, email and role). The person must
+ *  still have a name, an email or a phone after the change (checked in updatePerson against the stored row). */
+export const personPatchSchema = personFields;
 export const removePersonSchema = z.object({ reason: z.string().trim().max(300).optional() });
 
 export class CompanyPeopleError extends Error {
@@ -55,16 +59,23 @@ export async function addPerson(c: Q, uid: string, companyId: string, input: z.i
   return { person: r };
 }
 
-export async function updatePerson(c: Q, uid: string, personId: string, input: z.infer<typeof personSchema>) {
+export async function updatePerson(c: Q, uid: string, personId: string, input: z.infer<typeof personPatchSchema>) {
   const before = (await c.query(`SELECT ${COLS} FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [personId])).rows[0];
   if (!before) throw new CompanyPeopleError("not_found", "Person not found");
-  const held = await emailHolder(c, input.email ? [input.email] : [], personId);
+  // A field left out keeps what is on file; a field sent as null / "" clears it.
+  const keep = <T,>(v: T | undefined, b: T) => (v === undefined ? b : v);
+  const name = input.name === undefined ? before.name : input.name?.trim() || null;
+  const title = input.title === undefined ? before.title : input.title?.trim() || null;
+  const mail = keep(input.email, before.email) ?? null;
+  const phones = keep(input.phones, before.phones) ?? [];
+  if (!(name || mail || phones.length)) throw new CompanyPeopleError("invalid", "A person needs a name, an email or a phone.");
+  const held = await emailHolder(c, mail && mail !== before.email ? [mail] : [], personId);
   if (held) throw new CompanyPeopleError("email_in_use", `${held.email} already belongs to a person at ${held.company}`);
-  const other = [...new Set((input.other_emails ?? before.other_emails ?? []).filter((e: string) => e !== input.email))];
+  const other = [...new Set((input.other_emails ?? before.other_emails ?? []).filter((e: string) => e !== mail))];
   const r = (await c.query(
     `UPDATE perfume.contact_people SET name = $2, title = $3, email = $4, other_emails = $5::text[], phones = $6::text[], role = $7, updated_at = now()
       WHERE id = $1::uuid RETURNING ${COLS}`,
-    [personId, input.name?.trim() || null, input.title?.trim() || null, input.email ?? null, other, input.phones ?? before.phones ?? [], input.role ?? null])).rows[0];
+    [personId, name, title, mail, other, phones, keep(input.role, before.role) ?? null])).rows[0];
   const changed: Record<string, { from: unknown; to: unknown }> = {};
   for (const k of ["name", "title", "email", "other_emails", "phones", "role"] as const) {
     if (JSON.stringify(before[k] ?? null) !== JSON.stringify(r[k] ?? null)) changed[k] = { from: before[k] ?? null, to: r[k] ?? null };

@@ -4,7 +4,7 @@
 import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
-import { addPerson, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
+import { addPerson, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
 import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -86,7 +86,7 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
   app.patch("/api/v1/perfume/people/:id", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
-    const p = personSchema.safeParse(req.body ?? {});
+    const p = personPatchSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", message: p.error.issues[0]?.message ?? "Invalid." });
     try { return await withCurrentUser(uid, (c) => updatePerson(c, uid, id.data, p.data)); } catch (e) { return peopleFail(reply, e); }
   });
