@@ -21,6 +21,7 @@ import {
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, money, SitePicker, usDate } from "./perfumeDocParts";
 import { ParityTable } from "../../components/parity/ParityTable";
+import { PerfumeReceiveVendorInvoice } from "./PerfumeReceiveVendorInvoice";
 
 type LineEntry = { qty: number; lot_code: string };
 
@@ -108,6 +109,9 @@ export function PerfumeReceivingPanel() {
 
   return (
     <div className="space-y-3" data-testid="perfume-receiving-panel">
+      {/* Owner 2026-11-29 15:01 CT: "I don't always create purchase orders, so I work off the invoice I get from vendor" — first on the page. */}
+      <PerfumeReceiveVendorInvoice />
+      <div className="text-section-header pt-1 text-[#334155]">{tr("perfume.recv.from_po", "Or receive against a purchase order")}</div>
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4" data-testid="perfume-recv-kpis">
         <KpiCard label={tr("perfume.recv.kpi_pos", "Open POs to receive")} number={groups.length.toLocaleString("en-US")} to="/perfume?tab=purchases" />
