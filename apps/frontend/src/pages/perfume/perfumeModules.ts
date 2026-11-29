@@ -29,7 +29,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "purchasing", label: "Purchasing", Icon: ShoppingCart, tabs: ["purchases"] },
   // Owner 2026-11-26 22:51 CT: "THE ITEM FILE FOR EACH ITEM … SO WE CAN EDIT … AND THE LINKAGE SCREEN THAT SHOWS THE ITEM UPC AND
   // LINKED TO AND DESCRIPTIONS TO ALL LINKED".
-  { id: "items", label: "Items", Icon: Barcode, tabs: ["itemfile", "stocklink", "linkage", "items", "families"] },
+  { id: "items", label: "Items", Icon: Barcode, tabs: ["itemfile", "stocklink", "linkage", "items", "families", "nobrand"] },
   // Owner 2026-11-26 20:21 CT: "multiple inventories warehouses retail locations" — the ScentsX stock ledger.
   { id: "inventory", label: "Inventory", Icon: Boxes, tabs: ["stock", "reorder", "moves", "transfers", "counts", "writeoffs", "valuation", "sites"] },
   // LEAD ROUND L.20 (owner 2026-11-27 13:50 CT "bring what we need from CONTROL"): CONTROL's inquiry screens and reports.

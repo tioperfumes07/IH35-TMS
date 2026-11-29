@@ -14,6 +14,7 @@ import {
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
+import { applyBrandToPrefix, brandPrefixSchema, noBrandGroups } from "./items-brand.service.js";
 import { archiveFamily, createFamily, FamilyInvalid, familyListQuery, FamilyNotFound, familyProfile, familySchema, listFamilies, updateFamily } from "./families.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -155,6 +156,17 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const id = idOf(req); const p = z.object({ hk_code: z.string().trim().min(1).max(40) }).safeParse(req.body ?? {});
     if (!id.success || !p.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => addHkCode(c, uid, id.data, p.data.hk_code)); } catch (e) { return fail(reply, e); }
+  });
+  // Items with no brand, one row per short form the name starts with; the owner names the brand once (owner 2026-11-28 17:24 CT).
+  app.get("/api/v1/perfume/item-file-no-brand", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => noBrandGroups(c));
+  });
+  app.post("/api/v1/perfume/item-file-no-brand", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = brandPrefixSchema.safeParse(req.body ?? {});
+    if (!p.success) return reply.code(400).send({ error: "validation_error", message: "Pick the brand for this short form." });
+    try { return await withCurrentUser(uid, (c) => applyBrandToPrefix(c, uid, p.data)); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/perfume/item-file-fill-codes", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
