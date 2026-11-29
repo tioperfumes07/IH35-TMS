@@ -17,6 +17,7 @@ import {
 } from "./sanctions.service.js";
 import { addPagare, addTaxForm, closePagare, kycDesk, markKycReviewed, partyKyc, saveKyc, voidTaxForm, type KycParty } from "./kyc.service.js";
 import { addAmlDeclaration, voidAmlDeclaration, amlDesk } from "./aml.service.js";
+import { complianceHome } from "./compliance-home.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -61,6 +62,10 @@ const receiptShape = z.object({
 });
 
 export async function registerScentsxComplianceRoutes(app: FastifyInstance) {
+  app.get("/api/v1/scentsx/compliance/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, async (c) => await complianceHome(c)); } catch (e) { return fail(reply, e); }
+  });
   app.get("/api/v1/scentsx/compliance", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     try { return await withCurrentUser(uid, async (c) => await complianceDesk(c)); } catch (e) { return fail(reply, e); }

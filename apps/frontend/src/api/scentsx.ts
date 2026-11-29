@@ -79,6 +79,13 @@ export type ScentsxReceiptInput = {
   consumer_durable_retail?: boolean; known_avoidance?: boolean; notes?: string | null;
 };
 export type ScentsxReceiptResult = { receipt_id: string; receipt_no: string; counts_as_cash: boolean; related_unreported_cents: number; case: { id: string; case_no: string; due_on: string; total_cash_cents: number } | null; structuring_alert_id: string | null };
+export type ScentsxComplianceHomeRow = { party_id: string; name: string; kind: "customer" | "vendor"; kyc_status: "none" | "incomplete" | "complete"; missing: string[]; warnings: string[] };
+export type ScentsxComplianceHome = {
+  kpis: { customers_linked: number; vendors_linked: number; kyc_complete: number; kyc_incomplete: number; kyc_none: number; missing_aml: number; docs_expiring: number; open_8300_cases: number; days_to_closest_8300_due: number | null; fincen105_pending: number; sanctions_possible_matches: number };
+  missing_by_doc_type: Array<{ doc_type: string; count: number }>;
+  parties_with_missing: ScentsxComplianceHomeRow[];
+};
+export const getScentsxComplianceHome = () => apiRequest<ScentsxComplianceHome>("/api/v1/scentsx/compliance/home");
 export const getScentsxCompliance = () => apiRequest<ScentsxComplianceDesk>("/api/v1/scentsx/compliance");
 export const createScentsxCashPayer = (input: ScentsxPayerInput) =>
   apiRequest<{ payer: { id: string; identity_complete: boolean; missing: string[] } }>("/api/v1/scentsx/compliance/payers", { method: "POST", body: input });
