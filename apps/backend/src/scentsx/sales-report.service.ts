@@ -71,7 +71,7 @@ export async function salesReport(c: Q, by: SalesBy, from: string, to: string, c
     from, to, by, currency: currency ?? null, rows,
     total: {
       invoices: Number((await c.query<{ n: number }>(
-        `SELECT count(*)::int n FROM accounting.invoices WHERE operating_company_id = $1::uuid AND status IN ('sent','partial','paid','factored')
+        `SELECT count(*)::int AS n FROM accounting.invoices WHERE operating_company_id = $1::uuid AND status IN ('sent','partial','paid','factored')
             AND voided_at IS NULL AND coalesce(is_sample_data, false) = false AND issue_date BETWEEN $2::date AND $3::date${currClause2}`, currencyParams)).rows[0]!.n),
       units: sum((x) => x.units) ?? 0, sales_cents: total, cost_cents: sum((x) => x.cost_cents), margin_cents: sum((x) => x.margin_cents),
     },

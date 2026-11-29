@@ -111,14 +111,14 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   let stSub = 0;
   if (stEffId) {
     const collected = Number((await c.query<{ n: string }>(
-      `SELECT COALESCE(SUM(COALESCE(tax_cents, 0)), 0)::text n
+      `SELECT COALESCE(SUM(COALESCE(tax_cents, 0)), 0)::text AS n
          FROM accounting.invoices
         WHERE operating_company_id = $1::uuid AND voided_at IS NULL
           AND status NOT IN ('draft','voided') AND COALESCE(is_sample_data, false) = false`,
       [co])).rows[0]?.n ?? 0);
     // Remitted = Dr postings to 2100 (from bill payments to tax authority, reversed CMs, etc.)
     const remitted = Number((await c.query<{ n: string }>(
-      `SELECT COALESCE(SUM(CASE WHEN p.debit_or_credit = 'debit' THEN p.amount_cents ELSE 0 END), 0)::text n
+      `SELECT COALESCE(SUM(CASE WHEN p.debit_or_credit = 'debit' THEN p.amount_cents ELSE 0 END), 0)::text AS n
          FROM accounting.journal_entry_postings p
          JOIN accounting.journal_entries j ON j.id = p.journal_entry_uuid
         WHERE p.account_id = $1::uuid AND j.operating_company_id = $2::uuid AND j.status = 'posted'`,
@@ -133,7 +133,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   const cdAcct = await acctByNumber(c, co, "2150");
   const cdGl = await glNetCents(c, cdAcct?.id ? [cdAcct.id] : [], co, "credit");
   const cdSub = Number((await c.query<{ n: string }>(
-    `SELECT COALESCE(SUM(amount_unapplied_cents), 0)::text n
+    `SELECT COALESCE(SUM(amount_unapplied_cents), 0)::text AS n
        FROM accounting.payments
       WHERE operating_company_id = $1::uuid AND voided_at IS NULL
         AND COALESCE(is_sample_data, false) = false`,
@@ -153,7 +153,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   const loanIds = loanAccts.map((r) => r.id);
   const loanGl = await glNetCents(c, loanIds, co, "credit");
   const loanSub = Number((await c.query<{ n: string }>(
-    `SELECT COALESCE(SUM(COALESCE(last_posted.remaining_balance_cents, e.principal_cents)), 0)::text n
+    `SELECT COALESCE(SUM(COALESCE(last_posted.remaining_balance_cents, e.principal_cents)), 0)::text AS n
        FROM accounting.related_party_loan_entries e
        LEFT JOIN LATERAL (
          SELECT remaining_balance_cents

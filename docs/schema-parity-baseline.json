@@ -3051,6 +3051,18 @@
       "subject",
       "updated_at"
     ],
+    "catalogs.accident_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.account_merge_records": [
       "account_type",
       "id",
@@ -3123,11 +3135,86 @@
       "updated_at",
       "updated_by_user_id"
     ],
+    "catalogs.additional_charges": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.air_bag_catalog": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.asset_condition_codes": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
+    "catalogs.asset_locations": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
+    "catalogs.asset_statuses": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
     "catalogs.audit_event_types": [
       "code",
       "created_at",
       "description",
       "severity_default"
+    ],
+    "catalogs.battery_catalog": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.blocked_feature_flags": [
       "blocked_at",
@@ -3156,6 +3243,18 @@
       "is_active",
       "operating_company_id",
       "reason_code",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.cash_advance_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
       "sort_order",
       "updated_at"
     ],
@@ -3206,6 +3305,30 @@
       "sort_order",
       "updated_at"
     ],
+    "catalogs.chart_of_accounts_seeds": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.civil_fine_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.classes": [
       "class_code",
       "class_name",
@@ -3241,6 +3364,18 @@
       "type_code",
       "type_name"
     ],
+    "catalogs.currency_codes": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.customer_quality_event_reasons": [
       "code",
       "created_at",
@@ -3270,6 +3405,18 @@
       "updated_at",
       "updated_by_user_id"
     ],
+    "catalogs.def_stations": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.detail_types": [
       "account_type_id",
       "code",
@@ -3281,6 +3428,18 @@
       "name",
       "operating_company_id",
       "qbo_detail_type_name",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.detention_reasons": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
       "sort_order",
       "updated_at"
     ],
@@ -3349,9 +3508,19 @@
       "operating_company_id"
     ],
     "catalogs.driver_deduction_types": [
+      "code",
+      "created_at",
       "default_recovery_rail",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
       "may_draw_escrow",
-      "survives_separation"
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "survives_separation",
+      "updated_at"
     ],
     "catalogs.driver_leave_balances": [
       "created_at",
@@ -3384,6 +3553,18 @@
       "sort_order",
       "updated_at",
       "updated_by_user_id"
+    ],
+    "catalogs.driver_pay_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.driver_tags": [
       "archived_at",
@@ -3460,6 +3641,18 @@
       "duplicate_code",
       "duplicate_id"
     ],
+    "catalogs.escrow_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.excel_upload_jobs": [
       "catalog_name",
       "completed_at",
@@ -3471,6 +3664,30 @@
       "rows_total",
       "started_at",
       "status"
+    ],
+    "catalogs.expense_categories": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.expensive_states": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.file_categories": [
       "applies_to",
@@ -3531,10 +3748,152 @@
       "petition_date",
       "updated_at"
     ],
+    "catalogs.fuel_brands": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.fuel_card_types": [
-      "issuer_vendor_id"
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "issuer_vendor_id",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_dispatch_routes": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_exception_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_grades": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_pump_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_station_brands": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_station_states": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_stations": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_stop_reason_codes": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.fuel_tax_jurisdictions": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.historical_import_reasons": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.ifta_states": [
       "code",
       "created_at",
       "description",
@@ -3631,6 +3990,19 @@
       "source",
       "updated_at"
     ],
+    "catalogs.lease_terms": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
     "catalogs.leave_policies": [
       "carryover_vacation_days_max",
       "created_at",
@@ -3644,6 +4016,18 @@
       "updated_by_user_id",
       "vacation_advance_notice_days",
       "vacation_days_per_year"
+    ],
+    "catalogs.leave_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.license_classes": [
       "code",
@@ -3695,6 +4079,66 @@
       "operating_company_id",
       "sort_order"
     ],
+    "catalogs.load_trailer_equipment": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.load_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.lumper_providers": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.maintenance_failure_codes": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.maintenance_labor_codes": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.maintenance_part_locations": [
       "applies_to",
       "category",
@@ -3706,8 +4150,66 @@
       "location_name",
       "operating_company_id"
     ],
+    "catalogs.maintenance_parts": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.maintenance_priority_levels": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.maintenance_service_tasks": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.maintenance_shop_locations": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.maintenance_vendors": [
-      "linked_vendor_id"
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "linked_vendor_id",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.medical_card_statuses": [
       "code",
@@ -3728,6 +4230,30 @@
       "is_active",
       "name",
       "region"
+    ],
+    "catalogs.mpg_bands": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.mx_customs_brokers": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.override_reasons": [
       "contexts",
@@ -3756,6 +4282,18 @@
       "part_number",
       "qbo_item_id"
     ],
+    "catalogs.pay_rate_templates": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.payee_tax_profile": [
       "backup_withholding_required",
       "created_at",
@@ -3781,8 +4319,18 @@
       "w9_us_tin"
     ],
     "catalogs.payment_methods": [
+      "code",
+      "created_at",
       "created_by_user_id",
+      "description",
+      "display_name",
       "gl_account_id",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at",
       "updated_by_user_id",
       "void_reason",
       "voided_at",
@@ -3802,6 +4350,30 @@
       "terms_name",
       "updated_at",
       "updated_by_user_id"
+    ],
+    "catalogs.pickup_time_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.pm_intervals": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
     ],
     "catalogs.point_mileage": [
       "computed_at",
@@ -3833,6 +4405,66 @@
       "updated_at",
       "updated_by_user_id"
     ],
+    "catalogs.qbo_categories": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.relay_accounts": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.repair_locations": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.settlement_templates": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.tax_codes": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.tax_form_thresholds": [
       "backup_withholding_rate_bps",
       "created_at",
@@ -3844,6 +4476,119 @@
       "recipient_copy_due_date",
       "reporting_threshold_cents",
       "tax_year"
+    ],
+    "catalogs.tire_catalog": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.tire_positions": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
+    "catalogs.toll_providers": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.tractor_statuses": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
+    "catalogs.trailer_parts": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.trailer_statuses": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
+    "catalogs.trailer_types": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
+    ],
+    "catalogs.truck_parts": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.unit_ownership_types": [
+      "code",
+      "created_at",
+      "created_by_user_id",
+      "deactivated_at",
+      "description",
+      "id",
+      "is_active",
+      "name",
+      "sort_order",
+      "updated_at",
+      "updated_by_user_id"
     ],
     "catalogs.us_states": [
       "code",
@@ -3893,6 +4638,30 @@
       "requires_owner_approval",
       "sort_order"
     ],
+    "catalogs.work_order_statuses": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
+    "catalogs.work_order_templates": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
+      "updated_at"
+    ],
     "catalogs.workflow_requests": [
       "action_code",
       "created_at",
@@ -3905,6 +4674,18 @@
       "status",
       "target_resource_id",
       "target_resource_type",
+      "updated_at"
+    ],
+    "catalogs.workplace_incident_types": [
+      "code",
+      "created_at",
+      "description",
+      "display_name",
+      "id",
+      "is_active",
+      "metadata",
+      "operating_company_id",
+      "sort_order",
       "updated_at"
     ],
     "chat.attachments": [
@@ -12053,6 +12834,33 @@
       "lanes_open",
       "wait_time_minutes"
     ],
+    "reference.cdl_endorsements": [
+      "archived_at",
+      "code",
+      "created_at",
+      "id",
+      "label",
+      "sort_order",
+      "updated_at"
+    ],
+    "reference.cdl_restrictions": [
+      "archived_at",
+      "code",
+      "created_at",
+      "id",
+      "label",
+      "sort_order",
+      "updated_at"
+    ],
+    "reference.employment_statuses": [
+      "archived_at",
+      "code",
+      "created_at",
+      "id",
+      "label",
+      "sort_order",
+      "updated_at"
+    ],
     "reference.ifta_tax_rates": [
       "created_at",
       "id",
@@ -12065,6 +12873,24 @@
       "tax_rate_per_gallon",
       "updated_at",
       "year"
+    ],
+    "reference.license_classes": [
+      "archived_at",
+      "code",
+      "created_at",
+      "id",
+      "label",
+      "sort_order",
+      "updated_at"
+    ],
+    "reference.medical_card_statuses": [
+      "archived_at",
+      "code",
+      "created_at",
+      "id",
+      "label",
+      "sort_order",
+      "updated_at"
     ],
     "reference.non_ifta_jurisdictions": [
       "country_code",
@@ -13413,6 +14239,29 @@
       "signed_by_title",
       "signed_on",
       "voided_at",
+      "voided_reason"
+    ],
+    "scentsx.budget_lines": [
+      "account_id",
+      "amount_cents",
+      "budget_id",
+      "created_at",
+      "id",
+      "month",
+      "note",
+      "updated_at"
+    ],
+    "scentsx.budgets": [
+      "created_at",
+      "created_by_user_id",
+      "description",
+      "fiscal_year",
+      "id",
+      "name",
+      "operating_company_id",
+      "updated_at",
+      "voided_at",
+      "voided_by_user_id",
       "voided_reason"
     ],
     "scentsx.cash_payers": [

@@ -142,6 +142,8 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
     const v = parseFloat(getCell(accountId, i + 1));
     return isNaN(v) ? 0 : Math.round(v * 100);
   }).reduce((a, b) => a + b, 0);
+  /** Year total of one budget row (renders dollars, never the account id). */
+  const yearTotalOf = (row: { account_id: string }) => rowTotal(row.account_id);
 
   const doSave = async () => {
     const linesMod = Object.entries(edits).map(([k, v]) => {
@@ -253,7 +255,7 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
                     </td>
                   ))}
                   <td className="px-3 py-1 text-right tabular-nums font-semibold text-[#111827]">
-                    {money(rowTotal(a.account_id))}
+                    {money(yearTotalOf(a))}
                   </td>
                   <td className="px-2 py-1 text-center">
                     <button type="button" className="text-section-header text-[#14314F] underline"
