@@ -5,6 +5,7 @@ import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { leadsHome } from "./leads-home.service.js";
+import { deskHome } from "./desk-home.service.js";
 import { addPerson, addPersonTitle, addPersonTitleSchema, listPersonTitles, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
 import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -95,6 +96,10 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/leads/home", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => leadsHome(c));
+  });
+  app.get("/api/v1/perfume/desk/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => deskHome(c));
   });
   // Owner 2026-11-28 21:58 CT: the person-title catalog + the divisions on file (Title and Division boxes).
   app.get("/api/v1/perfume/person-titles", RL_READ, async (req, reply) => {

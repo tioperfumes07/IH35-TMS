@@ -769,6 +769,13 @@ export type PerfumeLeadsHome = {
   weeks: Array<{ week: string; added: number; approved: number }>;
   by_source: Array<{ source: string; n: number }>;
 };
+export type PerfumeDeskHome = {
+  kpis: { current_lists: number; vendors_with_list: number; lists_older_30d: number; rows_matched: number; rows_review: number; rows_unmatched: number;
+    items: number; items_with_cost: number; items_on_a_list: number };
+  by_vendor: Array<{ vendor: string; kind: string; list_date: string; matched: number; review: number; unmatched: number }>;
+  list_age: Array<{ bucket: string; lists: number }>;
+};
+export const getPerfumeDeskHome = () => apiRequest<PerfumeDeskHome>("/api/v1/perfume/desk/home");
 export const getPerfumeLeadsHome = () => apiRequest<PerfumeLeadsHome>("/api/v1/perfume/leads/home");
 /** Owner 2026-11-28 21:58 CT: the person-title catalog (migration 202617450200) and the divisions on file. */
 export type PerfumePersonTitle = { id: string; department: string; name: string; aliases: string[]; sort_order: number; people: number };
