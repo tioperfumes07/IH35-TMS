@@ -81,7 +81,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   // Sub-ledger = the A/R aging the Receivables tab shows (open invoices − unapplied credits), as of today — one definition, never a second copy.
   const arSub = (await agingReport(c, { as_of: as_of, d1: 30, d2: 60, d3: 90 } as never)).totals.total;
   rows.push({ key: "ar", label: "A/R — Accounts Receivable",
-    account_id: arId ?? null, account_number: arAcct?.account_number ?? "1100", account_name: arAcct?.account_name ?? "Accounts Receivable",
+    account_id: arId ?? null, account_number: arAcct?.account_number ?? null, account_name: arAcct?.account_name ?? "Accounts Receivable",
     gl_cents: arGl, subledger_cents: arSub, difference_cents: arGl - arSub, ties: arGl === arSub });
 
   // ── A/P 2000 (credit-normal): open bills = amount_cents minus all settled amounts ───────────────
@@ -91,7 +91,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   // Sub-ledger = the A/P aging the Payables tab shows (open bills − unapplied vendor credits) — one definition, never a second copy.
   const apSub = (await payablesAging(c, { as_of: as_of })).totals.total;
   rows.push({ key: "ap", label: "A/P — Accounts Payable",
-    account_id: apId ?? null, account_number: apAcct?.account_number ?? "2000", account_name: apAcct?.account_name ?? "Accounts Payable",
+    account_id: apId ?? null, account_number: apAcct?.account_number ?? null, account_name: apAcct?.account_name ?? "Accounts Payable",
     gl_cents: apGl, subledger_cents: apSub, difference_cents: apGl - apSub, ties: apGl === apSub });
 
   // ── Inventory 1200 (debit-normal): reuse the existing inventory tie-out service ─────────────────
@@ -99,7 +99,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
   const invId = await resolveRoleAccountOptional(c as never, co, "inventory_asset");
   const invAcct = invId ? await acctById(c, invId) : null;
   rows.push({ key: "inventory", label: "Inventory — Stock Valuation",
-    account_id: invId ?? null, account_number: invAcct?.account_number ?? "1200", account_name: invAcct?.account_name ?? "Inventory",
+    account_id: invId ?? null, account_number: invAcct?.account_number ?? null, account_name: invAcct?.account_name ?? "Inventory",
     gl_cents: inv.gl_cents, subledger_cents: inv.subledger_cents,
     difference_cents: inv.difference_cents, ties: inv.ties });
 
@@ -126,7 +126,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
     stSub = collected - remitted;
   }
   rows.push({ key: "sales_tax", label: "Sales Tax Payable",
-    account_id: stEffId, account_number: stAcct?.account_number ?? "2100", account_name: stAcct?.account_name ?? "Sales Tax Payable",
+    account_id: stEffId, account_number: stAcct?.account_number ?? null, account_name: stAcct?.account_name ?? "Sales Tax Payable",
     gl_cents: stGl, subledger_cents: stSub, difference_cents: stGl - stSub, ties: stGl === stSub });
 
   // ── Customer Deposits 2150 (credit-normal): unapplied payments = money received not yet applied ──
@@ -139,7 +139,7 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
         AND COALESCE(is_sample_data, false) = false`,
     [co])).rows[0]?.n ?? 0);
   rows.push({ key: "deposits", label: "Customer Deposits",
-    account_id: cdAcct?.id ?? null, account_number: cdAcct?.account_number ?? "2150", account_name: cdAcct?.account_name ?? "Customer Deposits",
+    account_id: cdAcct?.id ?? null, account_number: cdAcct?.account_number ?? null, account_name: cdAcct?.account_name ?? "Customer Deposits",
     gl_cents: cdGl, subledger_cents: cdSub, difference_cents: cdGl - cdSub, ties: cdGl === cdSub });
 
   // ── Loans 2400 (credit-normal): outstanding principal from amortization schedule ────────────────
@@ -166,8 +166,9 @@ export async function allSubledgerTieOuts(c: Q): Promise<SubledgerTieOut> {
     [co])).rows[0]?.n ?? 0);
   rows.push({ key: "loans", label: "Loans Payable",
     account_id: loanIds[0] ?? null,
-    account_number: loanAccts[0]?.account_number ?? "2400",
-    account_name: loanAccts.length > 1 ? "Multiple Loan Accounts" : (loanAccts[0]?.account_name ?? "Loans Payable"),
+    // No loan on file → no account: never print a number the ScentsX chart does not have.
+    account_number: loanAccts[0]?.account_number ?? null,
+    account_name: loanAccts.length > 1 ? "Multiple Loan Accounts" : (loanAccts[0]?.account_name ?? "No loans on file"),
     gl_cents: loanGl, subledger_cents: loanSub, difference_cents: loanGl - loanSub, ties: loanGl === loanSub });
 
   return { as_of, rows, all_tie: rows.every((r) => r.ties) };
