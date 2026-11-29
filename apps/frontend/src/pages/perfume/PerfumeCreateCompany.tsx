@@ -17,19 +17,20 @@ import { ctl } from "./perfumeDocParts";
 import { CompanyFields, ContactsFields, EMPTY_COMPANY_FORM, EMPTY_CONTACT, SOCIAL_FIELDS, type CompanyFormValues, type ContactRow } from "./PerfumeCompanyForm";
 import { SelectCombobox } from "../../components/Combobox";
 
-type Role = "vendor" | "customer" | "both";
-export function PerfumeCreateCompany({ role, onCreated, onOpen }: { role: "vendor" | "customer"; onCreated: (name: string) => void; onOpen: (id: string) => void }) {
+type Role = "vendor" | "customer" | "both" | "lead";
+type Entry = "vendor" | "customer" | "lead";
+export function PerfumeCreateCompany({ role, onCreated, onOpen }: { role: Entry; onCreated: (name: string) => void; onOpen: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex justify-end">
       <Button type="button" className="h-[34px] px-3 text-xs" onClick={() => setOpen(true)} data-testid={`perfume-create-${role}`}>
-        {role === "vendor" ? tr("perfume.create.vendor", "+ Create vendor") : tr("perfume.create.customer", "+ Create customer")}</Button>
+        {role === "vendor" ? tr("perfume.create.vendor", "+ Create vendor") : role === "customer" ? tr("perfume.create.customer", "+ Create customer") : tr("perfume.create.lead", "+ New company")}</Button>
       {open ? <CreateModal role={role} onClose={() => setOpen(false)} onCreated={onCreated} onOpen={onOpen} /> : null}
     </div>
   );
 }
 
-function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "customer"; onClose: () => void; onCreated: (name: string) => void; onOpen: (id: string) => void }) {
+function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClose: () => void; onCreated: (name: string) => void; onOpen: (id: string) => void }) {
   const { pushToast } = useToast();
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs });
   const [name, setName] = useState("");
@@ -48,12 +49,16 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
   const [picked, setPicked] = useState<Picked[]>([]);
   const approveLead = async (id: string, leadName: string) => {
     setBusy(true);
+    // Creating a lead and the lead is already on file → open it (never a second record, nothing approved).
+    if (isA === "lead") { pushToast(`${leadName} is already in Leads — opened it (no second record)`, "info"); onCreated(leadName); onOpen(id); onClose(); setBusy(false); return; }
     try { await approvePerfumeContacts([id], isA); pushToast(`${leadName} approved as ${isA === "both" ? "vendor + customer" : isA} — it left Leads (no second record)`, "success"); onCreated(leadName); onOpen(id); onClose(); }
     catch (e) { pushToast(userFacingApiError(e, "Not approved"), "error"); } finally { setBusy(false); }
   };
   const values = (kind: string) => (cats.data?.kinds?.find((k) => k.kind === kind)?.values ?? []).map((x) => x.value);
   const lists = { category: values("category"), segment: values("segment"), industry: values("industry"), review_tag: values("review_tag") };
   const typeKind = isA === "customer" ? "customer_type" : "vendor_type";
+  // A lead is not approved yet: it goes in with no role (it stays in Leads until approved as vendor / customer).
+  const asRole = isA === "lead" ? null : isA;
   const nul = (x: string) => (x.trim() ? x.trim() : null);
   const filled = people.filter((p) => p.name.trim() || p.email.trim() || p.phone.trim());
   const badEmail = filled.find((p) => p.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email.trim()));
@@ -66,14 +71,14 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
       const freeMail = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|me|mac|prodigy|protonmail)\./i;
       const domain = nul(co.website.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0] ?? "") ?? (mailDomain && !freeMail.test(mailDomain) ? mailDomain : null);
       const r = await createPerfumeCompany({
-        company: { name: name.trim(), role: isA, source: "Created in app", domain, website: nul(co.website), phone: nul(co.phone), address: nul(co.address), city: nul(co.city),
+        company: { name: name.trim(), role: asRole, source: "Created in app", domain, website: nul(co.website), phone: nul(co.phone), address: nul(co.address), city: nul(co.city),
           state: nul(co.state), zip: nul(co.zip), country: nul(co.country), notes: nul(co.notes),
           main_category: co.relationships[0] ?? null, segment: co.business_types[0] ?? null,
           relationships: co.relationships, business_types: co.business_types, categories: co.categories,
           ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, nul(co[f.key])])),
-          vendor_type: isA !== "customer" ? nul(type) : null, customer_type: isA !== "vendor" ? nul(type) : null, status: "active" },
-        people: filled.map((p) => ({ name: nul(p.name), title: nul(p.title), email: nul(p.email.toLowerCase()), phones: p.phone.trim() ? [p.phone.trim()] : [], role: isA })),
-        origins: [{ how: "Created in app", source: role === "vendor" ? "Vendors · Create vendor" : "Customers · Create customer" }],
+          vendor_type: isA === "vendor" || isA === "both" ? nul(type) : null, customer_type: isA === "customer" || isA === "both" ? nul(type) : null, status: "active" },
+        people: filled.map((p) => ({ name: nul(p.name), title: nul(p.title), email: nul(p.email.toLowerCase()), phones: p.phone.trim() ? [p.phone.trim()] : [], role: asRole })),
+        origins: [{ how: "Created in app", source: role === "vendor" ? "Vendors · Create vendor" : role === "customer" ? "Customers · Create customer" : "Leads · New company" }],
       });
       // The contacts picked from the review lists join this company (never re-typed, never twice).
       if (r.id) {
@@ -89,7 +94,7 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
     } catch (e) { pushToast(userFacingApiError(e, "Not created"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={role === "vendor" ? tr("perfume.create.vendor_title", "New vendor") : tr("perfume.create.customer_title", "New customer")} size="lg" variant="drawer" data-testid="perfume-create-modal">
+    <Modal open onClose={onClose} title={role === "vendor" ? tr("perfume.create.vendor_title", "New vendor") : role === "customer" ? tr("perfume.create.customer_title", "New customer") : tr("perfume.create.lead_title", "New company")} size="lg" variant="drawer" drawerWidth="wide" data-testid="perfume-create-modal">
       <div className="space-y-3 text-xs">
         <div className="text-card-title">{tr("perfume.create.company", "Company")}</div>
         <div className="grid grid-cols-12 gap-2">
@@ -97,12 +102,12 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
             <input className={`${ctl} mt-0.5 w-full`} value={name} maxLength={300} onChange={(e) => setName(e.target.value)} data-testid="perfume-create-name" /></label>
           {(leadHits.data?.rows ?? []).length ? (
             <div className="col-span-12 space-y-1 rounded-[3px] border border-[#D8E0E8] bg-[var(--surface-unselected)] p-2" data-testid="perfume-create-lead-hits">
-              <div className="text-section-header text-[#334155]">Already in Leads — approve it instead of creating a second record</div>
+              <div className="text-section-header text-[#334155]">{isA === "lead" ? "Already in Leads — open it instead of creating a second record" : "Already in Leads — approve it instead of creating a second record"}</div>
               {(leadHits.data?.rows ?? []).map((l) => (
                 <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white px-2 py-1">
                   <span><span className="font-semibold">{l.name}</span><span className="text-[#64748B]">{` · ${[l.main_contact, l.main_email, l.main_phone, l.city, l.country].filter(Boolean).join(" · ")}`}</span></span>
                   <Button type="button" variant="primary" className="h-[30px] px-2 text-xs" disabled={busy} onClick={() => void approveLead(l.id, l.name)} data-testid={`perfume-create-approve-${l.id}`}>
-                    {`Approve as ${isA === "both" ? "vendor + customer" : isA} and open`}
+                    {isA === "lead" ? "Open it" : `Approve as ${isA === "both" ? "vendor + customer" : isA} and open`}
                   </Button>
                 </div>
               ))}
@@ -110,12 +115,12 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
           ) : null}
           <label className="col-span-12 block md:col-span-4">{tr("perfume.create.role", "Is a")}
             <SelectCombobox className={`${ctl} mt-0.5 w-full`} value={isA} onChange={(e) => { setIsA(e.target.value as Role); setType(""); }} data-testid="perfume-create-role">
-              <option value="vendor">Vendor</option><option value="customer">Customer</option><option value="both">Vendor + customer</option>
+              <option value="lead">Lead (not approved yet)</option><option value="vendor">Vendor</option><option value="customer">Customer</option><option value="both">Vendor + customer</option>
             </SelectCombobox></label>
-          <label className="col-span-12 block md:col-span-8">{isA === "customer" ? tr("perfume.create.ctype", "Customer type") : tr("perfume.create.vtype", "Vendor type")}
+{isA === "lead" ? null : (<label className="col-span-12 block md:col-span-8">{isA === "customer" ? tr("perfume.create.ctype", "Customer type") : tr("perfume.create.vtype", "Vendor type")}
             <SelectCombobox className={`${ctl} mt-0.5 w-full`} value={type} onChange={(e) => setType(e.target.value)} data-testid="perfume-create-type">
               <option value="">—</option>{values(typeKind).map((x) => <option key={x} value={x}>{x}</option>)}
-            </SelectCombobox></label>
+            </SelectCombobox></label>)}
         </div>
         <CompanyFields v={co} set={setCo} lists={lists} showTags={false} testPrefix="perfume-create" />
         <div className="text-card-title">{`${tr("perfume.create.people", "Contacts")} (${filled.length + picked.length})`}</div>
