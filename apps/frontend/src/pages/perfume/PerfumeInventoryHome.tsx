@@ -27,7 +27,10 @@ const BUCKETS: Array<{ id: PerfumeAgingBucket; label: string; color: string }> =
 const SITE_KIND: Record<string, string> = { warehouse: "Warehouse", store: "Retail store", transit: "In transit", consignment: "Consignment", quarantine: "Quarantine",
   airport_duty_free: "Airport duty free", border_duty_free: "Border duty free" };
 const GENDER: Record<string, string> = { M: "Men", W: "Women", U: "Unisex" };
-const MOVEMENT: Record<NonNullable<PerfumeInvHomeFilters["movement"]>, string> = { selling: "Sold in the period", no_sales: "No sales in the period", aged_no_sales: "Over 120 days and no sales" };
+const MOVEMENT: Record<NonNullable<PerfumeInvHomeFilters["movement"]>, string> = { selling: "Sold in the period", no_sales: "No sales in the period", aged_no_sales: "Over 120 days and no sales",
+  store_selling: "Selling in the stores", wholesale_only: "Sold only wholesale (008)" };
+/** Ricardo (HKG) 2026-11-23: wholesale is basically warehouse 008; the rest are the stores. Fragrance & beauty is this desk's group. */
+const DEFAULT_GROUP = "03";
 const n0 = (v: unknown) => (v == null ? DASH : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
 const pct = (v: number | null | undefined) => (v == null ? DASH : `${(v * 100).toFixed(1)}%`);
 const big = (c: unknown) => { const d = Number(c) / 100; return Math.abs(d) >= 1e6 ? `$${(d / 1e6).toFixed(2)}M` : Math.abs(d) >= 1e4 ? `$${(d / 1e3).toFixed(1)}K` : money(c); };
@@ -44,14 +47,16 @@ export function PerfumeInventoryHome() {
   const [ptype, setPtype] = useState("");
   const [movement, setMovement] = useState<"" | NonNullable<PerfumeInvHomeFilters["movement"]>>("");
   const [sort, setSort] = useState<NonNullable<PerfumeInvHomeFilters["sort"]>>("value");
+  const [group, setGroup] = useState<string>(DEFAULT_GROUP);
   const f: PerfumeInvHomeFilters = { q: q.trim() || undefined, sites: sites.join(",") || undefined, bucket: bucket || undefined, brand: brand || undefined,
-    gender: gender || undefined, product_type: ptype || undefined, movement: movement || undefined, sort, dir: sort === "name" || sort === "days_supply" ? "asc" : "desc", limit: 5000 };
+    gender: gender || undefined, product_type: ptype || undefined, group: group || undefined, movement: movement || undefined, sort, dir: sort === "name" || sort === "days_supply" ? "asc" : "desc", limit: 5000 };
   const home = useQuery({ queryKey: ["perfume", "inventory", "home", f], queryFn: () => getPerfumeInventoryHome(f), placeholderData: (p) => p });
   // The site list, the aging bar's totals for "all" and the filter lists come from the unfiltered report.
-  const all = useQuery({ queryKey: ["perfume", "inventory", "home", "all"], queryFn: () => getPerfumeInventoryHome({ limit: 1 }) });
+  const all = useQuery({ queryKey: ["perfume", "inventory", "home", "all", group], queryFn: () => getPerfumeInventoryHome({ limit: 1, group: group || undefined }) });
   const d = home.data; const k = d?.kpis;
   const filtered = Boolean(f.q || f.sites || f.bucket || f.brand || f.gender || f.product_type || f.movement);
   const clear = () => { setQ(""); setSites([]); setBucket(""); setBrand(""); setGender(""); setPtype(""); setMovement(""); };
+  const groups = all.data?.filters.groups ?? d?.filters.groups ?? [];
   const agingTotal = useMemo(() => (d?.aging ?? []).reduce((t, a) => t + a.value_cents, 0), [d]);
   const toggleSite = (code: string) => setSites((s) => (s.includes(code) ? s.filter((x) => x !== code) : [...s, code]));
 
@@ -84,6 +89,17 @@ export function PerfumeInventoryHome() {
         </div>
         {filtered ? <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={clear} data-testid="perfume-invhome-clear">{tr("perfume.invhome.clear", "Clear all filters")}</Button> : null}
       </div>
+      {groups.length ? (
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={tr("perfume.invhome.groups", "Item group")} data-testid="perfume-invhome-groups">
+          {[{ code: "", name: "All groups", n: groups.reduce((t, g) => t + g.n, 0), value_cents: groups.reduce((t, g) => t + Number(g.value_cents), 0) }, ...groups].map((g) => (
+            <button key={g.code || "all"} type="button" onClick={() => { setGroup(g.code); setBrand(""); setPtype(""); }} aria-pressed={group === g.code}
+              className={`h-[30px] rounded-sm border px-2 text-xs ${group === g.code ? "border-[#1F5FA8] bg-[#EEF5FC] font-semibold text-[#14314F]" : "border-[#C6D1DC] bg-white text-[#33414E]"}`}
+              data-testid={`perfume-invhome-group-${g.code || "all"}`}>
+              {g.code ? `${g.code} · ` : ""}{g.name} <span className="tabular-nums text-[#5B6B7A]">· {big(g.value_cents)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4 xl:grid-cols-8" data-testid="perfume-invhome-kpis">
         <KpiCard label={tr("perfume.invhome.k_value", "Value on hand (avg cost)")} number={big(k?.value_cents)} onClick={() => setSort("value")} />
@@ -91,10 +107,36 @@ export function PerfumeInventoryHome() {
         <KpiCard label={tr("perfume.invhome.k_skus", "Items in stock")} number={n0(k?.skus)} onClick={() => setMovement("")} />
         <KpiCard label={tr("perfume.invhome.k_avg", "Average unit cost")} number={money(k?.avg_cost_cents)} disabled disabledReason="Value on hand ÷ units on hand — a ratio, not a list; each item's cost is in the item table below" />
         <KpiCard label={tr("perfume.invhome.k_aged", `Over 120 days · ${pct(k?.aged_120_pct)}`)} number={big(k?.aged_120_cents)} accent="#B83A3A" onClick={() => { setBucket("120"); setSort("aged_120"); }} />
-        <KpiCard label={tr("perfume.invhome.k_sales", `Sales · ${n0(k?.sold_qty)} units`)} number={big(k?.sales_cents)} onClick={() => { setMovement("selling"); setSort("sales"); }} />
+        <KpiCard label={tr("perfume.invhome.k_sales", `Sales · ${n0(k?.sold_qty)} units · margin ${pct(k?.margin_pct)}`)} number={big(k?.sales_cents)} onClick={() => { setMovement("selling"); setSort("sales"); }} />
         <KpiCard label={tr("perfume.invhome.k_dos", `Days of supply · sell-through ${pct(k?.sell_through_pct)}`)} number={k?.days_of_supply == null ? DASH : n0(k.days_of_supply)} onClick={() => setSort("days_supply")} />
         <KpiCard label={tr("perfume.invhome.k_dead", `No sales · ${n0(k?.no_sale_skus)} items`)} number={big(k?.no_sale_value_cents)} accent="#D9733A" onClick={() => { setMovement("no_sales"); setSort("value"); }} />
       </div>
+
+      {k && (k.wholesale.sales_cents || k.stores.sales_cents) ? (
+        <section className={section} aria-label={tr("perfume.invhome.channels", "Wholesale vs stores")} data-testid="perfume-invhome-channels">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className={h2}>{tr("perfume.invhome.channels", "Wholesale vs stores")} <span className="font-normal text-[#5B6B7A]">· {tr("perfume.invhome.channels_sub", "invoiced sales in the period, margin = (sales − cost) ÷ sales")}</span></h2>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            {([["wholesale", tr("perfume.invhome.ch_wh", "Wholesale · warehouse 008"), k.wholesale, "wholesale_only"], ["stores", tr("perfume.invhome.ch_st", "Stores · every other warehouse"), k.stores, "store_selling"]] as const).map(([id, label, ch, mv]) => {
+              const share = k.sales_cents ? ch.sales_cents / k.sales_cents : 0;
+              return (
+                <button key={id} type="button" className="min-w-0 space-y-1 text-left" onClick={() => { setMovement(mv); setSort(id === "stores" ? "store_sales" : "sales"); }} data-testid={`perfume-invhome-ch-${id}`}>
+                  <span className="block text-section-header uppercase tracking-[0.04em] text-[#5B6B7A]">{label}</span>
+                  <span className="block text-card-title tabular-nums">{money(ch.sales_cents)}</span>
+                  <span className="block text-xs tabular-nums text-[#33414E]">{n0(ch.qty)} {tr("perfume.invhome.units", "units")} · {tr("perfume.invhome.margin", "margin")} <b>{pct(ch.margin_pct)}</b> · {pct(share)} {tr("perfume.invhome.of_sales", "of sales")}</span>
+                  <span className="flex h-[6px] w-full overflow-hidden rounded-sm bg-[#EEF2F6]"><span style={{ width: `${share * 100}%`, background: id === "stores" ? "#2E7D5B" : "#1F5FA8" }} /></span>
+                </button>
+              );
+            })}
+            <div className="min-w-0 space-y-1 text-xs text-[#33414E]" data-testid="perfume-invhome-ch-gap">
+              <span className="block text-section-header uppercase tracking-[0.04em] text-[#5B6B7A]">{tr("perfume.invhome.ch_gap", "Margin gap")}</span>
+              <span className="block text-card-title tabular-nums">{k.stores.margin_pct != null && k.wholesale.margin_pct != null ? `${((k.stores.margin_pct - k.wholesale.margin_pct) * 100).toFixed(1)} pts` : DASH}</span>
+              <span className="block">{tr("perfume.invhome.ch_hint", "The stores earn more per unit than wholesale. Before selling an item in bulk from 008, check what the stores sell of it (list \"Selling in the stores\" below).")}</span>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section className={section} aria-label={tr("perfume.invhome.aging", "Inventory aging")} data-testid="perfume-invhome-aging">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -140,7 +182,7 @@ export function PerfumeInventoryHome() {
               { key: "site", label: "Site", sortable: true, render: (r) => (
                 <button type="button" className="text-left" onClick={() => toggleSite(r.site)} data-testid={`perfume-invhome-site-${r.site}`}>
                   <span className="font-semibold text-[#1B2B3A]">{r.site}</span>{r.name ? <span className="text-[#33414E]"> · {r.name}</span> : null}
-                  {r.kind ? <span className="block text-section-header text-[#5B6B7A]">{SITE_KIND[r.kind] ?? r.kind}</span> : null}
+                  {r.wholesale || r.kind ? <span className="block text-section-header text-[#5B6B7A]">{[r.wholesale ? "Wholesale" : null, r.kind ? SITE_KIND[r.kind] ?? r.kind : null, r.report_site && r.report_site !== r.site ? `HK site ${r.report_site}` : null].filter(Boolean).join(" · ")}</span> : null}
                 </button>), exportValue: (r) => `${r.site}${r.name ? ` ${r.name}` : ""}` },
               { key: "skus", label: "Items", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n0(r.skus) },
               { key: "units", label: "Units", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n0(r.units) },
@@ -151,6 +193,7 @@ export function PerfumeInventoryHome() {
               { key: "aged_120_cents", label: "Over 120 d", kind: "number", sortable: true, cellClass: "text-right tabular-nums text-[#B83A3A]", render: (r) => (Number(r.aged_120_cents) ? money(r.aged_120_cents) : DASH), exportValue: (r) => Number(r.aged_120_cents) / 100 },
               { key: "sold_qty", label: "Sold", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sold_qty) ? n0(r.sold_qty) : DASH) },
               { key: "sales_cents", label: "Sales", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sales_cents) ? money(r.sales_cents) : DASH), exportValue: (r) => Number(r.sales_cents) / 100 },
+              { key: "margin_pct", label: "Margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.margin_pct), exportValue: (r) => r.margin_pct ?? "" },
             ]}
           />
         </section>
@@ -158,7 +201,9 @@ export function PerfumeInventoryHome() {
           value={(r) => money(r.sales_cents)} sub={(r) => `${n0(r.sold_qty)} sold · ${n0(r.qty)} on hand`} />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <TopList title={tr("perfume.invhome.top_stores", "Selling in the stores — keep stock for them")} rows={d.top.stores} testId="perfume-invhome-top-stores" tone="#2E7D5B"
+          value={(r) => money(r.store_sales_cents)} sub={(r) => `${n0(r.store_qty)} sold in stores · ${n0(r.wh_qty ?? 0)} wholesale · ${n0(r.qty)} on hand`} />
         <TopList title={tr("perfume.invhome.top_aged", "Oldest stock — over 120 days")} rows={d.top.aged} testId="perfume-invhome-top-aged" tone="#B83A3A"
           value={(r) => money(r.aged_120_cents)} sub={(r) => `${n0(r.qty)} on hand · ${Number(r.sold_qty) ? `${n0(r.sold_qty)} sold` : "no sales"}`} />
         <TopList title={tr("perfume.invhome.top_dead", "No sales in the period — most money tied up")} rows={d.top.dead} testId="perfume-invhome-top-dead" tone="#D9733A"
@@ -194,6 +239,8 @@ export function PerfumeInventoryHome() {
             <option value="aged_120">{tr("perfume.invhome.s_aged", "Most over 120 days")}</option>
             <option value="sales">{tr("perfume.invhome.s_sales", "Most sales $")}</option>
             <option value="sold">{tr("perfume.invhome.s_sold", "Most units sold")}</option>
+            <option value="store_sales">{tr("perfume.invhome.s_store", "Most store sales $")}</option>
+            <option value="margin">{tr("perfume.invhome.s_margin", "Best margin")}</option>
             <option value="days_supply">{tr("perfume.invhome.s_dos", "Fewest days of supply")}</option>
             <option value="qty">{tr("perfume.invhome.s_qty", "Most units on hand")}</option>
             <option value="name">{tr("perfume.invhome.s_name", "Name A–Z")}</option>
@@ -219,6 +266,11 @@ export function PerfumeInventoryHome() {
               render: (r: PerfumeInvHomeRow) => (Number(r[`aged_${b.id}_cents`]) ? money(r[`aged_${b.id}_cents`]) : DASH), exportValue: (r: PerfumeInvHomeRow) => Number(r[`aged_${b.id}_cents`]) / 100 })),
             { key: "sold_qty", label: "Sold", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sold_qty) ? n0(r.sold_qty) : DASH), exportValue: (r) => Number(r.sold_qty ?? 0) },
             { key: "sales_cents", label: "Sales", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sales_cents) ? money(r.sales_cents) : DASH), exportValue: (r) => Number(r.sales_cents ?? 0) / 100 },
+            { key: "margin_pct", label: "Margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.margin_pct), exportValue: (r) => r.margin_pct ?? "" },
+            { key: "wh_qty", label: "Sold wholesale", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.wh_qty) ? n0(r.wh_qty) : DASH), exportValue: (r) => Number(r.wh_qty ?? 0) },
+            { key: "wh_margin_pct", label: "Wholesale margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.wh_margin_pct), exportValue: (r) => r.wh_margin_pct ?? "" },
+            { key: "store_qty", label: "Sold in stores", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.store_qty) ? n0(r.store_qty) : DASH), exportValue: (r) => Number(r.store_qty ?? 0) },
+            { key: "store_margin_pct", label: "Store margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.store_margin_pct), exportValue: (r) => r.store_margin_pct ?? "" },
             { key: "days_of_supply", label: "Days of supply", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.days_of_supply == null ? DASH : n0(r.days_of_supply)), exportValue: (r) => r.days_of_supply ?? "" },
           ]}
         />

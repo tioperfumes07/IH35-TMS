@@ -12,7 +12,8 @@ const aged = (a: number[]) => Object.fromEntries(["0_30", "31_60", "61_90", "91_
 const home = {
   snapshot: { id: "s1", as_of: "2026-11-17", label: "HK inventory aging 11-17", source_file: "HK-TIO-Inventory aging 11-17.xlsx", sales_from: "2026-10-01", sales_to: "2026-11-22", imported_at: "2026-11-28T00:00:00Z" },
   kpis: { skus: 2, units: 75, value_cents: 360000, avg_cost_cents: 4800, aged_120_cents: 110000, aged_120_pct: 0.3056, aged_over_90_cents: 160000, sold_qty: 62, sales_cents: 500000,
-    period_days: 53, days_of_supply: 64, sell_through_pct: 0.45, no_sale_skus: 1, no_sale_value_cents: 10000, sold_out_skus: 1, unlinked_skus: 2 },
+    period_days: 53, days_of_supply: 64, sell_through_pct: 0.45, no_sale_skus: 1, no_sale_value_cents: 10000, sold_out_skus: 1, unlinked_skus: 2,
+    cost_cents: 360000, margin_pct: 0.28, wholesale: { qty: 60, sales_cents: 480000, cost_cents: 374400, margin_pct: 0.22 }, stores: { qty: 2, sales_cents: 20000, cost_cents: 10000, margin_pct: 0.5 } },
   aging: [{ bucket: "0_30", qty: 20, value_cents: 100000 }, { bucket: "31_60", qty: 10, value_cents: 50000 }, { bucket: "61_90", qty: 10, value_cents: 50000 },
     { bucket: "91_120", qty: 10, value_cents: 50000 }, { bucket: "120", qty: 25, value_cents: 110000 }],
   sites: [{ site: "008", name: "Laredo store", kind: "store", skus: 2, units: 65, value_cents: 310000, aged_120_cents: 110000, aged_0_30_cents: 50000, sold_qty: 60, sales_cents: 480000 },
@@ -20,9 +21,9 @@ const home = {
   rows: [{ item_number: "ZZ1", name: "ZZ ONE EDP 100ML (M)", item_id: null, brand: null, gender: null, product_type: null, size_ml: null, conc: null, upc: null, qty: 70, value_cents: 350000, sites: 2,
     sold_qty: 60, sales_cents: 480000, days_of_supply: 62, ...aged([100000, 50000, 50000, 50000, 100000]) }],
   total: 1,
-  top: { aged: [{ item_number: "ZZ2", name: "ZZ TWO EDT", brand: null, qty: 5, value_cents: 10000, aged_120_cents: 10000, sold_qty: 0, sales_cents: 0 }],
+  top: { stores: [], aged: [{ item_number: "ZZ2", name: "ZZ TWO EDT", brand: null, qty: 5, value_cents: 10000, aged_120_cents: 10000, sold_qty: 0, sales_cents: 0 }],
     sellers: [{ item_number: "ZZ1", name: "ZZ ONE EDP", brand: null, qty: 70, value_cents: 350000, aged_120_cents: 100000, sold_qty: 60, sales_cents: 480000 }], dead: [] },
-  filters: { brands: [{ brand: "Zara", n: 3 }], product_types: [{ product_type: "Regular", n: 2 }] },
+  filters: { brands: [{ brand: "Zara", n: 3 }], product_types: [{ product_type: "Regular", n: 2 }], groups: [{ code: "03", name: "Fragrance & beauty", n: 2, value_cents: 360000 }] },
 };
 
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><PerfumeInventoryHome /></MemoryRouter></QueryClientProvider>);
