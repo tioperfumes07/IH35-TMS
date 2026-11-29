@@ -106,7 +106,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
           {co ? (
             <div className="flex flex-wrap gap-2">
               <RenameCompanyButton id={id} name={String(co.name ?? "")} onSaved={() => void p.refetch()} />
-              <PerfumeCompanyEdit id={id} co={co} onSaved={() => void p.refetch()} />
+              <PerfumeCompanyEdit id={id} co={co} people={people} onSaved={() => void p.refetch()} />
             </div>
           ) : null}
         </div>
