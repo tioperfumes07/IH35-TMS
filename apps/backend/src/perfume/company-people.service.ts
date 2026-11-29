@@ -17,6 +17,10 @@ const email = z.string().trim().toLowerCase().email().max(200);
 const personFields = z.object({
   name: z.string().trim().max(200).optional().nullable(),
   title: z.string().trim().max(120).optional().nullable(),
+  /** Owner 2026-11-28 21:45 CT: the company's division this person belongs to (Perfume, Liquor …). */
+  division: z.string().trim().max(60).optional().nullable(),
+  /** Owner 2026-11-28 21:58 CT: the title picked from the catalog (perfume.person_titles); sets `title` to the catalog name. */
+  title_id: z.string().uuid().optional().nullable(),
   email: email.optional().nullable().or(z.literal("").transform(() => null)),
   other_emails: z.array(email).max(20).optional(),
   phones: z.array(z.string().trim().min(3).max(40)).max(10).optional(),
@@ -34,7 +38,7 @@ export class CompanyPeopleError extends Error {
   constructor(readonly code: "not_found" | "email_in_use" | "invalid", message: string) { super(message); }
 }
 
-const COLS = `id::text, company_id::text, name, title, email, other_emails, phones, role, how_started, first_contact_on::text, last_email_on::text, email_count`;
+const COLS = `id::text, company_id::text, name, title, title_id::text, division, email, other_emails, phones, role, how_started, first_contact_on::text, last_email_on::text, email_count`;
 
 async function emailHolder(c: Q, emails: string[], exceptPerson: string | null) {
   if (!emails.length) return null;
@@ -43,16 +47,33 @@ async function emailHolder(c: Q, emails: string[], exceptPerson: string | null) 
       WHERE p.archived_at IS NULL AND p.email = ANY($1::text[]) AND ($2::uuid IS NULL OR p.id <> $2::uuid) LIMIT 1`, [emails, exceptPerson])).rows[0] ?? null;
 }
 
+/** A catalog pick wins: title_id sets the title text to the catalog name; a typed title that is exactly a catalog name or alias is
+ *  linked to that row; any other typed text is kept as written with no link (never a guessed match). */
+async function resolveTitle(c: Q, title: string | null | undefined, titleId: string | null | undefined) {
+  if (titleId) {
+    const t = (await c.query<{ id: string; name: string }>(`SELECT id::text, name FROM perfume.person_titles WHERE id = $1::uuid AND archived_at IS NULL`, [titleId])).rows[0];
+    if (!t) throw new CompanyPeopleError("invalid", "That title is not in the title catalog.");
+    return { title: t.name, title_id: t.id };
+  }
+  const text = title?.trim() || null;
+  if (!text) return { title: null, title_id: null };
+  const k = text.toLowerCase().replace(/[.\s]+$/, "").replace(/\s+/g, " ");
+  const t = (await c.query<{ id: string; name: string }>(
+    `SELECT id::text, name FROM perfume.person_titles WHERE archived_at IS NULL AND (lower(name) = $1 OR $1 = ANY (aliases)) LIMIT 1`, [k])).rows[0];
+  return t ? { title: t.name, title_id: t.id } : { title: text, title_id: null };
+}
+
 export async function addPerson(c: Q, uid: string, companyId: string, input: z.infer<typeof personSchema>) {
   const co = (await c.query<{ id: string }>(`SELECT id::text FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`, [companyId])).rows[0];
   if (!co) throw new CompanyPeopleError("not_found", "Company not found");
   const held = await emailHolder(c, input.email ? [input.email] : [], null);
   if (held) throw new CompanyPeopleError("email_in_use", `${held.email} already belongs to a person at ${held.company}`);
   const other = [...new Set((input.other_emails ?? []).filter((e) => e !== input.email))];
+  const t = await resolveTitle(c, input.title, input.title_id);
   const r = (await c.query(
-    `INSERT INTO perfume.contact_people (company_id, name, title, email, other_emails, phones, role, how_started, found_in, created_by)
-     VALUES ($1::uuid, $2, $3, $4, $5::text[], $6::text[], $7, 'Added by hand', 'Company profile', $8::uuid) RETURNING ${COLS}`,
-    [companyId, input.name?.trim() || null, input.title?.trim() || null, input.email ?? null, other, input.phones ?? [], input.role ?? null, uid])).rows[0];
+    `INSERT INTO perfume.contact_people (company_id, name, title, email, other_emails, phones, role, how_started, found_in, created_by, division, title_id)
+     VALUES ($1::uuid, $2, $3, $4, $5::text[], $6::text[], $7, 'Added by hand', 'Company profile', $8::uuid, $9, $10::uuid) RETURNING ${COLS}`,
+    [companyId, input.name?.trim() || null, t.title, input.email ?? null, other, input.phones ?? [], input.role ?? null, uid, input.division?.trim() || null, t.title_id])).rows[0];
   if (input.phone_contact_id) await markPhoneContactAssigned(c, uid, input.phone_contact_id, r.id, companyId);
   await logEvent(c, uid, { entity: "person", entity_id: r.id, company_id: companyId, action: "person_added",
     detail: { name: r.name, email: r.email, ...(input.phone_contact_id ? { from: "phone contacts" } : {}) } });
@@ -65,7 +86,9 @@ export async function updatePerson(c: Q, uid: string, personId: string, input: z
   // A field left out keeps what is on file; a field sent as null / "" clears it.
   const keep = <T,>(v: T | undefined, b: T) => (v === undefined ? b : v);
   const name = input.name === undefined ? before.name : input.name?.trim() || null;
-  const title = input.title === undefined ? before.title : input.title?.trim() || null;
+  const t = input.title === undefined && input.title_id === undefined ? { title: before.title, title_id: before.title_id } : await resolveTitle(c, input.title, input.title_id);
+  const title = t.title;
+  const division = input.division === undefined ? before.division : input.division?.trim() || null;
   const mail = keep(input.email, before.email) ?? null;
   const phones = keep(input.phones, before.phones) ?? [];
   if (!(name || mail || phones.length)) throw new CompanyPeopleError("invalid", "A person needs a name, an email or a phone.");
@@ -73,11 +96,11 @@ export async function updatePerson(c: Q, uid: string, personId: string, input: z
   if (held) throw new CompanyPeopleError("email_in_use", `${held.email} already belongs to a person at ${held.company}`);
   const other = [...new Set((input.other_emails ?? before.other_emails ?? []).filter((e: string) => e !== mail))];
   const r = (await c.query(
-    `UPDATE perfume.contact_people SET name = $2, title = $3, email = $4, other_emails = $5::text[], phones = $6::text[], role = $7, updated_at = now()
+    `UPDATE perfume.contact_people SET name = $2, title = $3, email = $4, other_emails = $5::text[], phones = $6::text[], role = $7, division = $8, title_id = $9::uuid, updated_at = now()
       WHERE id = $1::uuid RETURNING ${COLS}`,
-    [personId, name, title, mail, other, phones, keep(input.role, before.role) ?? null])).rows[0];
+    [personId, name, title, mail, other, phones, keep(input.role, before.role) ?? null, division, t.title_id])).rows[0];
   const changed: Record<string, { from: unknown; to: unknown }> = {};
-  for (const k of ["name", "title", "email", "other_emails", "phones", "role"] as const) {
+  for (const k of ["name", "title", "division", "email", "other_emails", "phones", "role"] as const) {
     if (JSON.stringify(before[k] ?? null) !== JSON.stringify(r[k] ?? null)) changed[k] = { from: before[k] ?? null, to: r[k] ?? null };
   }
   if (Object.keys(changed).length) await logEvent(c, uid, { entity: "person", entity_id: personId, company_id: r.company_id, action: "person_changed", detail: changed });
@@ -132,4 +155,33 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
     added.push(pc.id);
   }
   return { assigned: added.length, skipped: ids.length - added.length, email_kept: emailKept };
+}
+
+/** The title catalog (migration 202617450200), grouped by department, with how many live people hold each title. */
+export async function listPersonTitles(c: Q) {
+  const titles = (await c.query(
+    `SELECT t.id::text, t.department, t.name, t.aliases, t.sort_order,
+            (SELECT count(*)::int FROM perfume.contact_people p WHERE p.title_id = t.id AND p.archived_at IS NULL) AS people
+       FROM perfume.person_titles t WHERE t.archived_at IS NULL ORDER BY t.sort_order, t.name`)).rows;
+  const divisions = (await c.query<{ division: string; people: number }>(
+    `SELECT division, count(*)::int AS people FROM perfume.contact_people WHERE archived_at IS NULL AND division IS NOT NULL GROUP BY 1 ORDER BY 1`)).rows;
+  const unlinked = (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.contact_people WHERE archived_at IS NULL AND title_id IS NULL AND btrim(coalesce(title, '')) <> ''`)).rows[0]?.n ?? 0;
+  return { titles, divisions, unlinked_titles: unlinked };
+}
+
+export const TITLE_DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;
+export const addPersonTitleSchema = z.object({
+  department: z.enum(TITLE_DEPARTMENTS), name: z.string().trim().min(1).max(80), aliases: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+});
+/** Add one title. Refused when the name or any alias is already a catalog name or alias — the catalog never holds a duplicate. */
+export async function addPersonTitle(c: Q, uid: string, x: z.infer<typeof addPersonTitleSchema>) {
+  const keys = [...new Set([x.name, ...(x.aliases ?? [])].map((v) => v.toLowerCase().replace(/[.\s]+$/, "").replace(/\s+/g, " ")))];
+  const clash = (await c.query<{ name: string }>(
+    `SELECT name FROM perfume.person_titles WHERE archived_at IS NULL AND (lower(name) = ANY ($1::text[]) OR aliases && $1::text[]) LIMIT 1`, [keys])).rows[0];
+  if (clash) throw new CompanyPeopleError("invalid", `Already in the catalog as "${clash.name}".`);
+  const r = (await c.query(
+    `INSERT INTO perfume.person_titles (department, name, aliases, created_by) VALUES ($1, $2, $3::text[], $4::uuid) RETURNING id::text, department, name, aliases`,
+    [x.department, x.name.trim(), keys.slice(1), uid])).rows[0];
+  return { title: r };
 }
