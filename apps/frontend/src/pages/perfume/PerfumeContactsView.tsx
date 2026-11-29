@@ -17,6 +17,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { assignPerfumeContactsToCompany, getPerfumeContactsView, type PerfumeContactViewRow, type PerfumeContactViewStatus } from "../../api/perfume";
 import { AssignCompanyPicker } from "./PerfumeAssignCompany";
 import { ctl } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const STATUS_LABEL: Record<PerfumeContactViewStatus, string> = { pending: "Pending — no company", lead: "On a lead company", approved: "On a customer / vendor", removed: "Deleted" };
@@ -69,10 +70,10 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
         {chip("all", "All", counts?.all)}{chip("pending", STATUS_LABEL.pending, counts?.pending)}{chip("lead", STATUS_LABEL.lead, counts?.lead)}
         {chip("approved", STATUS_LABEL.approved, counts?.approved)}{mode === "leaked" ? chip("removed", STATUS_LABEL.removed, counts?.removed) : null}
         {mode === "all" ? (
-          <select className={ctl} value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source" data-testid="perfume-cview-source">
+          <SelectCombobox className={ctl} value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source" data-testid="perfume-cview-source">
             <option value="">Every source</option>
             {["Phone", "TIO email", "Leaked", "Research", "Excel"].map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </SelectCombobox>
         ) : null}
         <input type="search" className={`${ctl} min-w-[240px] flex-1`} placeholder="Search name, email, phone, company" aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)}
           data-testid="perfume-cview-search" />

@@ -10,6 +10,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { getPerfumeSalesByMonth, type PerfumeByMonthRow } from "../../api/perfume";
 import { DASH, DocLink } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 const fmt = (c: number, cur: string) => (c / 100).toLocaleString("en-US", { style: "currency", currency: cur, maximumFractionDigits: 0 });
 const shortMonth = (m: string) => new Date(`${m}-02`).toLocaleString("en-US", { month: "short" });
@@ -60,14 +61,14 @@ export function PerfumeSalesByMonthPanel() {
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <div className="text-card-title">{tr("perfume.sbm.title", "Sales by customer by month")}</div>
           <label>{tr("perfume.sbm.year", "Year")}
-            <select className={`${ctl} block`} value={year} onChange={(e) => setYear(Number(e.target.value))} data-testid="perfume-sbm-year">
+            <SelectCombobox className={`${ctl} block`} value={year} onChange={(e) => setYear(Number(e.target.value))} data-testid="perfume-sbm-year">
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.sbm.currency", "Currency")}
-            <select className={`${ctl} block`} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-sbm-currency">
+            <SelectCombobox className={`${ctl} block`} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-sbm-currency">
               <option value="USD">{"USD — USA store + ScentsX"}</option><option value="MXN">{"MXN — Mexico"}</option>
-            </select>
+            </SelectCombobox>
           </label>
           <span className="text-[#64748B]">{cur === "MXN" ? tr("perfume.sbm.mxn_note", "Mexico customers — annual data, no monthly breakdown.") : tr("perfume.sbm.usd_note", "USA store monthly purchases. 'ScentsX books' = issued invoices from TIO's own system.")}</span>
         </div>

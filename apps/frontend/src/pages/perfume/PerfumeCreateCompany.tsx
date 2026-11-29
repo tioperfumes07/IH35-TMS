@@ -15,6 +15,7 @@ import { ContactFinder } from "./PerfumeCompanyPeople";
 import { tr } from "./perfumeI18n";
 import { ctl } from "./perfumeDocParts";
 import { CompanyFields, ContactsFields, EMPTY_COMPANY_FORM, EMPTY_CONTACT, SOCIAL_FIELDS, type CompanyFormValues, type ContactRow } from "./PerfumeCompanyForm";
+import { SelectCombobox } from "../../components/Combobox";
 
 type Role = "vendor" | "customer" | "both";
 export function PerfumeCreateCompany({ role, onCreated, onOpen }: { role: "vendor" | "customer"; onCreated: (name: string) => void; onOpen: (id: string) => void }) {
@@ -108,13 +109,13 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: "vendor" | "c
             </div>
           ) : null}
           <label className="col-span-12 block md:col-span-4">{tr("perfume.create.role", "Is a")}
-            <select className={`${ctl} mt-0.5 w-full`} value={isA} onChange={(e) => { setIsA(e.target.value as Role); setType(""); }} data-testid="perfume-create-role">
+            <SelectCombobox className={`${ctl} mt-0.5 w-full`} value={isA} onChange={(e) => { setIsA(e.target.value as Role); setType(""); }} data-testid="perfume-create-role">
               <option value="vendor">Vendor</option><option value="customer">Customer</option><option value="both">Vendor + customer</option>
-            </select></label>
+            </SelectCombobox></label>
           <label className="col-span-12 block md:col-span-8">{isA === "customer" ? tr("perfume.create.ctype", "Customer type") : tr("perfume.create.vtype", "Vendor type")}
-            <select className={`${ctl} mt-0.5 w-full`} value={type} onChange={(e) => setType(e.target.value)} data-testid="perfume-create-type">
+            <SelectCombobox className={`${ctl} mt-0.5 w-full`} value={type} onChange={(e) => setType(e.target.value)} data-testid="perfume-create-type">
               <option value="">—</option>{values(typeKind).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select></label>
+            </SelectCombobox></label>
         </div>
         <CompanyFields v={co} set={setCo} lists={lists} showTags={false} testPrefix="perfume-create" />
         <div className="text-card-title">{`${tr("perfume.create.people", "Contacts")} (${filled.length + picked.length})`}</div>

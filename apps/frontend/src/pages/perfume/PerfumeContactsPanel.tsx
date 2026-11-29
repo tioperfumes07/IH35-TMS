@@ -39,6 +39,7 @@ import { PerfumePhoneContactsReview } from "./PerfumePhoneContactsReview";
 import { PerfumeCreateCompany } from "./PerfumeCreateCompany";
 import { PerfumeDuplicatesCard } from "./PerfumeDuplicatesCard";
 import { PerfumeDupRecommendations } from "./PerfumeDupRecommendations";
+import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const ROLE_TEXT: Record<PerfumeContactRole, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
@@ -694,9 +695,9 @@ function GoogleCard({ onChanged }: { onChanged: () => void }) {
         <input aria-label={tr("perfume.contacts.what", "What")} className={`${ctl} w-[180px]`} value={form.query} onChange={(e) => setForm({ ...form, query: e.target.value })} />
         <input aria-label={tr("perfume.contacts.city", "City")} className={`${ctl} w-[150px]`} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
         <input aria-label={tr("perfume.contacts.state", "State")} className={`${ctl} w-[130px]`} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
-        <select aria-label={tr("perfume.contacts.country", "Country")} className={ctl} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })}>
+        <SelectCombobox aria-label={tr("perfume.contacts.country", "Country")} className={ctl} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })}>
           <option value="MX">{tr("perfume.contacts.mexico", "México")}</option><option value="US">{tr("perfume.contacts.united_states", "United States")}</option>
-        </select>
+        </SelectCombobox>
         <Button type="submit" className="h-[34px] px-3 text-xs" disabled={busy || !d?.configured || form.query.trim().length < 2} data-testid="perfume-google-search">{tr("perfume.contacts.search_one", "Search one")}</Button>
         <span className="text-xs text-[#64748B]">{tr("perfume.contacts.up_to_60_results_up_to_3_requests", "Up to 60 results = up to 3 requests.")}</span>
       </form>

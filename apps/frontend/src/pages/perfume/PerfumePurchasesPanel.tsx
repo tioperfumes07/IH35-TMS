@@ -26,6 +26,7 @@ import { tr } from "./perfumeI18n";
 import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell, SitePicker, toCents, useOpenDoc, usDate } from "./perfumeDocParts";
 import { PurchaseBillForm } from "./PerfumePurchaseBillParts";
 import { PO_STATUS_CLASS as STATUS_CLASS, PO_STATUS_TEXT as STATUS_TEXT } from "./PerfumeOrdersPanel";
+import { SelectCombobox } from "../../components/Combobox";
 
 export function PerfumePurchasesPanel() {
   const { pushToast } = useToast();
@@ -58,10 +59,10 @@ export function PerfumePurchasesPanel() {
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.pos.title", "Purchase orders")}>
         <PoApprovalAmount />
         <div className="flex flex-wrap items-center gap-2">
-          <select className={ctl} aria-label={tr("perfume.pos.status", "Status")} value={status} onChange={(e) => setStatus(e.target.value as PerfumePoStatus | "")} data-testid="perfume-pos-status">
+          <SelectCombobox className={ctl} aria-label={tr("perfume.pos.status", "Status")} value={status} onChange={(e) => setStatus(e.target.value as PerfumePoStatus | "")} data-testid="perfume-pos-status">
             <option value="">{tr("perfume.pos.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as PerfumePoStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
-          </select>
+          </SelectCombobox>
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} aria-label={tr("perfume.pos.search", "Search purchase orders")} placeholder={tr("perfume.pos.search_ph", "Search PO, vendor, sales order or customer")}
             value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-pos-search" />
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-pos-export"
@@ -112,10 +113,10 @@ function NewPoForm({ onClose, onCreated }: { onClose: () => void; onCreated: (id
   return (
     <div className="flex flex-wrap items-end gap-2 border-t border-[#E8EDF2] pt-2" data-testid="perfume-pos-new-form">
       <label className="text-xs">{tr("perfume.pos.vendor", "Vendor")}
-        <select className={`${ctl} block w-[320px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} data-testid="perfume-pos-vendor">
+        <SelectCombobox className={`${ctl} block w-[320px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} data-testid="perfume-pos-vendor">
           <option value="">{tr("perfume.pos.pick_vendor", "Pick the vendor")}</option>
           {buyable.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
+        </SelectCombobox>
       </label>
       <label className="text-xs">{tr("perfume.pos.expected", "Expected by")}<DatePicker aria-label={tr("perfume.pos.expected", "Expected by")} value={expected} onChange={setExpected} /></label>
       <Button type="button" className="h-[34px] px-3 text-xs" disabled={!vendorId} onClick={() => void create()} data-testid="perfume-pos-create">{tr("perfume.pos.start", "Start purchase order")}</Button>
@@ -198,9 +199,9 @@ function PoEditor({ id, onClose, onChanged }: { id: string; onClose: () => void;
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <label>{tr("perfume.pos.arrives_at", "Arrives at")} <SitePicker value={p.location_code} onChange={(v) => void patch({ location_code: v })} label={tr("perfume.pos.arrives_at", "Arrives at")} testId="perfume-po-site" /></label>
         <label>{tr("perfume.pos.expected", "Expected by")} <DatePicker aria-label={tr("perfume.pos.expected", "Expected by")} value={p.expected_by ?? ""} onChange={(v) => void patch({ expected_by: v || null })} /></label>
-        <select className={ctl} aria-label={tr("perfume.pos.currency", "Currency")} value={p.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
+        <SelectCombobox className={ctl} aria-label={tr("perfume.pos.currency", "Currency")} value={p.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
           <option value="USD">{"USD"}</option><option value="MXN">{"MXN"}</option>
-        </select>
+        </SelectCombobox>
       </div>
       {locked ? null : (
         <>

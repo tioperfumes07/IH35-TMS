@@ -11,6 +11,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { listPerfumeCatalogs, setPerfumeCompanyRole, type PerfumeProfileCompany } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { ctl } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 type Role = "vendor" | "customer" | "both" | "";
 const ROLE_TEXT: Record<Exclude<Role, "">, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
@@ -41,21 +42,21 @@ export function CompanyRoleEditor({ company }: { company: PerfumeProfileCompany 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="perfume-company-role">
       <span className="text-[#64748B]">{tr("perfume.role.is", "This company is a")}</span>
-      <select className={ctl} value={role} aria-label={tr("perfume.role.role", "Vendor or customer")} onChange={(e) => setRole(e.target.value as Role)} data-testid="perfume-company-role-role">
+      <SelectCombobox className={ctl} value={role} aria-label={tr("perfume.role.role", "Vendor or customer")} onChange={(e) => setRole(e.target.value as Role)} data-testid="perfume-company-role-role">
         <option value="">{tr("perfume.role.none", "Not set (lead)")}</option>
         {(Object.keys(ROLE_TEXT) as Array<Exclude<Role, "">>).map((r) => <option key={r} value={r}>{ROLE_TEXT[r]}</option>)}
-      </select>
+      </SelectCombobox>
       {isVendor ? (
-        <select className={ctl} value={vt} aria-label={tr("perfume.role.vendor_type", "Vendor type")} onChange={(e) => setVt(e.target.value)} data-testid="perfume-company-role-vendor-type">
+        <SelectCombobox className={ctl} value={vt} aria-label={tr("perfume.role.vendor_type", "Vendor type")} onChange={(e) => setVt(e.target.value)} data-testid="perfume-company-role-vendor-type">
           <option value="">{tr("perfume.role.vendor_type", "Vendor type")}…</option>
           {opts("vendor_type", vt).map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
+        </SelectCombobox>
       ) : null}
       {isCustomer ? (
-        <select className={ctl} value={ct} aria-label={tr("perfume.role.customer_type", "Customer type")} onChange={(e) => setCt(e.target.value)} data-testid="perfume-company-role-customer-type">
+        <SelectCombobox className={ctl} value={ct} aria-label={tr("perfume.role.customer_type", "Customer type")} onChange={(e) => setCt(e.target.value)} data-testid="perfume-company-role-customer-type">
           <option value="">{tr("perfume.role.customer_type", "Customer type")}…</option>
           {opts("customer_type", ct).map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
+        </SelectCombobox>
       ) : null}
       <Button type="button" variant="primary" className="h-[28px] px-2 text-xs" disabled={!dirty || busy} onClick={() => void save()} data-testid="perfume-company-role-save">
         {tr("perfume.role.save", "Save")}

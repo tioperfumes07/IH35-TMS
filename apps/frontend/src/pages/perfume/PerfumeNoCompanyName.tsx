@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
-import { Combobox } from "../../components/Combobox";
+import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
@@ -72,9 +72,9 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
         <>
           <input className={`${ctl} min-w-[200px] flex-1`} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Company name" aria-label="New company name"
             data-testid={`perfume-noname-newname-${row.id}`} autoFocus />
-          <select className={ctl} value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role" data-testid={`perfume-noname-role-${row.id}`}>
+          <SelectCombobox className={ctl} value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role" data-testid={`perfume-noname-role-${row.id}`}>
             <option value="vendor">Vendor</option><option value="customer">Customer</option><option value="both">Vendor + customer</option>
-          </select>
+          </SelectCombobox>
           <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!newName.trim() || busy} onClick={() => void create()} data-testid={`perfume-noname-create-${row.id}`}>Create company</Button>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => setNewName(null)}>Cancel</Button>
         </>

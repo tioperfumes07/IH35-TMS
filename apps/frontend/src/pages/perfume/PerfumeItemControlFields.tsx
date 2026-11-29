@@ -7,7 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { listPerfumeVendors, type PerfumeItemControl } from "../../api/perfume";
 import { MoneyInput } from "../../components/forms/MoneyInput";
-import { Combobox } from "../../components/Combobox";
+import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { tr } from "./perfumeI18n";
 import { ctl } from "./perfumeDocParts";
 
@@ -32,9 +32,9 @@ export function VendorSelect({ value, onChange, testId }: { value: string; onCha
 }
 
 const YN = ({ value, onChange, testId, label }: { value: boolean; onChange: (v: boolean) => void; testId: string; label: string }) => (
-  <select className={`${ctl} block w-[64px]`} value={value ? "Y" : "N"} onChange={(e) => onChange(e.target.value === "Y")} data-testid={testId} aria-label={label}>
+  <SelectCombobox className={`${ctl} block w-[64px]`} value={value ? "Y" : "N"} onChange={(e) => onChange(e.target.value === "Y")} data-testid={testId} aria-label={label}>
     <option value="Y">Y</option><option value="N">N</option>
-  </select>
+  </SelectCombobox>
 );
 
 /**
@@ -53,10 +53,10 @@ export function ItemControlFields({ value, edit, onChange, prefix }: {
       <label>{tr("perfume.itemfile.ticket", "Ticket description")}
         <input className={`${ctl} block w-[220px]`} maxLength={40} value={v("ticket_description") ?? ""} onChange={(e) => onChange({ ticket_description: e.target.value || null })} data-testid={`${prefix}-ticket`} /></label>
       <label>{tr("perfume.itemfile.sold_by", "Sold by")}
-        <select className={`${ctl} block w-[90px]`} value={soldBy} data-testid={`${prefix}-sold-by`}
+        <SelectCombobox className={`${ctl} block w-[90px]`} value={soldBy} data-testid={`${prefix}-sold-by`}
           onChange={(e) => onChange(e.target.value === "pack" ? { sold_by: "pack" } : { sold_by: "piece", units_per_pack: null })}>
           <option value="piece">{tr("perfume.itemfile.piece", "Piece")}</option><option value="pack">{tr("perfume.itemfile.pack", "Pack")}</option>
-        </select></label>
+        </SelectCombobox></label>
       <label>{tr("perfume.itemfile.units_per_pack", "Units / pack")}
         <input type="number" min={2} className={`${ctl} block w-[80px] text-right`} disabled={soldBy !== "pack"} value={v("units_per_pack") ?? ""}
           onChange={(e) => onChange({ units_per_pack: e.target.value === "" ? null : Number(e.target.value) })} data-testid={`${prefix}-units-per-pack`} /></label>

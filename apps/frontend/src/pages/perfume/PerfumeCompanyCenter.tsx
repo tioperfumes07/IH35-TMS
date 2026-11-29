@@ -14,6 +14,7 @@ import { getPerfumeCompanyCenter, savePerfumeCompanyNotes, type PerfumeCenterTxn
 import { CustomerStatement } from "./PerfumeReturnsParts";
 import { DASH, DocLink, money, usDate } from "./perfumeDocParts";
 import { ListErrorState } from "../../components/ListErrorState";
+import { SelectCombobox } from "../../components/Combobox";
 
 const TYPES: PerfumeCenterTxn["type"][] = ["Quote", "Sales order", "Invoice", "Payment", "Credit memo", "Purchase order", "Bill", "Bill payment", "Vendor credit"];
 
@@ -65,14 +66,14 @@ export function PerfumeCompanyCenter({ companyId, view }: { companyId: string; v
         <>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label>Side{" "}
-              <select className="h-[28px] rounded-sm border border-[#C6D1DC] px-1" value={side} onChange={(e) => setSide(e.target.value as typeof side)} data-testid="perfume-center-side">
+              <SelectCombobox className="h-[28px] rounded-sm border border-[#C6D1DC] px-1" value={side} onChange={(e) => setSide(e.target.value as typeof side)} data-testid="perfume-center-side">
                 <option value="all">Customer + vendor</option><option value="customer">As a customer</option><option value="vendor">As a vendor</option>
-              </select>
+              </SelectCombobox>
             </label>
             <label>Type{" "}
-              <select className="h-[28px] rounded-sm border border-[#C6D1DC] px-1" value={type} onChange={(e) => setType(e.target.value)} data-testid="perfume-center-type">
+              <SelectCombobox className="h-[28px] rounded-sm border border-[#C6D1DC] px-1" value={type} onChange={(e) => setType(e.target.value)} data-testid="perfume-center-type">
                 <option value="">All types</option>{TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </SelectCombobox>
             </label>
           </div>
           <ParityTable<PerfumeCenterTxn> selectable

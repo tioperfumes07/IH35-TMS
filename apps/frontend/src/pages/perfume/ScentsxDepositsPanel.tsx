@@ -24,6 +24,7 @@ import {
 import { getScentsxCompany, listScentsxAccounts } from "../../api/scentsx";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 const money = (cents: number | string) =>
   (Number(cents) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -140,7 +141,7 @@ function DepositsContent({ companyId }: { companyId: string }) {
           <div className="flex flex-wrap items-end gap-2 text-xs">
             <label>
               {tr("scentsx.deposits.to_bank", "Deposit to")}
-              <select
+              <SelectCombobox
                 className="ml-1 rounded border border-[#D1D5DB] bg-white px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#1B2333]"
                 value={effectiveBankId}
                 onChange={(e) => setBankId(e.target.value)}
@@ -150,7 +151,7 @@ function DepositsContent({ companyId }: { companyId: string }) {
                 {banks.map((b) => (
                   <option key={b.id} value={b.id}>{formatAccountDisplayLabel({ account_name: b.account_name })}</option>
                 ))}
-              </select>
+              </SelectCombobox>
             </label>
             <label>
               {tr("scentsx.deposits.date", "Date")}
@@ -176,10 +177,10 @@ function DepositsContent({ companyId }: { companyId: string }) {
             {fee > 0 ? (
               <label>
                 {tr("scentsx.deposits.fee_account", "Fee account")}
-                <select className="ml-1 rounded border border-[#D1D5DB] bg-white px-2 py-1 text-xs" value={effectiveFeeAccountId} onChange={(e) => setFeeAccountId(e.target.value)}
+                <SelectCombobox className="ml-1 rounded border border-[#D1D5DB] bg-white px-2 py-1 text-xs" value={effectiveFeeAccountId} onChange={(e) => setFeeAccountId(e.target.value)}
                   aria-label="Fee account" data-testid="scentsx-deposit-fee-account">
                   {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{formatAccountDisplayLabel(a)}</option>)}
-                </select>
+                </SelectCombobox>
               </label>
             ) : null}
             <span className="tabular-nums text-[#1F2A44]" data-testid="scentsx-deposit-net">

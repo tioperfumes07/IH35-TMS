@@ -26,6 +26,7 @@ import { tr } from "./perfumeI18n";
 import { jumpTo } from "./PerfumeTradersPanel";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { perfumeHistoryOf } from "../../api/perfume";
+import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const ctl = "h-[34px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
@@ -200,11 +201,11 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
       <div className="space-y-2 border-t border-[#E8EDF2] pt-2" data-testid="perfume-cmp-who">
         <div className="text-section-header font-bold uppercase tracking-wide text-[#4B5563]">{tr("perfume.cmp.who", "1 · Who")}</div>
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label={tr("perfume.cmp.segment", "Saved segment")} className={ctl} value={d.segment_id ?? ""} disabled={!editable} onChange={(e) => pickSegment(e.target.value)} data-testid="perfume-cmp-segment">
+          <SelectCombobox aria-label={tr("perfume.cmp.segment", "Saved segment")} className={ctl} value={d.segment_id ?? ""} disabled={!editable} onChange={(e) => pickSegment(e.target.value)} data-testid="perfume-cmp-segment">
             <option value="">{tr("perfume.cmp.no_segment", "Filters below (no saved segment)")}</option>
             {(segments.data?.segments ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select aria-label="Audience section" className={ctl} value={f.audience_section ?? "all"} disabled={!editable} data-testid="perfume-cmp-section"
+          </SelectCombobox>
+          <SelectCombobox aria-label="Audience section" className={ctl} value={f.audience_section ?? "all"} disabled={!editable} data-testid="perfume-cmp-section"
             onChange={(e) => setFilters({ audience_section: e.target.value as PerfumeCampaignFilters["audience_section"], bought_year: undefined })}>
             <option value="all">All contacts</option>
             <option value="my_contacts">Leads › My contacts</option>
@@ -212,7 +213,7 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
             <option value="customers">Customers</option>
             <option value="vendors">Vendors</option>
             <option value="bought_in_year">Customers who bought in year…</option>
-          </select>
+          </SelectCombobox>
           {f.audience_section === "bought_in_year" ? (
             <input type="number" min={2000} max={2099} className={`${ctl} w-[90px]`} placeholder="Year" aria-label="Bought in year" disabled={!editable} data-testid="perfume-cmp-bought-year"
               value={f.bought_year ?? new Date().getFullYear()} onChange={(e) => setFilters({ bought_year: Number(e.target.value) })} />
@@ -263,11 +264,11 @@ function CampaignEditor({ id, onClose, onChanged }: { id: string | null; onClose
       <div id="perfume-cmp-what" className="space-y-2 border-t border-[#E8EDF2] pt-2" data-testid="perfume-cmp-what">
         <div className="text-section-header font-bold uppercase tracking-wide text-[#4B5563]">{tr("perfume.cmp.what", "2 · What")}</div>
         <label className="text-xs">{tr("perfume.cmp.language", "Language")}
-          <select className={`${ctl} ml-2`} value={d.language} disabled={!editable} onChange={(e) => setD((x) => ({ ...x, language: e.target.value as Draft["language"] }))} data-testid="perfume-cmp-language">
+          <SelectCombobox className={`${ctl} ml-2`} value={d.language} disabled={!editable} onChange={(e) => setD((x) => ({ ...x, language: e.target.value as Draft["language"] }))} data-testid="perfume-cmp-language">
             <option value="auto">{tr("perfume.cmp.lang_auto", "Each in their language (Mexico, Latin America, Spain → Spanish)")}</option>
             <option value="en">{tr("perfume.cmp.lang_en", "Everyone in English")}</option>
             <option value="es">{tr("perfume.cmp.lang_es", "Everyone in Spanish")}</option>
-          </select>
+          </SelectCombobox>
         </label>
         <div className="grid gap-3 md:grid-cols-2">
           {(["en", "es"] as const).map((l) => (

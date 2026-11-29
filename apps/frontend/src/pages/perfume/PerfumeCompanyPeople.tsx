@@ -14,6 +14,7 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { addPerfumePerson, getPerfumeContactPicker, movePerfumePerson, removePerfumePerson, renamePerfumeCompany, updatePerfumePerson, type PerfumeContactRole, type PerfumePersonInput, type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
 import { ctl } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 export type EditablePerson = { id: string; name: string | null; title?: string | null; email: string | null; other_emails?: string[] | null; phones: string[]; role: PerfumeContactRole | null };
 const split = (v: string) => v.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
@@ -93,9 +94,9 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
         {field("Other emails", others, setOthers, "others", "Separate with commas")}
         {field("Phones", phones, setPhones, "phones", "Separate with commas")}
         <label className="block">Role
-          <select className={`${ctl} mt-0.5 block w-full`} value={role} onChange={(e) => setRole(e.target.value as PerfumeContactRole | "")} data-testid="perfume-person-role">
+          <SelectCombobox className={`${ctl} mt-0.5 block w-full`} value={role} onChange={(e) => setRole(e.target.value as PerfumeContactRole | "")} data-testid="perfume-person-role">
             <option value="">Not set</option><option value="customer">Customer</option><option value="vendor">Vendor</option><option value="both">Vendor + customer</option>
-          </select>
+          </SelectCombobox>
         </label>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={onClose}>Cancel</Button>
@@ -151,10 +152,10 @@ export function ContactFinder({ companyId, busy, onPickPhone, onPickPerson, titl
       <div className="grid grid-cols-12 gap-2">
         <input type="search" className={`${ctl} col-span-12 md:col-span-7 w-full`} placeholder="Name, company, email or phone digits" value={text} onChange={(e) => setText(e.target.value)}
           aria-label="Search people and phone contacts" data-testid="perfume-person-finder-q" />
-        <select className={`${ctl} col-span-12 md:col-span-5 w-full`} value={section} onChange={(e) => setSection(e.target.value)} aria-label="Phone book section" data-testid="perfume-person-finder-section">
+        <SelectCombobox className={`${ctl} col-span-12 md:col-span-5 w-full`} value={section} onChange={(e) => setSection(e.target.value)} aria-label="Phone book section" data-testid="perfume-person-finder-section">
           <option value="">Every phone-book section</option>
           {sections.filter((x) => x.section).map((x) => <option key={x.section!} value={x.section!}>{`${x.section} (${x.total - x.assigned} of ${x.total} unassigned)`}</option>)}
-        </select>
+        </SelectCombobox>
       </div>
       {r.isFetching ? <div className="text-[#64748B]">Searching…</div> : null}
       {people.length ? (

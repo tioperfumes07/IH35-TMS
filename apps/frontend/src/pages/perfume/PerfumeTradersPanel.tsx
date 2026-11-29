@@ -23,6 +23,7 @@ import { tr } from "./perfumeI18n";
 import { DocLink } from "./perfumeDocParts";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { perfumeHistoryOf } from "../../api/perfume";
+import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const ctl = "h-[34px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
@@ -96,9 +97,9 @@ export function PerfumeTradersPanel() {
                         <div className="tabular-nums">{`${money(t.buy_cents)} → ${money(t.sell_cents)} · ${marginPct(t)}${t.qty ? ` · ${t.qty.toLocaleString()} ${tr("perfume.trd.units", "units")}` : ""}`}</div>
                         <div className="text-[#64748B]">{`${t.buyers.length} ${tr("perfume.trd.buyers", "buyers")}${t.closed_on ? ` · ${tr("perfume.trd.closed_on", "closed")} ${usDate(t.closed_on)}` : ""}`}</div>
                       </button>
-                      <select aria-label={`${tr("perfume.trd.move", "Move")} ${t.item}`} className={`${ctl} mt-1 w-full`} value={t.stage} onChange={(e) => void move(t, e.target.value as PerfumeTradeStage)}>
+                      <SelectCombobox aria-label={`${tr("perfume.trd.move", "Move")} ${t.item}`} className={`${ctl} mt-1 w-full`} value={t.stage} onChange={(e) => void move(t, e.target.value as PerfumeTradeStage)}>
                         {STAGES.map(([s, l]) => <option key={s} value={s}>{tr(`perfume.trd.stage_${s}`, l)}</option>)}
-                      </select>
+                      </SelectCombobox>
                     </li>
                   ))}
                 </ul>
@@ -280,10 +281,10 @@ function TradeDetail({ trade, onClose, onChanged }: { trade: PerfumeTrade | null
         columns={[
           { key: "company", label: "Buyer", sortable: true, render: (b) => <span className="font-semibold">{b.company}</span> },
           { key: "status", label: "Where it stands", sortable: true, render: (b) => (
-            <select aria-label={`${tr("perfume.trd.status_of", "Status of")} ${b.company}`} className={ctl} value={b.status}
+            <SelectCombobox aria-label={`${tr("perfume.trd.status_of", "Status of")} ${b.company}`} className={ctl} value={b.status}
               onChange={(e) => void act(() => updatePerfumeTradeBuyer(b.id, { status: e.target.value as PerfumeTradeBuyer["status"] }))}>
               {BUYER_STATUS.map(([s, l]) => <option key={s} value={s}>{tr(`perfume.trd.bs_${s}`, l)}</option>)}
-            </select>) },
+            </SelectCombobox>) },
           { key: "offer_cents", label: "My offer", sortable: true, cellClass: "text-right tabular-nums", render: (b) => (
             <BuyerOffer buyer={b} onSave={(v) => void act(() => updatePerfumeTradeBuyer(b.id, { offer_cents: v }))} />) },
           { key: "note", sortable: true, label: "Note", render: (b) => b.note ?? DASH },

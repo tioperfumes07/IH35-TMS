@@ -14,6 +14,7 @@ import { addScentsxExportProof, getScentsxCompany, getScentsxSalesOrderBilling, 
 import { uploadSourceDocumentFromFile } from "../../api/docs";
 import { tr } from "./perfumeI18n";
 import { DatePicker } from "../../components/forms/DatePicker";
+import { SelectCombobox } from "../../components/Combobox";
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -38,12 +39,12 @@ export function ScentsxSalesOrderInvoice({ salesOrderId }: { salesOrderId: strin
       <div className="text-card-title">{tr("scentsx.inv.title", "ScentsX invoice")}</div>
       <div className="flex flex-wrap items-center gap-2">
         <span>{tr("scentsx.inv.left", "Shipped units not yet invoiced")}: <b className="tabular-nums">{toBill}</b></span>
-        <select className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.inv.channel", "Sales channel")} value={channel}
+        <SelectCombobox className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.inv.channel", "Sales channel")} value={channel}
           onChange={(e) => setChannel(e.target.value as typeof channel)}>
           <option value="wholesale">{tr("scentsx.inv.wholesale", "Wholesale")}</option>
           <option value="retail">{tr("scentsx.inv.retail", "Retail")}</option>
           <option value="export">{tr("scentsx.inv.export", "Export")}</option>
-        </select>
+        </SelectCombobox>
         <Button type="button" className="h-[30px] px-3 text-xs" disabled={busy || toBill === 0} onClick={() => void run()} data-testid="scentsx-so-invoice-run">
           {tr("scentsx.inv.run", "Invoice shipped units")}</Button>
       </div>
@@ -103,9 +104,9 @@ function ExportProofBox({ salesOrderId, proofs, onDone }: { salesOrderId: string
       <div className="font-semibold">{tr("scentsx.inv.proof", "Export proof")}</div>
       {proofs.map((p) => <div key={p.id} className="text-[#64748B]">{label[p.proof_kind as keyof typeof label] ?? p.proof_kind}{p.document_number ? ` · ${p.document_number}` : ""}{p.crossed_on ? ` · crossed ${p.crossed_on}` : ""}</div>)}
       <div className="flex flex-wrap items-center gap-2">
-        <select className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.salesorderinvoice.proof_kind", "Proof kind")} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+        <SelectCombobox className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.salesorderinvoice.proof_kind", "Proof kind")} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
           {Object.entries(label).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
+        </SelectCombobox>
         <input className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" placeholder={tr("scentsx.salesorderinvoice.document_number", "Document number")} aria-label={tr("scentsx.salesorderinvoice.document_number", "Document number")} value={docNo} onChange={(e) => setDocNo(e.target.value)} />
         <DatePicker aria-label={tr("scentsx.salesorderinvoice.crossed_on", "Crossed on")} value={crossed} onChange={setCrossed} />
         <input type="file" accept="image/*,application/pdf" aria-label={tr("scentsx.salesorderinvoice.proof_file", "Proof file")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />

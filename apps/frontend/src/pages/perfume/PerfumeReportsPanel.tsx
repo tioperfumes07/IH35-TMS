@@ -23,6 +23,7 @@ import { CustomerStatement } from "./PerfumeReturnsParts";
 import { tr } from "./perfumeI18n";
 import { FamilySelect } from "./PerfumeFamiliesPanel";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const n = (v: number) => v.toLocaleString("en-US");
 const monthStart = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; };
@@ -165,17 +166,17 @@ export function PerfumeSalesInquiryPanel() {
     <div className="space-y-3" data-testid="perfume-sales-inquiry">
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>{tr("perfume.reports.inquiry_by", "Inquiry")}
-          <select className={`${ctl} block w-[140px]`} value={mode} onChange={(e) => { setMode(e.target.value as "item" | "customer"); setInvoice(null); }} data-testid="perfume-sales-inquiry-mode">
+          <SelectCombobox className={`${ctl} block w-[140px]`} value={mode} onChange={(e) => { setMode(e.target.value as "item" | "customer"); setInvoice(null); }} data-testid="perfume-sales-inquiry-mode">
             <option value="item">{tr("perfume.reports.by_item", "By item")}</option><option value="customer">{tr("perfume.reports.by_customer", "By customer")}</option>
-          </select></label>
+          </SelectCombobox></label>
         <label>{tr("perfume.reports.from", "From")}<DatePicker aria-label="From" value={from} onChange={setFrom} /></label>
         <label>{tr("perfume.reports.to", "To")}<DatePicker aria-label="To" value={to} onChange={setTo} /></label>
         {mode === "item" ? <ItemPick value={item} onPick={setItem} testId="perfume-sales-inquiry-item" /> : null}
         <label>{tr("perfume.reports.customer", "Customer")}
-          <select className={`${ctl} block w-[240px]`} value={customer} onChange={(e) => { setCustomer(e.target.value); setInvoice(null); }} data-testid="perfume-sales-inquiry-customer">
+          <SelectCombobox className={`${ctl} block w-[240px]`} value={customer} onChange={(e) => { setCustomer(e.target.value); setInvoice(null); }} data-testid="perfume-sales-inquiry-customer">
             <option value="">{tr("perfume.reports.all_customers", "All customers")}</option>
             {(customers.data?.customers ?? []).map((c) => <option key={c.customer_id} value={c.customer_id}>{c.customer}</option>)}
-          </select></label>
+          </SelectCombobox></label>
         <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-sales-inquiry-xlsx"
           onClick={() => dl(scentsxInquiryXlsxPath(mode === "item" ? "sales-lines" : "sales-invoices", mode === "item" ? f : { from, to, customer_id: customer || undefined }), "ScentsX sales inquiry.xlsx")}>
           {tr("perfume.reports.excel", "Excel")}</Button>
@@ -238,9 +239,9 @@ function ReportFilterBar({ f, setF, children, testId }: { f: PerfumeReportFilter
       <label>{tr("perfume.reports.code_from", "TIO code from")}<input className={`${ctl} block w-[120px]`} value={f.code_from ?? ""} onChange={(e) => setF({ ...f, code_from: e.target.value || undefined })} data-testid={`${testId}-code-from`} /></label>
       <label>{tr("perfume.reports.code_to", "TIO code to")}<input className={`${ctl} block w-[120px]`} value={f.code_to ?? ""} onChange={(e) => setF({ ...f, code_to: e.target.value || undefined })} data-testid={`${testId}-code-to`} /></label>
       <label>{tr("perfume.reports.zero", "Include on hand = 0?")}
-        <select className={`${ctl} block w-[70px]`} value={f.zero ?? "N"} onChange={(e) => setF({ ...f, zero: e.target.value as "Y" | "N" })} data-testid={`${testId}-zero`}><option value="N">N</option><option value="Y">Y</option></select></label>
+        <SelectCombobox className={`${ctl} block w-[70px]`} value={f.zero ?? "N"} onChange={(e) => setF({ ...f, zero: e.target.value as "Y" | "N" })} data-testid={`${testId}-zero`}><option value="N">N</option><option value="Y">Y</option></SelectCombobox></label>
       <label>{tr("perfume.reports.active_only", "Active only?")}
-        <select className={`${ctl} block w-[70px]`} value={f.active_only ?? "Y"} onChange={(e) => setF({ ...f, active_only: e.target.value as "Y" | "N" })} data-testid={`${testId}-active`}><option value="Y">Y</option><option value="N">N</option></select></label>
+        <SelectCombobox className={`${ctl} block w-[70px]`} value={f.active_only ?? "Y"} onChange={(e) => setF({ ...f, active_only: e.target.value as "Y" | "N" })} data-testid={`${testId}-active`}><option value="Y">Y</option><option value="N">N</option></SelectCombobox></label>
       {children}
     </div>
   );
@@ -261,9 +262,9 @@ export function PerfumePriceBookPanel() {
     <div className="space-y-3" data-testid="perfume-price-book">
       <ReportFilterBar f={f} setF={setF} testId="perfume-price-book-filter">
         <label>{tr("perfume.reports.level", "Price level")}
-          <select className={`${ctl} block w-[150px]`} value={level} onChange={(e) => setLevelId(e.target.value)} data-testid="perfume-price-book-level">
+          <SelectCombobox className={`${ctl} block w-[150px]`} value={level} onChange={(e) => setLevelId(e.target.value)} data-testid="perfume-price-book-level">
             {active.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select></label>
+          </SelectCombobox></label>
         <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!level} data-testid="perfume-price-book-xlsx"
           onClick={() => dl(`/api/v1/perfume/reports/price-book/export.xlsx?${qs}`, "TIO price book.xlsx")}>{tr("perfume.reports.excel", "Excel")}</Button>
         <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!level} data-testid="perfume-price-book-pdf"
@@ -350,7 +351,7 @@ export function PerfumeFamilyReportPanel() {
     <div className="space-y-3" data-testid="perfume-family-report">
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>{tr("perfume.reports.active_only", "Active only?")}
-          <select className={`${ctl} block w-[70px]`} value={activeOnly} onChange={(e) => setActiveOnly(e.target.value as "Y" | "N")} data-testid="perfume-family-report-active"><option value="Y">Y</option><option value="N">N</option></select></label>
+          <SelectCombobox className={`${ctl} block w-[70px]`} value={activeOnly} onChange={(e) => setActiveOnly(e.target.value as "Y" | "N")} data-testid="perfume-family-report-active"><option value="Y">Y</option><option value="N">N</option></SelectCombobox></label>
         <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-family-report-xlsx"
           onClick={() => dl(`/api/v1/perfume/reports/families/export.xlsx?active_only=${activeOnly}`, "TIO product families.xlsx")}>{tr("perfume.reports.excel", "Excel")}</Button>
       </div>
@@ -571,7 +572,7 @@ export function PerfumeCustomerStatementPanel() {
     <div className="space-y-2" data-testid="perfume-customer-statement-panel">
       <div className="flex items-center gap-2 text-xs">
         <label className="font-medium text-[#1F2A44]">Customer</label>
-        <select
+        <SelectCombobox
           className="h-10 max-w-xs rounded-sm border border-[#C6D1DC] px-2 text-xs"
           aria-label="Select customer for statement"
           value={customerId}
@@ -579,7 +580,7 @@ export function PerfumeCustomerStatementPanel() {
         >
           <option value="">— select a customer —</option>
           {customers.map((c) => <option key={c.customer_id} value={c.customer_id}>{c.customer} ({c.invoices} inv.)</option>)}
-        </select>
+        </SelectCombobox>
       </div>
       {customerId && companyId ? <CustomerStatement companyId={companyId} customerId={customerId} /> : (
         <p className="text-xs text-[#6B7280]">Select a customer to view their statement.</p>

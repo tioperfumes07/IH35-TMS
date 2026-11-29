@@ -26,6 +26,7 @@ import { getScentsxCompany, listScentsxAccounts, type ScentsxAccount } from "../
 import { tr } from "./perfumeI18n";
 import { LoanApplicationWizard, type LoanApplicationPrefill } from "../accounting/loans/LoanApplicationWizard";
 import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 type Row = { account_id: string; side: "debit" | "credit"; cents: number | null; memo: string };
@@ -122,9 +123,9 @@ function JournalModal({ companyId, accounts, template, onClose, onSaved }: { com
         {template ? (
           <div className="flex flex-wrap items-end gap-2">
             <label>{tr("scentsx.je.bank", "Bank / cash account")}
-              <select className={`${ctl} block w-[220px]`} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="scentsx-je-bank">
+              <SelectCombobox className={`${ctl} block w-[220px]`} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="scentsx-je-bank">
                 {banks.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
-              </select>
+              </SelectCombobox>
             </label>
             <label>{tr("scentsx.je.amount", "Amount")} <MoneyInput className="block w-[140px]" ariaLabel="Amount" valueCents={amount} onChangeCents={setAmount} /></label>
             <p className="text-[#64748B]">{`Dr ${label(accounts.find((a) => a.id === lines[0]!.account_id) ?? accounts[0]!)} · Cr ${label(accounts.find((a) => a.id === lines[1]!.account_id) ?? accounts[0]!)}`}</p>
@@ -133,13 +134,13 @@ function JournalModal({ companyId, accounts, template, onClose, onSaved }: { com
           <div className="space-y-1" data-testid="scentsx-je-lines">
             {rows.map((r, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
-                <select className={`${ctl} w-[280px]`} aria-label={`Account line ${i + 1}`} value={r.account_id} onChange={(e) => setRow(i, { account_id: e.target.value })} data-testid={`scentsx-je-acct-${i}`}>
+                <SelectCombobox className={`${ctl} w-[280px]`} aria-label={`Account line ${i + 1}`} value={r.account_id} onChange={(e) => setRow(i, { account_id: e.target.value })} data-testid={`scentsx-je-acct-${i}`}>
                   <option value="">{tr("scentsx.je.pick", "Pick an account…")}</option>
                   {sorted.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
-                </select>
-                <select className={`${ctl} w-[100px]`} aria-label={`Debit or credit line ${i + 1}`} value={r.side} onChange={(e) => setRow(i, { side: e.target.value as Row["side"] })} data-testid={`scentsx-je-side-${i}`}>
+                </SelectCombobox>
+                <SelectCombobox className={`${ctl} w-[100px]`} aria-label={`Debit or credit line ${i + 1}`} value={r.side} onChange={(e) => setRow(i, { side: e.target.value as Row["side"] })} data-testid={`scentsx-je-side-${i}`}>
                   <option value="debit">Debit</option><option value="credit">Credit</option>
-                </select>
+                </SelectCombobox>
                 <MoneyInput className="w-[130px]" ariaLabel={`Amount line ${i + 1}`} valueCents={r.cents} onChangeCents={(c) => setRow(i, { cents: c })} />
                 <input className={`${ctl} min-w-[160px] flex-1`} aria-label={`Line memo ${i + 1}`} value={r.memo} onChange={(e) => setRow(i, { memo: e.target.value })} />
                 {rows.length > 2 ? <Button type="button" variant="secondary" className="h-[30px] px-2 text-xs" onClick={() => setRows(rows.filter((_, k) => k !== i))}>{tr("scentsx.je.remove", "Remove")}</Button> : null}

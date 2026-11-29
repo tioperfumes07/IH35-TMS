@@ -9,6 +9,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
 import { emailPerfumeOrderDocument, getPerfumeOrderInvoices } from "../../api/perfume";
 import { money, usDate, useOpenDoc } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const btn = "h-[28px] rounded-sm border border-[#1F2A44] bg-white px-2 text-xs font-semibold text-[#1F2A44] disabled:opacity-50";
 const ctl = "h-[28px] rounded-sm border border-[#C6D1DC] px-1 text-xs";
@@ -55,15 +56,15 @@ export function PerfumeOrderDocuments({ orderId, number, customerEmail }: { orde
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label>E-mail{" "}
-          <select className={ctl} value={doc} onChange={(e) => setDoc(e.target.value as typeof doc)} data-testid="perfume-order-email-doc">
+          <SelectCombobox className={ctl} value={doc} onChange={(e) => setDoc(e.target.value as typeof doc)} data-testid="perfume-order-email-doc">
             <option value="packing_slip">Packing slip</option>
             <option value="invoice" disabled={!invoices.length}>Invoice</option>
-          </select>
+          </SelectCombobox>
         </label>
         {doc === "invoice" && invoices.length > 1 ? (
-          <select className={ctl} value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} aria-label="Invoice" data-testid="perfume-order-email-invoice">
+          <SelectCombobox className={ctl} value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} aria-label="Invoice" data-testid="perfume-order-email-invoice">
             <option value="">Newest</option>{invoices.map((i) => <option key={i.id} value={i.id}>{i.display_id ?? "Invoice (no number yet)"}</option>)}
-          </select>
+          </SelectCombobox>
         ) : null}
         <label className="min-w-[260px] flex-1">To <input className={`${ctl} w-full`} value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com, …" data-testid="perfume-order-email-to" /></label>
         <button type="button" className={btn} disabled={busy || !to.trim()} onClick={() => void send()} data-testid="perfume-order-email-send">{busy ? "Sending…" : "Send as PDF from jpm@tioperfumes.com"}</button>

@@ -22,6 +22,7 @@ import {
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { DocLink, useOpenDoc } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const ctl = "h-[34px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
@@ -75,10 +76,10 @@ export function PerfumeQuotesPanel() {
       </div>
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.quotes.title", "Quotes")}>
         <div className="flex flex-wrap items-center gap-2">
-          <select className={ctl} aria-label={tr("perfume.quotes.status", "Status")} value={status} onChange={(e) => setStatus(e.target.value as PerfumeQuoteStatus | "")} data-testid="perfume-quotes-status">
+          <SelectCombobox className={ctl} aria-label={tr("perfume.quotes.status", "Status")} value={status} onChange={(e) => setStatus(e.target.value as PerfumeQuoteStatus | "")} data-testid="perfume-quotes-status">
             <option value="">{tr("perfume.quotes.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as PerfumeQuoteStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
-          </select>
+          </SelectCombobox>
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} aria-label={tr("perfume.quotes.search", "Search quotes")} placeholder={tr("perfume.quotes.search_ph", "Search number or customer")}
             value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-quotes-search" />
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-quotes-export"
@@ -239,9 +240,9 @@ function QuoteEditor({ id, onClose, onChanged, onOpen }: { id: string; onClose: 
           </button>
         ))}
         <label className="ml-2">{tr("perfume.quotes.valid_until", "Valid until")} <DatePicker aria-label={tr("perfume.quotes.valid_until", "Valid until")} value={q.valid_until ?? ""} onChange={(v) => void patch({ valid_until: v || null })} /></label>
-        <select className={ctl} aria-label={tr("perfume.quotes.currency", "Currency")} value={q.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
+        <SelectCombobox className={ctl} aria-label={tr("perfume.quotes.currency", "Currency")} value={q.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
           <option value="USD">{"USD"}</option><option value="MXN">{"MXN"}</option>
-        </select>
+        </SelectCombobox>
       </div>
       <div className="relative flex flex-wrap items-center gap-2">
         <input type="search" className={`${ctl} w-full max-w-[460px]`} aria-label={tr("perfume.quotes.find_item", "Add an item")} placeholder={tr("perfume.quotes.find_item_ph", "Add an item — type a name, brand or barcode")}

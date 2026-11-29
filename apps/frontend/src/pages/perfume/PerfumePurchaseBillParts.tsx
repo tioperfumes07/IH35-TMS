@@ -19,6 +19,7 @@ import { billScentsxPurchaseOrder, creditScentsxVendorReturn, getScentsxPoBillab
 import { tr } from "./perfumeI18n";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 import { ctl, DASH, money, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 type Charge = { account_id: string; description: string; amount_cents: number | null };
@@ -120,23 +121,23 @@ export function PurchaseBillForm({ poId, poNumber, onDone }: { poId: string; poN
                 <span data-testid={`perfume-po-bill-price-${l.line_no}`}><MoneyInput className="w-[96px]" ariaLabel={`Vendor price line ${l.line_no}`} disabled={l.to_bill <= 0}
                   placeholder={(receivedUnit(l) / 100).toFixed(2)} valueCents={price[l.po_line_id] ?? null} onChangeCents={(v) => setPrice({ ...price, [l.po_line_id]: v })} /></span>) },
               { key: "account", label: "Account", render: (l) => l.item_id ? <span className="text-[#64748B]">{tr("perfume.pbill.grni", "2050 Goods Received Not Billed")}</span> : (
-                <select className={`${ctl} w-[220px]`} aria-label={`Account line ${l.line_no}`} value={lineAcct[l.po_line_id] ?? ""} onChange={(e) => setLineAcct({ ...lineAcct, [l.po_line_id]: e.target.value })}
+                <SelectCombobox className={`${ctl} w-[220px]`} aria-label={`Account line ${l.line_no}`} value={lineAcct[l.po_line_id] ?? ""} onChange={(e) => setLineAcct({ ...lineAcct, [l.po_line_id]: e.target.value })}
                   data-testid={`perfume-po-bill-acct-${l.line_no}`}>
                   <option value="">{tr("perfume.pbill.pick", "Pick account")}</option>
                   {postable.map((a) => <option key={a.id} value={a.id}>{`${a.account_number} ${a.account_name}`}</option>)}
-                </select>) },
+                </SelectCombobox>) },
               { key: "total", sortable: true, label: "Line total", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.to_bill > 0 ? money(qtyOf(l) * (priceOf(l) ?? 0)) : DASH },
             ]}
           />
           <div className="space-y-1 text-xs" data-testid="perfume-po-bill-charges">
             {charges.map((c, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
-                <select className={`${ctl} w-[240px]`} aria-label={`Charge ${i + 1} account`} value={c.account_id} onChange={(e) => setCharges(charges.map((x, j) => (j === i ? { ...x, account_id: e.target.value } : x)))}>
+                <SelectCombobox className={`${ctl} w-[240px]`} aria-label={`Charge ${i + 1} account`} value={c.account_id} onChange={(e) => setCharges(charges.map((x, j) => (j === i ? { ...x, account_id: e.target.value } : x)))}>
                   <option value="">{tr("perfume.pbill.pick", "Pick account")}</option>
                   <option value="landed:freight_in">{tr("perfume.pbill.landed_freight", "Landed cost — Freight in (5100), into item cost")}</option>
                   <option value="landed:customs">{tr("perfume.pbill.landed_customs", "Landed cost — Customs / broker (5110), into item cost")}</option>
                   {postable.map((a) => <option key={a.id} value={a.id}>{`${a.account_number} ${a.account_name}`}</option>)}
-                </select>
+                </SelectCombobox>
                 <input className={`${ctl} w-[220px]`} aria-label={`Charge ${i + 1} description`} placeholder={tr("perfume.pbill.charge_what", "Freight, handling …")} value={c.description}
                   onChange={(e) => setCharges(charges.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} />
                 <MoneyInput className="w-[110px]" ariaLabel={`Charge ${i + 1} amount`} placeholder="0.00" valueCents={c.amount_cents}

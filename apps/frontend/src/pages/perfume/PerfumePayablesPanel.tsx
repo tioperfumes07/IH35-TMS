@@ -32,6 +32,7 @@ import { tr } from "./perfumeI18n";
 import { PerfumeVendorCredits } from "./PerfumeApplyVendorCredit";
 import { PerfumeSupplierDeposits } from "./PerfumeSupplierDeposits";
 import { ctl, DASH, DocLink, money, useOpenDoc, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const METHODS: Array<[BillPaymentMethod, string]> = [["check", "Check"], ["ach", "ACH"], ["wire", "Wire"], ["cash", "Cash"], ["credit_card", "Card"]];
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -214,14 +215,14 @@ function PayBill({ bill, companyId, banks, onClose, onDone }: { bill: ScentsxApO
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>{tr("perfume.ap.date", "Date")} <DatePicker aria-label={tr("perfume.ap.pay_date", "Payment date")} value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label>{tr("perfume.ap.method", "Method")}
-          <select className={`${ctl} block`} aria-label={tr("perfume.ap.method", "Method")} value={method} onChange={(e) => setMethod(e.target.value as BillPaymentMethod)} data-testid="perfume-ap-pay-method">
+          <SelectCombobox className={`${ctl} block`} aria-label={tr("perfume.ap.method", "Method")} value={method} onChange={(e) => setMethod(e.target.value as BillPaymentMethod)} data-testid="perfume-ap-pay-method">
             {METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.ap.from", "Paid from")}
-          <select className={`${ctl} block w-[220px]`} aria-label={tr("perfume.ap.from", "Paid from")} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="perfume-ap-pay-bank">
+          <SelectCombobox className={`${ctl} block w-[220px]`} aria-label={tr("perfume.ap.from", "Paid from")} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="perfume-ap-pay-bank">
             {banks.map((b) => <option key={b.id} value={b.id}>{`${b.account_number ?? ""} ${b.name}`.trim()}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.ap.amount", "Amount")} <MoneyInput className="block w-[130px]" ariaLabel="Payment amount" valueCents={amount} onChangeCents={setAmount} /></label>
         {method === "check"
@@ -278,9 +279,9 @@ export function PayMultipleBills({ bills, vendorId, companyId, banks, onClose, o
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>{tr("perfume.ap.date", "Date")} <DatePicker aria-label={tr("perfume.ap.pay_date", "Payment date")} value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label>{tr("perfume.ap.from", "Paid from")}
-          <select className={`${ctl} block w-[220px]`} aria-label={tr("perfume.ap.from", "Paid from")} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="perfume-ap-multi-bank">
+          <SelectCombobox className={`${ctl} block w-[220px]`} aria-label={tr("perfume.ap.from", "Paid from")} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="perfume-ap-multi-bank">
             {banks.map((b) => <option key={b.id} value={b.id}>{formatAccountDisplayLabel({ account_name: b.name, account_number: b.account_number })}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.ap.check_no", "Check no.")} <input className={`${ctl} block w-[120px]`} aria-label={tr("perfume.ap.check_no", "Check no.")} value={checkNo} onChange={(e) => setCheckNo(e.target.value)} data-testid="perfume-ap-multi-check" /></label>
       </div>

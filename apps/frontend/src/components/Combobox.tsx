@@ -532,6 +532,7 @@ export function Combobox({
                     key={option.value}
                     type="button"
                     role="option"
+                    data-value={option.value}
                     aria-selected={value === option.value}
                     // Commit on CLICK (not mouseDown) so touch taps, automation, and assistive
                     // interactions all select — mouseDown-only left the field empty on touch/click-only
@@ -584,6 +585,7 @@ export function Combobox({
           type="text"
           data-field={dataField}
           data-testid={dataTestId}
+          data-selected-value={value ?? ""}
           value={displayValue}
           onChange={(event) => {
             setQuery(event.target.value);

@@ -22,6 +22,7 @@ import { getFixedAssetClasses, getFixedAssets, postAssetDepreciation, registerFi
 import { getScentsxCompany } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
@@ -101,10 +102,10 @@ function RegisterModal({ companyId, onClose, onDone }: { companyId: string; onCl
       <div className="space-y-3 text-xs">
         <div className="grid gap-2 md:grid-cols-2">
           <label className="block">{tr("scentsx.fa.class", "Class")} *
-            <select className={`${ctl} block w-full`} value={v.class_id} onChange={(e) => setV({ ...v, class_id: e.target.value })} data-testid="scentsx-fa-class">
+            <SelectCombobox className={`${ctl} block w-full`} value={v.class_id} onChange={(e) => setV({ ...v, class_id: e.target.value })} data-testid="scentsx-fa-class">
               <option value="">{tr("scentsx.fa.pick", "Pick a class…")}</option>
               {(classes.data?.classes ?? []).map((c) => <option key={c.id} value={c.id}>{`${c.class_name} · ${Math.round(c.default_useful_life_months / 12)} years`}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label className="block">{tr("scentsx.fa.name", "Asset")} *<input className={`${ctl} block w-full`} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} data-testid="scentsx-fa-name" /></label>
           <label className="block">{tr("scentsx.fa.number", "Asset no.")}<input className={`${ctl} block w-full`} value={v.asset_number} onChange={(e) => setV({ ...v, asset_number: e.target.value })} /></label>

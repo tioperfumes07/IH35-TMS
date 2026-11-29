@@ -12,6 +12,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { ListErrorState } from "../../components/ListErrorState";
 import { listPerfumeSites, searchPerfumeQuoteItems, type PerfumeQuoteEvent } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 export const DASH = "—";
 export const ctl = "h-[34px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
@@ -148,9 +149,9 @@ export function SitePicker({ value, onChange, label, testId, allowEmpty = true, 
   const own = (sites.data?.sites ?? []).filter((s) => s.own && s.active && s.kind !== "transit" && !(selling && s.kind === "quarantine"));
   if (sites.isError) return <span className="text-xs text-[#9B2C2C]" role="alert" data-testid={testId}>{tr("perfume.docs.sites_error", "Couldn't load the sites — try again.")}</span>;
   return (
-    <select className={ctl} aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} data-testid={testId}>
+    <SelectCombobox className={ctl} aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} data-testid={testId}>
       {allowEmpty ? <option value="">{tr("perfume.docs.pick_site", "Pick a site")}</option> : null}
       {own.map((s) => <option key={s.code} value={s.code}>{`${s.code} · ${s.name}`}</option>)}
-    </select>
+    </SelectCombobox>
   );
 }

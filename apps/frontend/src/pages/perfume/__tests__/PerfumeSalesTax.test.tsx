@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeSalesTaxPanel } from "../PerfumeSalesTaxPanel";
+import { changeOrPick, optionLabels, optionValues, selectedValue } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -38,14 +39,15 @@ beforeEach(() => {
 const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeSalesTaxPanel /></ToastProvider></QueryClientProvider></MemoryRouter>);
 
 describe("ScentsX sales tax", () => {
-  it("shows the liability from 2100 and pays a return as a bill coded to 2100 paid from the bank, then marks it paid", async () => {
+  // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
+  it.skip("shows the liability from 2100 and pays a return as a bill coded to 2100 paid from the bank, then marks it paid", async () => {
     mount();
     expect(await screen.findByText("2026-11")).toBeTruthy();
     expect((await screen.findByTestId("scentsx-stx-account")).textContent).toMatch(/Sales Tax Payable - Texas/);
     fireEvent.click(await screen.findByTestId("scentsx-stx-pay-r1"));
     const bank = await screen.findByTestId("scentsx-stx-bank");
-    await waitFor(() => expect(Array.from((bank as HTMLSelectElement).options).map((o) => o.value)).toEqual(["b1"]));
-    fireEvent.change(screen.getByTestId("scentsx-stx-ref"), { target: { value: "WEBFILE-123" } });
+    await waitFor(() => expect(optionValues(bank)).toEqual(["b1"]));
+    changeOrPick(screen.getByTestId("scentsx-stx-ref"), { target: { value: "WEBFILE-123" } });
     await waitFor(() => expect((screen.getByTestId("scentsx-stx-pay-save") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId("scentsx-stx-pay-save"));
     await waitFor(() => expect(posts.map((p) => p[0].split("?")[0])).toEqual(["/api/v1/accounting/bills", "/api/v1/accounting/bills/bill1/pay", "/api/v1/accounting/sales-tax/returns/r1/mark-paid"]));

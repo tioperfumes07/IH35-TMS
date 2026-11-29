@@ -18,6 +18,7 @@ import {
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const GENDER: Record<string, string> = { M: "Men", W: "Women", U: "Unisex" };
 
@@ -48,19 +49,19 @@ export function PerfumeWholesalePanel() {
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>{tr("perfume.wl.level", "Price level")}
-            <select className={`${ctl} block`} value={levelId} onChange={(e) => setF({ ...f, level_id: e.target.value })} data-testid="perfume-wl-level">
+            <SelectCombobox className={`${ctl} block`} value={levelId} onChange={(e) => setF({ ...f, level_id: e.target.value })} data-testid="perfume-wl-level">
               {(levels.data?.levels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}{l.active ? "" : " (inactive)"}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.wl.category", "Category")}
-            <select className={`${ctl} block`} value={f.category ?? ""} onChange={(e) => setF({ ...f, category: e.target.value || undefined })} data-testid="perfume-wl-category">
+            <SelectCombobox className={`${ctl} block`} value={f.category ?? ""} onChange={(e) => setF({ ...f, category: e.target.value || undefined })} data-testid="perfume-wl-category">
               <option value="">{tr("perfume.wl.all", "All")}</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.wl.family", "Family")}
-            <select className={`${ctl} block`} value={f.family_id ?? ""} onChange={(e) => setF({ ...f, family_id: e.target.value || undefined })} data-testid="perfume-wl-family">
+            <SelectCombobox className={`${ctl} block`} value={f.family_id ?? ""} onChange={(e) => setF({ ...f, family_id: e.target.value || undefined })} data-testid="perfume-wl-family">
               <option value="">{tr("perfume.wl.all", "All")}</option>{(fams.data?.rows ?? []).map((x) => <option key={x.id} value={x.id}>{[x.brand, x.name].filter(Boolean).join(" · ")}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label className="flex items-center gap-1"><input type="checkbox" checked={f.in_stock === "1"} onChange={(e) => setF({ ...f, in_stock: e.target.checked ? "1" : undefined })} data-testid="perfume-wl-instock" />{tr("perfume.wl.in_stock", "In stock only")}</label>
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} placeholder={tr("perfume.wl.search", "Item or TIO code — Enter")} value={typed} aria-label="Search the list"

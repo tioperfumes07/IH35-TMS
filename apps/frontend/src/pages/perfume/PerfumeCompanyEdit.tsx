@@ -117,10 +117,10 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
                 </tr></thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={r.key} className={`border-b border-[#E8EDF2] ${r.removed ? "bg-[#FEF2F2] text-[#94A3B8] line-through" : i % 2 ? "bg-[#F8FAFC]" : "bg-white"}`} data-testid={`perfume-coedit-contact-${i}`}>
+                    <tr key={r.key} className={`border-b border-[#E8EDF2] ${r.removed ? "bg-[#FEF2F2] text-[#94A3B8] line-through" : i % 2 ? "bg-[#F8FAFC]" : "bg-[var(--surface-unselected)]"}`} data-testid={`perfume-coedit-contact-${i}`}>
                       <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} name`} className={`${ctl} w-full min-w-[140px]`} value={r.name} disabled={r.removed} onChange={(e) => upd(r.key, { name: e.target.value })} data-testid={`perfume-coedit-contact-${i}-name`} />
-                        {r.move ? <div className="mt-0.5 text-[11px] text-[#8A4208]">{`moves here from ${r.move.from}`}</div> : null}
-                        {r.phone_contact_id ? <div className="mt-0.5 text-[11px] text-[#15803D]">from your phone contacts</div> : null}</td>
+                        {r.move ? <div className="mt-0.5 text-section-header text-[#8A4208]">{`moves here from ${r.move.from}`}</div> : null}
+                        {r.phone_contact_id ? <div className="mt-0.5 text-section-header text-[#15803D]">from your phone contacts</div> : null}</td>
                       <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} title`} className={`${ctl} w-full min-w-[100px]`} value={r.title} disabled={r.removed} onChange={(e) => upd(r.key, { title: e.target.value })} data-testid={`perfume-coedit-contact-${i}-title`} /></td>
                       <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} email`} type="email" className={`${ctl} w-full min-w-[180px]`} value={r.email} disabled={r.removed} onChange={(e) => upd(r.key, { email: e.target.value })} data-testid={`perfume-coedit-contact-${i}-email`} /></td>
                       <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} phones`} inputMode="tel" className={`${ctl} w-full min-w-[160px]`} value={r.phones} disabled={r.removed} onChange={(e) => upd(r.key, { phones: e.target.value })} data-testid={`perfume-coedit-contact-${i}-phones`} /></td>

@@ -25,6 +25,7 @@ import {
 import { getScentsxAccountRegister, getScentsxCompany, getScentsxGeneralLedger, type ScentsxRegisterLine } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { DASH, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 type GlRow = { key: string; account_id: string; account: string; date: string; from: string; memo: string; debit: number; credit: number; balance: number; bold: boolean };
 type Line = { key: string; account_id: string | null; account: string; type: string; amount: number; section: string };
@@ -107,9 +108,9 @@ export function PerfumeStatementsPanel() {
           {report !== "bs" ? <label>{tr("scentsx.st.from", "From")} <DatePicker aria-label="From" value={from} onChange={(v) => setFrom(v || yearStart())} /></label> : null}
           <label>{report === "bs" ? tr("scentsx.st.as_of", "As of") : tr("scentsx.st.to", "To")} <DatePicker aria-label={report === "bs" ? "As of" : "To"} value={to} onChange={(v) => setTo(v || todayCT())} /></label>
           {report !== "gl" ? <label>{tr("scentsx.st.basis", "Basis")}
-            <select className="block h-[34px] rounded-sm border border-[#C6D1DC] px-2 text-xs" value={basis} onChange={(e) => setBasis(e.target.value as AccountingBasis)} data-testid="scentsx-st-basis">
+            <SelectCombobox className="block h-[34px] rounded-sm border border-[#C6D1DC] px-2 text-xs" value={basis} onChange={(e) => setBasis(e.target.value as AccountingBasis)} data-testid="scentsx-st-basis">
               <option value="accrual">Accrual</option><option value="cash">Cash</option>
-            </select>
+            </SelectCombobox>
           </label> : null}
           {report !== "gl" ? <>
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!on} onClick={() => void exp("pdf")} data-testid="scentsx-st-pdf">PDF</Button>
