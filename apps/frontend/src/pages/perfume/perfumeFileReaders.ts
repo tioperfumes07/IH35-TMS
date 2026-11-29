@@ -146,16 +146,17 @@ function locQty(r: unknown[], cols: Map<number, string>): Record<string, string>
 }
 
 export async function readSpreadsheet(file: File): Promise<ReadFile> {
-  const XLSX = await import("xlsx");
-  const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-  const kind = file.name.toLowerCase().endsWith(".csv") ? "csv" : file.name.toLowerCase().endsWith(".xls") ? "xls" : "xlsx";
-  return {
-    kind,
-    sheets: wb.SheetNames.map((name) => ({
-      name,
-      cells: XLSX.utils.sheet_to_json<Array<string | number | null>>(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: false }),
-    })),
-  };
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch("/api/v1/perfume/workbook-preview", { method: "POST", body: form, credentials: "include" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string; message?: string };
+    throw new Error(body.message ?? body.error ?? `Upload failed (${res.status})`);
+  }
+  const data = await res.json() as { sheets: Sheet[] };
+  const lower = file.name.toLowerCase();
+  const kind: ReadFile["kind"] = lower.endsWith(".csv") ? "csv" : lower.endsWith(".xls") ? "xls" : "xlsx";
+  return { kind, sheets: data.sheets };
 }
 
 /**

@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 438 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 439 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 342 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 312 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1165 | |
+| **TOTAL POST endpoints** | 1166 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 89 create-surface(s)
+### perfume — 90 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -147,6 +147,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/trades/:id/buyers` | `apps/backend/src/perfume/campaigns.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/trades/:id/stage` | `apps/backend/src/perfume/campaigns.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/vendors` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/workbook-preview` | `apps/backend/src/perfume/leads.routes.ts` | — | — | — |
 
 ### accounting — 83 create-surface(s)
 
