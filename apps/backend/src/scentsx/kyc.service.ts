@@ -85,8 +85,8 @@ export function w8ExpiresOn(signedOn: string): string {
   return `${Number(signedOn.slice(0, 4)) + 3}-12-31`;
 }
 
-/** The one rule list. Pure: profile + live tax forms + today → what is missing and what is about to expire. */
-export function requirements(kind: KycParty["kind"], p: KycProfile | null, forms: TaxForm[], today: string): KycStatus {
+/** The one rule list. Pure: profile + live tax forms + AML declarations + today → what is missing and what is about to expire. */
+export function requirements(kind: KycParty["kind"], p: KycProfile | null, forms: TaxForm[], today: string, amlDecls: Array<{ expires_on: string; voided_at: string | null; signed_on: string }> = []): KycStatus {
   if (!p) return { status: "none", missing: ["kyc_profile"], warnings: [] };
   const missing: string[] = [];
   const warnings: string[] = [];
@@ -144,6 +144,16 @@ export function requirements(kind: KycParty["kind"], p: KycProfile | null, forms
       if (p.residency === "mexico") need("rfc", !blank(p.rfc));
     }
   }
+  // AML declaration required for every customer and vendor (L.54)
+  const liveAml = amlDecls.filter((d) => !d.voided_at);
+  if (!liveAml.length) {
+    missing.push("aml_declaration");
+  } else {
+    const newest = liveAml.sort((a, b) => b.signed_on.localeCompare(a.signed_on))[0]!;
+    if (newest.expires_on < today) missing.push("aml_declaration_expired");
+    else if (newest.expires_on <= soon) warnings.push(`aml_declaration_expires_${newest.expires_on}`);
+  }
+
   return { status: missing.length ? "incomplete" : "complete", missing, warnings };
 }
 
@@ -197,17 +207,26 @@ export async function pagareCover(c: Q, contactCompanyId: string): Promise<{ usd
   return { usd_cents: Number(r.rows[0]!.usd), mxn_cents: Number(r.rows[0]!.mxn), held: r.rows[0]!.n };
 }
 
-/** Everything the customer / vendor card shows: profile, forms, pagarés (customers), the rule result, and the engine links. */
+async function loadAmlDecls(c: Q, party: KycParty): Promise<Array<{ id: string; expires_on: string; voided_at: string | null; signed_on: string; signed_by_name: string; file_id: string }>> {
+  const col = party.kind === "customer" ? "contact_company_id" : "perfume_vendor_id";
+  const id = partyId(party);
+  const r = await c.query(`SELECT id::text, signed_on::text, expires_on::text, voided_at, signed_by_name, file_id::text FROM scentsx.aml_declarations WHERE ${col} = $1::uuid ORDER BY signed_on DESC, created_at DESC`, [id]);
+  return r.rows as Array<{ id: string; expires_on: string; voided_at: string | null; signed_on: string; signed_by_name: string; file_id: string }>;
+}
+
+/** Everything the customer / vendor card shows: profile, forms, pagarés (customers), AML declarations, the rule result, and the engine links. */
 export async function partyKyc(c: Q, party: KycParty) {
   await scopeToScentsx(c);
   const profile = await loadProfile(c, party);
   const forms = profile ? await loadForms(c, profile.id) : [];
   const pagares = party.kind === "customer" ? await loadPagares(c, party.contact_company_id) : [];
+  const aml_declarations = await loadAmlDecls(c, party);
   const link = party.kind === "customer"
     ? await c.query<{ id: string }>(`SELECT customer_id::text AS id FROM scentsx.customer_links WHERE contact_company_id = $1::uuid AND voided_at IS NULL LIMIT 1`, [party.contact_company_id])
     : await c.query<{ id: string }>(`SELECT vendor_id::text AS id FROM scentsx.vendor_links WHERE perfume_vendor_id = $1::uuid AND voided_at IS NULL LIMIT 1`, [party.perfume_vendor_id]);
   return {
-    party, profile, tax_forms: forms, pagares, ...requirements(party.kind, profile, forms, await today(c)),
+    party, profile, tax_forms: forms, pagares, aml_declarations,
+    ...requirements(party.kind, profile, forms, await today(c), aml_declarations),
     engine_id: link.rows[0]?.id ?? null,
   };
 }
@@ -322,7 +341,8 @@ export async function kycDesk(c: Q) {
     const party: KycParty = p.kind === "customer" ? { kind: "customer", contact_company_id: p.party_id } : { kind: "vendor", perfume_vendor_id: p.party_id };
     const profile = await loadProfile(c, party);
     const forms = profile ? await loadForms(c, profile.id) : [];
-    rows.push({ ...p, reviewed_at: profile?.reviewed_at ?? null, ...requirements(p.kind, profile, forms, d) });
+    const amlDecls = await loadAmlDecls(c, party);
+    rows.push({ ...p, reviewed_at: profile?.reviewed_at ?? null, ...requirements(p.kind, profile, forms, d, amlDecls) });
   }
   const pagares = await c.query(
     `SELECT p.id::text, p.pagare_no, p.contact_company_id::text, cc.name AS customer_name, p.amount_cents::text, p.currency, p.issued_on::text, p.due_on::text, p.status

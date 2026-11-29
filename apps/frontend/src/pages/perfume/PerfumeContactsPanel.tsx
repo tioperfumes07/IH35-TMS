@@ -28,7 +28,7 @@ import {
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
   getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations, getPerfumeContact,
 } from "../../api/perfume";
-import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact } from "../../api/scentsx";
+import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact, getScentsxKycDesk } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { PerfumeNameFormatCard } from "./PerfumeNameFormatCard";
 import { PerfumeFindContactInfo } from "./PerfumeFindContactInfo";
@@ -119,6 +119,8 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   const similar = useQuery({ queryKey: ["perfume", "dup-recs", "count"], queryFn: async () => (await getPerfumeDupRecommendations()).open, enabled: isLeads });
   // Owner 2026-11-28 19:49 CT "the back buttons take forever": going back / switching a tab shows the last list at once while it refreshes.
   const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }), placeholderData: keepPreviousData });
+  const kycDesk = useQuery({ queryKey: ["scentsx", "kyc-desk"], queryFn: getScentsxKycDesk, staleTime: 60_000 });
+  const kycByContactId = new Map((kycDesk.data?.parties ?? []).map((p) => [p.party_id, p] as const));
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
   const { pushToast } = useToast();
@@ -370,6 +372,14 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
             { key: "role", label: "Role", sortable: true, render: (r) => <RoleBadge role={r.role} /> },
             { key: "city", label: "City · state · country", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => [r.city, r.state, r.country].filter(Boolean).join(" · ") || DASH },
             { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
+            { key: "compliance", label: "Compliance", sortable: true, render: (r) => {
+              const kyc = kycByContactId.get(r.id);
+              if (!kyc) return <span className="text-[#64748B]">—</span>;
+              if (kyc.status === "complete" && !kyc.warnings.length) return <span className="text-[#15803D] font-semibold">Complete</span>;
+              if (kyc.status === "complete") return <span className="text-[#A16207] font-semibold">Expiring</span>;
+              const count = kyc.missing.length;
+              return <span className="text-[#B91C1C] font-semibold">{count === 1 ? "1 missing" : `${count} missing`}</span>;
+            }},
             { key: "website", label: "Website", sortable: true, render: (r) => (r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="text-[#14314F] underline">{r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : DASH) },
             { key: "people", label: "People", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
             { key: "with_email", label: "With email", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },

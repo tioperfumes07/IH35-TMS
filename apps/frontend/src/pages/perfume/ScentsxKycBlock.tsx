@@ -27,6 +27,7 @@ const LABEL: Record<string, string> = {
   constancia_situacion_fiscal: "Constancia de Situación Fiscal", ein: "EIN", sales_tax_permit_number: "sales tax permit number", sales_tax_permit_copy: "sales tax permit copy",
   ssn_itin_last4: "SSN / ITIN last 4", "W-9": "W-9", "W-8BEN": "W-8BEN", "W-8BEN-E": "W-8BEN-E", "W-9_expired": "W-9 expired",
   "W-8BEN_expired": "W-8BEN EXPIRED", "W-8BEN-E_expired": "W-8BEN-E EXPIRED",
+  aml_declaration: "AML declaration (no association with money laundering)", aml_declaration_expired: "AML declaration EXPIRED",
 };
 const label = (k: string) => LABEL[k] ?? k.replace(/_/g, " ");
 const money = (cents: number, cur: string) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: cur });

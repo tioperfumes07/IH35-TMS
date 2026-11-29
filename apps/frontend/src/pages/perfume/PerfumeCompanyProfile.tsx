@@ -27,13 +27,14 @@ import { KpiCard } from "../../components/layout/KpiCard";
 import { PerfumeCompanyLocations } from "./PerfumeDuplicatesCard";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { ScentsxCustomerLink } from "./ScentsxCustomerLink";
+import { ComplianceTab } from "./ScentsxComplianceProfileTab";
 import { PersonDrawer, RemovePersonModal, RenameCompanyButton, type EditablePerson } from "./PerfumeCompanyPeople";
 import { SOCIAL_FIELDS, socialHref } from "./PerfumeCompanyForm";
 
 const DASH = "—";
 const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const ROLE_TEXT: Record<PerfumeContactRole, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
-type Person = PerfumeContactProfile["people"][number] & { title?: string | null; title_id?: string | null; division?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null };
+type Person = PerfumeContactProfile["people"][number] & { title?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null };
 type EmailRow = { email: string; person: string; title: string | null; primary: boolean; status: string; last: string | null; count: number | null };
 
 /** Every email on file for the company: each person's main email and their other emails, one row each, never repeated. */
@@ -53,7 +54,7 @@ export function companyEmails(people: Person[]): EmailRow[] {
   return out;
 }
 
-type Tab = "txns" | "brands" | "statement" | "details" | "emails" | "account" | "notes" | "history";
+type Tab = "txns" | "brands" | "statement" | "details" | "emails" | "account" | "compliance" | "notes" | "history";
 const money = (c: number | null | undefined) => (c == null ? DASH : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 
 export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; onClose: () => void; backLabel: string }) {
@@ -131,6 +132,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
         {tabBtn("details", "Customer details")}
         {tabBtn("emails", `Emails & contacts (${emails.length})`)}
         {tabBtn("account", "Account & credit")}
+        {tabBtn("compliance", "Compliance")}
         {tabBtn("notes", "Notes")}
         {tabBtn("history", "History")}
       </nav>
@@ -200,7 +202,6 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
               emptyText="No person on file yet."
               columns={[
                 { key: "name", label: "Name", sortable: true, render: (x) => <span className="font-semibold">{x.name ?? DASH}</span> },
-                { key: "division", label: "Division", sortable: true, render: (x) => x.division ?? DASH },
                 { key: "title", label: "Title", sortable: true, render: (x) => x.title ?? DASH },
                 { key: "email", label: "Email", sortable: true, render: (x) => (x.email ? <a className="underline" href={`mailto:${x.email}`}>{x.email}</a> : DASH) },
                 { key: "phones", label: "Phones", sortable: true, render: (x) => x.phones.join(" · ") || DASH },
@@ -227,6 +228,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
       {tab === "brands" ? <PerfumeCompanyBrandsTab companyId={id} /> : null}
       {tab === "statement" ? <PerfumeCompanyCenter companyId={id} view="statement" /> : null}
       {tab === "notes" ? <PerfumeCompanyCenter companyId={id} view="notes" /> : null}
+      {tab === "compliance" ? <ComplianceTab contactId={id} role={role} name={String(co?.name ?? "")} /> : null}
       {tab === "history" ? <div className="space-y-3"><Origins rows={p.data?.origins ?? []} loading={p.isLoading} /><History id={id} /></div> : null}
     </div>
   );
