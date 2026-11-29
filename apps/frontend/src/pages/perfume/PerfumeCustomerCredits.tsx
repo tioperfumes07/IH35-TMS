@@ -163,7 +163,7 @@ function CreditModal({ companyId, customerId, open, accounts, onClose, onDone }:
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={tr("perfume.ar.new_credit_title", "New credit memo")} size="md" variant="drawer" data-testid="perfume-ar-credit-modal">
+    <Modal open onClose={onClose} title={tr("perfume.ar.new_credit_title", "New credit memo")} size="md" variant="drawer" drawerWidth="wide" data-testid="perfume-ar-credit-modal">
       <div className="space-y-3 text-xs">
         <label className="block">{tr("perfume.ar.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Credit amount" valueCents={cents} onChangeCents={setCents} /></label>
         <label className="block">{tr("perfume.ar.reason", "Reason")}
@@ -255,7 +255,7 @@ function RefundModal({ memo, companyId, onClose, onDone }: { memo: CreditMemo; c
     } catch (e) { pushToast(userFacingApiError(e, "Not refunded"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`${tr("perfume.ar.refund", "Refund")} · ${memo.display_id}`} size="md" variant="drawer" data-testid="perfume-ar-refund-modal">
+    <Modal open onClose={onClose} title={`${tr("perfume.ar.refund", "Refund")} · ${memo.display_id}`} size="md" variant="drawer" drawerWidth="wide" data-testid="perfume-ar-refund-modal">
       <div className="space-y-3 text-xs">
         <p>{`${money(memo.amount_unapplied_cents)} ${tr("perfume.ar.left_refund", "of credit left to refund")}`}</p>
         <label className="block">{tr("perfume.ar.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Refund amount" valueCents={cents} onChangeCents={setCents} /></label>

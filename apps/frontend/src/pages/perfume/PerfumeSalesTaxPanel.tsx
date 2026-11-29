@@ -168,7 +168,7 @@ function PayTax({ companyId, agency, ret, accountId, onClose, onDone }: { compan
     } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`${tr("scentsx.stx.pay", "Pay sales tax")} · ${usDate(ret.period_start)} – ${usDate(ret.period_end)}`} size="md" variant="drawer" data-testid="scentsx-stx-pay-modal">
+    <Modal open onClose={onClose} title={`${tr("scentsx.stx.pay", "Pay sales tax")} · ${usDate(ret.period_start)} – ${usDate(ret.period_end)}`} size="md" variant="drawer" drawerWidth="wide" data-testid="scentsx-stx-pay-modal">
       <div className="space-y-3 text-xs">
         <p>{`${tr("scentsx.stx.pay_help", "A bill to the agency coded to Sales Tax Payable, paid from the bank. Return tax owed")}: ${money(ret.tax_owed_cents)}`}</p>
         <label className="block">{tr("scentsx.stx.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Sales tax amount" valueCents={cents} onChangeCents={setCents} /></label>

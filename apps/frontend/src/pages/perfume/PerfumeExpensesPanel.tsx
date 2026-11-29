@@ -104,7 +104,7 @@ function ExpenseModal({ companyId, onClose, onDone }: { companyId: string; onClo
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={tr("scentsx.ex.new_title", "New expense")} size="md" variant="drawer" data-testid="scentsx-ex-modal">
+    <Modal open onClose={onClose} title={tr("scentsx.ex.new_title", "New expense")} size="md" variant="drawer" drawerWidth="wide" data-testid="scentsx-ex-modal">
       <div className="space-y-3 text-xs">
         <label className="block">{tr("scentsx.ex.for", "What it was for")} *
           <SelectCombobox className={`${ctl} block w-full`} value={itemId} onChange={(e) => setItemId(e.target.value)} data-testid="scentsx-ex-item">

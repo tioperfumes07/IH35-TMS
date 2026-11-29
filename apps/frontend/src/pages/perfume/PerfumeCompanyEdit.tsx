@@ -101,7 +101,7 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`${tr("perfume.coedit.title", "Edit")} ${s(co["name"])}`} size="lg" variant="drawer" data-testid="perfume-coedit-modal">
+    <Modal open onClose={onClose} title={`${tr("perfume.coedit.title", "Edit")} ${s(co["name"])}`} size="lg" variant="drawer" drawerWidth="wide" data-testid="perfume-coedit-modal">
       <div className="space-y-3 text-xs">
         {cats.isError ? <ListErrorState title={tr("perfume.coedit.catsError", "Couldn't load the catalog lists")} status={0} message={(cats.error as Error)?.message} onRetry={() => void cats.refetch()} /> : null}
         <CompanyFields v={v} set={setV} lists={lists} testPrefix="perfume-coedit" />
