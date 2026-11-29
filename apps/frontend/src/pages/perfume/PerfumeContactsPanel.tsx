@@ -103,7 +103,13 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   }, [isLeads, openId, setParams]);
   // The profile mounts under the list: bring it on screen when one is opened (same fix as Supplier profiles, #29981).
   useEffect(() => { if (selected) setTimeout(() => document.querySelector('[data-testid="perfume-contact-profile"]')?.scrollIntoView?.({ block: "start" }), 50); }, [selected]);
-  const [picks, setPicks] = useState<PerfumeContactPicks>({});
+  // L.59 reverse-route: pre-seed filter picks from URL params (e.g., ?ctypes[]=Retailer from catalog drill-through).
+  const [picks, setPicks] = useState<PerfumeContactPicks>(() => {
+    const p: PerfumeContactPicks = {};
+    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources"];
+    for (const k of pickKeys) { const vals = urlParams.getAll(`${k}[]`); if (vals.length) p[k] = vals; }
+    return p;
+  });
   // Owner 2026-11-28 14:30 CT: Leads = not approved; Customers / Vendors = approved only (one record, it changes list when approved).
   // Owner 2026-11-28 15:17 CT (approved 15:40): Leads splits into "My contacts" (his phones, emails, leaked lists, Kumar list) and
   // "Research" (BBB, Google, Sección Amarilla, customs, LinkedIn, metro areas). 15:45 CT: deleted contacts go to their own "Deleted" tab.

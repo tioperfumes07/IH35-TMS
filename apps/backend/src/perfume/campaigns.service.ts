@@ -427,3 +427,13 @@ export async function campaignCompanies(c: pg.PoolClient, campaignId: string) {
       WHERE e.entity = 'campaign' AND e.entity_id = $1::uuid AND e.action = 'campaign_sent'
       ORDER BY e.company_id, e.created_at DESC`, [campaignId])).rows;
 }
+
+/** Campaigns this company was sent — reverse of campaignCompanies (L.59 reverse-route). */
+export async function companyCampaigns(c: pg.PoolClient, companyId: string) {
+  return (await c.query<{ campaign_id: string; campaign_name: string; sent_at: string }>(
+    `SELECT DISTINCT ON (e.entity_id) e.entity_id::text AS campaign_id, c.name AS campaign_name, e.created_at::text AS sent_at
+       FROM perfume.lead_events e
+       JOIN perfume.campaigns c ON c.id = e.entity_id::uuid
+      WHERE e.entity = 'campaign' AND e.action = 'campaign_sent' AND e.company_id = $1::uuid
+      ORDER BY e.entity_id, e.created_at DESC`, [companyId])).rows;
+}

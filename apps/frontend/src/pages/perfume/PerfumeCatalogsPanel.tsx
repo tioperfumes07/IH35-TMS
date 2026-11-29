@@ -33,6 +33,16 @@ const NOTES: Partial<Record<PerfumeCatalogKind, string>> = {
 
 /** Owner 2026-11-27 16:54 CT: "you need to have header for each type and not confuse … separate all the types and categories … not mix".
  *  One section per thing the list describes; each list is its own catalog. */
+/** L.59 reverse-route: catalog kind → contacts list URL filter param. Items kinds have no contacts drill-through. */
+const KIND_TO_CONTACT_PARAM: Record<string, string> = {
+  customer_type: "ctypes[]", vendor_type: "vtypes[]", category: "categories[]",
+  segment: "segments[]", source_kind: "sources[]", review_tag: "tags[]", industry: "hows[]",
+};
+const catalogDrillUrl = (kind: string, value: string) => {
+  const param = KIND_TO_CONTACT_PARAM[kind]; if (!param) return null;
+  return `/perfume?tab=contacts&${param}=${encodeURIComponent(value)}`;
+};
+
 const GROUPS: Array<{ key: string; title: string; note: string; kinds: string[] }> = [
   { key: "contacts", title: "Contacts & leads", note: "Every company and lead: its relationship to us, its industry, its business type, where it came from, and review tags (notes to check).", kinds: ["category", "industry", "segment", "source_kind", "review_tag"] },
   { key: "customers", title: "Customers", note: "The kind of customer (on companies with role customer or both).", kinds: ["customer_type"] },
@@ -102,7 +112,7 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
             ) : (
               <>
                 <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{cat.kind === "origin_country" ? countryLabel(v.value) : v.value}</span>
-                <span className="tabular-nums text-[#64748B]" title={cat.used_by === "families" ? tr("perfume.cat.used_families", "Item families with this value") : cat.used_by === "items" ? tr("perfume.cat.used_items", "Items with this value") : tr("perfume.cat.used", "Contacts with this value")}>{v.contacts.toLocaleString()}</span>
+                {(() => { const drill = catalogDrillUrl(cat.kind, v.value); const title = cat.used_by === "families" ? tr("perfume.cat.used_families", "Item families with this value") : cat.used_by === "items" ? tr("perfume.cat.used_items", "Items with this value") : tr("perfume.cat.used", "Contacts with this value"); return drill ? <a href={drill} className="tabular-nums text-[#14314F] underline" title={title}>{v.contacts.toLocaleString()}</a> : <span className="tabular-nums text-[#64748B]" title={title}>{v.contacts.toLocaleString()}</span>; })()}
                 {cat.kind !== "source_kind" ? (
                   <button type="button" className="text-xs text-[#14314F] underline" onClick={() => setEdit({ id: v.id, value: v.value })}>{tr("perfume.cat.rename", "Rename")}</button>
                 ) : null}

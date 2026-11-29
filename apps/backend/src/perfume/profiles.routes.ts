@@ -2,6 +2,7 @@
  * PERFUME-PROFILES routes (owner 2026-11-26 19:12 CT). Desk owner only. Reads, plus linking a vendor to its Contacts company.
  */
 import { companyBrands } from "./company-brands.service.js";
+import { companyCampaigns } from "./campaigns.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
 import { completeTask, createTask, createTaskSchema, listCompanyTasks, myOpenTasks, reopenTask, voidTask, voidTaskSchema } from "./company-tasks.service.js";
 import { linkCompanyDocument, listCompanyDocs } from "./company-docs.service.js";
@@ -309,5 +310,26 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const b = z.object({ file_id: z.string().uuid(), label: z.string().max(200).nullable().optional() }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "invalid_body" });
     try { return await withCurrentUser(uid, (c) => linkCompanyDocument(c, uid, id.data, b.data.file_id, b.data.label ?? null)); } catch (e) { return fail(reply, e); }
+  });
+
+  // L.59 reverse-route: campaigns this company was sent (reverse of /campaigns/:id/companies).
+  app.get("/api/v1/perfume/companies/:id/campaigns", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => companyCampaigns(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+
+  // L.59 reverse-route: phone contacts assigned to this company.
+  app.get("/api/v1/perfume/companies/:id/phone-contacts", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    return withCurrentUser(uid, async (c) => {
+      const rows = (await c.query<{ id: string; name: string | null; phones: string[]; emails: string[]; section: string | null; assigned_at: string | null }>(
+        `SELECT pc.id::text, pc.name, pc.phones, pc.emails, pc.section, pc.assigned_at::text
+           FROM perfume.phone_contacts pc
+          WHERE pc.assigned_company_id = $1::uuid AND pc.archived_at IS NULL
+          ORDER BY pc.section NULLS LAST, pc.name NULLS LAST`, [id.data])).rows;
+      return { rows };
+    });
   });
 }

@@ -20,7 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
-import { getPerfumeCompanyActivity, getPerfumeCompanyCenter, getPerfumeCompanyLocations, getPerfumeContact, perfumeContactHistory, getPerfumeCustomerAccount, listPerfumePriceLevels, savePerfumeCustomerAccount, type PerfumeContactProfile, type PerfumeContactRole } from "../../api/perfume";
+import { getPerfumeCompanyActivity, getPerfumeCompanyCenter, getPerfumeCompanyLocations, getPerfumeContact, getPerfumeCompanyCampaigns, getPerfumeCompanyPhoneContacts, perfumeContactHistory, getPerfumeCustomerAccount, listPerfumePriceLevels, savePerfumeCustomerAccount, type PerfumeContactProfile, type PerfumeContactRole } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { PerfumeCompanyEdit } from "./PerfumeCompanyEdit";
 import { PerfumeCompanyCenter } from "./PerfumeCompanyCenter";
@@ -59,7 +59,7 @@ export function companyEmails(people: Person[]): EmailRow[] {
   return out;
 }
 
-type Tab = "txns" | "brands" | "statement" | "details" | "emails" | "account" | "compliance" | "tasks" | "documents" | "notes" | "history";
+type Tab = "txns" | "brands" | "statement" | "details" | "emails" | "account" | "compliance" | "tasks" | "documents" | "campaigns" | "notes" | "history";
 const money = (c: number | null | undefined) => (c == null ? DASH : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 
 export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; onClose: () => void; backLabel: string }) {
@@ -153,6 +153,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
         {tabBtn("compliance", "Compliance")}
         {tabBtn("tasks", "Tasks")}
         {tabBtn("documents", "Documents")}
+        {tabBtn("campaigns", "Campaigns")}
         {tabBtn("notes", "Notes")}
         {tabBtn("history", "History")}
       </nav>
@@ -236,6 +237,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             />
             {editPerson ? <PersonDrawer companyId={id} person={editPerson === "new" ? null : editPerson} onClose={() => setEditPerson(null)} onSaved={() => void p.refetch()} /> : null}
             {removing ? <RemovePersonModal person={removing} onClose={() => setRemoving(null)} onSaved={() => void p.refetch()} /> : null}
+            <CompanyPhoneContactsSection companyId={id} />
         </div>
       ) : null}
       {tab === "account" ? (
@@ -252,6 +254,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
       {tab === "compliance" ? <ComplianceTab contactId={id} role={role} name={String(co?.name ?? "")} /> : null}
       {tab === "tasks" ? <PerfumeCompanyTasksTab companyId={id} /> : null}
       {tab === "documents" ? <PerfumeCompanyDocsTab companyId={id} /> : null}
+      {tab === "campaigns" ? <CompanyCampaignsTab companyId={id} /> : null}
       {tab === "history" ? <div className="space-y-3"><Origins rows={p.data?.origins ?? []} loading={p.isLoading} /><History id={id} /></div> : null}
     </div>
   );
@@ -320,5 +323,45 @@ function PriceLevelBlock({ companyId }: { companyId: string }) {
       </SelectCombobox>
       {!a && <div className="text-section-header text-[#64748B]">No customer account yet — assigning a level creates one.</div>}
     </div>
+  );
+}
+
+/** L.59 reverse-route: phone contacts (from the owner's phone export) assigned to this company. */
+function CompanyPhoneContactsSection({ companyId }: { companyId: string }) {
+  type Row = { id: string; name: string | null; phones: string[]; emails: string[]; section: string | null; assigned_at: string | null };
+  const q = useQuery({ queryKey: ["perfume", "company-phone-contacts", companyId], queryFn: () => getPerfumeCompanyPhoneContacts(companyId) });
+  const rows = q.data?.rows ?? [];
+  if (!q.isLoading && !rows.length) return null;
+  return (
+    <ParityTable<Row> selectable cardTitle title={`Phone contacts (${rows.length})`}
+      rows={rows} rowKey={(r) => r.id} loading={q.isLoading}
+      storageKey="perfume-profile-phone-contacts-v1" exportFilename="Company phone contacts" exportExcel suppressToolbarSearch
+      emptyText="No phone contacts assigned here yet."
+      columns={[
+        { key: "name", label: "Name", sortable: true, render: (r) => r.name ?? DASH },
+        { key: "phones", label: "Phones", sortable: true, render: (r) => r.phones.join(" · ") || DASH },
+        { key: "emails", label: "Emails", sortable: true, render: (r) => r.emails.join(" · ") || DASH },
+        { key: "section", label: "Section", sortable: true, render: (r) => r.section ?? DASH },
+        { key: "assigned_at", label: "Assigned", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.assigned_at) },
+      ]}
+    />
+  );
+}
+
+/** L.59 reverse-route: campaigns this company was sent (reverse of campaign → companies). */
+function CompanyCampaignsTab({ companyId }: { companyId: string }) {
+  type Row = { campaign_id: string; campaign_name: string; sent_at: string };
+  const q = useQuery({ queryKey: ["perfume", "company-campaigns", companyId], queryFn: () => getPerfumeCompanyCampaigns(companyId) });
+  const rows = q.data ?? [];
+  return (
+    <ParityTable<Row> selectable cardTitle title={`Campaigns sent to this company (${rows.length})`}
+      rows={rows} rowKey={(r) => r.campaign_id} loading={q.isLoading}
+      storageKey="perfume-profile-campaigns-v1" exportFilename="Company campaigns" exportExcel suppressToolbarSearch
+      emptyText="This company was not in any campaign send yet."
+      columns={[
+        { key: "campaign_name", label: "Campaign", sortable: true, render: (r) => <span className="font-semibold">{r.campaign_name}</span> },
+        { key: "sent_at", label: "Sent", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.sent_at) },
+      ]}
+    />
   );
 }
