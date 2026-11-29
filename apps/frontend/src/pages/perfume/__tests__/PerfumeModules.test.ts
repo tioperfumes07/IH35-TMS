@@ -6,7 +6,7 @@ describe("perfume modules — Vendors and Customers centers on the one company r
   it("Vendors holds the vendor list, its price lists and payables; Customers holds customers, accounts, ranking, receivables", () => {
     expect(PERFUME_MODULES.find((m) => m.id === "vendors")?.tabs).toEqual(["vendors", "suppliers", "payables", "vendorranking"]);
     expect(PERFUME_MODULES.find((m) => m.id === "customers")?.tabs).toEqual(["customers", "accounts", "ranking", "salespeople", "receivables", "salesbymonth", "salesbyyear"]);
-    expect(PERFUME_MODULES.find((m) => m.id === "leads")?.tabs).toEqual(["contacts", "excel"]);
+    expect(PERFUME_MODULES.find((m) => m.id === "leads")?.tabs).toEqual(["contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"]);
     expect(perfumeModuleOf("suppliers").id).toBe("vendors");
     expect(perfumeModuleOf("receivables").id).toBe("customers");
   });

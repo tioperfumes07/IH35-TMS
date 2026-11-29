@@ -75,14 +75,17 @@ function RoleBadge({ role }: { role: PerfumeContactRole | null }) {
 }
 
 /** `initialRole`: the Leads module's Vendors / Customers tabs open this list already on that role (owner 2026-11-26 17:38 CT "where is vendors and customers?"). */
-export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: PerfumeContactRole | "none" | "all" } = {}) {
+export type LeadSection = "phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails";
+/** Owner 2026-11-28 21:35 CT: Leads has its own top tabs (Leads · Cust-Vendor Approval · Leaked Emails · Assign Tel Contact · Assign Email);
+ *  each top tab is this list showing ONLY its own sub tabs (`sections`), the one open read from the URL (`sub`, the hover sub tabs). */
+export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSection }: { initialRole?: PerfumeContactRole | "none" | "all"; sections?: readonly LeadSection[]; defaultSection?: LeadSection } = {}) {
   const [role, setRole] = useState<PerfumeContactRole | "none" | "all">(initialRole);
   const isLeads = initialRole === "all" || initialRole === "none";
   const [source, setSource] = useState<string>("");
   const [q, setQ] = useState("");
   // ?open=<company id> opens that company's profile (a supplier's company link, owner 2026-11-27 17:25 CT: one record).
   const { openId } = useOpenDoc();
-  const [, setParams] = useSearchParams();
+  const [urlParams, setParams] = useSearchParams();
   const clearOpen = () => setParams((prev) => { const n = new URLSearchParams(prev); n.delete("open"); return n; });
   const [selected, setSelected] = useState<string | null>(openId);
   useEffect(() => { if (openId) setSelected(openId); }, [openId]);
@@ -104,7 +107,9 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   // Owner 2026-11-28 14:30 CT: Leads = not approved; Customers / Vendors = approved only (one record, it changes list when approved).
   // Owner 2026-11-28 15:17 CT (approved 15:40): Leads splits into "My contacts" (his phones, emails, leaked lists, Kumar list) and
   // "Research" (BBB, Google, Sección Amarilla, customs, LinkedIn, metro areas). 15:45 CT: deleted contacts go to their own "Deleted" tab.
-  const [section, setSection] = useState<"phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails">("phone");
+  const subParam = urlParams.get("sub") as LeadSection | null;
+  const section: LeadSection = subParam && (!sections || sections.includes(subParam)) ? subParam : defaultSection ?? sections?.[0] ?? "phone";
+  const setSection = (k: LeadSection) => setParams((prev) => { const n = new URLSearchParams(prev); n.set("sub", k); n.delete("open"); return n; });
   const stage: "lead" | "approved" | "deleted" = !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
   const origin = isLeads && (section === "phone" || section === "email" || section === "leaked" || section === "research") ? section : undefined;
   const isDeleted = stage === "deleted";
@@ -244,7 +249,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
                              ["similar", "Similar names", similar.data, "Companies that may be the same — merge (keeps all data) or mark not the same"]]],
               ["More", [["tools", "Import & research tools", undefined, "Import contacts, Google search, name format, purchase-history import, find contact info"],
                         ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]]],
-            ] as const).map(([group, tabs]) => (
+            ] as const).map(([group, all]) => [group, all.filter(([k]) => !sections || sections.includes(k))] as const).filter(([, tabs]) => tabs.length > 1 || (!sections && tabs.length > 0)).map(([group, tabs]) => (
               <div key={group} className="flex flex-wrap items-center gap-0" data-testid={`perfume-leads-group-${group.replace(/\s+/g, "-").toLowerCase()}`}>
                 <span className="w-[96px] shrink-0 text-left text-xs font-semibold text-[#14314F]">{group}</span>
                 {tabs.map(([k, label, count, hint]) => (
