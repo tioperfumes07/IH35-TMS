@@ -1620,6 +1620,8 @@ export async function setMyPrice(c: PoolClient, uid: string, b: { item_id?: stri
     return { updated: r.rowCount };
   }
   if (!b.item_id) throw new MyPriceError("item_required");
+  // Owner 2026-11-29 15:55 CT "0 is not price": a cost under $1 (MIN_COST_CENTS) is a placeholder — refused; leave it blank instead.
+  if (b.cents != null && b.cents < MIN_COST_CENTS) throw new MyPriceError("cost_under_a_dollar");
   const col = b.field === "last_cost" ? "last_cost_cents" : "avg_cost_cents";
   const r = await c.query(
     `INSERT INTO perfume.item_costs AS t (item_id, ${col}, edits, updated_by, updated_at)

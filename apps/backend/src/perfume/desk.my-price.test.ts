@@ -62,6 +62,9 @@ describeIntegration("my list price / my costs written on the desk; analysis = th
     await setMyPrice(db as never, TEST_OWNER_USER_ID, { item_id: itemId, field: "offer", cents: 1950 });
     await setMyPrice(db as never, TEST_OWNER_USER_ID, { item_id: itemId, field: "last_cost", cents: 1500 });
     await setMyPrice(db as never, TEST_OWNER_USER_ID, { item_id: itemId, field: "avg_cost", cents: 1600 });
+    // Owner 2026-11-29 15:55 CT "0 is not price": a cost under $1 is refused, the real cost stays.
+    await expect(setMyPrice(db as never, TEST_OWNER_USER_ID, { item_id: itemId, field: "avg_cost", cents: 0 })).rejects.toThrow("cost_under_a_dollar");
+    await expect(setMyPrice(db as never, TEST_OWNER_USER_ID, { item_id: itemId, field: "last_cost", cents: 1 })).rejects.toThrow("cost_under_a_dollar");
     invalidateGridCache();
     g = await buildGrid(db as never);
     row = g.rows.find((r) => r.id === itemId)!;
