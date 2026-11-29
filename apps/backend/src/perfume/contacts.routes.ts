@@ -21,7 +21,7 @@ import { deleteContacts, deleteContactsSchema, restoreContacts } from "./contact
 import { updateCompanyDetails } from "./company-details.service.js";
 import { approveCompanies, approveSchema, unapproveCompanies, unapproveSchema } from "./lead-approval.service.js";
 import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./contact-enrich.service.js";
-import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema } from "./company-merge.service.js";
+import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { fillFromMail, listNoCompanyName, mailFillSchema } from "./mail-fill.service.js";
@@ -194,6 +194,10 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const b = mailFillSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.issues.slice(0, 5) });
     return withCurrentUser(uid, (c) => fillFromMail(c, uid, b.data.records));
   });
+  app.post("/api/v1/perfume/contacts/people/merge-same", { config: { rateLimit: { max: 4, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => mergeSamePeopleAll(c, uid));
+  });
   app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => listNoCompanyName(c));
@@ -308,7 +312,14 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const body = importSchema.safeParse(req.body ?? {});
     if (!body.success) return reply.code(400).send({ error: "invalid_records", details: body.error.issues.slice(0, 5) });
     // The duplicate detector runs after every import (owner 17:17 CT): new companies are checked against what is already on file.
-    return withCurrentUser(uid, async (c) => { const t = await importRecords(c, body.data.records, uid, emptyTally()); await scanDuplicates(c); return t; });
+    // Owner 2026-11-28 17:53 CT: duplicate PEOPLE too — every company the import touched gets its same-person rows folded together.
+    return withCurrentUser(uid, async (c) => {
+      const touched = new Set<string>();
+      const t = await importRecords(c, body.data.records, uid, emptyTally(), (id) => { touched.add(id); });
+      let people_merged = 0;
+      for (const id of touched) people_merged += await mergeSamePeople(c, uid, id);
+      await scanDuplicates(c); return { ...t, people_merged };
+    });
   });
 
   app.get("/api/v1/perfume/prospects/google-plan", RL_READ, async (req, reply) => {

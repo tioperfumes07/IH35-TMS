@@ -4,8 +4,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups } from "./company-merge.service.js";
+import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeSamePeople, sameMailbox } from "./company-merge.service.js";
 import { companyHistory } from "./leads.events.js";
+
+describe("same mailbox (pure)", () => {
+  it("same name before the @ and a domain a typo apart is one mailbox; another name or another TLD is not", () => {
+    expect(sameMailbox("mayra@bsfragrances.com", "mayra@bsfragances.com")).toBe(true);
+    expect(sameMailbox("rajya@bsfragrances.com", "mayra@bsfragrances.com")).toBe(false);
+    expect(sameMailbox("info@acme.com", "info@acme.net")).toBe(false);
+    expect(sameMailbox("info@abc.com", "info@xyz.com")).toBe(false);
+  });
+});
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Postgres, rolled back)", () => {
   let db: pg.Client;
@@ -108,4 +117,33 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Post
     const ev = (await db.query<{ detail: Record<string, unknown> }>(`SELECT detail FROM perfume.lead_events WHERE company_id = $1 AND action = 'merged_from'`, [keep])).rows[0]!;
     expect(ev.detail).toMatchObject({ google_place_id: { from_company: dup, value: "zz-place-kalli" } });
   });
+
+  it("owner 17:53 CT B&S: Mayra twice (typo domain), Rajya twice, Zahid twice → one each; the office line never merges two people; repeats cleaned", async () => {
+    const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, role, phone, domain) VALUES ('ZZ BS Fragrances', 'test', 'vendor', '+1 (718) 779-7070', 'zzbsfragrances.com') RETURNING id::text`)).rows[0]!.id;
+    const add = async (name: string | null, email: string | null, phones: string[], n = 0) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_people (company_id, name, email, phones, email_count) VALUES ($1, $2, $3, $4, $5) RETURNING id::text`, [co, name, email, phones, n])).rows[0]!.id;
+    const mayra = await add("Mayra Pastuizaca", "mayra@zzbsfragrances.com", ["+1 (718) 779-7070"], 175);
+    await add("B&S Fragances Mayra", "mayra@zzbsfragances.com", []);
+    await add("Rajya", "rajya@zzbsfragrances.com", [], 3);
+    await add("Rajya B&S Fragances Facturas", "rajya@zzbsfragances.com", []);
+    await add("Zahid", "zahid@zzbsfragrances.com", ["+1 (718) 779-7070"], 8);
+    await add("Zahid", null, ["+12129200617"]);
+    const saleem = await add("Saleem Khan", "saleem@zzbsfragrances.com", ["(917) 361-7220", "+1 (718) 779-7070", "+19173617220"], 331);
+    await add(null, "anita@zzbsfragrances.com", ["+1 (718) 779-7070"], 17);
+    await add("Maria", "maria@zzbsfragrances.com", ["+1 (718) 779-7070"], 123);
+    await add("Front Desk", null, ["+1 (718) 779-7070"]);
+    const merged = await mergeSamePeople(db as never, TEST_OWNER_USER_ID, co);
+    expect(merged).toBe(3);
+    const live = (await db.query<{ name: string | null; email: string | null; other_emails: string[]; phones: string[] }>(
+      `SELECT name, email, other_emails, phones FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL ORDER BY email NULLS LAST, name`, [co])).rows;
+    expect(live.map((p) => p.email)).toEqual(["anita@zzbsfragrances.com", "maria@zzbsfragrances.com", "mayra@zzbsfragrances.com", "rajya@zzbsfragrances.com",
+      "saleem@zzbsfragrances.com", "zahid@zzbsfragrances.com", null]);
+    expect(live.find((p) => p.email === "mayra@zzbsfragrances.com")!.other_emails).toEqual(["mayra@zzbsfragances.com"]);
+    expect(live.find((p) => p.email === "zahid@zzbsfragrances.com")!.phones.sort()).toEqual(["+1 (718) 779-7070", "+12129200617"].sort());
+    // The office line is on Front Desk, Maria, Anita … — still separate people.
+    expect(live.find((p) => p.email === null)!.name).toBe("Front Desk");
+    expect((await db.query(`SELECT phones FROM perfume.contact_people WHERE id = $1`, [saleem])).rows[0].phones).toEqual(["(917) 361-7220", "+1 (718) 779-7070"]);
+    expect((await db.query(`SELECT archived_at IS NULL AS live FROM perfume.contact_people WHERE id = $1`, [mayra])).rows[0].live).toBe(true);
+  });
 });
+
