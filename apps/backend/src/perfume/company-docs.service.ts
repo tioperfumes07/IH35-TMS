@@ -7,6 +7,7 @@
  * tax_forms query 0 rows — table/column names confirmed.
  */
 import type pg from "pg";
+import { scopeToScentsx } from "../scentsx/links.service.js";
 
 export type CompanyDocRow = {
   id: string;
@@ -20,6 +21,8 @@ export type CompanyDocRow = {
 
 export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Promise<CompanyDocRow[]> {
   const rows: CompanyDocRow[] = [];
+  // scentsx.* is RLS-scoped to the ScentsX company: without this the owner's session reads no KYC / pagaré / tax-form / AML rows.
+  await scopeToScentsx(c);
 
   // 1. KYC file columns from party_kyc — 6 columns, each is a nullable file_id.
   const kycCols = [
@@ -62,6 +65,15 @@ export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Prom
       WHERE k.contact_company_id = $1::uuid AND t.voided_at IS NULL AND t.file_id IS NOT NULL`,
     [companyId]);
   rows.push(...taxForms.rows);
+
+  // 3b. AML declarations (owner 2026-11-28 21:58 CT) — the company's own and every perfume vendor profile tied to it.
+  const aml = await c.query<CompanyDocRow>(
+    `SELECT f.id::text, 'AML declaration' AS source, 'AML declaration — signed by ' || a.signed_by_name AS label, f.original_filename, f.mime_type,
+            f.size_bytes, f.created_at::text
+       FROM scentsx.aml_declarations a JOIN docs.files f ON f.id = a.file_id AND f.deleted_at IS NULL
+      WHERE a.voided_at IS NULL AND (a.contact_company_id = $1::uuid OR a.perfume_vendor_id IN (SELECT v.id FROM perfume.vendors v WHERE v.company_id = $1::uuid))`,
+    [companyId]);
+  rows.push(...aml.rows);
 
   // 4. General company documents (uploaded via company docs tab).
   const general = await c.query<CompanyDocRow>(
