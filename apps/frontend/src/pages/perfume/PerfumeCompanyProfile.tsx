@@ -111,10 +111,12 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             </div>
           ) : null}
         </div>
-        <div className="grid grid-cols-3 gap-[10px]" data-testid="perfume-profile-balances">
-          <KpiCard label="Open balance (they owe us)" number={money(center.data?.open_ar_cents)} onClick={() => setTab("statement")} />
-          <KpiCard label="Overdue" number={money(center.data ? center.data.ar_aging.b1 + center.data.ar_aging.b2 + center.data.ar_aging.b3 : null)} onClick={() => setTab("statement")} />
+        <div className="grid grid-cols-5 gap-[10px]" data-testid="perfume-profile-balances">
+          <KpiCard label="Open A/R (they owe us)" number={money(center.data?.open_ar_cents)} onClick={() => setTab("statement")} />
           <KpiCard label="We owe them (A/P)" number={money(center.data?.open_ap_cents)} onClick={() => setTab("statement")} />
+          <KpiCard label="Last order" number={center.data ? (center.data.last_order_date ? usDate(center.data.last_order_date) : "None yet") : "…"} onClick={() => setTab("txns")} />
+          <KpiCard label="Last price list" number={center.data ? (center.data.last_list_date ? usDate(center.data.last_list_date) : "None yet") : "…"} onClick={() => setTab("account")} />
+          <KpiCard label="Compliance missing" number={center.data != null ? String(center.data.compliance_missing) : "…"} onClick={() => setTab("compliance")} />
         </div>
         <div className="grid gap-x-6 gap-y-0.5 text-xs text-[#1F2A44] md:grid-cols-3" data-testid="perfume-profile-contactline">
           <div>{addr ?? DASH}{cityShown ? <><br />{cityShown}</> : null}{s("country") ? <><br />{s("country")}</> : null}</div>
@@ -123,6 +125,17 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             {emails[0] ? <a className="underline" href={`mailto:${emails[0].email}`}>{emails[0].email}</a> : "No email"}</div>
           <div>{website ? <a className="underline" href={website} target="_blank" rel="noreferrer">{website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : "No website"}</div>
         </div>
+        {(s("customer_type") || s("vendor_type") || s("region") || co?.["first_contact_on"]) ? (
+          <div className="mt-2 border-t border-[#E8EDF2] pt-2" data-testid="perfume-profile-quick-details">
+            <div className="text-card-title mb-1">Details</div>
+            <div className="grid gap-x-6 gap-y-0.5 text-xs text-[#1F2A44] md:grid-cols-3">
+              {s("customer_type") ? <div><span className="text-[#64748B]">Customer type: </span>{s("customer_type")}</div> : null}
+              {s("vendor_type") ? <div><span className="text-[#64748B]">Vendor type: </span>{s("vendor_type")}</div> : null}
+              {s("region") ? <div><span className="text-[#64748B]">Region: </span>{s("region")}</div> : null}
+              {co?.["first_contact_on"] ? <div><span className="text-[#64748B]">First contact: </span>{usDate(String(co["first_contact_on"]))}</div> : null}
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <nav className="flex flex-wrap gap-1 border-b border-[#D8E0E8]" role="tablist" aria-label={tr("perfume.profile.sections", "Company sections")}>

@@ -83,12 +83,50 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
   txns.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.type.localeCompare(b.type));
   const history_rows = await companyPurchaseHistory(c, companyId);
   const scentsx_books_since = await scentsxBooksDate(c, companyId);
+
+  // Last order: max of all SO + PO dates already loaded above.
+  const allOrderDates = [
+    ...(act.orders as Array<{ order_date: string | null }>).map((o) => o.order_date),
+    ...(act.purchase_orders as Array<{ order_date: string | null }>).map((p) => p.order_date),
+  ].filter((d): d is string => Boolean(d));
+  const last_order_date = allOrderDates.length ? allOrderDates.sort().at(-1)! : null;
+
+  // Last price list: most recent non-voided list for any vendor profile tied to this company.
+  // price_lists has: id, vendor_id, is_current, voided_at, imported_at (confirmed information_schema 2026-11-29)
+  const lastListRow = await c.query<{ d: string }>(
+    `SELECT l.imported_at::date::text AS d
+       FROM perfume.price_lists l
+       JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE v.company_id = $1::uuid AND l.voided_at IS NULL
+      ORDER BY l.imported_at DESC LIMIT 1`,
+    [companyId]);
+  const last_list_date = lastListRow.rows[0]?.d ?? null;
+
+  // Compliance missing: check AML declaration for the customer side and each vendor profile.
+  // aml_declarations has: contact_company_id, perfume_vendor_id, voided_at, expires_on (confirmed 2026-11-29)
+  let compliance_missing = 0;
+  if (custIds.length) {
+    const r = await c.query<{ has_aml: boolean }>(
+      `SELECT EXISTS(SELECT 1 FROM scentsx.aml_declarations WHERE contact_company_id = $1::uuid AND voided_at IS NULL AND expires_on >= current_date) AS has_aml`,
+      [companyId]);
+    if (!r.rows[0]?.has_aml) compliance_missing++;
+  }
+  const vendorRows = await c.query<{ id: string }>(
+    `SELECT id::text FROM perfume.vendors WHERE company_id = $1::uuid AND archived_at IS NULL`, [companyId]);
+  for (const v of vendorRows.rows) {
+    const r = await c.query<{ has_aml: boolean }>(
+      `SELECT EXISTS(SELECT 1 FROM scentsx.aml_declarations WHERE perfume_vendor_id = $1::uuid AND voided_at IS NULL AND expires_on >= current_date) AS has_aml`,
+      [v.id]);
+    if (!r.rows[0]?.has_aml) compliance_missing++;
+  }
+
   return {
     company: act.company, notes,
     customer_ids: custIds, vendor_ids: vendIds,
     open_ar_cents: arOpen, open_ap_cents: apOpen, ar_aging: ar, ap_aging: ap,
     quoted_cents: act.quoted_cents, ordered_cents: act.ordered_cents, bought_cents: act.bought_cents,
     transactions: txns, history_rows, scentsx_books_since,
+    last_order_date, last_list_date, compliance_missing,
     operating_company_id: await scopeToScentsx(c),
   };
 }
