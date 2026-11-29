@@ -48,7 +48,7 @@ describe("PerfumeInventoryHome", () => {
     await screen.findByTestId("perfume-invhome");
     fireEvent.click(screen.getByTestId("perfume-invhome-legend-120"));
     await waitFor(() => expect(api.getPerfumeInventoryHome).toHaveBeenCalledWith(expect.objectContaining({ bucket: "120" })));
-    fireEvent.click(within(screen.getByTestId("perfume-invhome-site-008")).getByRole("checkbox"));
+    fireEvent.click(screen.getByTestId("perfume-invhome-site-008"));
     await waitFor(() => expect(api.getPerfumeInventoryHome).toHaveBeenCalledWith(expect.objectContaining({ bucket: "120", sites: "008" })));
     fireEvent.change(screen.getByTestId("perfume-invhome-search"), { target: { value: "one" } });
     await waitFor(() => expect(api.getPerfumeInventoryHome).toHaveBeenCalledWith(expect.objectContaining({ q: "one", sites: "008" })));

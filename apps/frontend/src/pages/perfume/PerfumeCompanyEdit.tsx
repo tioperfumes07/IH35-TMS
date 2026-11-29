@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
+import { ParityTable } from "../../components/parity/ParityTable";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -111,34 +112,27 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
               onClick={() => addBlank()} data-testid="perfume-coedit-contact-add">+ Add contact</button>
           </div>
           {rows.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs" data-testid="perfume-coedit-contact-table">
-                <thead><tr className="bg-[#14314F] text-white">
-                  <th className="px-2 py-1 font-semibold">Name</th><th className="px-2 py-1 font-semibold">Title</th><th className="px-2 py-1 font-semibold">Email</th>
-                  <th className="px-2 py-1 font-semibold">Phones (comma between)</th><th className="px-2 py-1 font-semibold" aria-label="Remove" />
-                </tr></thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={r.key} className={`border-b border-[#E8EDF2] ${r.removed ? "bg-[#FEF2F2] text-[#94A3B8] line-through" : i % 2 ? "bg-[#F8FAFC]" : "bg-[var(--surface-unselected)]"}`} data-testid={`perfume-coedit-contact-${i}`}>
-                      <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} name`} className={`${ctl} w-full min-w-[140px]`} value={r.name} disabled={r.removed} onChange={(e) => upd(r.key, { name: e.target.value })} data-testid={`perfume-coedit-contact-${i}-name`} />
-                        {r.move ? <div className="mt-0.5 text-section-header text-[#8A4208]">{`moves here from ${r.move.from}`}</div> : null}
-                        {r.phone_contact_id ? <div className="mt-0.5 text-section-header text-[#15803D]">from your phone contacts</div> : null}</td>
-                      <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} title`} className={`${ctl} w-full min-w-[100px]`} value={r.title} disabled={r.removed} onChange={(e) => upd(r.key, { title: e.target.value })} data-testid={`perfume-coedit-contact-${i}-title`} /></td>
-                      <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} email`} type="email" className={`${ctl} w-full min-w-[180px]`} value={r.email} disabled={r.removed} onChange={(e) => upd(r.key, { email: e.target.value })} data-testid={`perfume-coedit-contact-${i}-email`} /></td>
-                      <td className="px-1 py-1"><input aria-label={`Contact ${i + 1} phones`} inputMode="tel" className={`${ctl} w-full min-w-[160px]`} value={r.phones} disabled={r.removed} onChange={(e) => upd(r.key, { phones: e.target.value })} data-testid={`perfume-coedit-contact-${i}-phones`} /></td>
-                      <td className="px-1 py-1 text-center">
-                        {r.id && !r.move ? (
-                          <button type="button" className="h-[30px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs" onClick={() => upd(r.key, { removed: !r.removed })}
-                            aria-label={r.removed ? `Keep contact ${i + 1}` : `Remove contact ${i + 1}`} data-testid={`perfume-coedit-contact-${i}-remove`}>{r.removed ? "Keep" : "Remove"}</button>
-                        ) : (
-                          <button type="button" className="h-[30px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-                            aria-label={`Drop new contact ${i + 1}`} data-testid={`perfume-coedit-contact-${i}-drop`}>×</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div data-testid="perfume-coedit-contact-table">
+              <ParityTable<Row & { i: number }> selectable suppressToolbar initialPageSize={50}
+                rows={rows.map((r, i) => ({ ...r, i }))} rowKey={(r) => r.key} storageKey="perfume-coedit-contacts-v1"
+                rowClassName={(r) => (r.removed ? "bg-[#FEF2F2] text-[#94A3B8] line-through" : "")}
+                columns={[
+                  { key: "name", label: "Name", minWidth: 160, render: (r) => (<>
+                    <input aria-label={`Contact ${r.i + 1} name`} className={`${ctl} w-full min-w-[140px]`} value={r.name} disabled={r.removed} onChange={(e) => upd(r.key, { name: e.target.value })} data-testid={`perfume-coedit-contact-${r.i}-name`} />
+                    {r.move ? <div className="mt-0.5 text-section-header text-[#8A4208]">{`moves here from ${r.move.from}`}</div> : null}
+                    {r.phone_contact_id ? <div className="mt-0.5 text-section-header text-[#15803D]">from your phone contacts</div> : null}</>) },
+                  { key: "title", label: "Title", minWidth: 110, render: (r) => <input aria-label={`Contact ${r.i + 1} title`} className={`${ctl} w-full min-w-[100px]`} value={r.title} disabled={r.removed} onChange={(e) => upd(r.key, { title: e.target.value })} data-testid={`perfume-coedit-contact-${r.i}-title`} /> },
+                  { key: "email", label: "Email", minWidth: 190, render: (r) => <input aria-label={`Contact ${r.i + 1} email`} type="email" className={`${ctl} w-full min-w-[180px]`} value={r.email} disabled={r.removed} onChange={(e) => upd(r.key, { email: e.target.value })} data-testid={`perfume-coedit-contact-${r.i}-email`} /> },
+                  { key: "phones", label: "Phones (comma between)", minWidth: 170, render: (r) => <input aria-label={`Contact ${r.i + 1} phones`} inputMode="tel" className={`${ctl} w-full min-w-[160px]`} value={r.phones} disabled={r.removed} onChange={(e) => upd(r.key, { phones: e.target.value })} data-testid={`perfume-coedit-contact-${r.i}-phones`} /> },
+                  { key: "remove", label: "Remove", alwaysVisible: true, render: (r) => (r.id && !r.move ? (
+                    <button type="button" className="h-[30px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs" onClick={() => upd(r.key, { removed: !r.removed })}
+                      aria-label={r.removed ? `Keep contact ${r.i + 1}` : `Remove contact ${r.i + 1}`} data-testid={`perfume-coedit-contact-${r.i}-remove`}>{r.removed ? "Keep" : "Remove"}</button>
+                  ) : (
+                    <button type="button" className="h-[30px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                      aria-label={`Drop new contact ${r.i + 1}`} data-testid={`perfume-coedit-contact-${r.i}-drop`}>×</button>
+                  )) },
+                ]}
+              />
             </div>
           ) : <p className="text-[#64748B]" data-testid="perfume-coedit-contacts-empty">No contacts yet — + Add contact, or find one on file below.</p>}
           <ContactFinder companyId={id} busy={busy} title="Find a contact on file (people and your phone contacts)" onPickPerson={pickPerson} onPickPhone={pickPhone} />
