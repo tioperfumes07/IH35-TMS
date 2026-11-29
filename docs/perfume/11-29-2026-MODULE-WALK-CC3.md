@@ -45,14 +45,14 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 | assignemail | EXISTS | email assignment |
 | excel | EXISTS | bulk import |
 
-**Gap vs NetSuite CRM:** No Tasks/Activities per lead (follow-ups, calls, notes per contact).
+**Gap vs NetSuite CRM:** No Tasks/Activities per lead (follow-ups, calls, notes per contact) — see MISSING section below.
 
 ---
 
 ### Vendors (`vendors`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| vendorshome | EXISTS | `PerfumeVendorsHome.tsx` (landed #30196) |
+| vendorshome | PARTIAL | L.55 pending LEAD deploy; `apps/backend/src/perfume/vendors-home.service.ts` |
 | vendors | EXISTS | vendor company list |
 | suppliers | EXISTS | price-list supplier profiles |
 | payables | EXISTS | A/P aging |
@@ -65,7 +65,7 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 ### Customers (`customers`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| customershome | EXISTS | `PerfumeCustomersHome.tsx` (landed #30196) |
+| customershome | PARTIAL | L.55 pending LEAD deploy; `apps/backend/src/perfume/customers-home.service.ts` |
 | customers | EXISTS | customer list |
 | accounts | EXISTS | A/R customer accounts |
 | ranking | EXISTS | customer revenue ranking |
@@ -74,25 +74,25 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 | salesbymonth | EXISTS | monthly sales chart |
 | salesbyyear | EXISTS | annual sales chart |
 
-**Gap vs QBO Advanced:** No customer statements PDF; no credit card on file.
+**Gap vs QBO Advanced:** No customer statements PDF (only aging table), no credit card on file for customers.
 
 ---
 
 ### Campaigns (`campaigns`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| campaignshome | EXISTS | `PerfumeCampaignsHome.tsx` (landed #30196) |
+| campaignshome | PARTIAL | L.55 pending LEAD deploy |
 | campaign | EXISTS | campaign list + create |
 | sendlist | EXISTS | send list management |
 
-**Gap:** No open/click tracking, no list segmentation by purchase history.
+**Gap vs Mailchimp/NetSuite CRM:** No open/click tracking, no list segmentation by purchase history, no drip.
 
 ---
 
 ### Traders (`traders`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| tradershome | EXISTS | `PerfumeTradersHome.tsx` (landed #30196) |
+| tradershome | PARTIAL | L.55 pending LEAD deploy |
 | traders | EXISTS | trade board (buy/sell matches) |
 
 **vs QBO/NetSuite:** No direct equivalent; ScentsX-unique.
@@ -102,7 +102,7 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 ### Trade shows (`shows`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| showshome | EXISTS | `PerfumeShowsHome.tsx` (landed #30196) |
+| showshome | PARTIAL | L.55 pending LEAD deploy |
 | shows | EXISTS | show list + contact walk |
 
 **Gap vs NetSuite:** No exhibitor management, no badge printing, no attendee import from event platform.
@@ -112,24 +112,23 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 ### Catalogs (`catalogs`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| catalogs | PARTIAL | Catalog list exists; count per catalog shown. Gaps: (1) no duplicate-merge UI, (2) no bulk rename/reassign, (3) missing catalog types (payment terms, payment methods, return reasons, write-off reasons, UOM, concentration, sizes, incoterms) are free-text today |
+| catalogs | PARTIAL | Catalog list exists; count per catalog shown. Gaps: (1) no duplicate-merge UI, (2) no bulk rename/reassign, (3) missing catalogs (payment terms, payment methods, return reasons, write-off reasons, UOM, concentration, sizes, incoterms) are free-text today — see P1.4.2 / CC2 L.57.4 |
 
-`apps/frontend/src/pages/perfume/PerfumeCatalogsPage.tsx` — no bulk actions (file:~1)
-`apps/backend/src/perfume/catalogs.service.ts` — no merge/rename endpoint (file:~1)
+`apps/frontend/src/pages/perfume/PerfumeCatalogsPage.tsx` — no bulk actions (file line ~1 — entire component)
+`apps/backend/src/perfume/catalogs.service.ts` — no merge/rename endpoint
 
 ---
 
 ### Sales (`sales`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| saleshome | EXISTS | `PerfumeSalesHome.tsx` (landed #30196) |
 | quotes | EXISTS | quote list + create |
 | orders | EXISTS | sales order list |
-| levels | PARTIAL | price levels list exists but no assignment UI per customer — `apps/frontend/src/pages/perfume/PerfumeSalesPriceLevels.tsx:1` |
+| levels | PARTIAL | price levels list exists but no assignment UI per customer — `apps/frontend/src/pages/perfume/PerfumeSalesPriceLevels.tsx` |
 | pricelists | EXISTS | supplier price lists |
 
 **Gap vs QBO Advanced / NetSuite:**
-- No **RMA / Return Orders** tab — MISSING
+- No **RMA / Return Orders** tab — MISSING (see §Missing below)
 - No **Shipments / Fulfillment** — MISSING
 - No **Commissions** — MISSING
 
@@ -138,18 +137,15 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 ### Purchasing (`purchasing`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| purchasinghome | EXISTS | `PerfumePurchasingHome.tsx` (landed #30196) |
-| purchases | EXISTS | PO list + create |
-| receiving | EXISTS | Receiving tab (landed #30196) |
+| purchases | PARTIAL | PO list + create exists; no receiving (GRN) tab, no 3-way match — `apps/frontend/src/pages/perfume/PerfumePurchasesPage.tsx` |
 
-**Gap vs NetSuite:** No 3-way match (PO → receipt → bill auto-link), no landed cost allocation.
+**Gap vs NetSuite:** No **Receiving** tab (Goods Receipt Note), no landed cost allocation, no quality inspection on receipt.
 
 ---
 
 ### Items (`items`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| itemshome | EXISTS | `PerfumeItemsHome.tsx` (landed #30196) |
 | itemfile | EXISTS | per-item record |
 | stocklink | EXISTS | item → stock linkage |
 | linkage | EXISTS | UPC/description linkage screen |
@@ -158,7 +154,7 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 | nobrand | EXISTS | unbranded items |
 | missingdata | EXISTS | items missing required fields |
 
-**Gap vs NetSuite:** No Kits/Bundles tab, no UOM conversion table, no item substitutes.
+**Gap vs NetSuite:** No **Kits/Bundles** tab, no UOM conversion table, no item substitutes.
 
 ---
 
@@ -167,15 +163,15 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 |-----|--------|-------|
 | invhome | EXISTS | inventory home with cost/margin |
 | stock | EXISTS | stock by site |
-| reorder | PARTIAL | reorder list exists; no auto-generate PO from reorder — `apps/backend/src/perfume/inventory.service.ts:1` |
+| reorder | PARTIAL | reorder list exists; no auto-generate PO from reorder — `apps/backend/src/perfume/inventory.service.ts` |
 | moves | EXISTS | inventory moves log |
 | transfers | EXISTS | site-to-site transfers |
 | counts | EXISTS | physical count |
 | writeoffs | EXISTS | write-offs |
-| valuation | EXISTS | inventory valuation |
+| valuation | EXISTS | inventory valuation (FIFO basis) |
 | sites | EXISTS | warehouse/site management |
 
-**Gap vs NetSuite:** No FEFO/lot tracking, no serialized inventory, no bin/location within site.
+**Gap vs NetSuite:** No FEFO/lot tracking, no serialized inventory, no landed-cost re-valuation, no bin/location within site.
 
 ---
 
@@ -190,7 +186,10 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 | famreport | EXISTS | family report |
 | vendortiers | EXISTS | vendor tier report |
 
-**Gap vs QBO Advanced / NetSuite:** No Budget vs Actual, no Commission report, no Shipping report.
+**Gap vs QBO Advanced / NetSuite:**
+- No **Budget vs Actual** report — MISSING
+- No **Commission** report — MISSING
+- No **Shipping** report — MISSING (fulfillment tracking)
 
 ---
 
@@ -204,32 +203,37 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 | banking | EXISTS | bank reconciliation |
 | expenses | EXISTS | expense tracking |
 | salestax | EXISTS | sales tax |
-| assets | PARTIAL | fixed asset list; no depreciation schedules — `apps/backend/src/perfume/books-assets.service.ts:1` |
-| loans | PARTIAL | loan list; no amortization schedule — `apps/backend/src/perfume/books-loans.service.ts:1` |
+| assets | PARTIAL | fixed asset list exists; no depreciation schedules, no MACRS/IFRS depreciation engine — `apps/backend/src/perfume/books-assets.service.ts` |
+| loans | PARTIAL | loan list exists; no amortization schedule, no interest accrual engine |
 | periods | EXISTS | period open/close |
+
+**Gap vs QBO Advanced / NetSuite:**
+- No **Fixed asset depreciation** automation — PARTIAL (see assets row)
+- No **Budgets** module — MISSING (see §Missing below)
+- No **Multi-currency** (USD only today)
 
 ---
 
 ### Compliance (`compliance`)
 | Tab | Status | Notes |
 |-----|--------|-------|
-| compliance | EXISTS | Form 8300 / FinCEN 105, AML, OFAC, KYC |
+| compliance | EXISTS | Form 8300 / FinCEN 105, AML declarations, OFAC sanctions, KYC profiles, cash receipts |
 
-**vs QBO / NetSuite:** ScentsX is ahead — QBO has no compliance module.
+**vs QBO / NetSuite:** ScentsX is ahead — QBO has no compliance module; NetSuite requires the OneWorld/GRC module.
 
 ---
 
-## MISSING vs QBO Advanced + NetSuite wholesale
+## MISSING vs QBO Advanced + NetSuite wholesale (not built yet)
 
 | Feature | QBO Advanced | NetSuite | ScentsX today |
 |---|---|---|---|
-| Shipping & fulfillment (pick/pack/ship, carrier labels, packing slips) | — | ✓ | MISSING |
-| RMA / Return orders | Partial (Credit memo) | ✓ | MISSING — no `/api/v1/perfume/returns` route |
-| Budgets (budget entry, budget vs actual) | ✓ | ✓ | MISSING |
-| Commissions (salesperson commission tracking) | — | ✓ | MISSING |
-| Tasks / Activities (CRM follow-ups per company/person) | ✓ | ✓ | MISSING |
-| Document cabinet (file attachments per company/transaction) | ✓ | ✓ | MISSING — KYC docs in Compliance; no general cabinet |
-| Users & permissions (team user mgmt within perfume workspace) | ✓ | ✓ | MISSING |
+| Shipping & fulfillment (pick/pack/ship, carrier labels, packing slips) | — | ✓ | MISSING — no fulfillment workflow, no carrier API |
+| RMA / Return orders | Partial (Credit memo) | ✓ | MISSING — no `/api/v1/perfume/returns` route; Sales only has quotes/orders |
+| Budgets (budget entry, budget vs actual) | ✓ | ✓ | MISSING — no budget module |
+| Commissions (salesperson commission tracking) | — | ✓ | MISSING — no commissions tab |
+| Tasks / Activities (CRM follow-ups, calls, notes per contact) | ✓ (CRM) | ✓ | MISSING — no task engine per company/person |
+| Document cabinet (file attachments per company/transaction) | ✓ | ✓ | MISSING — KYC docs upload in Compliance; no general document cabinet |
+| Users & permissions (team user management within perfume workspace) | ✓ | ✓ | MISSING — no user management tab in perfume; relies on TMS user admin |
 
 ---
 
@@ -237,8 +241,9 @@ Legend: **EXISTS** = fully wired, data flows; **PARTIAL** = page exists, notable
 
 | Item | File | Line | Gap |
 |---|---|---|---|
-| Price levels — no customer assignment UI | `apps/frontend/src/pages/perfume/PerfumeSalesPriceLevels.tsx` | 1 | Lists levels, no "assign to customer" action |
-| Catalogs — missing catalog types | `apps/backend/src/perfume/catalogs.service.ts` | 1 | payment_terms, return_reasons etc. are free-text |
-| Fixed assets — no depreciation | `apps/backend/src/perfume/books-assets.service.ts` | 1 | List only; no depreciation run |
-| Loans — no amortization | `apps/backend/src/perfume/books-loans.service.ts` | 1 | List only; no payment schedule |
-| Inventory reorder — no auto-PO | `apps/backend/src/perfume/inventory.service.ts` | 1 | Reorder list visible; no "generate PO" action |
+| Price levels — no customer assignment UI | `apps/frontend/src/pages/perfume/PerfumeSalesPriceLevels.tsx` | ~1 | Lists levels but no "assign to customer" action |
+| Purchasing — no GRN/receiving | `apps/frontend/src/pages/perfume/PerfumePurchasesPage.tsx` | ~1 | POs exist, no receipt confirmation flow |
+| Catalogs — missing catalog types | `apps/backend/src/perfume/catalogs.service.ts` | ~1 | payment_terms, payment_methods, return_reasons etc. are free-text |
+| Fixed assets — no depreciation | `apps/backend/src/perfume/books-assets.service.ts` | ~1 | List only; no depreciation run |
+| Loans — no amortization | `apps/backend/src/perfume/books-loans.service.ts` | ~1 | List only; no payment schedule |
+| Inventory reorder — no auto-PO | `apps/backend/src/perfume/inventory.service.ts` | ~1 | Reorder list visible; no "generate PO" action |

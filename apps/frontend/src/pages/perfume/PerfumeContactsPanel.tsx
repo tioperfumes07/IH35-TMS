@@ -106,7 +106,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   // L.59 reverse-route: pre-seed filter picks from URL params (e.g., ?ctypes[]=Retailer from catalog drill-through).
   const [picks, setPicks] = useState<PerfumeContactPicks>(() => {
     const p: PerfumeContactPicks = {};
-    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources"];
+    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources", "title_ids", "divisions"];
     for (const k of pickKeys) { const vals = urlParams.getAll(`${k}[]`); if (vals.length) p[k] = vals; }
     return p;
   });

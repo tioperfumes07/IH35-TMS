@@ -13,7 +13,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
   addPerfumeCatalogValue, archivePerfumeCatalogValue, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
-  type PerfumeCatalogKind, type PerfumeCatalogs,
+  getPerfumePersonTitles, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { downloadXlsx } from "../../components/parity/useParityServerView";
@@ -50,8 +50,11 @@ const GROUPS: Array<{ key: string; title: string; note: string; kinds: string[] 
   { key: "items", title: "Items", note: "Product type is the kind only (Regular, Tester, Set, Mini …); the gender is its own list.", kinds: ["product_type", "gender", "item_category", "olfactory_family", "origin_country"] },
 ];
 
+const DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;
+
 export function PerfumeCatalogsPanel() {
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs });
+  const people = useQuery({ queryKey: ["perfume", "person-titles"], queryFn: getPerfumePersonTitles });
   const exportAll = () => void downloadXlsx("TIO catalogs.xlsx", ["List", "Value", "Contacts / items using it"],
     (cats.data?.kinds ?? []).flatMap((k) => k.values.map((v) => [k.label, v.value, v.contacts])));
   if (cats.isError) return <ListErrorState title={tr("perfume.cat.error", "Couldn't load the catalogs")} status={0} message={(cats.error as Error)?.message} onRetry={() => void cats.refetch()} />;
@@ -76,7 +79,47 @@ export function PerfumeCatalogsPanel() {
         </section>
       );
     })}
+    <PersonTitlesSection titles={people.data?.titles ?? []} divisions={people.data?.divisions ?? []} loading={people.isLoading} />
     </div>
+  );
+}
+
+function PersonTitlesSection({ titles, divisions, loading }: { titles: PerfumePersonTitle[]; divisions: Array<{ division: string; people: number }>; loading: boolean }) {
+  if (loading) return <div className="text-xs text-gray-500">Loading people catalog…</div>;
+  const byDept = DEPARTMENTS.map((dept) => ({ dept, rows: titles.filter((t) => t.department === dept) })).filter((g) => g.rows.length > 0);
+  return (
+    <section className="space-y-2" aria-label="People" data-testid="perfume-catalog-group-people">
+      <div className="text-page-title">People</div>
+      <div className="text-xs text-[#64748B]">Job titles on file and departments at your contacts. The number is how many people carry each; click to see them in the contacts list.</div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {byDept.map(({ dept, rows }) => (
+          <section key={dept} className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={dept} data-testid={`perfume-catalog-titles-${dept}`}>
+            <div className="text-card-title">{dept}</div>
+            <ul className="max-h-[260px] divide-y divide-[#EEF2F6] overflow-y-auto">
+              {rows.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-2 py-1 text-xs">
+                  <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{t.name}</span>
+                  <a href={`/perfume?tab=contacts&title_ids[]=${encodeURIComponent(t.id)}`} className="tabular-nums text-[#14314F] underline" title="Contacts with this title">{t.people.toLocaleString()}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {divisions.length > 0 ? (
+          <section className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label="Divisions" data-testid="perfume-catalog-divisions">
+            <div className="text-card-title">Divisions</div>
+            <ul className="max-h-[260px] divide-y divide-[#EEF2F6] overflow-y-auto">
+              {divisions.map((d) => (
+                <li key={d.division} className="flex items-center justify-between gap-2 py-1 text-xs">
+                  <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{d.division}</span>
+                  <a href={`/perfume?tab=contacts&divisions[]=${encodeURIComponent(d.division)}`} className="tabular-nums text-[#14314F] underline" title="Contacts in this division">{d.people.toLocaleString()}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

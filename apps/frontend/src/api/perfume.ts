@@ -401,7 +401,7 @@ export type PerfumeContactFacet = "country" | "state" | "city" | "category" | "r
 export type PerfumeContactList = { counts: PerfumeContactCounts; in_view?: { all: number; vendor: number; customer: number; both: number; none: number }; total: number; limit: number; offset: number; rows: PerfumeContactRow[];
   facets?: Record<PerfumeContactFacet, Array<{ value: string; count: number }>> };
 /** Several values per filter box ("|"-separated on the wire — a city name can hold a comma). */
-export type PerfumeContactPicks = Partial<Record<"countries" | "states" | "cities" | "categories" | "sources" | "hows" | "regions" | "ctypes" | "vtypes" | "segments" | "statuses" | "shows" | "reach" | "kinds" | "relationships" | "industries" | "tags", string[]>>;
+export type PerfumeContactPicks = Partial<Record<"countries" | "states" | "cities" | "categories" | "sources" | "hows" | "regions" | "ctypes" | "vtypes" | "segments" | "statuses" | "shows" | "reach" | "kinds" | "relationships" | "industries" | "tags" | "title_ids" | "divisions", string[]>>;
 export function listPerfumeContacts(q: { role?: PerfumeContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: "mine" | "research" | "phone" | "email" | "leaked"; q?: string; source?: string; limit?: number; offset?: number } & PerfumeContactPicks) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) {

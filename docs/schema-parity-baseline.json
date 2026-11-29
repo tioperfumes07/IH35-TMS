@@ -10587,6 +10587,35 @@
       "updated_at",
       "value"
     ],
+    "perfume.company_documents": [
+      "company_id",
+      "created_at",
+      "created_by",
+      "file_id",
+      "id",
+      "label",
+      "void_reason",
+      "voided_at",
+      "voided_by"
+    ],
+    "perfume.company_tasks": [
+      "assigned_to",
+      "company_id",
+      "created_at",
+      "created_by",
+      "done_at",
+      "done_by",
+      "due_on",
+      "id",
+      "note",
+      "person_id",
+      "title",
+      "updated_at",
+      "updated_by",
+      "void_reason",
+      "voided_at",
+      "voided_by"
+    ],
     "perfume.contact_companies": [
       "address",
       "approved_at",
@@ -10669,6 +10698,7 @@
       "company_id",
       "created_at",
       "created_by",
+      "division",
       "email",
       "email_count",
       "first_contact_on",
@@ -10685,6 +10715,7 @@
       "role",
       "sent_lists",
       "title",
+      "title_id",
       "updated_at"
     ],
     "perfume.contact_segments": [
@@ -10836,6 +10867,43 @@
       "unit_cost_cents",
       "vendor_id"
     ],
+    "perfume.inventory_snapshot_lines": [
+      "aged_0_30_cents",
+      "aged_0_30_qty",
+      "aged_120_cents",
+      "aged_120_qty",
+      "aged_31_60_cents",
+      "aged_31_60_qty",
+      "aged_61_90_cents",
+      "aged_61_90_qty",
+      "aged_91_120_cents",
+      "aged_91_120_qty",
+      "avg_cost_cents",
+      "created_at",
+      "id",
+      "item_group",
+      "item_id",
+      "item_number",
+      "product_name",
+      "qty",
+      "report_site",
+      "site",
+      "snapshot_id",
+      "value_cents"
+    ],
+    "perfume.inventory_snapshots": [
+      "as_of",
+      "id",
+      "imported_at",
+      "imported_by",
+      "is_current",
+      "label",
+      "sales_from",
+      "sales_to",
+      "source_file",
+      "void_reason",
+      "voided_at"
+    ],
     "perfume.item_aliases": [
       "confirmed_at",
       "confirmed_by",
@@ -10883,6 +10951,21 @@
       "family_id",
       "id",
       "kind"
+    ],
+    "perfume.item_sales_periods": [
+      "cost_cents",
+      "created_at",
+      "id",
+      "item_group",
+      "item_id",
+      "item_number",
+      "order_lines",
+      "period_from",
+      "period_to",
+      "qty_sold",
+      "sales_cents",
+      "site",
+      "snapshot_id"
     ],
     "perfume.item_stock": [
       "avg_cost_cents",
@@ -11063,6 +11146,16 @@
       "note",
       "qty",
       "updated_at"
+    ],
+    "perfume.person_titles": [
+      "aliases",
+      "archived_at",
+      "created_at",
+      "created_by",
+      "department",
+      "id",
+      "name",
+      "sort_order"
     ],
     "perfume.phone_contacts": [
       "archive_reason",
@@ -13306,6 +13399,21 @@
       "state",
       "unit_id",
       "updated_at"
+    ],
+    "scentsx.aml_declarations": [
+      "contact_company_id",
+      "created_at",
+      "created_by_user_id",
+      "expires_on",
+      "file_id",
+      "id",
+      "operating_company_id",
+      "perfume_vendor_id",
+      "signed_by_name",
+      "signed_by_title",
+      "signed_on",
+      "voided_at",
+      "voided_reason"
     ],
     "scentsx.cash_payers": [
       "address_line",

@@ -28,6 +28,11 @@ Standard: every record shows clickable links to every record it came from AND ev
 | Campaign → companies | BOTH WAYS | `campaignCompanies()` `campaigns.service.ts:422`; `GET /campaigns/:id/companies` |
 | Company → phone contacts assigned | **FIXED** | Route `GET /companies/:id/phone-contacts` in `profiles.routes.ts:280`; PhoneContactsSection added to Emails & contacts tab in `PerfumeCompanyProfile.tsx` |
 | Lead → approved company (history) | BOTH WAYS | lead and approved company = same record (contact_companies); History tab shows lead_events for both states |
+| Person title → contacts using it (count + click) | **FIXED** | Person Titles section in `PerfumeCatalogsPanel.tsx`; count → `/perfume?tab=contacts&title_ids[]=<id>`; backend WHERE clause in `contacts.service.ts` |
+| Division → contacts in it (count + click) | **FIXED** | Divisions section in `PerfumeCatalogsPanel.tsx`; count → `/perfume?tab=contacts&divisions[]=<division>`; backend EXISTS clause added |
+| Contact people → title (back link) | **FIXED** | Title column in company profile people table links to contacts filtered by that title_id |
+| Contact people → division (back link) | **FIXED** | Division column added to company profile people table; links to contacts filtered by that division |
+| Trader → lists sent (sent_lists flag) | **FIXED** | `sent_lists` column added to company profile people table with ✓ indicator |
 | Catalog value → contacts using it (count + click) | **FIXED** | Count was plain span; now a `Link` to `/perfume?tab=contacts&ctypes[]=X` etc. for contact-scoped kinds; contacts panel now reads URL params to pre-seed picks (`PerfumeContactsPanel.tsx:106`) |
 | Catalog value → items using it | BOTH WAYS (items only) | Count shown for item_category/product_type/gender kinds; item drill-through is CC-2 scope |
 | Trader ↔ price lists sent | BOTH WAYS | Vendor profile → price lists panel; price list → vendor company |
