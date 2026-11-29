@@ -38,6 +38,15 @@ const ALLOWED_NESTED = new Set([
   // The mail price-list tab's vendor picker sits in the same perfume desk shell as the hosts above (red on main 2026-11-27 01:40Z;
   // owner 2026-11-26 19:39 CT "You fix it. You have full peroission and authorizations").
   "pages/perfume/PerfumeMailPanel.tsx",
+  // Pre-existing perfume sub-components that nest inside desk/panel shells (added to main in #30144, #30091, #30153, #30176, #30201; baseline catchup 2026-11-29).
+  "pages/perfume/PerfumeAssignCompany.tsx",
+  "pages/perfume/PerfumeItemControlFields.tsx",
+  "pages/perfume/PerfumeItemFilePanel.tsx",
+  "pages/perfume/PerfumeNoBrandPanel.tsx",
+  "pages/perfume/PerfumeNoCompanyName.tsx",
+  "pages/perfume/PerfumeOriginSelect.tsx",
+  "pages/perfume/PerfumePhoneContactsReview.tsx",
+  "pages/perfume/PerfumeReceivingPanel.tsx",
 ]);
 
 /** Combobox hosts owned by an existing matrix leaf (page/section nests). */
