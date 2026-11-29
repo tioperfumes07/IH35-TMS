@@ -924,6 +924,12 @@ export type PerfumeCompanyDoc = { id: string; source: string; label: string; ori
 export const getPerfumeCompanyDocs = (companyId: string) => apiRequest<PerfumeCompanyDoc[]>(`/api/v1/perfume/companies/${companyId}/docs`);
 export const linkPerfumeCompanyDoc = (companyId: string, file_id: string, label?: string | null) =>
   apiRequest<{ id: string }>(`/api/v1/perfume/companies/${companyId}/docs`, { method: "POST", body: { file_id, label: label ?? null } });
+/* ------------------------------------------------------------------ L.59 reverse-route: campaigns a company was sent */
+export type PerfumeCompanyCampaign = { campaign_id: string; campaign_name: string; sent_at: string };
+export const getPerfumeCompanyCampaigns = (companyId: string) => apiRequest<PerfumeCompanyCampaign[]>(`/api/v1/perfume/companies/${companyId}/campaigns`);
+/* ------------------------------------------------------------------ L.59 reverse-route: phone contacts assigned to a company */
+export type PerfumeCompanyPhoneContact = { id: string; name: string | null; phones: string[]; emails: string[]; section: string | null; assigned_at: string | null };
+export const getPerfumeCompanyPhoneContacts = (companyId: string) => apiRequest<{ rows: PerfumeCompanyPhoneContact[] }>(`/api/v1/perfume/companies/${companyId}/phone-contacts`);
 /* ------------------------------------------------------------------ lead history + reverse links (fully-wired items f + g, owner 2026-11-26 18:13 CT) */
 export type PerfumeLeadEvent = { id: string; entity: string; entity_id: string; action: string; detail: Record<string, unknown>; upload_id: string | null; created_at: string; by_name: string | null };
 export const perfumeContactHistory = (id: string) => apiRequest<{ events: PerfumeLeadEvent[] }>(`/api/v1/perfume/contacts/${encodeURIComponent(id)}/history`);
