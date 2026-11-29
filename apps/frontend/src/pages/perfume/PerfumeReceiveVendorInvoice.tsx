@@ -8,6 +8,8 @@ import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Combobox } from "../../components/Combobox";
+import { DatePicker } from "../../components/forms/DatePicker";
+import { ParityTable } from "../../components/parity/ParityTable";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { listPerfumeVendors, searchPerfumeItems, type PerfumeItemHit } from "../../api/perfume";
@@ -89,14 +91,14 @@ export function PerfumeReceiveVendorInvoice() {
         <label className="col-span-6 block md:col-span-2">Invoice no. *
           <input className={`${ctl} mt-0.5 w-full`} value={invNo} maxLength={80} onChange={(e) => setInvNo(e.target.value)} data-testid="rvi-invno" /></label>
         <label className="col-span-6 block md:col-span-2">Invoice date *
-          <input type="date" className={`${ctl} mt-0.5 w-full`} value={invDate} onChange={(e) => setInvDate(e.target.value)} data-testid="rvi-date" /></label>
+          <DatePicker className="mt-0.5 w-full" aria-label="Invoice date" value={invDate} onChange={setInvDate} data-testid="rvi-date" /></label>
         <label className="col-span-6 block md:col-span-2">Due date
-          <input type="date" className={`${ctl} mt-0.5 w-full`} value={dueDate} onChange={(e) => setDueDate(e.target.value)} data-testid="rvi-due" /></label>
+          <DatePicker className="mt-0.5 w-full" aria-label="Due date" value={dueDate} onChange={setDueDate} data-testid="rvi-due" /></label>
         <label className="col-span-6 block md:col-span-2">Arrives at *
           <span className="mt-0.5 block"><SitePicker value={site} onChange={setSite} label="Arrives at site" testId="rvi-site" /></span></label>
       </div>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-[1fr_260px]">
-        <div className="min-w-0 rounded-[3px] border border-[#D8E0E8]">
+        <div className="min-w-0 border-t border-[#D8E0E8]">
           <div className="flex flex-wrap items-center gap-2 border-b border-[#D8E0E8] bg-[var(--surface-unselected)] p-2">
             <label htmlFor="rvi-code" className="font-semibold">Item code / UPC</label>
             <input id="rvi-code" ref={codeRef} className={`${ctl} min-w-0 flex-1`} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Type or scan, then Enter"
@@ -112,29 +114,26 @@ export function PerfumeReceiveVendorInvoice() {
               ))}
             </div>
           ) : null}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-xs" data-testid="rvi-grid">
-              <thead><tr className="border-b border-[#D8E0E8] text-left text-[#475569]">
-                <th className="px-2 py-1">Item code</th><th className="px-2 py-1">Description</th><th className="w-[90px] px-2 py-1 text-right">Quantity</th>
-                <th className="w-[110px] px-2 py-1 text-right">Rec. cost</th><th className="w-[110px] px-2 py-1 text-right">Line total</th><th className="w-[40px]" />
-              </tr></thead>
-              <tbody>
-                {rows.length ? rows.map((r, i) => (
-                  <tr key={r.key} className="border-b border-[#EEF2F6]">
-                    <td className="px-2 py-1 font-mono">{r.code}</td>
-                    <td className="px-2 py-1">{r.description}</td>
-                    <td className="px-2 py-1"><input className={`${ctl} w-full text-right`} inputMode="numeric" value={r.qty} aria-label={`Quantity line ${i + 1}`} onChange={(e) => set(i, "qty", e.target.value)} data-testid={`rvi-qty-${i}`} /></td>
-                    <td className="px-2 py-1"><input className={`${ctl} w-full text-right`} inputMode="decimal" value={r.cost} placeholder="0.00" aria-label={`Rec. cost line ${i + 1}`} onChange={(e) => set(i, "cost", e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); codeRef.current?.focus(); } }} data-testid={`rvi-cost-${i}`} /></td>
-                    <td className="px-2 py-1 text-right tabular-nums">{money(lineTotal(r))}</td>
-                    <td className="px-1 py-1"><button type="button" className="text-[#9B2C2C] underline" aria-label={`Remove line ${i + 1}`} onClick={() => setRows((p) => p.filter((_, j) => j !== i))}>×</button></td>
-                  </tr>
-                )) : <tr><td colSpan={6} className="px-2 py-6 text-center text-[#64748B]">Type or scan the first item code from the vendor's invoice.</td></tr>}
-              </tbody>
-            </table>
+          <div data-testid="rvi-grid">
+            <ParityTable<Row & { i: number }> selectable rows={rows.map((r, i) => ({ ...r, i }))} rowKey={(r) => r.key} storageKey="perfume-rvi-grid-v1"
+              emptyText="Type or scan the first item code from the vendor's invoice."
+              columns={[
+                { key: "code", label: "Item code", className: "text-left", cellClass: "text-left font-mono", render: (r) => r.code },
+                { key: "description", label: "Description", className: "text-left", cellClass: "text-left", render: (r) => r.description },
+                { key: "qty", label: "Quantity", kind: "number", cellClass: "text-right", render: (r) => (
+                  <input className={`${ctl} w-[90px] text-right`} inputMode="numeric" value={r.qty} aria-label={`Quantity line ${r.i + 1}`} onClick={(e) => e.stopPropagation()} onChange={(e) => set(r.i, "qty", e.target.value)} data-testid={`rvi-qty-${r.i}`} />
+                ) },
+                { key: "cost", label: "Rec. cost", kind: "number", cellClass: "text-right", render: (r) => (
+                  <input className={`${ctl} w-[110px] text-right`} inputMode="decimal" value={r.cost} placeholder="0.00" aria-label={`Rec. cost line ${r.i + 1}`} onClick={(e) => e.stopPropagation()} onChange={(e) => set(r.i, "cost", e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); codeRef.current?.focus(); } }} data-testid={`rvi-cost-${r.i}`} />
+                ) },
+                { key: "total", label: "Line total", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(lineTotal(r)) },
+                { key: "remove", label: "", render: (r) => <button type="button" className="text-[#9B2C2C] underline" aria-label={`Remove line ${r.i + 1}`} onClick={(e) => { e.stopPropagation(); setRows((p) => p.filter((_, j) => j !== r.i)); }}>×</button> },
+              ]}
+            />
           </div>
         </div>
-        <div className="space-y-2 rounded-[3px] border border-[#D8E0E8] p-2" data-testid="rvi-money">
+        <div className="space-y-2 border-t border-[#D8E0E8] p-2 lg:border-l lg:border-t-0" data-testid="rvi-money">
           <div className="text-page-title text-center font-bold tabular-nums text-[#14314F]" data-testid="rvi-total">{money(total)}</div>
           <div className="flex justify-between"><span>Items ({rows.reduce((s, r) => s + (Number(r.qty) || 0), 0)} units)</span><span className="tabular-nums">{money(items)}</span></div>
           <label className="flex items-center justify-between gap-2">Freight-in
