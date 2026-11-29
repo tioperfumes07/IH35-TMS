@@ -69,3 +69,13 @@ stated, nothing built on a guess) · SUPERSEDED = replaced by a later ask or bui
 
 Every home: KPI strip (clickable to the tab it counts), 1–2 charts, one table, live counts only — same pattern as PerfumeLeadsHome.tsx /
 PerfumeInventoryHome.tsx; first tab of the module so the sidebar opens on it. Fast-merge law. No new guards.
+
+## E. Added by P1 23:05 CT — the 22:15 CT asks (HKG files + Ricardo's rule)
+
+| # | Ask | Status |
+|---|---|---|
+| E1 | Ricardo (HKG): no HK item number, no HKG reference, no HKG email in anything sent to a customer | DONE #30183 (Send list HK code column removed; outbound mail refused on any HKG reference; campaigns skip @hkgdutyfree.com) |
+| E2 | Inventory aging 11-17 (all groups) + Invoiced Sales Order Lines: stores vs wholesale 008 margin | DONE #30189 + live snapshot d2895498 — $12,047,525.86 / 22,189 lines; sales net $1,445,100.95, cost $1,048,467.13; fragrance wholesale 22.0% vs stores 38.1% |
+| E3 | Liquor and tobacco November 2026 list (111 rows) | OWNER — where it goes (asked 23:05 CT) |
+| E4 | Rule 70 ("create no tests") — P1 had added tests after 21:41 | DONE #30186 removed them |
+| E5 | Main red: verify-orphan-fk-inventory (customer_refunds / vendor_refunds display_id, vendor_refunds.vendor_id) from #30052 / #30056 | LEAD (money lane) — posted on the board 22:55 CT |
