@@ -19,7 +19,7 @@ import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js
 import { createLink } from "./links.service.js";
 import { loadSanctionsList, screenParty } from "./sanctions.service.js";
 import { fixtureFetcher } from "./__fixtures__/ofac-fixture.js";
-import { receivePurchase } from "../perfume/purchases.service.js";
+import { receivePurchase, returnToVendor } from "../perfume/purchases.service.js";
 import { postPendingStockMoves } from "./stock-move-poster.service.js";
 import { billPurchaseOrder } from "./purchase-bill.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
@@ -218,6 +218,87 @@ describeIntegration("Purchase chain wiring — 4 equalities (real Postgres, roll
 
     // Bill JE is linked — journal_entry_id is non-null (returned by billPurchaseOrder).
     expect(billResult.journal_entry_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("partial receipt: 5 of 10 first, then remaining 5, PO becomes received", async () => {
+    const invNum = await roleNum("inventory_asset");
+    const grniNum = await roleNum("goods_received_not_billed");
+    const invBefore = await glNet(invNum);
+    const grniBefore = await glNet(grniNum);
+    const PARTIAL_COST = 500; // $5.00/unit
+
+    const pKey = `partial-${Date.now()}`;
+    const pItemId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ($1, 'Chain Brand', 'Partial EDP', 'Partial EDP 50ml', $2, $3) RETURNING id::text`,
+      [`PC-${Date.now()}`, pKey, `${pKey}-loose`])).rows[0]!.id;
+    const pPoId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_orders (vendor_id, location_code) VALUES ($1::uuid, $2) RETURNING id::text`,
+      [perfumeVendorId, LOC_A])).rows[0]!.id;
+    const pLineId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents) VALUES ($1::uuid, 1, $2::uuid, 'Partial EDP 50ml', 10, $3) RETURNING id::text`,
+      [pPoId, pItemId, PARTIAL_COST])).rows[0]!.id;
+
+    // First receive: 5 of 10.
+    await receivePurchase(db as never, u, pPoId, { lines: [{ line_id: pLineId, qty: 5 }] });
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+
+    const oh5 = (await db.query<{ qty: number }>(`SELECT qty FROM perfume.item_stock WHERE item_id = $1::uuid AND location_code = $2`, [pItemId, LOC_A])).rows[0]?.qty ?? 0;
+    expect(oh5).toBe(5);
+    expect(await glNet(invNum) - invBefore).toBe(5 * PARTIAL_COST);
+    expect(grniBefore - await glNet(grniNum)).toBe(5 * PARTIAL_COST); // GRNI is credit-normal
+
+    const statusAfter5 = (await db.query<{ status: string }>(`SELECT status FROM perfume.purchase_orders WHERE id = $1::uuid`, [pPoId])).rows[0]!.status;
+    expect(statusAfter5).toBe("open");
+
+    // Second receive: remaining 5.
+    await receivePurchase(db as never, u, pPoId, { lines: [{ line_id: pLineId, qty: 5 }] });
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+
+    const oh10 = (await db.query<{ qty: number }>(`SELECT qty FROM perfume.item_stock WHERE item_id = $1::uuid AND location_code = $2`, [pItemId, LOC_A])).rows[0]?.qty ?? 0;
+    expect(oh10).toBe(10);
+    expect(await glNet(invNum) - invBefore).toBe(10 * PARTIAL_COST);
+    expect(grniBefore - await glNet(grniNum)).toBe(10 * PARTIAL_COST);
+
+    const statusAfter10 = (await db.query<{ status: string }>(`SELECT status FROM perfume.purchase_orders WHERE id = $1::uuid`, [pPoId])).rows[0]!.status;
+    expect(statusAfter10).toBe("received");
+  });
+
+  it("receipt reverse: receive all, returnToVendor all, GL inventory and GRNI both return to pre-receipt levels", async () => {
+    const invNum = await roleNum("inventory_asset");
+    const grniNum = await roleNum("goods_received_not_billed");
+    const REV_COST = 800; // $8.00/unit
+
+    const rKey = `reverse-${Date.now()}`;
+    const rItemId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ($1, 'Chain Brand', 'Reverse EDP', 'Reverse EDP 50ml', $2, $3) RETURNING id::text`,
+      [`RV-${Date.now()}`, rKey, `${rKey}-loose`])).rows[0]!.id;
+    const rPoId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_orders (vendor_id, location_code) VALUES ($1::uuid, $2) RETURNING id::text`,
+      [perfumeVendorId, LOC_A])).rows[0]!.id;
+    const rLineId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents) VALUES ($1::uuid, 1, $2::uuid, 'Reverse EDP 50ml', 6, $3) RETURNING id::text`,
+      [rPoId, rItemId, REV_COST])).rows[0]!.id;
+
+    const invBaseline = await glNet(invNum);
+    const grniBaseline = await glNet(grniNum);
+
+    // Receive all 6.
+    await receivePurchase(db as never, u, rPoId, {});
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+
+    expect(await glNet(invNum) - invBaseline).toBe(6 * REV_COST); // Dr inventory_asset
+    expect(grniBaseline - await glNet(grniNum)).toBe(6 * REV_COST); // Cr GRNI
+
+    // Return all 6 — reversing move.
+    await returnToVendor(db as never, u, rLineId, 6);
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+
+    // After return, GL nets back to baseline.
+    expect(await glNet(invNum)).toBe(invBaseline);
+    expect(await glNet(grniNum)).toBe(grniBaseline);
+
+    const oh = (await db.query<{ qty: number }>(`SELECT coalesce(qty, 0) AS qty FROM perfume.item_stock WHERE item_id = $1::uuid AND location_code = $2`, [rItemId, LOC_A])).rows[0]?.qty ?? 0;
+    expect(oh).toBe(0);
   });
 
   it("purchase chain back-links: every hop in the chain is non-null", async () => {
