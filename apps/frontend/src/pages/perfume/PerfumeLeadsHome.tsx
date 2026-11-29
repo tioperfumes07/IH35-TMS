@@ -8,11 +8,41 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
 import { ParityTable } from "../../components/parity/ParityTable";
-import { getPerfumeLeadsHome } from "../../api/perfume";
+import { getPerfumeLeadsHome, getPerfumeMyTasks, type PerfumeMyTask } from "../../api/perfume";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
 const NAVY = "#1B2333";
 const GREEN = "#16A34A";
+/** CC3 L.58.5: my open follow-ups across every company (todayCT = Laredo date). */
+function MyTasksCard() {
+  const tasks = useQuery({ queryKey: ["perfume-my-tasks"], queryFn: getPerfumeMyTasks });
+  const all = tasks.data ?? [];
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const overdue = all.filter((t) => t.due_on && t.due_on < today).length;
+  const dueToday = all.filter((t) => t.due_on === today).length;
+  const reason = "Count of my open tasks — each task is on its company's Tasks tab";
+  return (
+    <section className="space-y-2" data-testid="perfume-my-tasks" aria-label="My tasks">
+      <div className="text-card-title">My tasks</div>
+      <div className="grid grid-cols-3 gap-[10px]">
+        <KpiCard label="Open" number={n(all.length)} disabled disabledReason={reason} />
+        <KpiCard label="Due today" number={n(dueToday)} disabled disabledReason={reason} />
+        <KpiCard label="Overdue" number={n(overdue)} disabled disabledReason={reason} />
+      </div>
+      {tasks.isError ? <ListErrorState title="Couldn't load my tasks" status={0} message={(tasks.error as Error)?.message} onRetry={() => void tasks.refetch()} /> : (
+        <ParityTable<PerfumeMyTask> selectable
+          rows={all} rowKey={(t) => t.id} loading={tasks.isLoading} storageKey="perfume-my-tasks-v1" exportFilename="My tasks" exportExcel
+          emptyText="No open tasks assigned to you."
+          columns={[
+            { className: "text-left", cellClass: "text-left font-semibold", key: "title", label: "Task", sortable: true, render: (t) => t.title, exportValue: (t) => t.title },
+            { className: "text-left", cellClass: "text-left", key: "company_name", label: "Company", sortable: true, render: (t) => t.company_name, exportValue: (t) => t.company_name },
+            { key: "due_on", label: "Due", sortable: true, cellClass: "text-right tabular-nums", render: (t) => (t.due_on ? `${t.due_on.slice(5, 7)}/${t.due_on.slice(8, 10)}/${t.due_on.slice(0, 4)}${t.due_on < today ? " · overdue" : ""}` : "—"), exportValue: (t) => t.due_on ?? "" },
+          ]}
+        />
+      )}
+    </section>
+  );
+}
 
 export function PerfumeLeadsHome() {
   const q = useQuery({ queryKey: ["perfume", "leads-home"], queryFn: getPerfumeLeadsHome });
@@ -83,6 +113,7 @@ export function PerfumeLeadsHome() {
           { key: "approved", label: "Approved", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => n(r.approved) },
         ]}
       />
+      <MyTasksCard />
       <div className="text-xs text-[#64748B]">{`${n(k?.phone_total)} phone contacts on file · ${n(k?.phone_unassigned_with_email)} not assigned carry an email · ${n(k?.people)} people on file`}</div>
     </div>
   );

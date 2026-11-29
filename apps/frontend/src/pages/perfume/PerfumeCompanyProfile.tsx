@@ -13,6 +13,8 @@
  * Read from the one company record (GET /api/v1/perfume/contacts/:id); edits go through PerfumeCompanyEdit (the one writer).
  */
 import { PerfumeCompanyBrandsTab } from "./PerfumeCompanyBrandsTab";
+import { PerfumeCompanyTasksTab } from "./PerfumeCompanyTasksTab";
+import { PerfumeCompanyDocsTab } from "./PerfumeCompanyDocsTab";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -57,7 +59,7 @@ export function companyEmails(people: Person[]): EmailRow[] {
   return out;
 }
 
-type Tab = "txns" | "brands" | "statement" | "details" | "emails" | "account" | "compliance" | "notes" | "history";
+type Tab = "txns" | "brands" | "statement" | "details" | "emails" | "account" | "compliance" | "tasks" | "documents" | "notes" | "history";
 const money = (c: number | null | undefined) => (c == null ? DASH : (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }));
 
 export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; onClose: () => void; backLabel: string }) {
@@ -149,6 +151,8 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
         {tabBtn("emails", `Emails & contacts (${emails.length})`)}
         {tabBtn("account", "Account & credit")}
         {tabBtn("compliance", "Compliance")}
+        {tabBtn("tasks", "Tasks")}
+        {tabBtn("documents", "Documents")}
         {tabBtn("notes", "Notes")}
         {tabBtn("history", "History")}
       </nav>
@@ -246,6 +250,8 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
       {tab === "statement" ? <PerfumeCompanyCenter companyId={id} view="statement" /> : null}
       {tab === "notes" ? <PerfumeCompanyCenter companyId={id} view="notes" /> : null}
       {tab === "compliance" ? <ComplianceTab contactId={id} role={role} name={String(co?.name ?? "")} /> : null}
+      {tab === "tasks" ? <PerfumeCompanyTasksTab companyId={id} /> : null}
+      {tab === "documents" ? <PerfumeCompanyDocsTab companyId={id} /> : null}
       {tab === "history" ? <div className="space-y-3"><Origins rows={p.data?.origins ?? []} loading={p.isLoading} /><History id={id} /></div> : null}
     </div>
   );

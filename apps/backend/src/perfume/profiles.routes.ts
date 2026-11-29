@@ -3,6 +3,8 @@
  */
 import { companyBrands } from "./company-brands.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
+import { completeTask, createTask, createTaskSchema, listCompanyTasks, myOpenTasks, reopenTask, voidTask, voidTaskSchema } from "./company-tasks.service.js";
+import { linkCompanyDocument, listCompanyDocs } from "./company-docs.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { leadsHome } from "./leads-home.service.js";
 import { deskHome } from "./desk-home.service.js";
@@ -260,5 +262,52 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => companyBrands(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+
+  // L.58.5 — CRM tasks per company.
+  app.get("/api/v1/perfume/companies/:id/tasks", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => listCompanyTasks(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/perfume/companies/:id/tasks", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = createTaskSchema.safeParse(req.body); if (!b.success) return reply.code(400).send({ error: "invalid_body", issues: b.error.issues });
+    try { return await withCurrentUser(uid, (c) => createTask(c, uid, id.data, b.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/perfume/tasks/:id/complete", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => completeTask(c, uid, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/perfume/tasks/:id/reopen", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => reopenTask(c, uid, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/perfume/tasks/:id/void", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = voidTaskSchema.safeParse(req.body); if (!b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, (c) => voidTask(c, uid, id.data, b.data.void_reason)); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/perfume/tasks/mine", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, (c) => myOpenTasks(c, uid)); } catch (e) { return fail(reply, e); }
+  });
+
+  // L.58.6 — Document aggregation per company.
+  app.get("/api/v1/perfume/companies/:id/docs", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => listCompanyDocs(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/perfume/companies/:id/docs", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = z.object({ file_id: z.string().uuid(), label: z.string().max(200).nullable().optional() }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, (c) => linkCompanyDocument(c, uid, id.data, b.data.file_id, b.data.label ?? null)); } catch (e) { return fail(reply, e); }
   });
 }

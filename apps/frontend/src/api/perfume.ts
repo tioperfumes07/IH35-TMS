@@ -909,6 +909,21 @@ export const savePerfumeCompanyNotes = (companyId: string, notes: string | null)
 export const getPerfumeCompanyActivity = (companyId: string) => apiRequest<PerfumeCompanyActivity>(`/api/v1/perfume/contacts/${companyId}/activity`);
 export type PerfumeCompanyBrandRow = { brand: string; vendor_lines: number; customer_units: number; customer_last_bought: string | null; open_trades: number };
 export const getPerfumeCompanyBrands = (companyId: string) => apiRequest<{ brands: PerfumeCompanyBrandRow[] }>(`/api/v1/perfume/companies/${companyId}/brands`);
+/* ------------------------------------------------------------------ L.58.5 tasks */
+export type PerfumeCompanyTask = { id: string; company_id: string; person_id: string | null; title: string; due_on: string | null; done_at: string | null; assigned_to: string | null; note: string | null; created_at: string };
+export type PerfumeMyTask = PerfumeCompanyTask & { company_name: string };
+export const getPerfumeCompanyTasks = (companyId: string) => apiRequest<PerfumeCompanyTask[]>(`/api/v1/perfume/companies/${companyId}/tasks`);
+export const createPerfumeTask = (companyId: string, body: { title: string; due_on?: string | null; person_id?: string | null; assigned_to?: string | null; note?: string | null }) =>
+  apiRequest<{ id: string }>(`/api/v1/perfume/companies/${companyId}/tasks`, { method: "POST", body });
+export const completePerfumeTask = (taskId: string) => apiRequest<{ updated: number }>(`/api/v1/perfume/tasks/${taskId}/complete`, { method: "POST", body: {} });
+export const reopenPerfumeTask = (taskId: string) => apiRequest<{ updated: number }>(`/api/v1/perfume/tasks/${taskId}/reopen`, { method: "POST", body: {} });
+export const voidPerfumeTask = (taskId: string, void_reason: string) => apiRequest<{ updated: number }>(`/api/v1/perfume/tasks/${taskId}/void`, { method: "POST", body: { void_reason } });
+export const getPerfumeMyTasks = () => apiRequest<PerfumeMyTask[]>(`/api/v1/perfume/tasks/mine`);
+/* ------------------------------------------------------------------ L.58.6 company documents */
+export type PerfumeCompanyDoc = { id: string; source: string; label: string; original_filename: string; mime_type: string; size_bytes: number; created_at: string };
+export const getPerfumeCompanyDocs = (companyId: string) => apiRequest<PerfumeCompanyDoc[]>(`/api/v1/perfume/companies/${companyId}/docs`);
+export const linkPerfumeCompanyDoc = (companyId: string, file_id: string, label?: string | null) =>
+  apiRequest<{ id: string }>(`/api/v1/perfume/companies/${companyId}/docs`, { method: "POST", body: { file_id, label: label ?? null } });
 /* ------------------------------------------------------------------ lead history + reverse links (fully-wired items f + g, owner 2026-11-26 18:13 CT) */
 export type PerfumeLeadEvent = { id: string; entity: string; entity_id: string; action: string; detail: Record<string, unknown>; upload_id: string | null; created_at: string; by_name: string | null };
 export const perfumeContactHistory = (id: string) => apiRequest<{ events: PerfumeLeadEvent[] }>(`/api/v1/perfume/contacts/${encodeURIComponent(id)}/history`);
