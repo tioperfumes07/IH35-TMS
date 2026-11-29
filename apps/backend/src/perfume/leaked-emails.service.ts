@@ -30,7 +30,7 @@ const SOURCE_OF = `CASE WHEN o.source_kind IN ('Leaked email', 'Shared list (Kum
        WHEN o.source_kind IS NOT NULL THEN 'Research' END`;
 
 export type ContactViewRow = {
-  kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null;
+  kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null; company_domain: string | null;
   role: string | null; status: LeakedStatus; sources: string[]; lists: string | null; senders: string | null; first_leak_on: string | null;
 };
 
@@ -38,7 +38,7 @@ export type ContactViewRow = {
  *  where it came from and where it sits now, so he can sort A–Z and assign from one place. `leaked` keeps only leaked / shared lists. */
 export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "leaked") {
   const people = (await c.query<ContactViewRow>(
-    `SELECT 'person' AS kind, p.id::text, p.name, p.email, p.phones, co.id::text AS company_id, co.name AS company, co.role,
+    `SELECT 'person' AS kind, p.id::text, p.name, p.email, p.phones, co.id::text AS company_id, co.name AS company, co.domain AS company_domain, co.role,
             CASE WHEN p.archived_at IS NOT NULL OR co.archived_at IS NOT NULL THEN 'removed'
                  WHEN co.name LIKE '%@%' THEN 'pending'
                  WHEN co.approved_at IS NOT NULL THEN 'approved' ELSE 'lead' END AS status,
@@ -53,7 +53,7 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
       GROUP BY p.id, co.id`, [LEAK_KINDS as unknown as string[]])).rows;
   const cards = only === "leaked" ? [] : (await c.query<ContactViewRow>(
     `SELECT 'phone_card' AS kind, pc.id::text, coalesce(nullif(pc.name, ''), pc.company_text) AS name, pc.emails[1] AS email, pc.phones,
-            NULL::text AS company_id, nullif(pc.company_text, '') AS company, NULL::text AS role, 'pending' AS status, ARRAY['Phone'] AS sources,
+            NULL::text AS company_id, nullif(pc.company_text, '') AS company, NULL::text AS company_domain, NULL::text AS role, 'pending' AS status, ARRAY['Phone'] AS sources,
             NULL::text AS lists, NULL::text AS senders, NULL::text AS first_leak_on
        FROM perfume.phone_contacts pc WHERE pc.archived_at IS NULL AND pc.assigned_person_id IS NULL`)).rows;
   const rows = [...people, ...cards].sort((a, b) => (a.name ?? a.email ?? "").localeCompare(b.name ?? b.email ?? "", "en", { sensitivity: "base" }));

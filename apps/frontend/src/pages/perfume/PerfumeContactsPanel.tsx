@@ -78,6 +78,14 @@ function RoleBadge({ role }: { role: PerfumeContactRole | null }) {
 export type LeadSection = "phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails";
 /** Owner 2026-11-28 21:35 CT: Leads has its own top tabs (Leads · Cust-Vendor Approval · Leaked Emails · Assign Tel Contact · Assign Email);
  *  each top tab is this list showing ONLY its own sub tabs (`sections`), the one open read from the URL (`sub`, the hover sub tabs). */
+/** The company's domain for the "@ Domain" column: its own domain, else the domain of its main email (lower case, no www). */
+const domainOf = (r: { domain: string | null; main_email?: string | null }) => {
+  const d = (r.domain ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+  if (d) return d;
+  const e = (r.main_email ?? "").trim().toLowerCase();
+  return e.includes("@") ? e.split("@")[1]! : null;
+};
+
 /** "Needs email" = the company has no person with an email: phone only, or nothing (REACH_SQL in contacts.service.ts). */
 const NEEDS_EMAIL_REACH = ["Phone only", "No email or phone"];
 
@@ -399,6 +407,11 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
             { key: "name", label: "Company", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <span className="font-semibold text-[#14314F] underline-offset-2 hover:underline">{r.name}</span>, exportValue: (r) => r.name },
             { key: "main_contact", label: "Contact", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_contact ? <span>{r.main_contact}{r.people > 1 ? <span className="text-[#64748B]">{` +${r.people - 1}`}</span> : null}</span> : DASH), exportValue: (r) => r.main_contact ?? "" },
             { key: "main_email", label: "Email", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_email ? <a className="underline" href={`mailto:${r.main_email}`} onClick={(e) => e.stopPropagation()}>{r.main_email}</a> : <span className="text-[#8A4208]">{tr("perfume.contacts.needs_email", "needs email")}</span>), exportValue: (r) => r.main_email ?? "" },
+            // Owner 2026-11-29 15:56 CT: a domain column ("@…") to sort by company domain and check each email goes to the right company.
+            // The company's own domain, else its main email's domain. On by default; the ⚙ column picker hides it.
+            { key: "domain", label: "@ Domain", sortable: true, className: "text-left", cellClass: "text-left whitespace-nowrap",
+              sortValue: (r) => domainOf(r) ?? "", render: (r) => { const d = domainOf(r); return d ? <span className="font-mono text-[#334155]">{`@${d}`}</span> : <span className="text-[#94A3B8]">—</span>; },
+              exportValue: (r) => domainOf(r) ?? "" },
             { key: "main_phone", label: "Phone", sortable: true, render: (r) => r.main_phone ?? DASH, exportValue: (r) => r.main_phone ?? "" },
             { key: "role", label: "Role", sortable: true, render: (r) => <RoleBadge role={r.role} /> },
             { key: "city", label: "City · state · country", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => [r.city, r.state, r.country].filter(Boolean).join(" · ") || DASH },

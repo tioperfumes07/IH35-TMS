@@ -1398,7 +1398,7 @@ export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: P
 /** Owner 2026-11-28 20:04 / 20:05 CT: one row per contact (person or phone card) — All contacts A–Z, Leaked emails — and assign to a company. */
 export type PerfumeContactViewStatus = "pending" | "lead" | "approved" | "removed";
 export type PerfumeContactViewRow = {
-  kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null;
+  kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null; company_domain: string | null;
   role: string | null; status: PerfumeContactViewStatus; sources: string[]; lists: string | null; senders: string | null; first_leak_on: string | null;
 };
 export const getPerfumeContactsView = (only?: "leaked") =>
