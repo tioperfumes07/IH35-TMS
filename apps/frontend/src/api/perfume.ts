@@ -817,7 +817,8 @@ export type PerfumeContactTrade = { id: string; item: string; brand: string | nu
 export const perfumeContactTrades = (id: string) => apiRequest<{ trades: PerfumeContactTrade[] }>(`/api/v1/perfume/contacts/${encodeURIComponent(id)}/trades`);
 
 /* ------------------------------------------------------------------ Inventory (ScentsX stock ledger, owner 2026-11-26 20:21 CT) */
-export type PerfumeSite = { code: string; name: string; kind: "warehouse" | "store" | "transit" | "consignment" | "quarantine" | null; own: boolean; active: boolean; address: string | null;
+export type PerfumeSiteKind = "warehouse" | "store" | "transit" | "consignment" | "quarantine" | "airport_duty_free" | "border_duty_free";
+export type PerfumeSite = { code: string; name: string; kind: PerfumeSiteKind | null; own: boolean; active: boolean; address: string | null;
   sort_order: number; units: number; items: number; fifo_value_cents: string | number };
 export type PerfumeStockRow = { item_id: string; display_name: string; internal_code: string | null; location_code: string; location_name: string; qty: number;
   avg_cost_cents: number; fifo_value_cents: number; oldest_lot: string | null; min_qty: number | null; max_qty: number | null };
@@ -844,8 +845,28 @@ const qs = (o: Record<string, string | number | boolean | null | undefined>) => 
   const p = Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(v === true ? "1" : String(v))}`);
   return p.length ? `?${p.join("&")}` : "";
 };
+/** Inventory home (owner 2026-11-28 20:53 CT): the HK aging report + item sales as of a date. */
+export type PerfumeAgingBucket = "0_30" | "31_60" | "61_90" | "91_120" | "120";
+export type PerfumeInvHomeRow = { item_number: string; name: string; item_id: string | null; brand: string | null; gender: string | null; product_type: string | null;
+  size_ml: number | null; conc: string | null; upc: string | null; qty: number; value_cents: number; sites: number; sold_qty: number | null; sales_cents: number | null;
+  days_of_supply: number | null } & Record<`aged_${PerfumeAgingBucket}_qty` | `aged_${PerfumeAgingBucket}_cents`, number>;
+export type PerfumeInvHomeTop = { item_number: string; name: string; brand: string | null; qty: number; value_cents: number; aged_120_cents: number; sold_qty: number | null; sales_cents: number | null };
+export type PerfumeInvHome = {
+  snapshot: { id: string; as_of: string; label: string; source_file: string | null; sales_from: string | null; sales_to: string | null; imported_at: string } | null;
+  kpis: { skus: number; units: number; value_cents: number; avg_cost_cents: number | null; aged_120_cents: number; aged_120_pct: number | null; aged_over_90_cents: number;
+    sold_qty: number; sales_cents: number; period_days: number | null; days_of_supply: number | null; sell_through_pct: number | null; no_sale_skus: number;
+    no_sale_value_cents: number; sold_out_skus: number; unlinked_skus: number } | null;
+  aging: Array<{ bucket: PerfumeAgingBucket; qty: number; value_cents: number }>;
+  sites: Array<{ site: string; name: string | null; kind: PerfumeSiteKind | null; skus: number; units: number; value_cents: number; aged_120_cents: number; aged_0_30_cents: number; sold_qty: number; sales_cents: number }>;
+  rows: PerfumeInvHomeRow[]; total: number;
+  top: { aged: PerfumeInvHomeTop[]; sellers: PerfumeInvHomeTop[]; dead: PerfumeInvHomeTop[] };
+  filters: { brands: Array<{ brand: string; n: number }>; product_types: Array<{ product_type: string; n: number }> };
+};
+export type PerfumeInvHomeFilters = { q?: string; sites?: string; bucket?: PerfumeAgingBucket; brand?: string; gender?: "M" | "W" | "U"; product_type?: string;
+  movement?: "selling" | "no_sales" | "aged_no_sales"; sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty"; dir?: "asc" | "desc"; limit?: number; offset?: number };
+export const getPerfumeInventoryHome = (f: PerfumeInvHomeFilters = {}) => apiRequest<PerfumeInvHome>(`/api/v1/perfume/inventory/home${qs(f)}`);
 export const listPerfumeSites = () => apiRequest<{ sites: PerfumeSite[] }>("/api/v1/perfume/inventory/sites");
-export const updatePerfumeSite = (code: string, b: { name?: string; kind?: "warehouse" | "store" | "consignment" | "quarantine" | null; own?: boolean; active?: boolean; address?: string | null }) =>
+export const updatePerfumeSite = (code: string, b: { name?: string; kind?: Exclude<PerfumeSiteKind, "transit"> | null; own?: boolean; active?: boolean; address?: string | null }) =>
   apiRequest<{ ok: true }>(`/api/v1/perfume/inventory/sites/${encodeURIComponent(code)}`, { method: "PATCH", body: b });
 export const listPerfumeStock = (f: { location?: string; q?: string; item_id?: string; low?: boolean } = {}) =>
   apiRequest<{ stock: PerfumeStockRow[] }>(`/api/v1/perfume/inventory/stock${qs(f)}`);

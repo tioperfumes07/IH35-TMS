@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
+import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { addPerfumePerson, listPerfumeCatalogs, movePerfumePerson, removePerfumePerson, updatePerfumeCompanyDetails, updatePerfumePerson,
   type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
@@ -101,6 +102,7 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
   return (
     <Modal open onClose={onClose} title={`${tr("perfume.coedit.title", "Edit")} ${s(co["name"])}`} size="lg" variant="drawer" data-testid="perfume-coedit-modal">
       <div className="space-y-3 text-xs">
+        {cats.isError ? <ListErrorState title={tr("perfume.coedit.catsError", "Couldn't load the catalog lists")} status={0} message={(cats.error as Error)?.message} onRetry={() => void cats.refetch()} /> : null}
         <CompanyFields v={v} set={setV} lists={lists} testPrefix="perfume-coedit" />
         <div className="space-y-2 border-t border-[#D8E0E8] pt-3" data-testid="perfume-coedit-contacts">
           <div className="flex items-center justify-between">

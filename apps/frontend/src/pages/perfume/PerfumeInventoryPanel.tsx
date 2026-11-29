@@ -18,7 +18,7 @@ import {
   addPerfumeTransferLine, applyPerfumeOpening, cancelPerfumeCount, createPerfumeCount, createPerfumeTransfer, downloadPerfumeFile, getPerfumeCount, getPerfumeOpening,
   getPerfumeTransfer, listPerfumeCounts, listPerfumeMoves, listPerfumeSites, listPerfumeStock, listPerfumeTransfers, perfumeStockExportPath, perfumeTransferAction,
   postPerfumeCount, removePerfumeTransferLine, setPerfumeCountLine, setPerfumeReorder, submitPerfumeCount, updatePerfumeSite,
-  type PerfumeCountLine, type PerfumeCountRow, type PerfumeMove, type PerfumeSite, type PerfumeStockRow, type PerfumeTransferRow,
+  type PerfumeCountLine, type PerfumeCountRow, type PerfumeMove, type PerfumeSite, type PerfumeSiteKind, type PerfumeStockRow, type PerfumeTransferRow,
   addPerfumeWriteoffLine, createPerfumeWriteoff, getPerfumeValuation, getPerfumeWriteoff, listPerfumeWriteoffs, perfumeValuationExportPath, perfumeWriteoffAction,
   removePerfumeWriteoffLine, type PerfumeValuationRow, type PerfumeWriteoffReason, type PerfumeWriteoffRow,
 } from "../../api/perfume";
@@ -30,7 +30,8 @@ import { SelectCombobox } from "../../components/Combobox";
 
 const KIND_TEXT: Record<string, string> = { opening: "Opening stock", receipt: "Received", shipment: "Shipped", transfer_out: "Transfer out", transfer_in: "Transfer in",
   adjustment: "Adjustment", count: "Count", return: "Return", write_down: "Written off" };
-const SITE_KIND: Record<string, string> = { warehouse: "Warehouse", store: "Retail store", transit: "In transit", consignment: "Consignment", quarantine: "Quarantine (not sold)" };
+const SITE_KIND: Record<string, string> = { warehouse: "Warehouse", store: "Retail store", transit: "In transit", consignment: "Consignment", quarantine: "Quarantine (not sold)",
+  airport_duty_free: "Airport duty free", border_duty_free: "Border duty free" };
 const fail = (push: (m: string, k: "error") => void) => (e: unknown) => push(userFacingApiError(e, "Not saved"), "error");
 
 /* ------------------------------------------------------------------ Stock on hand */
@@ -499,10 +500,12 @@ export function PerfumeSitesPanel() {
             { key: "code", label: "Code", sortable: true, render: (s) => <span className="font-semibold">{s.code}</span> },
             { key: "name", label: "Name", sortable: true, render: (s) => s.name },
             { key: "kind", label: "Kind", render: (s) => (s.kind === "transit" ? SITE_KIND.transit : (
-              <SelectCombobox className={ctl} aria-label={tr("perfume.inv.kind", "Kind")} value={s.kind ?? ""} onChange={(e) => save(s.code, { kind: (e.target.value || null) as "warehouse" | "store" | "consignment" | "quarantine" | null })} data-testid={`perfume-site-kind-${s.code}`}>
+              <SelectCombobox className={ctl} aria-label={tr("perfume.inv.kind", "Kind")} value={s.kind ?? ""} onChange={(e) => save(s.code, { kind: (e.target.value || null) as Exclude<PerfumeSiteKind, "transit"> | null })} data-testid={`perfume-site-kind-${s.code}`}>
                 <option value="">{tr("perfume.inv.kind_unset", "Not set")}</option>
                 <option value="warehouse">{tr("perfume.inv.kind_wh", "Warehouse")}</option>
                 <option value="store">{tr("perfume.inv.kind_store", "Retail store")}</option>
+                <option value="airport_duty_free">{tr("perfume.inv.kind_airport", "Airport duty free")}</option>
+                <option value="border_duty_free">{tr("perfume.inv.kind_border", "Border duty free")}</option>
                 <option value="consignment">{tr("perfume.inv.kind_cons", "Consignment")}</option>
                 <option value="quarantine">{tr("perfume.inv.kind_quar", "Quarantine (not sold)")}</option>
               </SelectCombobox>)), exportValue: (s) => SITE_KIND[s.kind ?? ""] ?? "" },
