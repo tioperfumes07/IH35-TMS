@@ -14,6 +14,7 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { readSpreadsheet } from "./perfumeFileReaders";
 import { tr } from "./perfumeI18n";
+import { KPI_ON, KpiDrillBar, scrollToList } from "./perfumeKpiDrill";
 import { ctl, DASH, DocLink, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -93,10 +94,12 @@ function RelinkHistory({ onDone }: { onDone: () => void }) {
 export function PerfumeRankingPanel() {
   const [cur, setCur] = useState<"USD" | "MXN">("USD");
   const [tier, setTier] = useState<"" | "A" | "B" | "C">("");
+  const [linkedOnly, setLinkedOnly] = useState(false);
+  const pick = (t: "" | "A" | "B" | "C", linked = false) => { setTier(t); setLinkedOnly(linked); scrollToList("perfume-rank-list"); };
   const q = useQuery({ queryKey: ["perfume", "ranking", cur], queryFn: () => getPerfumeCustomerRanking(cur) });
   if (q.isError) return <ListErrorState title={tr("perfume.rank.error", "Couldn't load the ranking")} status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   const d = q.data;
-  const rows = (d?.rows ?? []).filter((r) => !tier || r.tier === tier);
+  const rows = (d?.rows ?? []).filter((r) => (!tier || r.tier === tier) && (!linkedOnly || Boolean(r.company_id)));
   return (
     <div className="space-y-3" data-testid="perfume-ranking-panel">
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
@@ -113,13 +116,14 @@ export function PerfumeRankingPanel() {
         </div>
         {d ? (
           <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5" data-testid="perfume-rank-kpis">
-            <KpiCard label={tr("perfume.rank.total", "Purchases")} number={fmt(d.total_cents, cur)} onClick={() => setTier("")} />
-            <KpiCard label={`A · ${tr("perfume.rank.customers", "customers")}`} number={d.tiers.A.toLocaleString("en-US")} onClick={() => setTier("A")} />
-            <KpiCard label={`B · ${tr("perfume.rank.customers", "customers")}`} number={d.tiers.B.toLocaleString("en-US")} onClick={() => setTier("B")} />
-            <KpiCard label={`C · ${tr("perfume.rank.customers", "customers")}`} number={d.tiers.C.toLocaleString("en-US")} onClick={() => setTier("C")} />
-            <KpiCard label={tr("perfume.rank.linked", "Linked to a contact")} number={`${d.linked.toLocaleString("en-US")} / ${d.customers.toLocaleString("en-US")}`} disabled />
+            <KpiCard label={tr("perfume.rank.total", "Purchases")} number={fmt(d.total_cents, cur)} accent={!tier && !linkedOnly ? KPI_ON : undefined} onClick={() => pick("")} />
+            <KpiCard label={`A · ${tr("perfume.rank.customers", "customers")}`} number={d.tiers.A.toLocaleString("en-US")} accent={tier === "A" ? KPI_ON : undefined} onClick={() => pick("A")} />
+            <KpiCard label={`B · ${tr("perfume.rank.customers", "customers")}`} number={d.tiers.B.toLocaleString("en-US")} accent={tier === "B" ? KPI_ON : undefined} onClick={() => pick("B")} />
+            <KpiCard label={`C · ${tr("perfume.rank.customers", "customers")}`} number={d.tiers.C.toLocaleString("en-US")} accent={tier === "C" ? KPI_ON : undefined} onClick={() => pick("C")} />
+            <KpiCard label={tr("perfume.rank.linked", "Linked to a contact")} number={`${d.linked.toLocaleString("en-US")} / ${d.customers.toLocaleString("en-US")}`} accent={linkedOnly ? KPI_ON : undefined} onClick={() => pick("", true)} />
           </div>
         ) : null}
+        <div id="perfume-rank-list"><KpiDrillBar label={linkedOnly ? "Linked to a contact" : tier ? `Tier ${tier}` : null} count={rows.length} onClear={() => pick("")} /></div>
         <ParityTable<PerfumeRankRow> selectable
           rows={rows} rowKey={(r) => r.key} loading={q.isLoading} storageKey="perfume-ranking-v1" exportFilename={`TIO customer ranking ${cur}`} exportExcel
           emptyText="No purchases imported yet in this currency."

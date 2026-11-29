@@ -24,6 +24,7 @@ import {
   removePerfumeWriteoffLine, type PerfumeValuationRow, type PerfumeWriteoffReason, type PerfumeWriteoffRow,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
+import { KpiDrillBar, scrollToList, useKpiDrill } from "./perfumeKpiDrill";
 import { FamilySelect } from "./PerfumeFamiliesPanel";
 import { useItemCatalogs } from "./PerfumeItemFilePanel";
 import { Badge, ctl, DASH, DocLink, ItemFinder, money, NumberCell, SitePicker, useOpenDoc, usDate } from "./perfumeDocParts";
@@ -295,13 +296,24 @@ function CountCell({ value, label, testId, onSave }: { value: number | null; lab
     onChange={(e) => setV(e.target.value)} onBlur={save} onClick={(e) => e.stopPropagation()} data-testid={testId} />;
 }
 
+/** L.61: count-sheet tiles open the lines behind each number (same rule as the totals in inventory.service getCount). */
+const lineValue = (l: PerfumeCountLine) => (l.variance == null ? 0 : l.variance * l.unit_cost_cents);
+const COUNT_DRILL = {
+  counted: { label: "Counted lines", keep: (l: PerfumeCountLine) => l.variance != null },
+  gain: { label: "Gains", keep: (l: PerfumeCountLine) => lineValue(l) > 0 },
+  loss: { label: "Losses", keep: (l: PerfumeCountLine) => lineValue(l) < 0 },
+  net: { label: "Lines with a variance", keep: (l: PerfumeCountLine) => lineValue(l) !== 0 },
+} as const;
+
 function CountEditor({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
   const { pushToast } = useToast();
   const k = useQuery({ queryKey: ["perfume", "inventory", "count", id], queryFn: () => getPerfumeCount(id) });
+  const drill = useKpiDrill<keyof typeof COUNT_DRILL>("perfume-count-lines");
   if (k.isError) return <ListErrorState title={tr("perfume.inv.ccOneError", "Couldn't load the count")} status={0} message={(k.error as Error)?.message} onRetry={() => void k.refetch()} />;
   if (!k.data) return null;
   const x = k.data;
   const t = x.totals;
+  const lines = drill.on ? x.lines.filter(COUNT_DRILL[drill.on].keep) : x.lines;
   const run = (f: () => Promise<unknown>, ok?: string) => void f().then(async () => { await k.refetch(); onChanged(); if (ok) pushToast(ok, "success"); }).catch(fail(pushToast));
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-count-editor" aria-label={x.number}>
@@ -318,15 +330,16 @@ function CountEditor({ id, onChanged, onClose }: { id: string; onChanged: () => 
         </div>
       </div>
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5" data-testid="perfume-count-totals">
-        <KpiCard label={tr("perfume.inv.k_lines", "Lines on the sheet")} number={t.lines.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.inv.k_counted", "Counted")} number={`${t.counted.toLocaleString("en-US")} · ${t.not_counted.toLocaleString("en-US")} ${tr("perfume.inv.k_left", "left")}`} disabled />
-        <KpiCard label={tr("perfume.inv.k_gain", "Gains")} number={money(t.gain_cents)} disabled />
-        <KpiCard label={tr("perfume.inv.k_loss", "Losses")} number={money(t.loss_cents)} accent={t.loss_cents < 0 ? "#B91C1C" : undefined} disabled />
-        <KpiCard label={tr("perfume.inv.k_net", "Net variance")} number={money(t.net_cents)} disabled />
+        <KpiCard label={tr("perfume.inv.k_lines", "Lines on the sheet")} number={t.lines.toLocaleString("en-US")} onClick={() => { drill.clear(); scrollToList("perfume-count-lines"); }} />
+        <KpiCard label={tr("perfume.inv.k_counted", "Counted")} number={`${t.counted.toLocaleString("en-US")} · ${t.not_counted.toLocaleString("en-US")} ${tr("perfume.inv.k_left", "left")}`} accent={drill.accent("counted")} onClick={() => drill.open("counted")} />
+        <KpiCard label={tr("perfume.inv.k_gain", "Gains")} number={money(t.gain_cents)} accent={drill.accent("gain")} onClick={() => drill.open("gain")} />
+        <KpiCard label={tr("perfume.inv.k_loss", "Losses")} number={money(t.loss_cents)} accent={drill.accent("loss") ?? (t.loss_cents < 0 ? "#B91C1C" : undefined)} onClick={() => drill.open("loss")} />
+        <KpiCard label={tr("perfume.inv.k_net", "Net variance")} number={money(t.net_cents)} accent={drill.accent("net")} onClick={() => drill.open("net")} />
       </div>
       {x.status === "draft" ? <ItemFinder testId="perfume-count-find" onPick={(itemId, qty) => run(() => setPerfumeCountLine(id, { item_id: itemId, counted_qty: qty }))} /> : null}
+      <div id="perfume-count-lines"><KpiDrillBar label={drill.on ? COUNT_DRILL[drill.on].label : null} count={lines.length} onClear={drill.clear} /></div>
       <ParityTable<PerfumeCountLine> selectable
-        cardTitle title={tr("perfume.inv.variance", "Count entry and variance report")} rows={x.lines} rowKey={(l) => `${l.id}-${l.counted_qty ?? "x"}`} storageKey="perfume-count-lines-v2"
+        cardTitle title={tr("perfume.inv.variance", "Count entry and variance report")} rows={lines} rowKey={(l) => `${l.id}-${l.counted_qty ?? "x"}`} storageKey="perfume-count-lines-v2"
         exportFilename={`TIO ${x.number} variance`} exportExcel emptyText="No lines yet — add an item above."
         columns={[
           { key: "bin", label: "Bin", sortable: true, render: (l) => l.bin ?? DASH, exportValue: (l) => l.bin ?? "" },

@@ -21,8 +21,9 @@ import {
 import { getScentsxInquiryCustomers, getScentsxPaymentsList, getScentsxSalesInvoices, getScentsxSalesLines, listScentsxReturns, scentsxInquiryXlsxPath, type ScentsxInquiryFilter, type ScentsxPaymentRow, type ScentsxReturnRow, type ScentsxSaleInvoice, type ScentsxSaleLine } from "../../api/scentsx";
 import { CustomerStatement } from "./PerfumeReturnsParts";
 import { tr } from "./perfumeI18n";
+import { KpiDrillBar, scrollToList, useKpiDrill } from "./perfumeKpiDrill";
 import { FamilySelect } from "./PerfumeFamiliesPanel";
-import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
+import { ctl, DASH, DocLink, money, usDate, useOpenDoc } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
 const n = (v: number) => v.toLocaleString("en-US");
@@ -87,6 +88,7 @@ export function PerfumeItemInquiryPanel({ initialId }: { initialId?: string | nu
   const d = q.data && !("merged_into_id" in q.data) ? (q.data as PerfumeItemInquiry) : null;
   const it = d?.item;
   const yn = (b: boolean | undefined) => (b === false ? "N" : "Y");
+  const { open: openDoc } = useOpenDoc();
   return (
     <div className="space-y-3" data-testid="perfume-item-inquiry">
       <div className="flex flex-wrap items-end gap-2"><ItemPick value={item && (it ? { id: item.id, name: it.display_name } : item.name ? item : null)} onPick={setItem} testId="perfume-inquiry-item" /></div>
@@ -95,10 +97,10 @@ export function PerfumeItemInquiryPanel({ initialId }: { initialId?: string | nu
       {d && it ? (
         <>
           <Strip testId="perfume-inquiry-kpis">
-            <KpiCard label={tr("perfume.reports.on_hand", "On hand")} number={n(d.on_hand)} disabled />
-            <KpiCard label={tr("perfume.reports.value", "Inventory value")} number={money(d.inventory_value_cents)} disabled />
-            <KpiCard label={tr("perfume.reports.avg_cost", "Avg cost")} number={money(d.avg_cost_cents)} disabled />
-            <KpiCard label={tr("perfume.reports.last_receipt", "Last receipt")} number={d.last_receipt_at ? usDate(d.last_receipt_at.slice(0, 10)) : DASH} disabled />
+            <KpiCard label={tr("perfume.reports.on_hand", "On hand")} number={n(d.on_hand)} onClick={() => scrollToList("perfume-inquiry-sites")} />
+            <KpiCard label={tr("perfume.reports.value", "Inventory value")} number={money(d.inventory_value_cents)} onClick={() => scrollToList("perfume-inquiry-sites")} />
+            <KpiCard label={tr("perfume.reports.avg_cost", "Avg cost")} number={money(d.avg_cost_cents)} onClick={() => scrollToList("perfume-inquiry-sites")} />
+            <KpiCard label={tr("perfume.reports.last_receipt", "Last receipt")} number={d.last_receipt_at ? usDate(d.last_receipt_at.slice(0, 10)) : DASH} onClick={() => openDoc("items", it.id)} />
           </Strip>
           <div className="grid gap-3 md:grid-cols-2">
             <Card title={tr("perfume.reports.codes", "Codes")} testId="perfume-inquiry-codes">
@@ -123,6 +125,7 @@ export function PerfumeItemInquiryPanel({ initialId }: { initialId?: string | nu
               ]} />
             </Card>
           </div>
+          <div id="perfume-inquiry-sites" />
           <ParityTable<PerfumeItemInquiry["stock"][number]> selectable cardTitle title={tr("perfume.reports.by_site", "On hand by site")} rows={d.stock} rowKey={(r) => r.location_code}
             storageKey="perfume-inquiry-stock-v1" exportFilename={`TIO item inquiry ${it.tio_code ?? it.display_name}`} exportExcel emptyText="Nothing on hand."
             columns={[
@@ -185,11 +188,12 @@ export function PerfumeSalesInquiryPanel() {
       {mode === "item" && lines.data ? (
         <>
           <Strip testId="perfume-sales-inquiry-kpis">
-            <KpiCard label={tr("perfume.reports.lines", "Lines")} number={n(lines.data.total.lines)} disabled />
-            <KpiCard label={tr("perfume.reports.invoices", "Invoices")} number={n(lines.data.total.invoices)} disabled />
-            <KpiCard label={tr("perfume.reports.units", "Units")} number={n(lines.data.total.qty)} disabled />
-            <KpiCard label={tr("perfume.reports.sales", "Sales")} number={money(lines.data.total.amount_cents)} disabled />
+            <KpiCard label={tr("perfume.reports.lines", "Lines")} number={n(lines.data.total.lines)} onClick={() => scrollToList("perfume-sales-inquiry-lines")} />
+            <KpiCard label={tr("perfume.reports.invoices", "Invoices")} number={n(lines.data.total.invoices)} onClick={() => scrollToList("perfume-sales-inquiry-lines")} />
+            <KpiCard label={tr("perfume.reports.units", "Units")} number={n(lines.data.total.qty)} onClick={() => scrollToList("perfume-sales-inquiry-lines")} />
+            <KpiCard label={tr("perfume.reports.sales", "Sales")} number={money(lines.data.total.amount_cents)} onClick={() => scrollToList("perfume-sales-inquiry-lines")} />
           </Strip>
+          <div id="perfume-sales-inquiry-lines" />
           <ParityTable<ScentsxSaleLine> selectable cardTitle title={tr("perfume.reports.sale_lines", "Sale lines")} rows={lines.data.rows} rowKey={(r) => r.invoice_line_id} storageKey="perfume-sales-inquiry-lines-v1"
             exportFilename="ScentsX sales by item" exportExcel emptyText="No sales in these dates." columns={lineCols} />
           {lines.data.truncated ? <div className="text-xs text-[#5B6B82]">{tr("perfume.reports.truncated", "First 5,000 shown — the totals above count every line. Narrow the dates for the rest.")}</div> : null}
@@ -198,11 +202,12 @@ export function PerfumeSalesInquiryPanel() {
       {mode === "customer" && invoices.data ? (
         <>
           <Strip testId="perfume-sales-inquiry-kpis">
-            <KpiCard label={tr("perfume.reports.invoices", "Invoices")} number={n(invoices.data.total.invoices)} disabled />
-            <KpiCard label={tr("perfume.reports.units", "Units")} number={n(invoices.data.total.units)} disabled />
-            <KpiCard label={tr("perfume.reports.sales", "Sales")} number={money(invoices.data.total.sales_cents)} disabled />
-            <KpiCard label={tr("perfume.reports.total", "Total with tax")} number={money(invoices.data.total.total_cents)} disabled />
+            <KpiCard label={tr("perfume.reports.invoices", "Invoices")} number={n(invoices.data.total.invoices)} onClick={() => scrollToList("perfume-sales-inquiry-invoices")} />
+            <KpiCard label={tr("perfume.reports.units", "Units")} number={n(invoices.data.total.units)} onClick={() => scrollToList("perfume-sales-inquiry-invoices")} />
+            <KpiCard label={tr("perfume.reports.sales", "Sales")} number={money(invoices.data.total.sales_cents)} onClick={() => scrollToList("perfume-sales-inquiry-invoices")} />
+            <KpiCard label={tr("perfume.reports.total", "Total with tax")} number={money(invoices.data.total.total_cents)} onClick={() => scrollToList("perfume-sales-inquiry-invoices")} />
           </Strip>
+          <div id="perfume-sales-inquiry-invoices" />
           <ParityTable<ScentsxSaleInvoice> selectable cardTitle title={tr("perfume.reports.sales_list", "Sales")} rows={invoices.data.rows} rowKey={(r) => r.invoice_id} storageKey="perfume-sales-inquiry-invoices-v1"
             exportFilename="ScentsX sales inquiry" exportExcel emptyText="No sales in these dates." onRowClick={(r) => setInvoice(r)}
             columns={[
@@ -258,6 +263,8 @@ export function PerfumePriceBookPanel() {
   const level = levelId || active[0]?.id || "";
   const q = useQuery({ queryKey: ["perfume", "price-book", level, f], queryFn: () => getPerfumePriceBook({ ...f, level_id: level }), enabled: !!level });
   const qs = perfumeReportQs({ ...f, level_id: level });
+  const drill = useKpiDrill<"priced" | "noprice">("perfume-price-book-list");
+  const bookRows = (q.data?.rows ?? []).filter((r) => (drill.on === "priced" ? r.price_cents != null : drill.on === "noprice" ? r.price_cents == null : true));
   return (
     <div className="space-y-3" data-testid="perfume-price-book">
       <ReportFilterBar f={f} setF={setF} testId="perfume-price-book-filter">
@@ -274,12 +281,13 @@ export function PerfumePriceBookPanel() {
       {q.data ? (
         <>
           <Strip testId="perfume-price-book-kpis">
-            <KpiCard label={tr("perfume.reports.level", "Price level")} number={q.data.level.name} disabled />
-            <KpiCard label={tr("perfume.reports.items", "Items")} number={n(q.data.total.items)} disabled />
-            <KpiCard label={tr("perfume.reports.priced", "Priced")} number={n(q.data.total.priced)} disabled />
-            <KpiCard label={tr("perfume.reports.not_priced", "No price")} number={n(q.data.rows.length - q.data.total.priced)} disabled />
+            <KpiCard label={tr("perfume.reports.level", "Price level")} number={q.data.level.name} onClick={() => { drill.clear(); scrollToList("perfume-price-book-list"); }} />
+            <KpiCard label={tr("perfume.reports.items", "Items")} number={n(q.data.total.items)} onClick={() => { drill.clear(); scrollToList("perfume-price-book-list"); }} />
+            <KpiCard label={tr("perfume.reports.priced", "Priced")} number={n(q.data.total.priced)} accent={drill.accent("priced")} onClick={() => drill.open("priced")} />
+            <KpiCard label={tr("perfume.reports.not_priced", "No price")} number={n(q.data.rows.length - q.data.total.priced)} accent={drill.accent("noprice")} onClick={() => drill.open("noprice")} />
           </Strip>
-          <ParityTable<PerfumePriceBookRow> selectable cardTitle title={`${tr("perfume.reports.price_book", "Price book")} · ${q.data.level.name}`} rows={q.data.rows} rowKey={(r) => r.id} storageKey="perfume-price-book-v1"
+          <div id="perfume-price-book-list"><KpiDrillBar label={drill.on === "priced" ? "Priced" : drill.on === "noprice" ? "No price" : null} count={bookRows.length} onClear={drill.clear} /></div>
+          <ParityTable<PerfumePriceBookRow> selectable cardTitle title={`${tr("perfume.reports.price_book", "Price book")} · ${q.data.level.name}`} rows={bookRows} rowKey={(r) => r.id} storageKey="perfume-price-book-v1"
             exportFilename={`TIO price book ${q.data.level.name}`} exportExcel emptyText="No items match."
             columns={[
               { className: "text-left", key: "tio_code", label: "TIO code", sortable: true, render: (r) => r.tio_code ?? DASH, exportValue: (r) => r.tio_code ?? "" },
@@ -314,11 +322,12 @@ export function PerfumeInventoryStatusPanel() {
       {q.data ? (
         <>
           <Strip testId="perfume-inventory-status-kpis">
-            <KpiCard label={tr("perfume.reports.items", "Items")} number={n(q.data.total.items)} disabled />
-            <KpiCard label={tr("perfume.reports.units", "Units on hand")} number={n(q.data.total.on_hand)} disabled />
-            <KpiCard label={tr("perfume.reports.value", "Inventory value")} number={money(q.data.total.value_cents)} disabled />
-            <KpiCard label={tr("perfume.reports.avg_unit", "Avg cost per unit")} number={q.data.total.on_hand > 0 ? money(Math.round(q.data.total.value_cents / q.data.total.on_hand)) : DASH} disabled />
+            <KpiCard label={tr("perfume.reports.items", "Items")} number={n(q.data.total.items)} onClick={() => scrollToList("perfume-inventory-status-list")} />
+            <KpiCard label={tr("perfume.reports.units", "Units on hand")} number={n(q.data.total.on_hand)} onClick={() => scrollToList("perfume-inventory-status-list")} />
+            <KpiCard label={tr("perfume.reports.value", "Inventory value")} number={money(q.data.total.value_cents)} onClick={() => scrollToList("perfume-inventory-status-list")} />
+            <KpiCard label={tr("perfume.reports.avg_unit", "Avg cost per unit")} number={q.data.total.on_hand > 0 ? money(Math.round(q.data.total.value_cents / q.data.total.on_hand)) : DASH} onClick={() => scrollToList("perfume-inventory-status-list")} />
           </Strip>
+          <div id="perfume-inventory-status-list" />
           <ParityTable<PerfumeStatusRow> selectable cardTitle title={tr("perfume.reports.inventory_status", "Inventory status")} rows={q.data.rows} rowKey={(r) => r.id} storageKey="perfume-inventory-status-v1"
             exportFilename="TIO inventory status" exportExcel emptyText="No items match." loading={q.isLoading}
             columns={[
@@ -359,11 +368,12 @@ export function PerfumeFamilyReportPanel() {
       {q.data ? (
         <>
           <Strip testId="perfume-family-report-kpis">
-            <KpiCard label={tr("perfume.reports.families", "Families")} number={n(q.data.total.families)} disabled />
-            <KpiCard label={tr("perfume.reports.items", "Items")} number={n(q.data.total.items)} disabled />
-            <KpiCard label={tr("perfume.reports.units", "Units on hand")} number={n(q.data.total.on_hand)} disabled />
-            <KpiCard label={tr("perfume.reports.value", "Inventory value")} number={money(q.data.total.value_cents)} disabled />
+            <KpiCard label={tr("perfume.reports.families", "Families")} number={n(q.data.total.families)} onClick={() => scrollToList("perfume-family-report-list")} />
+            <KpiCard label={tr("perfume.reports.items", "Items")} number={n(q.data.total.items)} onClick={() => scrollToList("perfume-family-report-list")} />
+            <KpiCard label={tr("perfume.reports.units", "Units on hand")} number={n(q.data.total.on_hand)} onClick={() => scrollToList("perfume-family-report-list")} />
+            <KpiCard label={tr("perfume.reports.value", "Inventory value")} number={money(q.data.total.value_cents)} onClick={() => scrollToList("perfume-family-report-list")} />
           </Strip>
+          <div id="perfume-family-report-list" />
           <ParityTable<PerfumeFamilyReportRow> selectable cardTitle title={tr("perfume.reports.family_report", "Product families")} rows={q.data.rows} rowKey={(r) => r.family_id ?? "none"} storageKey="perfume-family-report-v1"
             exportFilename="TIO product families" exportExcel emptyText="No families."
             columns={[
@@ -392,6 +402,8 @@ export function PerfumeVendorTiersPanel() {
   const qv = { min_items: Number(minItems) || 30, low_below: Number(low) || 98, high_above: Number(high) || 102 };
   const q = useQuery({ queryKey: ["perfume", "vendor-tiers", qv], queryFn: () => getPerfumeVendorTiers(qv) });
   const qs = perfumeReportQs({ min_items: String(qv.min_items), low_below: String(qv.low_below), high_above: String(qv.high_above) });
+  const drill = useKpiDrill<PerfumeVendorTierRow["tier"]>("perfume-tiers-list");
+  const tierRows = (q.data?.rows ?? []).filter((r) => !drill.on || r.tier === drill.on);
   const tone: Record<PerfumeVendorTierRow["tier"], string> = { Low: "text-[#14532D] font-semibold", Medium: "text-[#1F2A44]", High: "text-[#991B1B] font-semibold", "Too few items": "text-[#5B6B82]" };
   return (
     <div className="space-y-3" data-testid="perfume-vendor-tiers">
@@ -406,12 +418,13 @@ export function PerfumeVendorTiersPanel() {
       {q.data ? (
         <>
           <Strip testId="perfume-tiers-kpis">
-            <KpiCard label={tr("perfume.tiers.k_low", "Low priced (sell cheap)")} number={n(q.data.total.low)} disabled />
-            <KpiCard label={tr("perfume.tiers.k_med", "Medium")} number={n(q.data.total.medium)} disabled />
-            <KpiCard label={tr("perfume.tiers.k_high", "High priced (sell dearer)")} number={n(q.data.total.high)} disabled />
-            <KpiCard label={tr("perfume.tiers.k_few", "Too few items")} number={n(q.data.total.too_few)} disabled />
+            <KpiCard label={tr("perfume.tiers.k_low", "Low priced (sell cheap)")} number={n(q.data.total.low)} accent={drill.accent("Low")} onClick={() => drill.open("Low")} />
+            <KpiCard label={tr("perfume.tiers.k_med", "Medium")} number={n(q.data.total.medium)} accent={drill.accent("Medium")} onClick={() => drill.open("Medium")} />
+            <KpiCard label={tr("perfume.tiers.k_high", "High priced (sell dearer)")} number={n(q.data.total.high)} accent={drill.accent("High")} onClick={() => drill.open("High")} />
+            <KpiCard label={tr("perfume.tiers.k_few", "Too few items")} number={n(q.data.total.too_few)} accent={drill.accent("Too few items")} onClick={() => drill.open("Too few items")} />
           </Strip>
-          <ParityTable<PerfumeVendorTierRow> selectable cardTitle title={tr("perfume.tiers.title", "Vendor price tiers — 100 % = the item's median supplier price")} rows={q.data.rows} rowKey={(r) => r.vendor_id}
+          <div id="perfume-tiers-list"><KpiDrillBar label={drill.on} count={tierRows.length} onClear={drill.clear} /></div>
+          <ParityTable<PerfumeVendorTierRow> selectable cardTitle title={tr("perfume.tiers.title", "Vendor price tiers — 100 % = the item's median supplier price")} rows={tierRows} rowKey={(r) => r.vendor_id}
             storageKey="perfume-vendor-tiers-v1" exportFilename="TIO vendor price tiers" exportExcel emptyText="No supplier lists."
             columns={[
               { className: "text-left", key: "vendor", label: "Vendor", sortable: true, render: (r) => <DocLink tab="suppliers" id={r.vendor_id}>{r.vendor}</DocLink>, exportValue: (r) => r.vendor },
@@ -438,11 +451,12 @@ export function PerfumeReturnsPanel() {
       {q.data ? (
         <>
           <Strip testId="perfume-returns-kpis">
-            <KpiCard label={tr("perfume.returns.count", "Returns")} number={n(rows.length)} disabled />
-            <KpiCard label={tr("perfume.returns.merch", "Merchandise credited")} number={money(rows.reduce((s, r) => s + r.merchandise_cents, 0))} disabled />
-            <KpiCard label={tr("perfume.returns.tax", "Tax credited")} number={money(rows.reduce((s, r) => s + r.tax_cents, 0))} disabled />
-            <KpiCard label={tr("perfume.returns.units", "Units returned")} number={n(rows.reduce((s, r) => s + (r.units as unknown as number), 0))} disabled />
+            <KpiCard label={tr("perfume.returns.count", "Returns")} number={n(rows.length)} onClick={() => scrollToList("perfume-returns-list")} />
+            <KpiCard label={tr("perfume.returns.merch", "Merchandise credited")} number={money(rows.reduce((s, r) => s + r.merchandise_cents, 0))} onClick={() => scrollToList("perfume-returns-list")} />
+            <KpiCard label={tr("perfume.returns.tax", "Tax credited")} number={money(rows.reduce((s, r) => s + r.tax_cents, 0))} onClick={() => scrollToList("perfume-returns-list")} />
+            <KpiCard label={tr("perfume.returns.units", "Units returned")} number={n(rows.reduce((s, r) => s + (r.units as unknown as number), 0))} onClick={() => scrollToList("perfume-returns-list")} />
           </Strip>
+          <div id="perfume-returns-list" />
           <ParityTable<ScentsxReturnRow> selectable cardTitle title={tr("perfume.returns.title", "Sales returns")} rows={rows} rowKey={(r) => r.id} storageKey="perfume-returns-v1"
             exportFilename="ScentsX returns" exportExcel emptyText="No returns."
             columns={[
@@ -466,6 +480,8 @@ export function PerfumePaymentsOnAccountPanel() {
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const q = useQuery({ queryKey: ["scentsx", "payments-list", from, to], queryFn: () => getScentsxPaymentsList(from, to), enabled: !!from && !!to });
+  const drill = useKpiDrill<"applied" | "unapplied">("perfume-payments-list");
+  const payRows = (q.data?.rows ?? []).filter((r) => (drill.on === "applied" ? r.applied_cents > 0 : drill.on === "unapplied" ? r.unapplied_cents > 0 : true));
   return (
     <div className="space-y-3" data-testid="perfume-payments-on-account">
       <div className="flex flex-wrap items-end gap-2 text-xs">
@@ -476,12 +492,13 @@ export function PerfumePaymentsOnAccountPanel() {
       {q.data ? (
         <>
           <Strip testId="perfume-payments-kpis">
-            <KpiCard label={tr("perfume.payments.count", "Payments")} number={n(q.data.total.payments)} disabled />
-            <KpiCard label={tr("perfume.payments.amount", "Amount received")} number={money(q.data.total.amount_cents)} disabled />
-            <KpiCard label={tr("perfume.payments.applied", "Applied")} number={money(q.data.total.applied_cents)} disabled />
-            <KpiCard label={tr("perfume.payments.unapplied", "Unapplied")} number={money(q.data.total.amount_cents - q.data.total.applied_cents)} disabled />
+            <KpiCard label={tr("perfume.payments.count", "Payments")} number={n(q.data.total.payments)} onClick={() => { drill.clear(); scrollToList("perfume-payments-list"); }} />
+            <KpiCard label={tr("perfume.payments.amount", "Amount received")} number={money(q.data.total.amount_cents)} onClick={() => { drill.clear(); scrollToList("perfume-payments-list"); }} />
+            <KpiCard label={tr("perfume.payments.applied", "Applied")} number={money(q.data.total.applied_cents)} accent={drill.accent("applied")} onClick={() => drill.open("applied")} />
+            <KpiCard label={tr("perfume.payments.unapplied", "Unapplied")} number={money(q.data.total.amount_cents - q.data.total.applied_cents)} accent={drill.accent("unapplied")} onClick={() => drill.open("unapplied")} />
           </Strip>
-          <ParityTable<ScentsxPaymentRow> selectable cardTitle title={tr("perfume.payments.title", "Payments on account")} rows={q.data.rows} rowKey={(r) => r.payment_id} storageKey="perfume-payments-v1"
+          <div id="perfume-payments-list"><KpiDrillBar label={drill.on === "applied" ? "Applied" : drill.on === "unapplied" ? "Unapplied" : null} count={payRows.length} onClear={drill.clear} /></div>
+          <ParityTable<ScentsxPaymentRow> selectable cardTitle title={tr("perfume.payments.title", "Payments on account")} rows={payRows} rowKey={(r) => r.payment_id} storageKey="perfume-payments-v1"
             exportFilename="ScentsX payments on account" exportExcel emptyText="No payments in this period."
             columns={[
               { className: "text-left", key: "number", label: "Payment #", sortable: true, render: (r) => r.number ?? DASH, exportValue: (r) => r.number ?? "" },

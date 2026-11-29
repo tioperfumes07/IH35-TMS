@@ -114,7 +114,7 @@ export const inventoryHomeQuery = z.object({
   /** HKG item group code (01 Liquor, 02 Tobacco, 03 Fragrance & beauty …); empty = every group. */
   group: z.string().trim().regex(/^[0-9A-Za-z]{1,6}$/).optional(),
   movement: z.enum(["selling", "no_sales", "aged_no_sales", "store_selling", "wholesale_only"]).optional(),
-  sort: z.enum(["value", "aged_120", "sold", "sales", "days_supply", "name", "qty", "margin", "store_sales"]).default("value"),
+  sort: z.enum(["value", "aged_120", "sold", "sales", "days_supply", "name", "qty", "margin", "store_sales", "unit_cost"]).default("value"),
   dir: z.enum(["asc", "desc"]).default("desc"),
   limit: z.coerce.number().int().min(1).max(5000).default(100),
   offset: z.coerce.number().int().min(0).default(0),
@@ -207,6 +207,7 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
   const aging = BUCKETS.map((b) => ({ bucket: b, qty: Number(kp[`aged_${b}_qty`]), value_cents: Number(kp[`aged_${b}_cents`]) }));
   const order = { value: "value_cents", aged_120: "aged_120_cents", sold: "coalesce(sold_qty, 0)", sales: "coalesce(sales_cents, 0)", qty: "qty", name: "name",
     days_supply: `CASE WHEN coalesce(sold_qty, 0) > 0 THEN qty / sold_qty ELSE 1e9 END`, store_sales: "coalesce(store_sales_cents, 0)",
+    unit_cost: `CASE WHEN qty > 0 THEN value_cents / qty END`,
     margin: `CASE WHEN coalesce(sales_cents, 0) > 0 AND cost_cents IS NOT NULL THEN (sales_cents - cost_cents) / sales_cents END` }[f.sort];
   const total = (await c.query<{ n: number }>(`SELECT count(*)::int n FROM (${base}) t`, args)).rows[0]!.n;
   const rows = (await c.query(`SELECT * FROM (${base}) t ORDER BY ${order} ${f.dir === "asc" ? "ASC" : "DESC"} NULLS LAST, name LIMIT ${f.limit} OFFSET ${f.offset}`, args)).rows
