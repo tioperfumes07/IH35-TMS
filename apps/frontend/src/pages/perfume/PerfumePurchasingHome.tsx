@@ -12,6 +12,7 @@ import { getPerfumePurchasingHome } from "../../api/perfume";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : "—");
 const NAVY = "#1B2333";
 const GREEN = "#16A34A";
 
@@ -77,7 +78,7 @@ export function PerfumePurchasingHome() {
         columns={[
           { key: "number", label: "PO #", sortable: true, render: (r) => r.number },
           { key: "vendor_name", label: "Vendor", sortable: true, render: (r) => r.vendor_name ?? "—" },
-          { key: "order_date", label: "Date", sortable: true, render: (r) => r.order_date },
+          { key: "order_date", label: "Date", sortable: true, render: (r) => usDate(r.order_date) },
           { key: "status", label: "Status", sortable: true, render: (r) => r.status },
           { key: "total_cents", label: "Value", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.total_cents), exportValue: (r) => r.total_cents / 100 },
         ]}

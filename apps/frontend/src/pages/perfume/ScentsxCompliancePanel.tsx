@@ -77,7 +77,7 @@ function AmlDeskTab({ companyId: _companyId }: { companyId: string | null }) {
           { key: "name", label: "Party", sortable: true },
           { key: "kind", label: "Side", sortable: true, render: (r) => r.kind === "customer" ? "Customer" : "Vendor" },
           { key: "signed_on", label: "Signed on", sortable: true, cellClass: "tabular-nums" },
-          { key: "expires_on", label: "Expires", sortable: true, cellClass: "tabular-nums", render: (r) => <span className={!r.voided_at && r.expires_on < today ? "font-semibold text-[#B91C1C]" : !r.voided_at && r.expires_on <= soon ? "text-[#A16207]" : ""}>{r.expires_on}</span> },
+          { key: "expires_on", label: "Expires", sortable: true, cellClass: "tabular-nums", render: (r) => <span className={!r.voided_at && r.expires_on < today ? "font-semibold text-[#B91C1C]" : !r.voided_at && r.expires_on <= soon ? "text-[#A16207]" : ""}>{day(r.expires_on)}</span> },
           { key: "voided_at", label: "Voided", sortable: true, render: (r) => r.voided_at ? day(r.voided_at) : "Active" },
         ]}
       />
@@ -519,7 +519,7 @@ function PagaresTab({ companyId: _companyId }: { companyId: string | null }) {
           { key: "customer_name", label: "Party", sortable: true },
           { key: "amount_cents", label: "Amount", sortable: true, cellClass: "text-right tabular-nums", render: (p) => (p.amount_cents / 100).toLocaleString("en-US", { style: "currency", currency: p.currency }) },
           { key: "issued_on", label: "Issued", sortable: true },
-          { key: "due_on", label: "Due", sortable: true, render: (p) => p.due_on ?? "A la vista" },
+          { key: "due_on", label: "Due", sortable: true, render: (p) => p.due_on ? day(p.due_on) : "A la vista" },
         ]}
       />
     </div>

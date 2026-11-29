@@ -186,4 +186,42 @@ export async function registerPerfumeOrderRoutes(app: FastifyInstance) {
     try { const f = await withCurrentUser(uid, (c) => orderPdf(c, uid, id.data)); return reply.header("Content-Type", "application/pdf").header("Content-Disposition", cd(f.filename)).send(f.buffer); }
     catch (e) { return fail(reply, e); }
   });
+  // L.58.3: packing slip direct PDF download (the HTML route already exists; this adds a downloadable PDF).
+  app.get("/api/v1/perfume/orders/:id/packing-slip.pdf", RL_FILE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try {
+      const o = await withCurrentUser(uid, (c) => getOrder(c, id.data));
+      const html = await withCurrentUser(uid, (c) => packingSlipHtml(c, id.data));
+      const pdf = await htmlToPdf(html);
+      const name = `Packing slip ${o.number}.pdf`.replace(/[^\w .#-]+/g, "");
+      return reply.header("Content-Type", "application/pdf").header("Content-Disposition", cd(name)).send(pdf);
+    } catch (e) { return fail(reply, e); }
+  });
+  // L.58.3: shipments list — all orders with at least one shipment move, newest first.
+  app.get("/api/v1/perfume/shipments", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, async (c) => {
+      const { rows } = await c.query<{
+        order_id: string; order_number: string; ship_date: string;
+        customer_name: string | null; lines: number; units: number; location_code: string | null;
+      }>(`
+        SELECT
+          sm.sales_order_id::text AS order_id,
+          so.number AS order_number,
+          max(sm.moved_at)::date::text AS ship_date,
+          so.customer_name,
+          count(DISTINCT sm.so_line_id)::int AS lines,
+          sum(-sm.qty)::int AS units,
+          so.location_code
+        FROM perfume.stock_moves sm
+        JOIN perfume.sales_orders so ON so.id = sm.sales_order_id
+        WHERE sm.kind = 'shipment' AND sm.sales_order_id IS NOT NULL
+        GROUP BY sm.sales_order_id, so.number, so.customer_name, so.location_code
+        ORDER BY max(sm.moved_at) DESC
+        LIMIT 500
+      `);
+      return { shipments: rows, as_of: new Date().toISOString() };
+    });
+  });
 }

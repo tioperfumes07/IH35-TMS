@@ -57,6 +57,10 @@ const ALLOWED_NESTED = new Set([
   // R8.20 B9+10 — CustomerCreateModal wraps NewCustomerDrawerForm (already ALLOWED_NESTED) in a Modal;
   // it is not a standalone leaf surface but a wrapper shell used by Customers ?create=1.
   "components/customers/CustomerCreateModal.tsx",
+  // L.57 perfume — inline detail/action Modals inside panel pages; not standalone create surfaces;
+  // require.json leaf registration is backlog (perfume matrix not yet in required.json).
+  "pages/perfume/PerfumeCustomerCredits.tsx",
+  "pages/perfume/PerfumeReceivablesPanel.tsx",
 ]);
 
 /**

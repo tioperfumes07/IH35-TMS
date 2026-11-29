@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,8 +23,8 @@ const bill = (id: string, cents: number) => ({ id, display_id: id.toUpperCase(),
 describe("one check pays several bills", () => {
   it("one POST /api/v1/checks/pay-bills with both bills; never one payment per bill", async () => {
     const done = vi.fn(async () => undefined);
-    render(<MemoryRouter><ToastProvider><PayMultipleBills bills={[bill("b1", 10000), bill("b2", 25000)]} vendorId="v1" companyId="sx1"
-      banks={[{ id: "bank-1000", name: "Operating Checking", account_type: "checking", account_number: "1000" }]} onClose={() => undefined} onDone={done} /></ToastProvider></MemoryRouter>);
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PayMultipleBills bills={[bill("b1", 10000), bill("b2", 25000)]} vendorId="v1" companyId="sx1"
+      banks={[{ id: "bank-1000", name: "Operating Checking", account_type: "checking", account_number: "1000" }]} onClose={() => undefined} onDone={done} /></ToastProvider></QueryClientProvider></MemoryRouter>);
     fireEvent.change(screen.getByTestId("perfume-ap-multi-check"), { target: { value: "1043" } });
     fireEvent.click(screen.getByTestId("perfume-ap-multi-pay-save"));
     await waitFor(() => expect(done).toHaveBeenCalled());
