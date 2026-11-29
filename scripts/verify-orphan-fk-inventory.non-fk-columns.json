@@ -195,6 +195,14 @@
     "202616710100_perfume_mail_send.sql::external_gmail_message_id": {
       "kind": "external_id",
       "reason": "Gmail's own message id (users.messages.send response id) of a list email sent from jpm@tioperfumes.com — assigned by Google, not a row of ours; kept so a sent email can be found in the mailbox."
+    },
+    "202617280100_customer_refunds.sql::display_id": {
+      "kind": "display_label",
+      "reason": "Human-readable refund number (text, e.g. CR-2026-0001 / VR-2026-0001) — a label on THIS row, not a reference to another row."
+    },
+    "202617290100_vendor_refunds.sql::display_id": {
+      "kind": "display_label",
+      "reason": "Human-readable refund number (text, e.g. CR-2026-0001 / VR-2026-0001) — a label on THIS row, not a reference to another row."
     }
   }
 }
