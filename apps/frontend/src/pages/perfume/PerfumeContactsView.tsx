@@ -24,6 +24,9 @@ const STATUS_LABEL: Record<PerfumeContactViewStatus, string> = { pending: "Pendi
 const usDate = (d: string | null) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const keyOf = (r: PerfumeContactViewRow) => `${r.kind}:${r.id}`;
 
+const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|me|mac|prodigy|protonmail)\./i;
+const emailDomain = (e: string | null) => { const x = (e ?? "").trim().toLowerCase(); return x.includes("@") ? x.split("@")[1]! : null; };
+
 export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: "all" | "leaked"; onOpenCompany: (id: string) => void; onChanged: () => void }) {
   const qc = useQueryClient();
   const { pushToast } = useToast();
@@ -86,6 +89,13 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
         columns={[
           { key: "name", label: "Name", sortable: true, render: (r) => <span className="font-semibold text-[#14314F]">{r.name ?? DASH}</span>, exportValue: (r) => r.name ?? "" },
           { key: "email", label: "Email", sortable: true, render: (r) => r.email ?? DASH, exportValue: (r) => r.email ?? "" },
+          // Owner 2026-11-29 15:56 CT: sort by the email's domain and check each one goes to the right company — a red mark when the
+          // email's domain is not the company's own domain (free mailboxes like gmail never count as a company domain).
+          { key: "email_domain", label: "@ Domain", sortable: true, sortValue: (r) => emailDomain(r.email) ?? "",
+            render: (r) => { const d = emailDomain(r.email); if (!d) return DASH; const own = (r.company_domain ?? "").toLowerCase().replace(/^www\./, "");
+              const off = !!own && own !== d && !FREE_MAIL.test(d);
+              return <span className={`font-mono ${off ? "text-[#B91C1C]" : "text-[#334155]"}`} title={off ? `Company domain is @${own}` : undefined}>{`@${d}${off ? " ≠ @" + own : ""}`}</span>; },
+            exportValue: (r) => emailDomain(r.email) ?? "" },
           { key: "phones", label: "Phone", sortable: true, render: (r) => (r.phones ?? []).join(" · ") || DASH, exportValue: (r) => (r.phones ?? []).join(", ") },
           { key: "company", label: "Company", sortable: true, render: (r) => r.company_id && !(r.company ?? "").includes("@")
             ? <button type="button" className="text-left text-[#1D4ED8] underline" onClick={() => onOpenCompany(r.company_id!)}>{r.company}</button> : (r.company ?? DASH),
