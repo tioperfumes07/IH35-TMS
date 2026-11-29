@@ -10,6 +10,7 @@ import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { applyBrandToPrefix, noBrandGroups } from "./items-brand.service.js";
 import { ItemInvalid } from "./items.service.js";
+import { canonicalizeItemBrands } from "./desk.service.js";
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("items with no brand (real Postgres, rolled back)", () => {
   let db: pg.Client;
@@ -52,5 +53,16 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("items with no brand (rea
     await applyBrandToPrefix(db as never, TEST_OWNER_USER_ID, { prefix: "ZZQEAU", brand: "ZZQ OTHER", remember: false });
     expect((await db.query(`SELECT count(*)::int n FROM perfume.brand_aliases WHERE alias = 'ZZQEAU'`)).rows[0].n).toBe(0);
     await expect(applyBrandToPrefix(db as never, TEST_OWNER_USER_ID, { prefix: "ZZQEAU", brand: "ZZQ OTHER", remember: false })).rejects.toBeInstanceOf(ItemInvalid);
+  });
+
+  it("owner 19:19 CT: a brand-spelling merge carries the merged item's avg cost to the survivor (never left on the merged item)", async () => {
+    const good = await item("ZZQ HOUSE", "ZZQCOST ONE EDP");
+    const twin = await item("ZZQ H0USE", "ZZQCOST ONE EDP");
+    await db.query(`INSERT INTO perfume.item_costs (item_id, avg_cost_cents) VALUES ($1::uuid, 4321)`, [twin]);
+    await db.query(`INSERT INTO perfume.brand_aliases (alias, brand) VALUES ('ZZQ H0USE', 'ZZQ HOUSE')`);
+    const r = await canonicalizeItemBrands(db as never);
+    expect(r.merged).toBeGreaterThanOrEqual(1);
+    expect((await db.query(`SELECT merged_into_id::text m FROM perfume.items WHERE id = $1::uuid`, [twin])).rows[0].m).toBe(good);
+    expect((await db.query(`SELECT avg_cost_cents::int c FROM perfume.item_costs WHERE item_id = $1::uuid`, [good])).rows[0].c).toBe(4321);
   });
 });

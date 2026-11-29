@@ -29,10 +29,22 @@ function BrandCell({ g, brands, onDone }: { g: PerfumeNoBrandGroup; brands: stri
     const all = [...(added ? [added] : []), ...brands];
     return all.filter((b) => !t || b.toUpperCase().includes(t)).slice(0, 40).map((b) => ({ value: b, label: b }));
   }, [brands, added, text]);
+  // Owner 2026-11-28 19:19 CT: "I TYPED BRANDS AND THEN IT DOES NOT SAVE THEM. THERE IS NO SAVE BUTTON" — a typed brand counts even
+  // when it was not picked from the list, and a brand already on file is used as written there ("FERRAGAMO" → SALVATORE FERRAGAMO),
+  // so no second spelling is ever made ("MAKE SURE BRANDS ARE NOT DUPLICATED").
+  const chosen = useMemo(() => {
+    if (brand) return brand;
+    const t = text.trim().toUpperCase();
+    if (!t) return null;
+    const exact = brands.find((b) => b.toUpperCase() === t);
+    if (exact) return exact;
+    const near = brands.filter((b) => b.toUpperCase().split(/\s+/).includes(t) || (t.length >= 4 && b.toUpperCase().includes(t)));
+    return near.length === 1 ? near[0]! : t;
+  }, [brand, text, brands]);
   const apply = async () => {
-    if (!brand) return; setBusy(true);
+    if (!chosen) return; setBusy(true);
     try {
-      const r = await applyPerfumeNoBrand({ prefix: g.prefix, brand, remember });
+      const r = await applyPerfumeNoBrand({ prefix: g.prefix, brand: chosen, remember });
       pushToast(`${r.updated.toLocaleString("en-US")} items are now ${r.brand}${r.already_an_item.length ? ` · ${r.already_an_item.length} already an item under ${r.brand} — merge them in Item file` : ""}`,
         r.already_an_item.length ? "info" : "success");
       onDone();
@@ -50,8 +62,8 @@ function BrandCell({ g, brands, onDone }: { g: PerfumeNoBrandGroup; brands: stri
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} aria-label={`Remember ${g.prefix} as this brand`} data-testid={`perfume-nobrand-remember-${g.prefix}`} />
         Remember
       </label>
-      <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!brand || busy} onClick={() => void apply()} data-testid={`perfume-nobrand-apply-${g.prefix}`}>
-        {`Apply to ${g.items.toLocaleString("en-US")}`}
+      <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!chosen || busy} onClick={() => void apply()} data-testid={`perfume-nobrand-apply-${g.prefix}`}>
+        {chosen ? `Save ${chosen} on ${g.items.toLocaleString("en-US")}` : `Save on ${g.items.toLocaleString("en-US")}`}
       </Button>
     </div>
   );

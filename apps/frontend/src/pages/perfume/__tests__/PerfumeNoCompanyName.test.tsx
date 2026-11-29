@@ -53,5 +53,7 @@ describe("Leads › No company name", () => {
     fireEvent.click(screen.getByTestId("perfume-noname-create-n1"));
     await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/companies/n1/name")?.[2]).toEqual({ name: "Scentz of Style LLC" }));
     await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/companies/n1/role")?.[2]).toEqual({ role: "vendor" }));
+    // Owner 19:19 CT: creating it is confirming it — approved as the role picked, so it shows under Vendors (not left in Leads).
+    await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/contacts/approve")?.[2]).toEqual({ ids: ["n1"], role: "vendor" }));
   });
 });
