@@ -16,7 +16,6 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { listPerfumeVendors, searchPerfumeItems, type PerfumeItemHit } from "../../api/perfume";
 import { receiveScentsxVendorInvoice } from "../../api/scentsx";
 import { ctl, money, SitePicker } from "./perfumeDocParts";
-import { DatePicker } from "../../components/forms/DatePicker";
 
 type Row = { key: string; item_id: string; code: string; description: string; qty: string; cost: string };
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
