@@ -754,11 +754,18 @@ export const getPerfumeCompanyNameCheck = () => apiRequest<{ rows: PerfumeNameCh
 export const renamePerfumeCompany = (companyId: string, name: string) =>
   apiRequest<{ changed: boolean; name: string }>(`/api/v1/perfume/companies/${companyId}/name`, { method: "PATCH", body: { name } });
 /** Owner 2026-11-28 14:05 CT: the people of a company — add, change, remove (archive) from its profile. */
-export type PerfumePersonInput = { name?: string | null; title?: string | null; email?: string | null; other_emails?: string[]; phones?: string[]; role?: PerfumeContactRole | null; phone_contact_id?: string | null };
+export type PerfumePersonInput = { name?: string | null; title?: string | null; title_id?: string | null; division?: string | null; email?: string | null; other_emails?: string[]; phones?: string[]; role?: PerfumeContactRole | null; phone_contact_id?: string | null };
 export const addPerfumePerson = (companyId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string } }>(`/api/v1/perfume/companies/${encodeURIComponent(companyId)}/people`, { method: "POST", body: b });
 export const updatePerfumePerson = (personId: string, b: PerfumePersonInput) =>
   apiRequest<{ person: { id: string }; changed: string[] }>(`/api/v1/perfume/people/${encodeURIComponent(personId)}`, { method: "PATCH", body: b });
+/** Owner 2026-11-28 21:58 CT: the person-title catalog (migration 202617450200) and the divisions on file. */
+export type PerfumePersonTitle = { id: string; department: string; name: string; aliases: string[]; sort_order: number; people: number };
+export const PERFUME_TITLE_DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;
+export const getPerfumePersonTitles = () =>
+  apiRequest<{ titles: PerfumePersonTitle[]; divisions: Array<{ division: string; people: number }>; unlinked_titles: number }>("/api/v1/perfume/person-titles");
+export const addPerfumePersonTitle = (b: { department: string; name: string; aliases?: string[] }) =>
+  apiRequest<{ title: PerfumePersonTitle }>("/api/v1/perfume/person-titles", { method: "POST", body: b });
 /** Owner 2026-11-28 15:12 CT: one search box over every person on file and the phone contacts of both phones (migration 202617340100). */
 export type PerfumePickerPerson = { id: string; name: string | null; title: string | null; email: string | null; phones: string[]; company_id: string; company: string; in_leads?: boolean };
 export type PerfumePickerPhone = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null; section: string | null; books: string | null; assigned_company_id: string | null; assigned_company: string | null };

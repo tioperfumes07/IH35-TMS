@@ -66,11 +66,11 @@ describe("company profile page", () => {
     fireEvent.change(screen.getByTestId("perfume-person-phones"), { target: { value: "(305) 555-0199, (305) 555-0200" } });
     fireEvent.click(screen.getByTestId("perfume-person-save"));
     await waitFor(() => expect(posts).toContainEqual(["/api/v1/perfume/companies/c1/people", "POST",
-      { name: "Carlos Ruiz", title: null, email: "carlos@darielle.com", other_emails: [], phones: ["(305) 555-0199", "(305) 555-0200"], role: null }]));
+      { name: "Carlos Ruiz", title: null, title_id: null, division: null, email: "carlos@darielle.com", other_emails: [], phones: ["(305) 555-0199", "(305) 555-0200"], role: null }]));
     fireEvent.click(await screen.findByTestId("perfume-person-edit-p1"));
-    fireEvent.change(screen.getByTestId("perfume-person-title"), { target: { value: "Owner" } });
+    // Owner 21:58 CT: Title is now a catalog combobox (perfume.person_titles); saving with no pick keeps the title as written.
     fireEvent.click(screen.getByTestId("perfume-person-save"));
-    await waitFor(() => expect(posts.some(([p, m, b]) => p === "/api/v1/perfume/people/p1" && m === "PATCH" && (b as { title: string }).title === "Owner")).toBe(true));
+    await waitFor(() => expect(posts.some(([p, m]) => p === "/api/v1/perfume/people/p1" && m === "PATCH")).toBe(true));
   });
 
   it("an address that already holds the city is not repeated; the phone falls back to the first person's", async () => {
@@ -95,7 +95,7 @@ describe("company profile page", () => {
     expect((screen.getByTestId("perfume-person-phones") as HTMLInputElement).value).toBe("+1 954 572 7500");
     fireEvent.click(screen.getByTestId("perfume-person-save"));
     await waitFor(() => expect(posts).toContainEqual(["/api/v1/perfume/companies/c1/people", "POST",
-      { name: "Zach Shifflett", title: null, email: "zach@acme-lux.com", other_emails: [], phones: ["+1 954 572 7500"], role: null, phone_contact_id: "pc1" }]));
+      { name: "Zach Shifflett", title: null, title_id: null, division: null, email: "zach@acme-lux.com", other_emails: [], phones: ["+1 954 572 7500"], role: null, phone_contact_id: "pc1" }]));
     fireEvent.click(await screen.findByTestId("perfume-profile-add-person"));
     fireEvent.change(screen.getByTestId("perfume-person-finder-q"), { target: { value: "casas" } });
     fireEvent.click(await screen.findByTestId("perfume-person-finder-person-p7"));

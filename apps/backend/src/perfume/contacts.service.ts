@@ -215,9 +215,9 @@ export async function getContact(c: pg.PoolClient, id: string) {
   const co = (await c.query(`SELECT * FROM perfume.contact_companies WHERE id = $1`, [id])).rows[0];
   if (!co) return null;
   const people = (await c.query(
-    `SELECT id, name, title, email, other_emails, phones, role, how_started, found_in, first_contact_on, last_email_on, email_count, sent_lists,
+    `SELECT id, name, title, title_id, division, email, other_emails, phones, role, how_started, found_in, first_contact_on, last_email_on, email_count, sent_lists,
             opted_out_at, bounced_at FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL
-      ORDER BY email_count DESC NULLS LAST, name`, [id])).rows;
+      ORDER BY division NULLS LAST, email_count DESC NULLS LAST, name`, [id])).rows;
   const origins = (await c.query(
     `SELECT o.id, o.occurred_on, o.how, o.source, o.source_url, o.detail, p.name AS person_name, o.created_at
        FROM perfume.contact_origins o LEFT JOIN perfume.contact_people p ON p.id = o.person_id

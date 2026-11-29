@@ -12,11 +12,11 @@ import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { addPerfumePerson, getPerfumeContactPicker, movePerfumePerson, removePerfumePerson, renamePerfumeCompany, updatePerfumePerson, type PerfumeContactRole, type PerfumePersonInput, type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
+import { addPerfumePerson, addPerfumePersonTitle, getPerfumePersonTitles, PERFUME_TITLE_DEPARTMENTS, type PerfumePersonTitle, getPerfumeContactPicker, movePerfumePerson, removePerfumePerson, renamePerfumeCompany, updatePerfumePerson, type PerfumeContactRole, type PerfumePersonInput, type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
 import { ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
-export type EditablePerson = { id: string; name: string | null; title?: string | null; email: string | null; other_emails?: string[] | null; phones: string[]; role: PerfumeContactRole | null };
+export type EditablePerson = { id: string; name: string | null; title?: string | null; title_id?: string | null; division?: string | null; email: string | null; other_emails?: string[] | null; phones: string[]; role: PerfumeContactRole | null };
 const split = (v: string) => v.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 
 export function RenameCompanyButton({ id, name, onSaved }: { id: string; name: string; onSaved: () => void }) {
@@ -52,6 +52,12 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
   const { pushToast } = useToast();
   const [name, setName] = useState(person?.name ?? "");
   const [title, setTitle] = useState(person?.title ?? "");
+  const [titleId, setTitleId] = useState(person?.title_id ?? "");
+  const [division, setDivision] = useState(person?.division ?? "");
+  const [newDivision, setNewDivision] = useState("");
+  const [addingTitle, setAddingTitle] = useState(false);
+  const cat = useQuery({ queryKey: ["perfume", "person-titles"], queryFn: getPerfumePersonTitles, staleTime: 60_000 });
+  const divisions = [...new Set(["Perfume", "Liquor", ...(cat.data?.divisions ?? []).map((d) => d.division), ...(person?.division ? [person.division] : [])])];
   const [email, setEmail] = useState(person?.email ?? "");
   const [others, setOthers] = useState((person?.other_emails ?? []).join(", "));
   const [phones, setPhones] = useState((person?.phones ?? []).join(", "));
@@ -65,7 +71,8 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
     catch (e) { pushToast(userFacingApiError(e, "Not moved"), "error"); } finally { setBusy(false); }
   };
   const save = async () => {
-    const body: PerfumePersonInput = { name: name.trim() || null, title: title.trim() || null, email: email.trim() || null, other_emails: split(others), phones: split(phones), role: role || null,
+    const div = division === "__new" ? newDivision.trim() || null : division || null;
+    const body: PerfumePersonInput = { name: name.trim() || null, ...(titleId ? { title_id: titleId } : { title: title.trim() || null, title_id: null }), division: div, email: email.trim() || null, other_emails: split(others), phones: split(phones), role: role || null,
       ...(phoneContactId && !person ? { phone_contact_id: phoneContactId } : {}) };
     setBusy(true);
     try {
@@ -89,7 +96,28 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
         )}
         {phoneContactId && !person ? <div className="rounded-[3px] bg-[#EEF4FB] px-2 py-1 text-[#14314F]" data-testid="perfume-person-from-phone">From your phone contacts — check the boxes, then Add person.</div> : null}
         {field("Name", name, setName, "name")}
-        {field("Title", title, setTitle, "title", "Buyer, owner, accounting …")}
+        <label className="block">Title
+          <SelectCombobox className={`${ctl} mt-0.5 block w-full`} value={titleId} aria-label="Title" data-testid="perfume-person-title-pick"
+            onChange={(e) => { const v = e.target.value; if (v === "__add") { setAddingTitle(true); return; } setTitleId(v); if (v) setTitle(cat.data?.titles.find((t) => t.id === v)?.name ?? ""); }}>
+            <option value="">{title && !titleId ? `As written: ${title}` : "Not set"}</option>
+            {PERFUME_TITLE_DEPARTMENTS.map((d) => (
+              <optgroup key={d} label={d}>
+                {(cat.data?.titles ?? []).filter((t) => t.department === d).map((t) => <option key={t.id} value={t.id}>{`${t.name} · ${d}`}</option>)}
+              </optgroup>
+            ))}
+            <option value="__add">+ Add a title to the catalog…</option>
+          </SelectCombobox>
+          {title && !titleId ? <span className="text-[#64748B]">Not in the catalog — pick the matching title, or add it.</span> : null}
+        </label>
+        {addingTitle ? <AddTitleInline onDone={(t) => { setAddingTitle(false); if (t) { setTitleId(t.id); setTitle(t.name); void cat.refetch(); } }} /> : null}
+        <label className="block">Division
+          <SelectCombobox className={`${ctl} mt-0.5 block w-full`} value={division} aria-label="Division" data-testid="perfume-person-division" onChange={(e) => setDivision(e.target.value)}>
+            <option value="">No division</option>
+            {divisions.map((d) => <option key={d} value={d}>{d}</option>)}
+            <option value="__new">+ New division…</option>
+          </SelectCombobox>
+          {division === "__new" ? <input className={`${ctl} mt-1 block w-full`} aria-label="New division name" value={newDivision} onChange={(e) => setNewDivision(e.target.value)} placeholder="Cosmetics, Watches …" data-testid="perfume-person-division-new" /> : null}
+        </label>
         {field("Email", email, setEmail, "email")}
         {field("Other emails", others, setOthers, "others", "Separate with commas")}
         {field("Phones", phones, setPhones, "phones", "Separate with commas")}
@@ -104,6 +132,35 @@ export function PersonDrawer({ companyId, person, onClose, onSaved }: { companyI
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Add one title to the catalog (department + name + other spellings). The server refuses a name or spelling already on file. */
+function AddTitleInline({ onDone }: { onDone: (t: PerfumePersonTitle | null) => void }) {
+  const { pushToast } = useToast();
+  const [dept, setDept] = useState<string>("Sales");
+  const [nm, setNm] = useState("");
+  const [als, setAls] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try { const r = await addPerfumePersonTitle({ department: dept, name: nm.trim(), aliases: split(als) }); pushToast(`${r.title.name} added to the title catalog`, "success"); onDone(r.title); }
+    catch (e) { pushToast(userFacingApiError(e, "Title not added"), "error"); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2 rounded-[3px] border border-[#E5E7EB] bg-[var(--surface-unselected)] p-2" data-testid="perfume-title-add">
+      <label className="block">Department
+        <SelectCombobox className={`${ctl} mt-0.5 block w-full`} value={dept} aria-label="Department" onChange={(e) => setDept(e.target.value)}>
+          {PERFUME_TITLE_DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+        </SelectCombobox>
+      </label>
+      <label className="block">Title<input className={`${ctl} mt-0.5 block w-full`} aria-label="New title" value={nm} onChange={(e) => setNm(e.target.value)} /></label>
+      <label className="block">Other spellings<input className={`${ctl} mt-0.5 block w-full`} aria-label="Other spellings" value={als} onChange={(e) => setAls(e.target.value)} placeholder="Separate with commas (Spanish too)" /></label>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={() => onDone(null)}>Cancel</Button>
+        <Button type="button" variant="primary" className="h-[30px] px-3 text-xs" disabled={busy || !nm.trim()} onClick={() => void go()}>Add title</Button>
+      </div>
+    </div>
   );
 }
 
