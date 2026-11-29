@@ -7,6 +7,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
+import { ListErrorState } from "../../components/ListErrorState";
 import { Combobox } from "../../components/Combobox";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -78,6 +79,7 @@ export function PerfumeReceiveVendorInvoice() {
     } catch (e) { pushToast(userFacingApiError(e, "Not received"), "error"); } finally { setBusy(false); }
   };
 
+  if (vendors.isError) return <ListErrorState title="Couldn't load the vendors" status={0} message={(vendors.error as Error)?.message} onRetry={() => void vendors.refetch()} />;
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs" data-testid="perfume-rvi">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8E0E8] pb-1">

@@ -1392,7 +1392,11 @@ export const getPerfumeConcCheck = (f: { product_type?: string; status?: string;
 /** Owner 2026-11-28 16:40 CT: companies named only by an email — the owner types a company: an existing one takes the person, or he names it. */
 export type PerfumeNoNameRow = { id: string; name: string; role: "vendor" | "customer" | "both" | null; approved: boolean; first_contact_on: string | null;
   last_email_on: string | null; city: string | null; country: string | null; person: string | null; email: string | null; phones: string[] | null;
-  found_in: string | null; how_started: string | null };
+  found_in: string | null; how_started: string | null;
+  /** Owner 16:13 CT: the person behind the row; a provider-named company ("Bellsouth") has one row per person (shared_provider). */
+  person_id: string | null; shared_provider: boolean;
+  /** A recommendation only — shown, never applied until the owner presses Add. */
+  rec_company_id: string | null; rec_company: string | null; rec_score: number | null };
 export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: PerfumeNoNameRow[] }>("/api/v1/perfume/contacts/no-company-name");
 
 /** Owner 2026-11-28 20:04 / 20:05 CT: one row per contact (person or phone card) — All contacts A–Z, Leaked emails — and assign to a company. */
