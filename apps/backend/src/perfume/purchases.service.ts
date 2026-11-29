@@ -484,6 +484,78 @@ export async function purchaseOrderPdf(c: pg.PoolClient, uid: string, id: string
   } finally { await browser.close(); }
 }
 
+/* ------------------------------------------------------------------ Receiving */
+
+export type ReceivingOpenLine = {
+  line_id: string; po_id: string; po_number: string; vendor_id: string; vendor_name: string;
+  order_date: string; expected_by: string | null; item_id: string | null;
+  display_name: string | null; internal_code: string | null; upc: string | null;
+  vendor_sku: string | null; description: string;
+  qty: number; qty_received: number; qty_open: number; unit_cost_cents: number; location_code: string | null;
+};
+export type ReceivingHistoryRow = {
+  lot_id: string; received_on: string; po_id: string | null; po_number: string | null;
+  vendor_name: string | null; item_name: string | null; internal_code: string | null;
+  qty: number; lot_code: string | null; unit_cost_cents: number; total_cost_cents: number; location_code: string;
+};
+
+export async function listReceiving(c: pg.PoolClient, f: { vendor_id?: string; po_id?: string; q?: string } = {}): Promise<{ open: ReceivingOpenLine[]; history: ReceivingHistoryRow[] }> {
+  const pOpen: unknown[] = [];
+  let wOpen = "l.archived_at IS NULL AND l.qty_received < l.qty AND p.status <> 'cancelled' AND p.archived_at IS NULL";
+  if (f.vendor_id) { pOpen.push(f.vendor_id); wOpen += ` AND p.vendor_id = $${pOpen.length}`; }
+  if (f.po_id) { pOpen.push(f.po_id); wOpen += ` AND p.id = $${pOpen.length}`; }
+  if (f.q) {
+    pOpen.push(`%${f.q.trim().toLowerCase()}%`);
+    wOpen += ` AND (lower(coalesce(i.internal_code,'')) LIKE $${pOpen.length} OR lower(coalesce(i.display_name,'')) LIKE $${pOpen.length} OR lower(coalesce(l.upc,'')) LIKE $${pOpen.length} OR lower(coalesce(l.vendor_sku,'')) LIKE $${pOpen.length})`;
+  }
+  const openRows = (await c.query<{ line_id: string; po_id: string; po_number: string; vendor_id: string; vendor_name: string; order_date: string; expected_by: string | null; item_id: string | null; display_name: string | null; internal_code: string | null; upc: string | null; vendor_sku: string | null; description: string; qty: string; qty_received: string; unit_cost_cents: string; location_code: string | null }>(
+    `SELECT l.id AS line_id, p.id AS po_id, p.number AS po_number, p.vendor_id,
+            coalesce(cc.name, v.name) AS vendor_name,
+            p.order_date::text AS order_date, p.expected_by::text AS expected_by,
+            l.item_id, coalesce(i.display_name, i.name) AS display_name, i.internal_code,
+            coalesce((SELECT u.upc FROM perfume.item_upcs u WHERE u.item_id = i.id ORDER BY u.upc LIMIT 1), l.upc) AS upc,
+            l.vendor_sku, l.description,
+            l.qty::int AS qty, l.qty_received::int AS qty_received, l.unit_cost_cents::bigint AS unit_cost_cents,
+            p.location_code
+       FROM perfume.purchase_order_lines l
+       JOIN perfume.purchase_orders p ON p.id = l.po_id
+       JOIN perfume.vendors v ON v.id = p.vendor_id
+       LEFT JOIN perfume.contact_companies cc ON cc.id = v.company_id
+       LEFT JOIN perfume.items i ON i.id = l.item_id
+      WHERE ${wOpen}
+      ORDER BY p.expected_by NULLS LAST, p.order_date, p.number, l.line_no`, pOpen)).rows;
+  const open: ReceivingOpenLine[] = openRows.map((r) => ({
+    ...r, qty: Number(r.qty), qty_received: Number(r.qty_received), qty_open: Number(r.qty) - Number(r.qty_received), unit_cost_cents: Number(r.unit_cost_cents),
+  }));
+
+  const pH: unknown[] = [];
+  let wH = "il.source = 'receipt'";
+  if (f.vendor_id) { pH.push(f.vendor_id); wH += ` AND il.vendor_id = $${pH.length}`; }
+  if (f.po_id) { pH.push(f.po_id); wH += ` AND pol.po_id = $${pH.length}`; }
+  if (f.q) {
+    pH.push(`%${f.q.trim().toLowerCase()}%`);
+    wH += ` AND (lower(coalesce(i.internal_code,'')) LIKE $${pH.length} OR lower(coalesce(i.display_name,'')) LIKE $${pH.length})`;
+  }
+  const histRows = (await c.query<{ lot_id: string; received_on: string; po_id: string | null; po_number: string | null; vendor_name: string | null; item_name: string | null; internal_code: string | null; qty: string; lot_code: string | null; unit_cost_cents: string; location_code: string }>(
+    `SELECT il.id AS lot_id, il.received_on::text, pol.po_id, po.number AS po_number,
+            coalesce(cc.name, v.name) AS vendor_name,
+            coalesce(i.display_name, i.name) AS item_name, i.internal_code,
+            il.qty_in::int AS qty, il.lot_code, il.unit_cost_cents::bigint AS unit_cost_cents, il.location_code
+       FROM perfume.inventory_lots il
+       LEFT JOIN perfume.purchase_order_lines pol ON pol.id = il.po_line_id
+       LEFT JOIN perfume.purchase_orders po ON po.id = pol.po_id
+       LEFT JOIN perfume.vendors v ON v.id = il.vendor_id
+       LEFT JOIN perfume.contact_companies cc ON cc.id = v.company_id
+       LEFT JOIN perfume.items i ON i.id = il.item_id
+      WHERE ${wH}
+      ORDER BY il.received_on DESC, il.created_at DESC
+      LIMIT 500`, pH)).rows;
+  const history: ReceivingHistoryRow[] = histRows.map((r) => ({
+    ...r, qty: Number(r.qty), unit_cost_cents: Number(r.unit_cost_cents), total_cost_cents: Number(r.qty) * Number(r.unit_cost_cents),
+  }));
+  return { open, history };
+}
+
 /** The PO list (same filters) as one workbook. */
 export async function purchaseOrdersListXlsx(c: pg.PoolClient, f: Parameters<typeof listPurchaseOrders>[1] = {}) {
   const rows = await listPurchaseOrders(c, f);
@@ -495,4 +567,22 @@ export async function purchaseOrdersListXlsx(c: pg.PoolClient, f: Parameters<typ
   ws.getColumn(10).numFmt = '"$"#,##0.00';
   ws.getRow(1).font = { bold: true, name: "Arial" };
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: "Purchase orders.xlsx" };
+}
+
+/** Receiving queue as Excel (L.52): open lines to receive, then the receipts history — the same rows the tab shows. */
+export async function receivingXlsx(c: pg.PoolClient, f: Parameters<typeof listReceiving>[1] = {}) {
+  const { open, history } = await listReceiving(c, f);
+  const wb = new ExcelJS.Workbook();
+  const a = wb.addWorksheet("To receive");
+  a.columns = [{ header: "PO", width: 12 }, { header: "Vendor", width: 32 }, { header: "Expected", width: 12 }, { header: "TIO code", width: 12 }, { header: "UPC", width: 16 },
+    { header: "Item", width: 48 }, { header: "Ordered", width: 9 }, { header: "Received", width: 9 }, { header: "Open", width: 8 }, { header: "Unit cost", width: 12 }, { header: "Site", width: 8 }];
+  for (const r of open) a.addRow([r.po_number, r.vendor_name, usDate(r.expected_by), r.internal_code ?? "", r.upc ?? "", r.display_name ?? r.description, r.qty, r.qty_received, r.qty_open, r.unit_cost_cents / 100, r.location_code ?? ""]);
+  a.getColumn(10).numFmt = '"$"#,##0.00';
+  const h = wb.addWorksheet("Received");
+  h.columns = [{ header: "Received", width: 12 }, { header: "PO", width: 12 }, { header: "Vendor", width: 32 }, { header: "TIO code", width: 12 }, { header: "Item", width: 48 },
+    { header: "Qty", width: 8 }, { header: "Lot", width: 14 }, { header: "Unit cost", width: 12 }, { header: "Total", width: 13 }, { header: "Site", width: 8 }];
+  for (const r of history) h.addRow([usDate(r.received_on), r.po_number ?? "", r.vendor_name ?? "", r.internal_code ?? "", r.item_name ?? "", r.qty, r.lot_code ?? "", r.unit_cost_cents / 100, r.total_cost_cents / 100, r.location_code]);
+  h.getColumn(8).numFmt = h.getColumn(9).numFmt = '"$"#,##0.00';
+  for (const ws of [a, h]) ws.getRow(1).font = { bold: true, name: "Arial" };
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: "Receiving queue.xlsx" };
 }

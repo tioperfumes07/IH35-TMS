@@ -710,6 +710,18 @@ export const updatePerfumePurchaseLine = (lineId: string, b: { qty?: number; uni
   apiRequest<{ ok: true }>(`/api/v1/perfume/purchase-order-lines/${lineId}`, { method: "PATCH", body: b });
 export const removePerfumePurchaseLine = (lineId: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/purchase-order-lines/${lineId}/archive`, { method: "POST", body: {} });
 export const perfumePurchaseOrdersOfOrder = (orderId: string) => apiRequest<{ purchase_orders: PerfumePoRow[] }>(`/api/v1/perfume/orders/${orderId}/purchase-orders`);
+export type PerfumeReceivingOpenLine = { line_id: string; po_id: string; po_number: string; vendor_id: string; vendor_name: string; order_date: string; expected_by: string | null; item_id: string | null; display_name: string | null; internal_code: string | null; upc: string | null; vendor_sku: string | null; description: string; qty: number; qty_received: number; qty_open: number; unit_cost_cents: number; location_code: string | null };
+export type PerfumeReceivingHistoryRow = { lot_id: string; received_on: string; po_id: string | null; po_number: string | null; vendor_name: string | null; item_name: string | null; internal_code: string | null; qty: number; lot_code: string | null; unit_cost_cents: number; total_cost_cents: number; location_code: string };
+export const listPerfumeReceiving = (f?: { vendor_id?: string; po_id?: string; q?: string }) => {
+  const params = new URLSearchParams();
+  if (f?.vendor_id) params.set("vendor_id", f.vendor_id);
+  if (f?.po_id) params.set("po_id", f.po_id);
+  if (f?.q) params.set("q", f.q);
+  const qs = params.toString();
+  return apiRequest<{ open: PerfumeReceivingOpenLine[]; history: PerfumeReceivingHistoryRow[] }>(`/api/v1/perfume/receiving${qs ? `?${qs}` : ""}`);
+};
+export const receivePerfumePurchaseLines = (id: string, body: { location_code?: string; lines?: Array<{ line_id: string; qty: number; lot_code?: string | null }> }) =>
+  apiRequest<{ lines: number; units: number }>(`/api/v1/perfume/purchase-orders/${id}/receive-all`, { method: "POST", body });
 
 /* ------------------------------------------------------------------ Profiles (owner 2026-11-26 19:12 CT) */
 export type PerfumeProfileCompany = { id: string; name: string; role: string | null; vendor_type: string | null; customer_type: string | null; phone: string | null;

@@ -12,6 +12,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { listScentsxAccounts, type ScentsxAccount } from "../../api/scentsx";
 import { normalBalance } from "./PerfumeBooksPanel";
+import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const CASH = new Set(["Checking", "Savings", "CashOnHand", "Undeposited Funds"]);
@@ -70,8 +71,7 @@ export function PerfumeBooksHome() {
         exportExcel
         emptyText="No posted entries yet — every account is at $0.00 (the company opened at $0)."
         columns={[
-          { key: "account_number", label: "Number", sortable: true, render: (x) => x.account_number ?? "—" },
-          { key: "account_name", label: "Account", sortable: true, render: (x) => x.account_name },
+          { key: "account_name", label: "Account", sortable: true, render: (x) => formatAccountDisplayLabel({ account_number: x.account_number, account_name: x.account_name }) },
           { key: "account_type", label: "Type", sortable: true, render: (x) => TYPE_LABEL[x.account_type] ?? x.account_type },
           { key: "balance", label: "Posted balance", sortable: true, cellClass: "text-right tabular-nums", render: (x) => money(normalBalance(x)) },
         ]}
