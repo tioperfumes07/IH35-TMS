@@ -15,7 +15,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { assignPerfumePhoneContacts, deletePerfumePhoneContacts, getPerfumePhoneReview, listPerfumeContacts, restorePerfumePhoneContacts,
+import { assignPerfumePhoneContacts, deletePerfumePhoneContacts, getPerfumeContactPicker, getPerfumePhoneReview, listPerfumeContacts, restorePerfumePhoneContacts,
   type PerfumePhoneReviewRow } from "../../api/perfume";
 import { ctl, DASH } from "./perfumeDocParts";
 
@@ -33,6 +33,13 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
   const [askDelete, setAskDelete] = useState(false);
   const [askAssign, setAskAssign] = useState(false);
   const list = useQuery({ queryKey: ["perfume", "phone-review", status, section, q], queryFn: () => getPerfumePhoneReview({ status, section: section || undefined, q: q || undefined, limit: 500 }) });
+  // Owner 2026-11-28 19:19 CT: "I AM SEARCHING FOR SHABBIR … IF THE CONTACT EXISTS AND IS ASSIGNED" — a search also says where that
+  // name already is: people on a company, and phone contacts already assigned (never an empty answer when he is on file).
+  const onFile = useQuery({ queryKey: ["perfume", "phone-review-onfile", q], queryFn: () => getPerfumeContactPicker({ q, source: "all", limit: 12 }), enabled: q.length >= 2 });
+  const already = [
+    ...(onFile.data?.people ?? []).map((p) => ({ key: `p-${p.id}`, who: p.name ?? p.email ?? p.phones[0] ?? "", where: p.company, company_id: p.company_id })),
+    ...(onFile.data?.phone ?? []).filter((x) => x.assigned_company_id).map((x) => ({ key: `c-${x.id}`, who: x.name ?? x.phones[0] ?? "", where: x.assigned_company ?? "", company_id: x.assigned_company_id! })),
+  ];
   const c = list.data?.counts;
   const refresh = async () => { setChecked([]); await list.refetch(); onChanged?.(); };
   const act = async (fn: () => Promise<string>) => {
@@ -60,6 +67,14 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
         <input type="search" className={`${ctl} min-w-[240px] flex-1`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search name, company, email or phone"
           aria-label="Search phone contacts" data-testid="perfume-phone-review-search" />
       </div>
+      {q.length >= 2 && already.length ? (
+        <div className="rounded-sm border border-[#C6D1DC] bg-[#F6F8FA] p-2 text-left text-xs text-[#1F2A44]" data-testid="perfume-phone-review-onfile">
+          <span className="font-semibold">Already on file: </span>
+          {already.map((a, i) => (
+            <span key={a.key}>{i ? " · " : ""}{a.who} → <a className="underline" href={`/perfume?tab=contacts&open=${a.company_id}`}>{a.where}</a></span>
+          ))}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2" data-testid="perfume-phone-review-bulk">
         {status === "unassigned" ? (
           <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!checked.length || busy} onClick={() => setAskAssign(true)} data-testid="perfume-phone-review-assign">
