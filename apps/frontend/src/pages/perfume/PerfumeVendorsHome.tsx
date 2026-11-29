@@ -23,7 +23,7 @@ export function PerfumeVendorsHome() {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <KpiCard label="Approved vendors" number={n(k?.total)} to="/perfume?tab=vendors" />
         <KpiCard label="With price list" number={n(k?.with_pricelist)} to="/perfume?tab=suppliers" />
-        <KpiCard label="Open A/P" number={n(k?.with_ap)} to="/perfume?tab=payables" />
+        <KpiCard label="With open POs" number={n(k?.with_ap)} to="/perfume?tab=purchases" />
         <KpiCard label="Active last 90 days" number={n(k?.active_90d)} to="/perfume?tab=vendors" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -35,7 +35,7 @@ export function PerfumeVendorsHome() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}k`} />
-                <Tooltip formatter={(v: number) => [`$${v.toLocaleString("en-US")}`, "Purchases"]} />
+                <Tooltip formatter={(v) => [`$${Number(v).toLocaleString("en-US")}`, "Purchases"]} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="amt" name="Purchases ($)" fill={NAVY} />
               </BarChart>

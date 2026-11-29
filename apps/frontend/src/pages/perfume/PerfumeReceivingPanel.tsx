@@ -109,10 +109,10 @@ export function PerfumeReceivingPanel() {
     <div className="space-y-3" data-testid="perfume-receiving-panel">
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4" data-testid="perfume-recv-kpis">
-        <KpiCard label={tr("perfume.recv.kpi_pos", "Open POs to receive")} number={groups.length.toLocaleString("en-US")} />
-        <KpiCard label={tr("perfume.recv.kpi_lines", "Open lines")} number={open.length.toLocaleString("en-US")} />
-        <KpiCard label={tr("perfume.recv.kpi_units", "Units still open")} number={totalOpen.toLocaleString("en-US")} />
-        <KpiCard label={tr("perfume.recv.kpi_cost", "Open cost")} number={money(totalOpenCost)} />
+        <KpiCard label={tr("perfume.recv.kpi_pos", "Open POs to receive")} number={groups.length.toLocaleString("en-US")} to="/perfume?tab=purchases" />
+        <KpiCard label={tr("perfume.recv.kpi_lines", "Open lines")} number={open.length.toLocaleString("en-US")} to="/perfume?tab=receiving" />
+        <KpiCard label={tr("perfume.recv.kpi_units", "Units still open")} number={totalOpen.toLocaleString("en-US")} to="/perfume?tab=receiving" />
+        <KpiCard label={tr("perfume.recv.kpi_cost", "Open cost")} number={money(totalOpenCost)} to="/perfume?tab=receiving" />
       </div>
 
       {/* Filters + scan */}
@@ -213,7 +213,7 @@ export function PerfumeReceivingPanel() {
             {tr("perfume.recv.histTitle", "Receipt history")} · {totalReceived.toLocaleString("en-US")} {tr("perfume.recv.units", "units")}
           </span>
         </div>
-        <ParityTable<PerfumeReceivingHistoryRow>
+        <ParityTable<PerfumeReceivingHistoryRow> selectable
           rows={history}
           rowKey={(r) => r.lot_id}
           loading={data.isLoading}

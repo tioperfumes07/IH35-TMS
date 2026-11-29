@@ -25,14 +25,14 @@ export function PerfumeSalesHome() {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard label="Open quotes" number={n(k?.quotes_open)} to="/perfume?tab=quotes" />
         <KpiCard label="Open orders" number={n(k?.orders_open)} to="/perfume?tab=orders" />
-        <KpiCard label="Invoiced this month" number={k?.invoiced_this_month_cents != null ? money(k.invoiced_this_month_cents) : "—"} to="/perfume?tab=orders" />
-        <KpiCard label="A/R open" number={k?.ar_open_cents != null ? money(k.ar_open_cents) : "—"} to="/perfume?tab=receivables" />
+        <KpiCard label="Shipped this month" number={k?.shipped_this_month_cents != null ? money(k.shipped_this_month_cents) : "—"} to="/perfume?tab=orders" />
+        <KpiCard label="Open orders value" number={k?.open_orders_cents != null ? money(k.open_orders_cents) : "—"} to="/perfume?tab=orders" />
         <KpiCard label="Total quotes" number={n(k?.quotes_total)} to="/perfume?tab=quotes" />
         <KpiCard label="Total orders" number={n(k?.orders_total)} to="/perfume?tab=orders" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-[3px] border border-[#D8E0E8] bg-white p-3">
-          <div className="text-card-title mb-2">Last 12 months — quotes · orders · invoiced</div>
+          <div className="text-card-title mb-2">Last 12 months — quotes · orders · ordered $</div>
           <div className="h-[240px]" data-testid="perfume-sales-months">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={months}>
@@ -41,11 +41,11 @@ export function PerfumeSalesHome() {
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} yAxisId="left" />
                 <YAxis orientation="right" tick={{ fontSize: 11 }} yAxisId="right" tickFormatter={(v: number) => `$${(v / 100000).toFixed(0)}K`} />
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                <Tooltip formatter={(v: any, name: any) => (name as string) === "invoiced_cents" ? money(v as number) : v} />
+                <Tooltip formatter={(v: any, name: any) => (name as string) === "ordered_cents" ? money(v as number) : v} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="quotes" name="Quotes" fill={NAVY} yAxisId="left" />
                 <Bar dataKey="orders" name="Orders" fill="#6B7280" yAxisId="left" />
-                <Bar dataKey="invoiced_cents" name="Invoiced" fill={GREEN} yAxisId="right" />
+                <Bar dataKey="ordered_cents" name="Ordered $" fill={GREEN} yAxisId="right" />
               </BarChart>
             </ResponsiveContainer>
           </div>

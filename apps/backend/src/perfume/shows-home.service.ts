@@ -16,7 +16,7 @@ export async function showsHome(c: pg.PoolClient) {
   const rows = (await c.query<{ id: string; name: string; starts_on: string | null; ends_on: string | null; city: string | null; contacts: number; with_email: number }>(
     `SELECT s.id::text, s.name, s.starts_on::text, s.ends_on::text, s.city,
             (SELECT count(*)::int FROM perfume.trade_show_contacts x WHERE x.show_id = s.id AND x.archived_at IS NULL) AS contacts,
-            (SELECT count(*)::int FROM perfume.trade_show_contacts x WHERE x.show_id = s.id AND x.archived_at IS NULL AND x.email IS NOT NULL) AS with_email
+            (SELECT count(*)::int FROM perfume.trade_show_contacts x JOIN perfume.contact_people p ON p.id = x.person_id WHERE x.show_id = s.id AND x.archived_at IS NULL AND p.email IS NOT NULL) AS with_email
        FROM perfume.trade_shows s
       WHERE s.archived_at IS NULL
       ORDER BY s.starts_on DESC NULLS LAST LIMIT 50`)).rows;

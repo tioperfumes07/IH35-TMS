@@ -82,7 +82,6 @@ import { PerfumeWholesalePanel } from "./PerfumeWholesalePanel";
 import { PerfumeMissingDataPanel } from "./PerfumeMissingDataPanel";
 import { PerfumeFamilyReportPanel, PerfumeInventoryStatusPanel, PerfumeItemInquiryPanel, PerfumePriceBookPanel, PerfumeSalesInquiryPanel, PerfumeVendorTiersPanel } from "./PerfumeReportsPanel";
 import { PerfumeReportsHubPanel } from "./PerfumeReportsHubPanel";
-import { PerfumeReceivingPanel } from "./PerfumeReceivingPanel";
 
 type Tab = PerfumeGridView | "itemshome" | "purchasinghome" | "receiving" | "saleshome" | "lists" | "mail" | "leadshome" | "deskhome" | "contacts" | "approval" | "leakedemails" | "assigntel" | "assignemail" | "vendors" | "vendorshome" | "customers" | "customershome" | "excel" | "catalogs" | "campaign" | "campaignshome" | "sendlist" | "traders" | "tradershome" | "shows" | "showshome" | "quotes" | "orders" | "purchases" | "suppliers" | "payables" | "itemfile" | "stocklink" | "linkage" | "items" | "families" | "nobrand" | "missingdata" | "reorder" | "pricelists" | "receivables" | "ranking" | "accounts" | "levels" | "invhome" | "stock" | "moves" | "transfers" | "counts" | "writeoffs" | "valuation" | "sites" | "iteminquiry" | "salesinquiry" | "pricebook" | "invstatus" | "famreport" | "vendortiers" | "review" | "rules" | "bookshome" | "books" | "statements" | "journal" | "assets" | "loans" | "periods" | "vendorranking" | "banking" | "expenses" | "salestax" | "salespeople" | "reportshub" | "salesbymonth" | "salesbyyear" | "compliance";
 const TABS: Array<[Tab, string]> = [

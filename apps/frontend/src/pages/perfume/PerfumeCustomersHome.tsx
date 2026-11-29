@@ -24,7 +24,7 @@ export function PerfumeCustomersHome() {
         <KpiCard label="Approved customers" number={n(k?.total)} to="/perfume?tab=customers" />
         <KpiCard label="Active last 90 days" number={n(k?.active_90d)} to="/perfume?tab=customers" />
         <KpiCard label="No purchase 90 days" number={n(k?.no_purchase_90d)} to="/perfume?tab=customers" />
-        <KpiCard label="Open A/R" number={n(k?.with_ar)} to="/perfume?tab=receivables" />
+        <KpiCard label="With open orders" number={n(k?.with_ar)} to="/perfume?tab=orders" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-[3px] border border-[#D8E0E8] bg-white p-3">
@@ -35,7 +35,7 @@ export function PerfumeCustomersHome() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}k`} />
-                <Tooltip formatter={(v: number) => [`$${v.toLocaleString("en-US")}`, "Revenue"]} />
+                <Tooltip formatter={(v) => [`$${Number(v).toLocaleString("en-US")}`, "Revenue"]} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="rev" name="Revenue ($)" fill={GREEN} />
               </BarChart>
