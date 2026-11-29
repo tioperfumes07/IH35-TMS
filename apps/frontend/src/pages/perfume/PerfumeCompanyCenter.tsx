@@ -13,6 +13,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { getPerfumeCompanyCenter, savePerfumeCompanyNotes, type PerfumeCenterTxn, type PerfumeHistoryTxnRow } from "../../api/perfume";
 import { CustomerStatement } from "./PerfumeReturnsParts";
 import { DASH, DocLink, money, usDate } from "./perfumeDocParts";
+import { ListErrorState } from "../../components/ListErrorState";
 
 const TYPES: PerfumeCenterTxn["type"][] = ["Quote", "Sales order", "Invoice", "Payment", "Credit memo", "Purchase order", "Bill", "Bill payment", "Vendor credit"];
 
@@ -46,6 +47,7 @@ export function PerfumeCompanyCenter({ companyId, view }: { companyId: string; v
     <button type="button" onClick={() => setTab(k)} data-testid={`perfume-center-tab-${k}`} aria-pressed={tab === k}
       className={`h-[30px] rounded-sm border px-3 text-xs font-semibold ${tab === k ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-[#1F2A44] hover:bg-[var(--surface-hover)]"}`}>{label}</button>
   );
+  if (q.isError) return <ListErrorState title="Couldn't load the company's transactions" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   return (
     <div className="space-y-3" data-testid="perfume-company-center">
       {view ? null : <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">

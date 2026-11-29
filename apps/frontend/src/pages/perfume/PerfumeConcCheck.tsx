@@ -12,6 +12,7 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { bulkEditPerfumeItems, getPerfumeConcCheck, type PerfumeConcRow } from "../../api/perfume";
 import { DASH } from "./perfumeDocParts";
+import { ListErrorState } from "../../components/ListErrorState";
 
 const PAGE = 200;
 const ctl = "h-[28px] rounded-sm border border-[#C6D1DC] px-1 text-xs";
@@ -71,6 +72,7 @@ export function PerfumeConcCheck() {
       pushToast(`${n.toLocaleString("en-US")} concentrations set${refused.size ? ` · ${refused.size} refused by the item file (still listed)` : ""}`, "success");
     } catch (e) { pushToast(userFacingApiError(e, `Stopped after ${n}`), "error"); } finally { setBusy(null); await refresh(); }
   };
+  if (q.isError) return <ListErrorState title="Couldn't load the concentration check" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   return (
     <div className="space-y-2 rounded-[3px] border border-[#D8E0E8] p-3" data-testid="perfume-conc-check">
       <div className="text-xs font-bold uppercase text-[#14314F]">Concentration check — compared with every list</div>

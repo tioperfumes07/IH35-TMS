@@ -17,6 +17,7 @@ import { createScentsxVendor, getScentsxCompany, linkScentsxVendor, type Scentsx
 import { listVendors } from "../../api/catalog-vendors";
 import type { PerfumeVendor } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
+import { ListErrorState } from "../../components/ListErrorState";
 
 /** The routes are rate-limited per minute: a 429 waits the server's Retry-After (default 30 s) and tries that one call again, up to 3 times. */
 async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -78,6 +79,7 @@ export function ScentsxBulkVendors({ suppliers, selectedIds }: { suppliers: Perf
     try { await makeScentsxVendors(companyId, todo, (r) => setResults((x) => [...x, r])); } finally { setBusy(false); void links.refetch(); }
   };
   const label = selectedIds.length ? tr("scentsx.bulkv.make_sel", "Make ScentsX vendor — selected") : tr("scentsx.bulkv.make_all", "Make ScentsX vendor — every supplier");
+  if (links.isError) return <ListErrorState title="Couldn't load the ScentsX vendor links" status={0} message={(links.error as Error)?.message} onRetry={() => void links.refetch()} />;
   return (
     <>
       <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!companyId || links.isLoading} onClick={() => { setResults([]); setOpen(true); }} data-testid="scentsx-bulk-vendors">
