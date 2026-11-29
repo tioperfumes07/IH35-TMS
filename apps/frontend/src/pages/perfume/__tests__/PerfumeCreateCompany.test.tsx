@@ -85,6 +85,11 @@ describe("create vendor — the professional creator", () => {
       { name: "Ana Lopez", title: null, email: null, phones: ["(305) 555-0101"], role: "vendor" },
       { name: null, title: null, email: "orders@darielle.com", phones: [], role: "vendor" },
     ]);
+    // Owner 2026-11-29 17:14 CT: a new vendor continues into its vendor setup step; "Open profile" opens it.
+    const setup = await screen.findByTestId("perfume-create-setup");
+    expect(within(setup).getByTestId("perfume-create-setup-vendor")).toBeTruthy();
+    expect(opened).toEqual([]);
+    fireEvent.click(within(setup).getByTestId("perfume-create-setup-done"));
     await waitFor(() => expect(opened).toEqual(["new1"]));
   });
   it("owner 17:17 CT: typing a name shows the lead on file to approve instead; picking unassigned contacts assigns / moves them after create", async () => {

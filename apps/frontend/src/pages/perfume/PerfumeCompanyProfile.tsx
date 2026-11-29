@@ -297,7 +297,7 @@ function History({ id }: { id: string }) {
 }
 
 /** L.58.4 — price level selector on the company profile Account & credit tab. */
-function PriceLevelBlock({ companyId }: { companyId: string }) {
+export function PriceLevelBlock({ companyId }: { companyId: string }) {
   const { pushToast } = useToast();
   const acct = useQuery({ queryKey: ["perfume", "customer-account", companyId], queryFn: () => getPerfumeCustomerAccount(companyId) });
   const levels = useQuery({ queryKey: ["perfume", "price-levels"], queryFn: listPerfumePriceLevels });
