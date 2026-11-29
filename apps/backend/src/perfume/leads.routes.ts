@@ -4,9 +4,14 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import ExcelJS from "exceljs";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
+import {
+  validateSpreadsheetUploadBytes,
+  SpreadsheetUploadRejectedError,
+} from "../lib/spreadsheet-upload-bytes.js";
 import { contactQueryFrom, listSchema } from "./contacts.routes.js";
 import { applyCleanup, applyCleanupSchema, CatalogMergeError, mergeCatalogValue, previewCleanup } from "./catalog-cleanup.service.js";
 import {
@@ -139,4 +144,57 @@ export async function registerPerfumeLeadsRoutes(app: FastifyInstance) {
       return withCurrentUser(uid, async (c) => ({ events: await historyOf(c, entity, id.data.id) }));
     });
   }
+
+  // Parse a spreadsheet in the browser using ExcelJS (replaces the SheetJS xlsx CVE, LEAD xlsxCVE closeout).
+  // Returns all sheets as 2-D cell arrays so the frontend column-mapper works without SheetJS.
+  app.post("/api/v1/perfume/workbook-preview", { bodyLimit: 20 * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const part = await req.file();
+    if (!part) return reply.code(400).send({ error: "file_required" });
+    const buf = await part.toBuffer();
+    const fname = part.filename || "upload";
+
+    let kind: "xlsx" | "csv";
+    try { kind = validateSpreadsheetUploadBytes(buf, fname); }
+    catch (e) {
+      if (e instanceof SpreadsheetUploadRejectedError) return reply.code(400).send({ error: e.code, message: e.message });
+      throw e;
+    }
+
+    const p2 = (x: number) => String(x).padStart(2, "0");
+    const toCell = (v: ExcelJS.CellValue): string | number | boolean | null => {
+      if (v == null) return null;
+      if (typeof v === "string") return v === "" ? null : v;
+      if (typeof v === "number" || typeof v === "boolean") return v;
+      if (v instanceof Date) return `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}`;
+      if (typeof v === "object") {
+        if ("result" in v && v.result != null) return toCell(v.result as ExcelJS.CellValue);
+        if ("text" in v && typeof v.text === "string") return v.text || null;
+        if ("richText" in v && Array.isArray(v.richText)) return v.richText.map((r: { text: string }) => r.text).join("") || null;
+      }
+      return null;
+    };
+
+    const wsToRows = (ws: ExcelJS.Worksheet): Array<Array<string | number | boolean | null>> => {
+      const rows: Array<Array<string | number | boolean | null>> = [];
+      ws.eachRow({ includeEmpty: false }, (row) => {
+        const r: Array<string | number | boolean | null> = [];
+        for (let i = 1; i <= (ws.columnCount || row.cellCount || 1); i++) r.push(toCell(row.getCell(i).value));
+        while (r.length && r[r.length - 1] == null) r.pop();
+        rows.push(r);
+      });
+      return rows;
+    };
+
+    const wb = new ExcelJS.Workbook();
+    if (kind === "csv") {
+      const { Readable } = await import("node:stream");
+      const stream = Readable.from(buf.toString("utf-8"));
+      await wb.csv.read(stream);
+    } else {
+      await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    }
+    const sheets = wb.worksheets.map((ws) => ({ name: ws.name, cells: wsToRows(ws) }));
+    return { sheets };
+  });
 }

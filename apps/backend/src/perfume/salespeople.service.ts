@@ -114,7 +114,7 @@ export async function salesBySalesperson(c: Q, q: z.infer<typeof salesRepQuery>)
      inv AS (
        SELECT l.contact_company_id AS company_id, sum(i.subtotal_cents)::bigint AS cents
          FROM accounting.invoices i JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
-        WHERE $3 = 'USD' AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
+        WHERE $3 = 'USD' AND i.operating_company_id = current_setting('app.operating_company_id', true)::uuid
           AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.voided_at IS NULL AND i.is_sample_data = false
           AND i.issue_date BETWEEN $1::date AND $2::date
         GROUP BY 1),
@@ -151,7 +151,7 @@ export async function salespersonCustomers(c: Q, salespersonId: string | null, q
     `WITH live AS (SELECT company_id, salesperson_id, assigned_at FROM perfume.customer_salespeople WHERE ended_at IS NULL)
      SELECT cc.id::text AS company_id, cc.name, live.assigned_at::text,
             COALESCE((SELECT sum(i.subtotal_cents) FROM accounting.invoices i JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
-                       WHERE $4 = 'USD' AND l.contact_company_id = cc.id AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
+                       WHERE $4 = 'USD' AND l.contact_company_id = cc.id AND i.operating_company_id = current_setting('app.operating_company_id', true)::uuid
                          AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.voided_at IS NULL AND i.is_sample_data = false
                          AND i.issue_date BETWEEN $2::date AND $3::date), 0)::text AS inv,
             COALESCE((SELECT sum(h.amount_cents) FROM perfume.customer_purchase_history h WHERE h.company_id = cc.id AND h.currency = $4

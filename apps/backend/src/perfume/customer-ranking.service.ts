@@ -89,7 +89,7 @@ export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
        SELECT l.contact_company_id::text, l.contact_company_id, cu.customer_name, 'scentsx', date_trunc('month', i.issue_date)::date, 'month', 1, i.total_cents
          FROM accounting.invoices i JOIN mdata.customers cu ON cu.id = i.customer_id
          JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
-        WHERE $1 = 'USD' AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
+        WHERE $1 = 'USD' AND i.operating_company_id = current_setting('app.operating_company_id', true)::uuid
           AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.voided_at IS NULL AND i.is_sample_data = false)
      SELECT h.key, (array_agg(h.company_id) FILTER (WHERE h.company_id IS NOT NULL))[1]::text AS company_id,
             coalesce(max(cc.name), (array_agg(h.customer_name ORDER BY h.period_start DESC))[1]) AS customer, max(cc.role) AS role,
@@ -170,7 +170,7 @@ export async function salesByCustomerByMonth(c: Q, f: z.infer<typeof byMonthQuer
   const bookRows = f.currency === "USD" ? (await c.query<{ company_id: string; month: string; amount: string }>(
     `SELECT l.contact_company_id::text AS company_id, to_char(i.issue_date, 'YYYY-MM') AS month, sum(i.total_cents)::text AS amount
        FROM accounting.invoices i JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
-      WHERE i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
+      WHERE i.operating_company_id = current_setting('app.operating_company_id', true)::uuid
         AND extract(year FROM i.issue_date) = $1
         AND i.status NOT IN ('void', 'voided', 'draft') AND i.voided_at IS NULL AND coalesce(i.is_sample_data, false) = false
       GROUP BY l.contact_company_id, to_char(i.issue_date, 'YYYY-MM')`, [f.year])).rows : [];

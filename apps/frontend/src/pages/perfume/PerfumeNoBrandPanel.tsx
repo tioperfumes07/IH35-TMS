@@ -92,12 +92,11 @@ export function PerfumeNoBrandPanel() {
         exportExcel
         emptyText={ql ? "No short form matches." : "Every item has a brand."}
         columns={[
-          { key: "prefix", label: "Starts with", sortable: true, className: "text-left", cellClass: "text-left", render: (g) => <span className="font-semibold text-[#14314F]">{g.prefix}</span> },
-          { key: "brand", label: "Brand", sortable: false, className: "text-left", cellClass: "text-left", render: (g) => <BrandCell key={`${g.prefix}-${g.items}`} g={g} brands={brands} onDone={done} />, exportValue: (g) => g.alias_brand ?? "" },
+          { key: "prefix", label: "Starts with", sortable: true, render: (g) => <span className="font-semibold text-[#14314F]">{g.prefix}</span> },
           { key: "items", label: "Items", sortable: true, cellClass: "text-right tabular-nums", render: (g) => g.items.toLocaleString("en-US") },
           { key: "on_inventory", label: "On my inventory", sortable: true, cellClass: "text-right tabular-nums", render: (g) => g.on_inventory.toLocaleString("en-US") },
-          { key: "samples", label: "Examples", sortable: false, className: "text-left", cellClass: "text-left",
-            render: (g) => <span className="block max-w-[420px] truncate text-xs text-[#334155]" title={g.samples.join("\n")}>{g.samples.join(" · ")}</span>, exportValue: (g) => g.samples.join(" | ") },
+          { key: "samples", label: "Examples", sortable: false, render: (g) => <span className="text-xs text-[#334155]">{g.samples.join(" · ")}</span>, exportValue: (g) => g.samples.join(" | ") },
+          { key: "brand", label: "Brand", sortable: false, render: (g) => <BrandCell key={`${g.prefix}-${g.items}`} g={g} brands={brands} onDone={done} />, exportValue: (g) => g.alias_brand ?? "" },
         ]}
       />
     </div>
