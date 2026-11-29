@@ -23,7 +23,9 @@ export type ContactListQuery = { role?: ContactRole | "none" | "all"; stage?: "l
   /** Owner 2026-11-26 17:38 CT: leads "categorized … from research or the source" — any of the lead source kinds (email, leaked email, phone, research …). */
   kinds?: string[];
   /** Owner 2026-11-27 16:54 CT "not mix" (migration 202617200100): relationship (main_category), industry (categories[]), review tags. */
-  relationships?: string[]; industries?: string[]; tags?: string[] };
+  relationships?: string[]; industries?: string[]; tags?: string[];
+  /** L.59 reverse-route: filter contacts whose people carry a given title (UUID) or division name. */
+  title_ids?: string[]; divisions?: string[] };
 
 /** "How to reach" — the company has a person with an email, only a phone, or neither. */
 export const REACH_SQL = `CASE WHEN EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL AND p.email IS NOT NULL) THEN 'Has email'
@@ -134,6 +136,8 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.shows?.length) add(`EXISTS (SELECT 1 FROM perfume.trade_show_contacts x JOIN perfume.trade_shows s ON s.id = x.show_id
       WHERE x.company_id = co.id AND x.archived_at IS NULL AND s.archived_at IS NULL AND s.name = ANY(?::text[]))`, q.shows);
   if (q.reach?.length) add(`(${REACH_SQL}) = ANY(?::text[])`, q.reach);
+  if (q.title_ids?.length) add("EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id AND p.title_id = ANY(?::uuid[]) AND p.archived_at IS NULL)", q.title_ids);
+  if (q.divisions?.length) add("EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id AND p.division = ANY(?::text[]) AND p.archived_at IS NULL)", q.divisions);
   if (q.kinds?.length) add(`(co.source_kind = ANY(?::text[]) OR EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.source_kind = ANY($${args.length + 1}::text[])))`, q.kinds);
   if (q.q && q.q.trim()) {
     args.push(`%${q.q.trim().toLowerCase()}%`);

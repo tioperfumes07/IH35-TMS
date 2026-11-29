@@ -39,7 +39,7 @@ import { SOCIAL_FIELDS, socialHref } from "./PerfumeCompanyForm";
 const DASH = "—";
 const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const ROLE_TEXT: Record<PerfumeContactRole, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
-type Person = PerfumeContactProfile["people"][number] & { title?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null };
+type Person = PerfumeContactProfile["people"][number] & { title?: string | null; title_id?: string | null; division?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null };
 type EmailRow = { email: string; person: string; title: string | null; primary: boolean; status: string; last: string | null; count: number | null };
 
 /** Every email on file for the company: each person's main email and their other emails, one row each, never repeated. */
@@ -223,7 +223,9 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
               emptyText="No person on file yet."
               columns={[
                 { key: "name", label: "Name", sortable: true, render: (x) => <span className="font-semibold">{x.name ?? DASH}</span> },
-                { key: "title", label: "Title", sortable: true, render: (x) => x.title ?? DASH },
+                { key: "title", label: "Title", sortable: true, render: (x) => x.title_id ? <a href={`/perfume?tab=contacts&title_ids[]=${encodeURIComponent(x.title_id)}`} className="text-[#14314F] underline">{x.title ?? DASH}</a> : (x.title ?? DASH) },
+                { key: "division", label: "Division", sortable: true, render: (x) => x.division ? <a href={`/perfume?tab=contacts&divisions[]=${encodeURIComponent(x.division)}`} className="text-[#14314F] underline">{x.division}</a> : DASH },
+                { key: "sent_lists", label: "Lists sent", sortable: true, cellClass: "text-center", render: (x) => x.sent_lists ? <span className="text-[#16A34A]">✓</span> : DASH },
                 { key: "email", label: "Email", sortable: true, render: (x) => (x.email ? <a className="underline" href={`mailto:${x.email}`}>{x.email}</a> : DASH) },
                 { key: "phones", label: "Phones", sortable: true, render: (x) => x.phones.join(" · ") || DASH },
                 { key: "role", label: "Role", sortable: true, render: (x) => (x.role ? ROLE_TEXT[x.role] : DASH) },
