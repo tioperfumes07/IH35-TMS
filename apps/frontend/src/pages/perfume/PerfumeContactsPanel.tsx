@@ -235,9 +235,9 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
       {/* Owner 2026-11-28 17:17 CT ("it confuses, with all the shit on the screen"): Customers / Vendors show their list and "+ New"
           only; imports, Google, name format, duplicates and the reviews live in Leads, one tab each. "Make ScentsX customer" in bulk is
           gone — a company goes on the books with its first quote / order / invoice (CC1 L.46.1). */}
-      {!isLeads ? (
-        <PerfumeCreateCompany role={initialRole === "vendor" ? "vendor" : "customer"} onCreated={(name) => { setQ(name); void list.refetch(); }} onOpen={(id) => setSelected(id)} />
-      ) : null}
+      {/* Owner 2026-11-29 14:24 CT: "in leads, creating a new company … not taking me to a company creator or customer creator".
+          Leads gets the same creator, opening as a Lead (no role → stays in Leads); the "Is a" picker turns it into a vendor / customer. */}
+      <PerfumeCreateCompany role={isLeads ? "lead" : initialRole === "vendor" ? "vendor" : "customer"} onCreated={(name) => { setQ(name); void list.refetch(); }} onOpen={(id) => setSelected(id)} />
 
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.contacts.contacts", "Contacts")}>
         {isLeads ? (

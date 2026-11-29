@@ -54,6 +54,9 @@ type ModalProps = {
    * that stay WIDE WIZARDS rather than drawers: Book Load and Create Work Order.
    */
   variant?: "center" | "drawer";
+  /** Drawer width: "default" = the shared 480px create drawer; "wide" = full width up to 900px, for multi-column record creators
+   *  (company + several contact people) whose fields would clip at 480px. Full-bleed on phones either way. */
+  drawerWidth?: "default" | "wide";
   /**
    * Owner 10-25 / 443.295 popup standard:
    * - decision popups (`size="sm"`) = 480px (confirm / void / reason)
@@ -83,6 +86,7 @@ export function Modal({
   onBack,
   variant = "center",
   size = "md",
+  drawerWidth = "default",
   allowFullPage = false,
   "data-testid": dataTestId,
 }: ModalProps) {
@@ -268,7 +272,7 @@ export function Modal({
           onSubmit={(event) => event.stopPropagation()}
           className={
             isDrawer
-              ? `relative flex h-full max-h-full flex-col border-l border-gray-200 bg-white shadow-xl ${PARITY_CREATE_DRAWER_WIDTH}`
+              ? `relative flex h-full max-h-full flex-col border-l border-gray-200 bg-white shadow-xl ${drawerWidth === "wide" ? "w-full sm:w-[min(900px,100vw)]" : PARITY_CREATE_DRAWER_WIDTH}`
               : `relative flex flex-col rounded-lg bg-white shadow-xl ${
                   isFullPage || box
                     ? "overflow-hidden"
