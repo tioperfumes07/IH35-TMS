@@ -79,3 +79,4 @@ PerfumeInventoryHome.tsx; first tab of the module so the sidebar opens on it. Fa
 | E3 | Liquor and tobacco November 2026 list (111 rows) | SUPERSEDED — owner 11-29 00:05 CT "Disregard the licor tobacco list"; nothing loaded |
 | E4 | Rule 70 ("create no tests") — P1 had added tests after 21:41 | DONE #30186 removed them |
 | E5 | Main red: verify-orphan-fk-inventory (customer_refunds / vendor_refunds display_id, vendor_refunds.vendor_id) from #30052 / #30056 | LEAD (money lane) — posted on the board 22:55 CT |
+| E6 | A6 catalog census (owner 19:28 "all missing catalogs"; read-only per 19:58) | DONE P1 — docs/perfume/11-29-2026-CATALOG-CENSUS.md + Excel 11-29-2026-P1-TIO-CATALOG-CENSUS.xlsx: 13 Catalogs lists, 8 catalog tables, 6 lists fixed in code, 3 not in the app; 3 decisions for the owner |
