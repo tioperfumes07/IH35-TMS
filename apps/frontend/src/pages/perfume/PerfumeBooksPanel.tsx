@@ -56,6 +56,14 @@ export function PerfumeBooksPanel() {
   const accts = useQuery({ queryKey: ["scentsx", "accounts"], queryFn: listScentsxAccounts });
   const [showNumbers, setShowNumbers] = useShowAccountNumbers();
   const [openAcct, setOpenAcct] = useState<ScentsxAccount | null>(null);
+  // Reverse route: /perfume?tab=books&account=<id> (Budget vs Actual, budget grid) opens that account's register.
+  const wantAcct = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("account") : null;
+  const [wantHandled, setWantHandled] = useState(false);
+  if (!wantHandled && wantAcct && accts.data && !openAcct) {
+    const hit = accts.data.accounts.find((a) => a.id === wantAcct);
+    setWantHandled(true);
+    if (hit) setOpenAcct(hit);
+  }
   const { selectedCompanyId, setSelectedCompany } = useCompanyContext();
   const queryClient = useQueryClient();
   const onScentsx = Boolean(co.data && selectedCompanyId === co.data.company.id);

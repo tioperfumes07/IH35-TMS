@@ -17,6 +17,7 @@ import { billablePoLines, billPurchaseOrder, creditVendorReturn, purchaseBillSch
 import { payablesAging, payablesQuery, ScentsxVendorNotOnBooks, vendorAccount } from "./payables.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
 import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
+import { budgetVsActual, copyFromActuals, getBudget, listBudgets, setBudgetLines, spreadEvenly, upsertBudget, voidBudget } from "./budget.service.js";
 import { accountMapSchema, itemAccountMap, itemPostingAccounts, setCategoryAccounts, setItemAccounts } from "./item-accounts.service.js";
 import { hasExportProof, hasResaleCertificate, partyStatus, screenParty } from "./sanctions.service.js";
 import { withCurrentUser } from "../auth/db.js";
@@ -301,6 +302,71 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
       try { return await withCurrentUser(uid, async (c) => ({ link: await voidLink(c, uid, kind, id.data, b.data.reason) })); } catch (e) { return fail(reply, e); }
     });
   }
+
+  // ── Budgets ───────────────────────────────────────────────────────────────────────────────────
+  app.get("/api/v1/scentsx/budgets", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, async (c) => ({ budgets: await listBudgets(c) })); } catch (e) { return fail(reply, e); }
+  });
+
+  app.post("/api/v1/scentsx/budgets", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ fiscal_year: z.number().int().min(2000).max(2100), name: z.string().trim().min(1).max(200), description: z.string().trim().max(500).nullable().optional() }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, async (c) => ({ id: await upsertBudget(c, { ...b.data, created_by: uid }) })); } catch (e) { return fail(reply, e); }
+  });
+
+  app.get("/api/v1/scentsx/budgets/:id", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try {
+      return await withCurrentUser(uid, async (c) => {
+        const budget = await getBudget(c, id.data);
+        if (!budget) return reply.code(404).send({ error: "not_found" });
+        return { budget };
+      });
+    } catch (e) { return fail(reply, e); }
+  });
+
+  app.post("/api/v1/scentsx/budgets/:id/lines", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    const b = z.object({ lines: z.array(z.object({ account_id: uuid, month: z.number().int().min(1).max(12), amount_cents: z.number().int(), note: z.string().max(500).nullable().optional() })).min(1).max(500) }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, async (c) => { await setBudgetLines(c, id.data, b.data.lines); return { ok: true }; }); } catch (e) { return fail(reply, e); }
+  });
+
+  app.post("/api/v1/scentsx/budgets/:id/void", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    const b = z.object({ reason: z.string().trim().min(3).max(500) }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, async (c) => { await voidBudget(c, id.data, b.data.reason, uid); return { ok: true }; }); } catch (e) { return fail(reply, e); }
+  });
+
+  app.post("/api/v1/scentsx/budgets/:id/copy-from-actuals", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    const b = z.object({ source_year: z.number().int().min(2000).max(2100).optional() }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, async (c) => copyFromActuals(c, id.data, b.data.source_year)); } catch (e) { return fail(reply, e); }
+  });
+
+  app.post("/api/v1/scentsx/budgets/:id/spread-evenly", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    const b = z.object({ account_id: uuid, annual_cents: z.number().int() }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "invalid_body" });
+    try { return await withCurrentUser(uid, async (c) => { await spreadEvenly(c, id.data, b.data.account_id, b.data.annual_cents); return { ok: true }; }); } catch (e) { return fail(reply, e); }
+  });
+
+  app.get("/api/v1/scentsx/budgets/:id/vs-actual", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = uuid.safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, async (c) => ({ report: await budgetVsActual(c, id.data) })); } catch (e) { return fail(reply, e); }
+  });
 
   app.get("/api/v1/scentsx/document-links", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

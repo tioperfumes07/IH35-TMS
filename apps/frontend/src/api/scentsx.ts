@@ -320,3 +320,23 @@ export type ScentsxDrawerCount = { date: string; register: { bank_account_id: st
   direction: "over" | "short" | "exact"; journal_entry_id: string | null };
 export const postScentsxDrawerCount = (b: { date: string; counted_cents: number; bank_account_id?: string; memo?: string }) =>
   apiRequest<ScentsxDrawerCount>("/api/v1/scentsx/drawer-count", { method: "POST", body: b });
+
+// L.60.1 — Budgets (QBO Advanced parity)
+export type ScentsxBudgetHeader = { id: string; fiscal_year: number; name: string; description: string | null; voided_at: string | null; created_at: string };
+export type ScentsxBudgetLine = { id: string; budget_id: string; account_id: string; account_number: string; account_name: string; account_type: string; month: number; amount_cents: number; note: string | null };
+export type ScentsxBudget = { header: ScentsxBudgetHeader; lines: ScentsxBudgetLine[] };
+export type ScentsxBudgetVsActualRow = { account_id: string; account_number: string; account_name: string; account_type: string; budget_by_month: number[]; actual_by_month: number[]; variance_by_month: number[]; budget_ytd: number; actual_ytd: number; variance_ytd: number; variance_pct: number | null };
+export type ScentsxBudgetVsActual = { budget_id: string; fiscal_year: number; name: string; as_of: string; rows: ScentsxBudgetVsActualRow[] };
+export const listScentsxBudgets = () => apiRequest<{ budgets: ScentsxBudgetHeader[] }>("/api/v1/scentsx/budgets");
+export const createScentsxBudget = (b: { fiscal_year: number; name: string; description?: string | null }) =>
+  apiRequest<{ id: string }>("/api/v1/scentsx/budgets", { method: "POST", body: b });
+export const getScentsxBudget = (id: string) => apiRequest<{ budget: ScentsxBudget }>(`/api/v1/scentsx/budgets/${id}`);
+export const setScentsxBudgetLines = (id: string, lines: { account_id: string; month: number; amount_cents: number; note?: string | null }[]) =>
+  apiRequest<{ ok: boolean }>(`/api/v1/scentsx/budgets/${id}/lines`, { method: "POST", body: { lines } });
+export const voidScentsxBudget = (id: string, reason: string) =>
+  apiRequest<{ ok: boolean }>(`/api/v1/scentsx/budgets/${id}/void`, { method: "POST", body: { reason } });
+export const copyScentsxBudgetFromActuals = (id: string, source_year?: number) =>
+  apiRequest<{ copied: number }>(`/api/v1/scentsx/budgets/${id}/copy-from-actuals`, { method: "POST", body: source_year !== undefined ? { source_year } : {} });
+export const spreadScentsxBudgetEvenly = (id: string, account_id: string, annual_cents: number) =>
+  apiRequest<{ ok: boolean }>(`/api/v1/scentsx/budgets/${id}/spread-evenly`, { method: "POST", body: { account_id, annual_cents } });
+export const getScentsxBudgetVsActual = (id: string) => apiRequest<{ report: ScentsxBudgetVsActual }>(`/api/v1/scentsx/budgets/${id}/vs-actual`);

@@ -915,6 +915,8 @@
     "samsara.hos_snapshots",
     "samsara.vehicle_state_miles",
     "scentsx.aml_declarations",
+    "scentsx.budget_lines",
+    "scentsx.budgets",
     "scentsx.cash_payers",
     "scentsx.cash_receipts",
     "scentsx.cmir_declarations",

@@ -52,6 +52,7 @@ import { recordCustomerPaymentInClientTx } from "../accounting/payment-writer.se
 import { invoiceSalesOrder } from "./sales-invoice.service.js";
 import { inventoryTieOut } from "./inventory-tieout.service.js";
 import { allSubledgerTieOuts } from "./subledger-tieout.service.js";
+import { budgetVsActual, copyFromActuals, upsertBudget, voidBudget } from "./budget.service.js";
 import { createCreditMemoInClientTx } from "../accounting/credit-memo-create.service.js";
 import { createCustomerRefundInClientTx } from "../accounting/customer-refunds.service.js";
 import { createVendorCreditInClientTx } from "../accounting/vendor-credits.service.js";
@@ -369,6 +370,25 @@ describeIntegration("ScentsX full business cycle (real Postgres, rolled back)", 
     expect(await net("4800")).toBe(0);  // returns & allowances
     expect(await net("2050")).toBe(-15000); // GRNI reopened: the receipt stands, its bill is voided
     expect((await inventoryTieOut(db)).difference_cents).toBe(0);
+
+    // Budget: create, copy-from-actuals (should import posted lines from the full cycle), budget-vs-actual returns rows
+    const budgetId = await upsertBudget(db as never, { fiscal_year: new Date().getFullYear(), name: "Test Budget", created_by: TEST_OWNER_USER_ID });
+    const { copied } = await copyFromActuals(db as never, budgetId);
+    expect(typeof copied).toBe("number"); // 0 or more depending on prior-year actuals in test DB
+    const bva = await budgetVsActual(db as never, budgetId);
+    expect(bva.budget_id).toBe(budgetId);
+    expect(Array.isArray(bva.rows)).toBe(true);
+    // Copy THIS year's posted actuals into the budget: every copied account must then show budget = actual, variance 0.
+    const thisYear = (await copyFromActuals(db as never, budgetId, new Date().getFullYear())).copied;
+    expect(thisYear).toBeGreaterThan(0);
+    const bva2 = await budgetVsActual(db as never, budgetId);
+    expect(bva2.rows.length).toBeGreaterThan(0);
+    for (const r of bva2.rows) expect(r.variance_ytd).toBe(0);
+    // Void frees the year: a new budget for the same fiscal year is a NEW row, not the voided one.
+    await voidBudget(db as never, budgetId, "test void", TEST_OWNER_USER_ID);
+    const again = await upsertBudget(db as never, { fiscal_year: new Date().getFullYear(), name: "Re-made", created_by: TEST_OWNER_USER_ID });
+    expect(again).not.toBe(budgetId);
+
     expect(startTB.dr).toBeLessThanOrEqual(tbEnd.dr);
   });
 
