@@ -173,7 +173,10 @@ export async function listMoves(c: pg.PoolClient, f: { item_id?: string; locatio
             m.sales_order_id, (SELECT number FROM perfume.sales_orders WHERE id = m.sales_order_id) AS so_number,
             m.transfer_id, (SELECT number FROM perfume.stock_transfers WHERE id = m.transfer_id) AS transfer_number,
             m.count_id, (SELECT number FROM perfume.stock_counts WHERE id = m.count_id) AS count_number,
-            m.writeoff_id, (SELECT number FROM perfume.stock_writeoffs WHERE id = m.writeoff_id) AS writeoff_number, u.email AS by_email
+            m.writeoff_id, (SELECT number FROM perfume.stock_writeoffs WHERE id = m.writeoff_id) AS writeoff_number, u.email AS by_email,
+            (SELECT id::text FROM accounting.journal_entries
+              WHERE source_transaction_type = 'perfume_stock_move' AND source_transaction_id = m.id::text
+                AND status = 'posted' LIMIT 1) AS journal_entry_id
        FROM perfume.stock_moves m JOIN perfume.items i ON i.id = m.item_id LEFT JOIN perfume.inventory_lots lt ON lt.id = m.lot_id
        LEFT JOIN identity.users u ON u.id = m.created_by
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY m.moved_at DESC, m.id LIMIT $${args.length}`, args)).rows;

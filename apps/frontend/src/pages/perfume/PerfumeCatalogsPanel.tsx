@@ -5,6 +5,7 @@
  * it. Add, rename (the contacts carrying it move with it) or archive. The Excel download offers these as drop-downs.
  */
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -123,7 +124,12 @@ function PersonTitlesSection({ titles, divisions, loading }: { titles: PerfumePe
   );
 }
 
+const ITEM_FILTER_PARAM: Partial<Record<string, string>> = {
+  product_type: "filter_product_type", gender: "filter_gender", item_category: "filter_item_category", origin_country: "filter_origin",
+};
+
 function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number]; onChanged: () => void }) {
+  const navigate = useNavigate();
   const { pushToast } = useToast();
   const [add, setAdd] = useState("");
   const [edit, setEdit] = useState<{ id: string; value: string } | null>(null);
@@ -155,7 +161,13 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
             ) : (
               <>
                 <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{cat.kind === "origin_country" ? countryLabel(v.value) : v.value}</span>
-                {(() => { const drill = catalogDrillUrl(cat.kind, v.value); const title = cat.used_by === "families" ? tr("perfume.cat.used_families", "Item families with this value") : cat.used_by === "items" ? tr("perfume.cat.used_items", "Items with this value") : tr("perfume.cat.used", "Contacts with this value"); return drill ? <a href={drill} className="tabular-nums text-[#14314F] underline" title={title}>{v.contacts.toLocaleString()}</a> : <span className="tabular-nums text-[#64748B]" title={title}>{v.contacts.toLocaleString()}</span>; })()}
+                {(() => {
+                  const title = cat.used_by === "families" ? tr("perfume.cat.used_families", "Item families with this value") : cat.used_by === "items" ? tr("perfume.cat.used_items", "Items with this value") : tr("perfume.cat.used", "Contacts with this value");
+                  const itemParam = cat.used_by === "items" ? ITEM_FILTER_PARAM[cat.kind] : undefined;
+                  if (itemParam) return <button type="button" className="tabular-nums text-[#14314F] underline" title={title} onClick={() => navigate(`/perfume?tab=itemfile&${itemParam}=${encodeURIComponent(v.value)}`)}>{v.contacts.toLocaleString()}</button>;
+                  const drill = catalogDrillUrl(cat.kind, v.value);
+                  return drill ? <a href={drill} className="tabular-nums text-[#14314F] underline" title={title}>{v.contacts.toLocaleString()}</a> : <span className="tabular-nums text-[#64748B]" title={title}>{v.contacts.toLocaleString()}</span>;
+                })()}
                 {cat.kind !== "source_kind" ? (
                   <button type="button" className="text-xs text-[#14314F] underline" onClick={() => setEdit({ id: v.id, value: v.value })}>{tr("perfume.cat.rename", "Rename")}</button>
                 ) : null}

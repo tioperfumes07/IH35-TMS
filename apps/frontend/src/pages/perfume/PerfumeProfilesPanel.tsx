@@ -19,8 +19,8 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  getPerfumeCompanyActivity, getPerfumeItemCostHistory, getPerfumeItemProfile, getPerfumeVendorProfile, listPerfumeContacts, listPerfumeVendors, perfumeItemLots, searchPerfumeItems, setPerfumeVendorCompany,
-  updatePerfumeItemFile, type PerfumeItemCostHistoryRow, type PerfumeItemProfile, type PerfumeItemVendorLine, type PerfumeLot, type PerfumeOrderRow, type PerfumePoRow, type PerfumeQuoteRow, type PerfumeVendor, type PerfumeVendorProfile,
+  getPerfumeCompanyActivity, getPerfumeItemCostHistory, getPerfumeItemProfile, getPerfumeVendorProfile, listPerfumeContacts, listPerfumeMoves, listPerfumeVendors, perfumeItemLots, searchPerfumeItems, setPerfumeVendorCompany,
+  updatePerfumeItemFile, type PerfumeItemCostHistoryRow, type PerfumeItemProfile, type PerfumeItemVendorLine, type PerfumeLot, type PerfumeMove, type PerfumeOrderRow, type PerfumePoRow, type PerfumeQuoteRow, type PerfumeVendor, type PerfumeVendorProfile,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { Badge, ctl, DASH, DocLink, ItemFinder, money, useOpenDoc, usDate } from "./perfumeDocParts";
@@ -61,6 +61,40 @@ function ItemCostHistoryTable({ itemId }: { itemId: string }) {
         { key: "vendor", label: "Vendor", sortable: true, render: (r) => <DocLink tab="suppliers" id={r.vendor_id}>{r.vendor}</DocLink>, exportValue: (r) => r.vendor },
         { key: "cost_cents", label: "Price", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.cost_cents), exportValue: (r) => r.cost_cents / 100 },
         { key: "source", label: "Source", sortable: true, render: (r) => r.source === "price_list" ? "Price list" : r.source, exportValue: (r) => r.source },
+      ]} />
+  );
+}
+
+const MOVE_KIND: Record<string, string> = { opening: "Opening stock", receipt: "Received", shipment: "Shipped", transfer_out: "Transfer out", transfer_in: "Transfer in",
+  adjustment: "Adjustment", count: "Count", return: "Return", write_down: "Written off" };
+
+function PerfumeItemMovesTable({ itemId }: { itemId: string }) {
+  const q = useQuery({ queryKey: ["perfume", "item-moves", itemId], queryFn: () => listPerfumeMoves({ item_id: itemId, limit: 200 }) });
+  const docOf = (m: PerfumeMove) => m.po_number && m.purchase_order_id ? <DocLink tab="purchases" id={m.purchase_order_id}>{m.po_number}</DocLink>
+    : m.so_number && m.sales_order_id ? <DocLink tab="orders" id={m.sales_order_id}>{m.so_number}</DocLink>
+    : m.transfer_number && m.transfer_id ? <DocLink tab="transfers" id={m.transfer_id}>{m.transfer_number}</DocLink>
+    : m.count_number && m.count_id ? <DocLink tab="counts" id={m.count_id}>{m.count_number}</DocLink>
+    : m.writeoff_number && m.writeoff_id ? <DocLink tab="writeoffs" id={m.writeoff_id}>{m.writeoff_number}</DocLink>
+    : <>{m.reason ?? DASH}</>;
+  return (
+    <ParityTable<PerfumeMove>
+      selectable cardTitle
+      title={tr("perfume.profiles.item_moves", "Stock moves for this item")}
+      rows={q.data?.moves ?? []}
+      rowKey={(m) => m.id}
+      loading={q.isLoading}
+      storageKey="perfume-item-moves-v1"
+      exportFilename="TIO item stock moves"
+      exportExcel
+      emptyText={tr("perfume.profiles.item_moves_empty", "No stock moves yet.")}
+      columns={[
+        { key: "moved_at", sortable: true, label: "When", render: (m) => new Date(m.moved_at).toLocaleString("en-US") },
+        { key: "kind", sortable: true, label: "What", render: (m) => MOVE_KIND[m.kind] ?? m.kind, exportValue: (m) => MOVE_KIND[m.kind] ?? m.kind },
+        { key: "location_code", sortable: true, label: "Site", render: (m) => m.location_code },
+        { key: "qty", sortable: true, kind: "number", label: "Qty", cellClass: "text-right tabular-nums", render: (m) => (m.qty > 0 ? `+${m.qty}` : String(m.qty)), exportValue: (m) => m.qty },
+        { key: "unit_cost_cents", sortable: true, kind: "number", label: "Cost", cellClass: "text-right tabular-nums", render: (m) => money(m.unit_cost_cents), exportValue: (m) => Number(m.unit_cost_cents) / 100 },
+        { key: "qty_after", sortable: true, kind: "number", label: "On hand after", cellClass: "text-right tabular-nums", render: (m) => m.qty_after.toLocaleString("en-US") },
+        { key: "doc", label: "Document", render: docOf, exportValue: (m) => m.po_number ?? m.so_number ?? m.transfer_number ?? m.count_number ?? m.reason ?? "" },
       ]} />
   );
 }
@@ -340,6 +374,7 @@ function ItemProfile({ id }: { id: string }) {
           { key: "po_number", label: "PO", render: (l) => (l.po_id && l.po_number ? <DocLink tab="purchases" id={l.po_id}>{l.po_number}</DocLink> : DASH), exportValue: (l) => l.po_number ?? "" },
         ]} />
 
+      <PerfumeItemMovesTable itemId={id} />
       <ItemCostHistoryTable itemId={id} />
       <QuotesTable rows={p.quotes} storageKey="perfume-item-quotes-v1" />
       <OrdersTable rows={p.orders} storageKey="perfume-item-orders-v1" />

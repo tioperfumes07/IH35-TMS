@@ -8,6 +8,7 @@ import { useMemo, useState, useRef, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Combobox } from "../../components/Combobox";
+import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { KpiCard } from "../../components/layout/KpiCard";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
@@ -35,14 +36,14 @@ function groupByPo(lines: PerfumeReceivingOpenLine[]) {
 export function PerfumeReceivingPanel() {
   const { pushToast } = useToast();
   const qc = useQueryClient();
-  const [vendorId, setVendorId] = useState<string | null>(null);
+  const [vendorIds, setVendorIds] = useState<string[]>([]);
   const [poId, setPoId] = useState<string | null>(null);
   const [scan, setScan] = useState("");
   const [site, setSite] = useState<string | null>(null);
   const [entries, setEntries] = useState<Record<string, LineEntry>>({});
   const scanRef = useRef<HTMLInputElement>(null);
 
-  const data = useQuery({ queryKey: ["perfume", "receiving", vendorId, poId], queryFn: () => listPerfumeReceiving({ vendor_id: vendorId ?? undefined, po_id: poId ?? undefined }) });
+  const data = useQuery({ queryKey: ["perfume", "receiving", vendorIds, poId], queryFn: () => listPerfumeReceiving({ vendor_id: vendorIds.length === 1 ? vendorIds[0] : undefined, po_id: poId ?? undefined }) });
   const vendors = useQuery({ queryKey: ["perfume", "vendors"], queryFn: () => listPerfumeVendors() });
   const pos = useQuery({ queryKey: ["perfume", "purchase-orders"], queryFn: listPerfumePurchaseOrders });
 
@@ -118,8 +119,9 @@ export function PerfumeReceivingPanel() {
       {/* Filters + scan */}
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.recv.openTitle", "Open purchase order lines")}>
         <div className="flex flex-wrap items-center gap-2">
-          <Combobox ariaLabel={tr("perfume.recv.vendor", "Vendor")} value={vendorId} onChange={setVendorId} options={vendorOpts}
-            placeholder={tr("perfume.recv.anyVendor", "All vendors")} allowClear dataTestId="perfume-recv-vendor" />
+          <MultiSelectDropdown label={tr("perfume.recv.vendor", "Vendor")} allLabel={tr("perfume.recv.anyVendor", "All vendors")}
+            options={vendorOpts} selected={vendorIds} onChange={setVendorIds}
+            data-testid="perfume-recv-vendor" />
           <Combobox ariaLabel={tr("perfume.recv.po", "Purchase order")} value={poId} onChange={setPoId} options={poOpts}
             placeholder={tr("perfume.recv.anyPo", "All POs")} allowClear dataTestId="perfume-recv-po" />
           <SitePicker value={site} onChange={setSite} label={tr("perfume.recv.site", "Arrival site")} testId="perfume-recv-site" />

@@ -5,6 +5,7 @@
  * Views: Stock on hand · Stock moves · Transfers · Counts · Write-offs · Valuation · Sites (with opening stock from the inventory file).
  */
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
+import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -122,6 +123,7 @@ export function PerfumeMovesPanel() {
           { key: "qty_after", sortable: true, label: "On hand after", kind: "number", cellClass: "text-right tabular-nums", render: (m) => m.qty_after.toLocaleString("en-US") },
           { key: "avg_cost_after_cents", sortable: true, label: "Average after", kind: "number", cellClass: "text-right tabular-nums", render: (m) => money(m.avg_cost_after_cents), exportValue: (m) => Number(m.avg_cost_after_cents) / 100 },
           { key: "doc", sortable: true, label: "Document", render: docOf, exportValue: (m) => m.po_number ?? m.so_number ?? m.transfer_number ?? m.count_number ?? m.reason ?? "" },
+          { key: "journal_entry_id", label: "JE", render: (m) => m.journal_entry_id ? <Link className="font-semibold text-[#14314F] underline" to={`/accounting/journal-entries/${encodeURIComponent(m.journal_entry_id)}`}>{tr("perfume.inv.je", "JE")}</Link> : <>{DASH}</>, exportValue: (m) => m.journal_entry_id ?? "" },
           { key: "by_email", sortable: true, label: "By", render: (m) => m.by_email ?? DASH },
         ]}
       />
