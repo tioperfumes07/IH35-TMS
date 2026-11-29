@@ -442,7 +442,9 @@ function newRecordKey(r: ParsedRow): string {
   const email = blank(f.email)?.toLowerCase();
   if (email) {
     const dom = email.split("@")[1] ?? "";
-    if (!FREE_MAIL.has(dom) && r.kind !== "leaked") return `d:${dom}`;
+    // Owner 2026-11-29 15:23 CT: every kind groups by the company's own domain — the leaked-list exception split 19 notino.com people
+    // into 19 "Notino" companies (prod, import 11-29 02:35 CT). A personal / ISP address stays its own record.
+    if (!FREE_MAIL.has(dom)) return `d:${dom}`;
     return `e:${email}`;
   }
   const ph = phone10(f.phones);
@@ -586,6 +588,9 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     const peopleBy = new Map<string, ImportRecord["people"][number]>();
     const origins: NonNullable<ImportRecord["origins"]> = [];
     const co: Record<string, unknown> = { name: companyNameFor(first), source: SOURCE_OF[first.kind] };
+    // The company's own web domain (from a work address) so the matcher links the next file to this company, not a copy.
+    const workDom = rs.map((r) => blank(r.f.email)?.toLowerCase().split(/[;,\s]+/)[0]?.split("@")[1]).find((d): d is string => Boolean(d && d.includes(".") && !FREE_MAIL.has(d)));
+    if (workDom) co.domain = workDom;
     for (const r of rs) {
       const f = r.f;
       const fc = fileCategory(f.category);

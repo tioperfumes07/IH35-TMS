@@ -84,7 +84,7 @@ export class ContactMatcher {
    * Same order as the SQL it replaces: outside key → Google place_id → phone (company, then person) → email → web domain
    * → name_key + city. With `notSameDirectory`, a company holding another id of the SAME directory is never a match.
    */
-  find(q: MatchQuery, opts: { notSameDirectory?: string | null; freeMail?: Set<string> } = {}): [string | null, string | null] {
+  find(q: MatchQuery, opts: { notSameDirectory?: string | null; freeMail?: { has(domain: string): boolean } } = {}): [string | null, string | null] {
     const src = opts.notSameDirectory ?? null;
     const okDir = (id: string) => { const co = this.cos.get(id); return !!co && (!src || co.extSource !== src || co.extId == null); };
     const live = (id: string) => { const co = this.cos.get(id); return !!co && !co.archived && okDir(id); };

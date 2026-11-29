@@ -10,6 +10,7 @@
  * each other. A match FILLS BLANKS only, merges the role (vendor + customer = both), adds its people (one email = one person,
  * never twice) and the new origin rows. Nothing is deleted.
  */
+import { isFreeMail } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
 import { ContactMatcher, nameKeys, phone10 } from "./contacts.matcher.js";
@@ -50,8 +51,8 @@ export type ImportTally = { records: number; inserted: number; matched: number; 
   skipped_deleted?: number };
 export const emptyTally = (): ImportTally => ({ records: 0, inserted: 0, matched: 0, by: {}, people_inserted: 0, people_existing: 0, origins: 0, skipped_deleted: 0 });
 
-export const FREE_MAIL = new Set(["gmail.com", "hotmail.com", "yahoo.com", "outlook.com", "aol.com", "icloud.com", "me.com", "live.com", "msn.com", "prodigy.net.mx",
-  "hotmail.es", "yahoo.com.mx", "live.com.mx", "outlook.es", "comcast.net", "att.net", "sbcglobal.net", "verizon.net", "mail.com", "protonmail.com", "usa.com"]);
+/** Personal / ISP mail domains — one list for the whole perfume desk (free-mail.ts). `.has` answers country and ISP variants too. */
+export const FREE_MAIL = { has: (d: string) => isFreeMail(d) } as const;
 const ROLE_MERGE = (a: string | null, b: string | null) => (!a ? b ?? null : !b || a === b ? a : "both");
 
 const COMPANY_COLS: Array<keyof ImportRecord["company"]> = ["name", "domain", "role", "vendor_type", "customer_type", "main_category", "address", "city", "state", "zip", "country", "region", "website",
