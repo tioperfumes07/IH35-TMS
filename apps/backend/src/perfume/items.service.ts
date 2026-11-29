@@ -577,14 +577,15 @@ export async function addHkCode(c: pg.PoolClient, uid: string, id: string, raw: 
 
 /* ------------------------------------------------------------------ fill codes from his own lists (he presses it) */
 
-const OFFER_TIO = `SELECT r.item_id, btrim(r.raw->>'2') AS code
+// Owner 2026-11-28 19:19 CT: "THE TIO CODE IS THE UPC? … MY COMPANY CODES ARE FOR EXAMPLE 360 RED MEN, WOULD BE H360R, THAT IS WHAT I
+// TYPE IN MY SYSTEM". A TIO code is HIS company code: it starts with a letter and carries a number (H360R). A plain number is an HK
+// item number / supplier number / UPC and is NEVER a TIO code (the 19:01 fill wrote 3,326 HK numbers — undone, history kept).
+// The HK inventory SKU column is the HK item number and belongs in HK codes — it is not a TIO code source (L.46.2 source removed).
+export const TIO_CODE_SHAPE = "^[A-Za-z][A-Za-z0-9-]*[0-9][A-Za-z0-9-]*$";
+const OFFER_TIO = `SELECT r.item_id, upper(btrim(r.raw->>'2')) AS code
     FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-   WHERE v.kind = 'offer' AND l.is_current AND l.voided_at IS NULL AND r.item_id IS NOT NULL AND btrim(coalesce(r.raw->>'2', '')) ~ '^[0-9A-Za-z-]{1,40}$'`;
-// L.46.2: inventory file SKU column is a second source for TIO internal codes (read only when inventory vendor is current).
-const INV_SKU = `SELECT r.item_id, btrim(r.sku) AS code
-    FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-   WHERE v.kind = 'inventory' AND l.is_current AND l.voided_at IS NULL AND r.item_id IS NOT NULL AND btrim(coalesce(r.sku, '')) ~ '^[0-9A-Za-z-]{1,40}$'`;
-const ALL_CODES = `${OFFER_TIO} UNION ALL ${INV_SKU}`;
+   WHERE v.kind = 'offer' AND l.is_current AND l.voided_at IS NULL AND r.item_id IS NOT NULL AND btrim(coalesce(r.raw->>'2', '')) ~ '${TIO_CODE_SHAPE}'`;
+const ALL_CODES = OFFER_TIO;
 /** What "Fill codes from my lists" would do: each TIO code from the offer list (column 2) or inventory SKU that names exactly
  *  one item, on an item that has none, and is on no other item. Conflicts (one item with two different codes across sources,
  *  or one code on two items) are returned separately so the owner can resolve them. */
