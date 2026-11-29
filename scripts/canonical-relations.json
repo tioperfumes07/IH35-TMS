@@ -672,6 +672,8 @@
     "perfume.campaign_batches",
     "perfume.campaigns",
     "perfume.catalog_values",
+    "perfume.company_documents",
+    "perfume.company_tasks",
     "perfume.contact_companies",
     "perfume.contact_origins",
     "perfume.contact_people",

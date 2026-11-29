@@ -172,6 +172,12 @@ const EXEMPT_ROUTES = [
   // CC-3 cert: /api/v1/perfume/lists/:id/void stamps perfume.price_lists voided_at only (voidList —
   // no GL, no JE, perfume-schema isolated from carrier accounting). Not a money void.
   { pattern: /\/perfume\/lists\/[^/]+\/void$/, reason: "perfume price list void — no GL; voidList stamps voided_at only; perfume schema isolated from carrier accounting" },
+  // CC-3 L.58.5: /api/v1/perfume/tasks/:id/void stamps perfume.company_tasks voided_at only
+  // (voidTask — no amount, no GL, no JE; CRM reminder record). Not a money void.
+  { pattern: /\/perfume\/tasks\/[^/]+\/void$/, reason: "perfume CRM task void — no GL; voidTask stamps voided_at only; CRM reminder, perfume schema isolated from carrier accounting" },
+  // Pre-existing: /api/v1/scentsx/compliance/aml/:id/void stamps scentsx.aml_declarations voided_at
+  // (voidAmlDeclaration — compliance document, no amount, no GL posting; void-not-delete with reason).
+  { pattern: /\/scentsx\/compliance\/aml\/[^/]+\/void$/, reason: "SCENTSX AML declaration void — compliance document on the party, no amount posted, no ledger; void-not-delete with reason" },
 ];
 
 function fail(msg) {
