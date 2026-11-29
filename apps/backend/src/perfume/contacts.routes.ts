@@ -26,6 +26,7 @@ import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { fillFromMail, listNoCompanyName, mailFillSchema } from "./mail-fill.service.js";
 import { removedLog } from "./removed-log.service.js";
+import { assignPeopleSchema, assignPeopleToCompany, listContactsView } from "./leaked-emails.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
@@ -203,6 +204,18 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/contacts/removed-log", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => removedLog(c));
+  });
+  // Owner 20:04 / 20:05 CT: one row per contact (person or phone card), A–Z, where it came from and where it sits; Leaked emails = only=leaked.
+  app.get("/api/v1/perfume/contacts/view", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const only = (req.query as { only?: string } | undefined)?.only === "leaked" ? "leaked" as const : undefined;
+    return withCurrentUser(uid, (c) => listContactsView(c, only));
+  });
+  app.post("/api/v1/perfume/contacts/people/assign", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = assignPeopleSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => assignPeopleToCompany(c, uid, b.data.ids, b.data.company_id, b.data.phone_card_ids)); }
+    catch (e) { if ((e as Error).message === "company_not_found") return reply.code(404).send({ error: "company_not_found" }); throw e; }
   });
   app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

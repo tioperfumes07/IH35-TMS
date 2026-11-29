@@ -1219,3 +1219,15 @@ export type PerfumeNoNameRow = { id: string; name: string; role: "vendor" | "cus
   last_email_on: string | null; city: string | null; country: string | null; person: string | null; email: string | null; phones: string[] | null;
   found_in: string | null; how_started: string | null };
 export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: PerfumeNoNameRow[] }>("/api/v1/perfume/contacts/no-company-name");
+
+/** Owner 2026-11-28 20:04 / 20:05 CT: one row per contact (person or phone card) — All contacts A–Z, Leaked emails — and assign to a company. */
+export type PerfumeContactViewStatus = "pending" | "lead" | "approved" | "removed";
+export type PerfumeContactViewRow = {
+  kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null;
+  role: string | null; status: PerfumeContactViewStatus; sources: string[]; lists: string | null; senders: string | null; first_leak_on: string | null;
+};
+export const getPerfumeContactsView = (only?: "leaked") =>
+  apiRequest<{ counts: Record<"all" | PerfumeContactViewStatus, number>; rows: PerfumeContactViewRow[] }>(`/api/v1/perfume/contacts/view${only ? "?only=leaked" : ""}`);
+export const assignPerfumeContactsToCompany = (b: { ids: string[]; phone_card_ids: string[]; company_id: string }) =>
+  apiRequest<{ company: string; merged_records: number; moved: number; already_there: number; not_live: number; phone_cards: { assigned: number } | null }>(
+    "/api/v1/perfume/contacts/people/assign", { method: "POST", body: b });

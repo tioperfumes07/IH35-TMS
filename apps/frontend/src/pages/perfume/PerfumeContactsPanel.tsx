@@ -33,6 +33,8 @@ import { tr } from "./perfumeI18n";
 import { PerfumeNameFormatCard } from "./PerfumeNameFormatCard";
 import { PerfumeFindContactInfo } from "./PerfumeFindContactInfo";
 import { PerfumeNoCompanyName } from "./PerfumeNoCompanyName";
+import { PerfumeContactsView } from "./PerfumeContactsView";
+import { AssignCompanyPicker } from "./PerfumeAssignCompany";
 import { PerfumePhoneContactsReview } from "./PerfumePhoneContactsReview";
 import { PerfumeCreateCompany } from "./PerfumeCreateCompany";
 import { PerfumeDuplicatesCard } from "./PerfumeDuplicatesCard";
@@ -101,7 +103,7 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   // Owner 2026-11-28 14:30 CT: Leads = not approved; Customers / Vendors = approved only (one record, it changes list when approved).
   // Owner 2026-11-28 15:17 CT (approved 15:40): Leads splits into "My contacts" (his phones, emails, leaked lists, Kumar list) and
   // "Research" (BBB, Google, Sección Amarilla, customs, LinkedIn, metro areas). 15:45 CT: deleted contacts go to their own "Deleted" tab.
-  const [section, setSection] = useState<"phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools">("phone");
+  const [section, setSection] = useState<"phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails">("phone");
   const stage: "lead" | "approved" | "deleted" = !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
   const origin = isLeads && (section === "phone" || section === "email" || section === "leaked" || section === "research") ? section : undefined;
   const isDeleted = stage === "deleted";
@@ -164,6 +166,14 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
       setChecked([]); setAskSendBack(false); await list.refetch();
     } catch (e) { pushToast(userFacingApiError(e, "Not sent back"), "error"); } finally { setBusy(false); }
   };
+  const assignToCompany = async (companyId: string, companyName: string) => {
+    setBusy(true);
+    try {
+      const r = await mergeOnePerfumeDuplicate(companyId, checked.filter((x) => x !== companyId));
+      pushToast(`${r.merged.toLocaleString("en-US")} assigned to ${companyName} — their people, phones, notes and history went with them`, "success");
+      setChecked([]); await list.refetch();
+    } catch (e) { pushToast(userFacingApiError(e, "Not assigned"), "error"); } finally { setBusy(false); }
+  };
   const putBack = async () => {
     setBusy(true);
     try { const r = await restorePerfumeContacts([...checked]); pushToast(`${r.restored.toLocaleString("en-US")} put back in Leads`, "success"); setChecked([]); await list.refetch(); }
@@ -220,9 +230,11 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
             {/* Owner 2026-11-28 17:46 CT: one tab per source "SO I CAN KNOW WHAT COMES FROM WHAT". Owner 19:19 CT: "WHERE IS MY CONTACTS
                 TAB … THEY ARE ALL NEXT TO EACH OTHER, DISORGANIZED" — three labelled rows: My contacts (by source) · To review · More. */}
             {([
-              ["My contacts", [["phone", "Tel Contacts", c?.leads_phone, "Companies from your two phones — not approved yet. Phone contacts on no company yet are in To review › Phone contacts to assign"],
+              ["My contacts", [["allcontacts", "All contacts A–Z", undefined, "Every contact in one list, A–Z — each email on any company and each phone contact not on a company yet, with its source; select and assign to a company"],
+                               ["phone", "Tel Contacts", c?.leads_phone, "Companies from your two phones — not approved yet. Phone contacts on no company yet are in To review › Phone contacts to assign"],
                                ["email", "TIO Emails", c?.leads_email, "From your 5 TIO mailboxes (emails sent / received, invoices, signatures) — not approved yet"],
                                ["leaked", "Leaked", c?.leads_leaked, "From the vendor lists other people sent and the shared Kumar list — not approved yet"],
+                               ["leakedemails", "Leaked emails", undefined, "One row per leaked email — which company it is on, pending ones (no company yet), the list it leaked from; select and assign"],
                                ["research", "Research", c?.leads_research, "Found by research only: BBB, Google, Sección Amarilla, customs, LinkedIn, duty free — nothing of your own"],
                                ["all", "All leads", c?.leads, "Every lead, any source — not approved yet"]]],
               ["To review", [["phones", "Phone contacts to assign", phoneCounts.data?.counts.unassigned, "Your phone contacts on no company yet — assign or delete, one or several"],
@@ -244,7 +256,9 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
           </div>
         ) : null}
         {isLeads ? <p className="text-left text-xs text-[#475569]" data-testid="perfume-leads-rule">Leads are companies you have not approved yet. Approve one and it moves to Vendors or Customers — it does not stay here. Nothing is ever lost: Delete goes to Deleted (Put back), Merge keeps every person, phone and note on the company that stays.</p> : null}
-        {isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} />
+        {isLeads && (section === "allcontacts" || section === "leakedemails") ? (
+          <PerfumeContactsView key={section} mode={section === "leakedemails" ? "leaked" : "all"} onOpenCompany={(id) => setSelected(id)} onChanged={() => void list.refetch()} />
+        ) : isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} />
           : isLeads && section === "phones" ? <PerfumePhoneContactsReview onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
           : isLeads && section === "similar" ? (
             <div className="space-y-3" data-testid="perfume-leads-similar">
@@ -312,6 +326,10 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
               {`Send back to leads${checked.length ? ` (${checked.length.toLocaleString("en-US")})` : ""}`}
             </Button>
           )}
+          {/* Owner 20:04 CT: "select one or select multiple and not only approve … but assign a company" — the selected records join the
+              company picked (merge: every person, phone, note and history goes with them; nothing deleted). */}
+          <AssignCompanyPicker count={checked.length} busy={busy} exclude={checked} testId="perfume-contacts-assign"
+            onAssign={(id, name) => void assignToCompany(id, name)} />
           {lastDeleted && lastDeleted.ids.length ? (
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void undoDelete()} data-testid="perfume-contacts-undo-delete">
               {`Undo — put back the ${lastDeleted.result.deleted.toLocaleString("en-US")} just deleted`}
