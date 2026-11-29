@@ -113,7 +113,7 @@ export async function listSites(c: pg.PoolClient) {
 }
 
 export const siteSchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(), kind: z.enum(["warehouse", "store", "consignment", "quarantine"]).nullable().optional(),
+  name: z.string().trim().min(1).max(120).optional(), kind: z.enum(["warehouse", "store", "consignment", "quarantine", "airport_duty_free", "border_duty_free"]).nullable().optional(),
   own: z.boolean().optional(), active: z.boolean().optional(), address: z.string().trim().max(500).nullable().optional(),
 });
 export async function updateSite(c: pg.PoolClient, uid: string, code: string, x: z.infer<typeof siteSchema>) {

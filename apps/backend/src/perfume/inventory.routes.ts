@@ -11,6 +11,8 @@ import { wrapPdfDocument } from "../render/pdf-template.js";
 import { deskAllowed } from "./desk.routes.js";
 import { reorderMakeSchema, reorderQuery, reorderReport, reorderToPurchaseOrders } from "./replenishment.service.js";
 import { PoInvalid } from "./purchases.service.js";
+import { appendSnapshotLines, appendSnapshotSales, createSnapshot, finishSnapshot, inventoryHome, inventoryHomeQuery, InventoryHomeError,
+  snapshotCreateSchema, snapshotLinesSchema, snapshotSalesSchema } from "./inventory-home.service.js";
 import {
   addTransferLine, cancelCount, cancelTransfer, countSelectionSchema, countSheetBody, createCount, createTransfer, getCount, getTransfer, InvInvalid, InvNotFound, itemLots, listCounts, listMoves,
   listSites, listTransfers, openingApply, openingPreview, postCount, receiveTransfer, removeTransferLine, setCountLine, setReorder, itemSites, shipTransfer, siteSchema,
@@ -39,6 +41,39 @@ function fail(reply: FastifyReply, e: unknown) {
 const stockQuery = z.object({ location: z.string().max(40).optional(), q: z.string().max(200).optional(), item_id: uuid.optional(), low: z.enum(["1"]).optional() });
 
 export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
+  // Owner 2026-11-28 20:53 CT: the inventory home page — KPIs, aging, sites, sales, filters — from the current HK aging report + sales.
+  const homeFail = (reply: FastifyReply, e: unknown) => {
+    if (e instanceof InventoryHomeError) return reply.code(e.code === "not_found" ? 404 : 409).send({ error: e.code, message: e.message });
+    throw e;
+  };
+  const RL_LOAD = { bodyLimit: 8 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } } as const;
+  app.get("/api/v1/perfume/inventory/home", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = inventoryHomeQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => inventoryHome(c, q.data));
+  });
+  app.post("/api/v1/perfume/inventory/snapshots", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = snapshotCreateSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return reply.code(201).send(await withCurrentUser(uid, (c) => createSnapshot(c, uid, b.data)));
+  });
+  app.post("/api/v1/perfume/inventory/snapshots/:id/lines", RL_LOAD, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = snapshotLinesSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.issues.slice(0, 3) });
+    try { return await withCurrentUser(uid, (c) => appendSnapshotLines(c, id.data, b.data.lines)); } catch (e) { return homeFail(reply, e); }
+  });
+  app.post("/api/v1/perfume/inventory/snapshots/:id/sales", RL_LOAD, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = snapshotSalesSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.issues.slice(0, 3) });
+    try { return await withCurrentUser(uid, (c) => appendSnapshotSales(c, id.data, b.data.rows)); } catch (e) { return homeFail(reply, e); }
+  });
+  app.post("/api/v1/perfume/inventory/snapshots/:id/finish", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => finishSnapshot(c, id.data)); } catch (e) { return homeFail(reply, e); }
+  });
   app.get("/api/v1/perfume/inventory/sites", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, async (c) => ({ sites: await listSites(c) }));

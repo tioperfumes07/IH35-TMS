@@ -105,7 +105,7 @@ function FieldTab({ field, refetch }: { field: FillFieldPreview; refetch: () => 
             {`${field.conflicts.length.toLocaleString("en-US")} conflict${field.conflicts.length !== 1 ? "s" : ""}`}
             <span className="ml-1 text-xs font-normal text-[#64748B]">(matched lines disagree — open the item profile to resolve)</span>
           </p>
-          <ParityTable
+          <ParityTable selectable
             rows={field.conflicts}
             rowKey={(r) => r.item_id}
             loading={false}

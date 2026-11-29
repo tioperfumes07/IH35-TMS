@@ -31,7 +31,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   // LINKED TO AND DESCRIPTIONS TO ALL LINKED".
   { id: "items", label: "Items", Icon: Barcode, tabs: ["itemfile", "stocklink", "linkage", "items", "families", "nobrand", "missingdata"] },
   // Owner 2026-11-26 20:21 CT: "multiple inventories warehouses retail locations" — the ScentsX stock ledger.
-  { id: "inventory", label: "Inventory", Icon: Boxes, tabs: ["stock", "reorder", "moves", "transfers", "counts", "writeoffs", "valuation", "sites"] },
+  { id: "inventory", label: "Inventory", Icon: Boxes, tabs: ["invhome", "stock", "reorder", "moves", "transfers", "counts", "writeoffs", "valuation", "sites"] },
   // LEAD ROUND L.20 (owner 2026-11-27 13:50 CT "bring what we need from CONTROL"): CONTROL's inquiry screens and reports.
   // L.40 CC-2: "reportshub" is the grouped-by-type Reports Hub; individual tabs kept for direct URL access.
   { id: "reports", label: "Inquiry & reports", Icon: FileSearch, tabs: ["reportshub", "iteminquiry", "salesinquiry", "pricebook", "invstatus", "famreport", "vendortiers"] },
