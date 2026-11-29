@@ -26,7 +26,7 @@ import {
   deletePerfumeContacts, restorePerfumeContacts, mergeOnePerfumeDuplicate, approvePerfumeContacts, unapprovePerfumeContacts, type PerfumeContactDeleteResult,
   getPerfumeGooglePlan, importPerfumeContacts, listPerfumeContacts, perfumeGoogleSearch, startPerfumeGoogleRun, stopPerfumeGoogleRun,
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
-  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations,
+  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations, getPerfumeContact,
 } from "../../api/perfume";
 import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
@@ -83,6 +83,18 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
   const clearOpen = () => setParams((prev) => { const n = new URLSearchParams(prev); n.delete("open"); return n; });
   const [selected, setSelected] = useState<string | null>(openId);
   useEffect(() => { if (openId) setSelected(openId); }, [openId]);
+  // Owner 2026-11-28 19:19 CT: "I APPROVED HK GLOBAL. I CLICKED ON THE LINK … AND TAKES ME TO LEADS MODULE ANYHOW" — a link opens a
+  // company in the module it is in: an approved company opened here moves to Vendors (vendor / both) or Customers, same ?open=.
+  useEffect(() => {
+    if (!isLeads || !openId) return;
+    let alive = true;
+    void getPerfumeContact(openId).then((p) => {
+      const co = p.company as { approved_at?: string | null; role?: string | null };
+      if (!alive || !co.approved_at) return;
+      setParams((prev) => { const n = new URLSearchParams(prev); n.set("tab", co.role === "customer" ? "customers" : "vendors"); n.set("open", openId); return n; });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [isLeads, openId, setParams]);
   // The profile mounts under the list: bring it on screen when one is opened (same fix as Supplier profiles, #29981).
   useEffect(() => { if (selected) setTimeout(() => document.querySelector('[data-testid="perfume-contact-profile"]')?.scrollIntoView?.({ block: "start" }), 50); }, [selected]);
   const [picks, setPicks] = useState<PerfumeContactPicks>({});
@@ -204,23 +216,30 @@ export function PerfumeContactsPanel({ initialRole = "all" }: { initialRole?: Pe
 
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.contacts.contacts", "Contacts")}>
         {isLeads ? (
-          <div className="flex flex-wrap items-center gap-0 border-b border-[#D8E0E8]" role="tablist" aria-label="Lead sections" data-testid="perfume-leads-sections">
-            {/* Owner 2026-11-28 17:46 CT: one tab per source "SO I CAN KNOW WHAT COMES FROM WHAT"; approved companies are in Vendors /
-                Customers, never here. A company that came from two sources is in both tabs. */}
-            {([["phone", "Tel Contacts", c?.leads_phone, "Companies from your two phones (created from a phone contact or with a phone contact on one of its people) — not approved yet. Phone contacts on no company yet are in Phone contacts to assign"],
-               ["email", "TIO Emails", c?.leads_email, "From your 5 TIO mailboxes (emails sent / received, invoices, signatures) — not approved yet"],
-               ["leaked", "Leaked", c?.leads_leaked, "From the vendor lists other people sent (copied on a vendor email) and the shared Kumar list — not approved yet"],
-               ["research", "Research", c?.leads_research, "Found by research only: BBB, Google, Sección Amarilla, customs import / export, LinkedIn, duty free — nothing of your own"],
-               ["all", "All leads", c?.leads, "Every lead, any source — not approved yet"],
-               ["phones", "Phone contacts to assign", phoneCounts.data?.counts.unassigned, "Your phone contacts on no company yet — assign or delete, one or several"],
-               ["noname", "Emails without a company", noName.data?.total, "Emails with no company name — type a company on file to add each one, or create the company"],
-               ["similar", "Similar names", similar.data, "Companies that may be the same — merge (keeps all data) or mark not the same"],
-               ["tools", "Import & research tools", undefined, "Import contacts, Google search, name format, purchase-history import, find contact info"],
-               ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]] as const).map(([k, label, count, hint]) => (
-              <button key={k} type="button" role="tab" aria-selected={section === k} title={hint} onClick={() => { setSection(k); setChecked([]); }} data-testid={`perfume-leads-section-${k}`}
-                className={`-mb-px h-[34px] border-b-2 px-3 text-xs ${section === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent bg-[var(--surface-unselected)] text-[#475569] hover:bg-[var(--surface-hover)]"}`}>
-                {label} {count == null ? "" : count.toLocaleString("en-US")}
-              </button>
+          <div className="space-y-1 border-b border-[#D8E0E8] pb-1" role="tablist" aria-label="Lead sections" data-testid="perfume-leads-sections">
+            {/* Owner 2026-11-28 17:46 CT: one tab per source "SO I CAN KNOW WHAT COMES FROM WHAT". Owner 19:19 CT: "WHERE IS MY CONTACTS
+                TAB … THEY ARE ALL NEXT TO EACH OTHER, DISORGANIZED" — three labelled rows: My contacts (by source) · To review · More. */}
+            {([
+              ["My contacts", [["phone", "Tel Contacts", c?.leads_phone, "Companies from your two phones — not approved yet. Phone contacts on no company yet are in To review › Phone contacts to assign"],
+                               ["email", "TIO Emails", c?.leads_email, "From your 5 TIO mailboxes (emails sent / received, invoices, signatures) — not approved yet"],
+                               ["leaked", "Leaked", c?.leads_leaked, "From the vendor lists other people sent and the shared Kumar list — not approved yet"],
+                               ["research", "Research", c?.leads_research, "Found by research only: BBB, Google, Sección Amarilla, customs, LinkedIn, duty free — nothing of your own"],
+                               ["all", "All leads", c?.leads, "Every lead, any source — not approved yet"]]],
+              ["To review", [["phones", "Phone contacts to assign", phoneCounts.data?.counts.unassigned, "Your phone contacts on no company yet — assign or delete, one or several"],
+                             ["noname", "Emails without a company", noName.data?.total, "Emails with no company name — add each to a company on file, or create the company"],
+                             ["similar", "Similar names", similar.data, "Companies that may be the same — merge (keeps all data) or mark not the same"]]],
+              ["More", [["tools", "Import & research tools", undefined, "Import contacts, Google search, name format, purchase-history import, find contact info"],
+                        ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]]],
+            ] as const).map(([group, tabs]) => (
+              <div key={group} className="flex flex-wrap items-center gap-0" data-testid={`perfume-leads-group-${group.replace(/\s+/g, "-").toLowerCase()}`}>
+                <span className="w-[96px] shrink-0 text-left text-xs font-semibold text-[#14314F]">{group}</span>
+                {tabs.map(([k, label, count, hint]) => (
+                  <button key={k} type="button" role="tab" aria-selected={section === k} title={hint} onClick={() => { setSection(k); setChecked([]); }} data-testid={`perfume-leads-section-${k}`}
+                    className={`h-[30px] border-b-2 px-3 text-xs ${section === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent bg-[var(--surface-unselected)] text-[#475569] hover:bg-[var(--surface-hover)]"}`}>
+                    {label} {count == null ? "" : count.toLocaleString("en-US")}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
         ) : null}
