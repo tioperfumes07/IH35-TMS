@@ -1468,5 +1468,6 @@
   "202617350100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME company merge keeps every phone: contact_companies.other_phones text[] — owner 2026-11-28 16:47 CT"},
   "202617360100": {"claimed_at": "2026-11-28", "claimed_by": "lead", "purpose": "PERFUME phone contacts review: phone_contacts.archived_at / archived_by / archive_reason — select one or several and delete (archive) the ones that do not belong; owner 2026-11-28 17:24 CT"},
   "202617370100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME approve a company when business lands on it (vendors / purchase history / quotes / sales orders / customer accounts / ScentsX customer links) — owner 2026-11-28 17:49 CT"},
-  "202617380100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME company social links: facebook, instagram, tiktok, x_handle, whatsapp, youtube on contact_companies (linkedin already there) — owner 2026-11-28 19:28 CT"}
+  "202617380100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME company social links: facebook, instagram, tiktok, x_handle, whatsapp, youtube on contact_companies (linkedin already there) — owner 2026-11-28 19:28 CT"},
+  "202617390100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME POS code allows . and * and ticket text 60 chars — the owner's own POS codes (ADETSALE) — owner 2026-11-28 19:48 CT"}
 }

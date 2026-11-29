@@ -237,8 +237,8 @@ export const itemEditSchema = z.object({
   hs_code: z.string().trim().transform((v) => v.replace(/[.\s]/g, "")).pipe(z.string().regex(/^[0-9]{6,10}$/, "HS code is 6 to 10 digits")).nullable().optional(),
   // CONTROL item fields (migration 202617100100, LEAD L.20): POS code, ticket description, sold by piece / pack, preferred vendor,
   // stock item, active, special and minimum price, change-price lock.
-  pos_code: z.string().trim().regex(/^[A-Za-z0-9-]{1,30}$/, "POS code is letters, digits or - (up to 30)").nullable().optional(),
-  ticket_description: z.string().trim().max(40, "Ticket description is up to 40 characters").nullable().optional(),
+  pos_code: z.string().trim().regex(/^[A-Za-z0-9.*-]{1,30}$/, "POS code is letters, digits, . * or - (up to 30)").nullable().optional(),
+  ticket_description: z.string().trim().max(60, "Ticket description is up to 60 characters").nullable().optional(),
   sold_by: z.enum(["piece", "pack"]).optional(),
   units_per_pack: z.number().int().min(2, "A pack has 2 or more units").max(100000).nullable().optional(),
   preferred_vendor_id: z.string().uuid().nullable().optional(),
@@ -408,8 +408,8 @@ export const itemCreateSchema = z.object({
   hs_code: z.string().trim().transform((v) => v.replace(/[.\s]/g, "")).pipe(z.string().regex(/^[0-9]{6,10}$/, "HS code is 6 to 10 digits")).nullable().optional(),
   // CONTROL item fields (migration 202617100100, LEAD L.20): POS code, ticket description, sold by piece / pack, preferred vendor,
   // stock item, active, special and minimum price, change-price lock.
-  pos_code: z.string().trim().regex(/^[A-Za-z0-9-]{1,30}$/, "POS code is letters, digits or - (up to 30)").nullable().optional(),
-  ticket_description: z.string().trim().max(40, "Ticket description is up to 40 characters").nullable().optional(),
+  pos_code: z.string().trim().regex(/^[A-Za-z0-9.*-]{1,30}$/, "POS code is letters, digits, . * or - (up to 30)").nullable().optional(),
+  ticket_description: z.string().trim().max(60, "Ticket description is up to 60 characters").nullable().optional(),
   sold_by: z.enum(["piece", "pack"]).optional(),
   units_per_pack: z.number().int().min(2, "A pack has 2 or more units").max(100000).nullable().optional(),
   preferred_vendor_id: z.string().uuid().nullable().optional(),

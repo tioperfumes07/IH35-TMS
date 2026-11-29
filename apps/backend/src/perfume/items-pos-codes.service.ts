@@ -85,7 +85,7 @@ export async function posCodesRun(c: pg.PoolClient, uid: string, rows: PosRow[],
       await c.query("SAVEPOINT pos_one");
       try {
         await c.query(`UPDATE perfume.items SET internal_code = COALESCE(internal_code, $2), pos_code = COALESCE(pos_code, $2),
-                         ticket_description = COALESCE(ticket_description, $3), updated_at = now() WHERE id = $1::uuid`, [w.item_id, w.code, w.description.slice(0, 200)]);
+                         ticket_description = COALESCE(ticket_description, $3), updated_at = now() WHERE id = $1::uuid`, [w.item_id, w.code, w.description.slice(0, 60)]);
         if (!it.internal_code) await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1::uuid, 'tio_code', $2::jsonb, $3)`,
           [w.item_id, JSON.stringify({ from: null, to: w.code, source: "POS item file (ADETSALE)", ticket: w.description }), uid]);
         if (!it.pos_code) await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1::uuid, 'edited', $2::jsonb, $3)`,
