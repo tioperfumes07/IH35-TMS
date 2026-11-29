@@ -17,6 +17,7 @@ import { ProfileNotFound } from "./profiles.service.js";
 import { applyBrandToPrefix, brandPrefixSchema, noBrandGroups } from "./items-brand.service.js";
 import { posCodesRun } from "./items-pos-codes.service.js";
 import { applyFillMissing, applyFillMissingSchema, preview as fillMissingPreview } from "./items-fill.service.js";
+import { healStrandedMergedCosts } from "./desk.service.js";
 import { archiveFamily, createFamily, FamilyInvalid, familyListQuery, FamilyNotFound, familyProfile, familySchema, listFamilies, updateFamily } from "./families.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -190,6 +191,12 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const p = applyFillMissingSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => applyFillMissing(c, uid, p.data)); } catch (e) { return fail(reply, e); }
+  });
+  // Owner 2026-11-28 19:19 CT (CC2 L.49): merged items' stranded avg cost carried / weighted onto the survivor — dry run unless dry_run:false.
+  app.post("/api/v1/perfume/items/heal-merged-costs", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const dry_run = (req.body as Record<string, unknown> | null)?.dry_run !== false;
+    return withCurrentUser(uid, (c) => healStrandedMergedCosts(c, uid, { dry_run }));
   });
   // MY codes from MY POS item file (owner 2026-11-28 19:48 CT): preview by default, apply:true writes the ones that fit one item.
   app.post("/api/v1/perfume/item-file-pos-codes", { bodyLimit: 8 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
