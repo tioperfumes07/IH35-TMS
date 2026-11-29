@@ -78,3 +78,10 @@ Sources read: this session's transcript (owner messages 13:24–17:04 CT; the se
 - Waiting on the owner: row 44 Fill codes (owner presses Items › Item file › Fill codes — the session safety check refused the bulk write); open decisions: 5 duplicate sets, salespeople commission %, 2150 deposits vs unapplied, 2EMS amount, OFAC Haz / Victory.
 - Not answered on the board: which sheet of OWNER-EDITED-2245 loaded the phone contacts (P1 18:55 CT).
 - Seat load: CC3 holds P1.3.1 profile redesign + L.48 + P1.4.3 → order P1.3.1 → L.48 → P1.4.3.
+
+## Update 20:30 CT (append-only) — owner 19:58 / 20:04 / 20:05 CT
+| # | Time CT | Owner ask (his words, short) | Status (proof) | Seat |
+|---|---|---|---|---|
+| 40 | 19:58 | keep Sample / Vial as one; customer type (wholesale, retail, chain, distributor) ≠ vendor type (brand direct, distributor, trader, dupe, niche) ≠ business type (perfumes, cosmetics, liquor, tobacco); "i will clean up the catalogs myself" | DONE: P1 stopped all catalog changes; #30152 removed the Duty free cross-list row; CC2 P1.4.2 cancelled except the read-only census | P1 / CC2 |
+| 41 | 20:04 | tab for leaked emails: where are the 1,300, who are they assigned to, pending; emails + phones; select one / several and assign a company, not only approve | DONE + LIVE: #30153 Leads › Leaked emails — 1,062 live emails (176 pending no company, 758 on a lead, 128 on a customer / vendor) + 39 deleted; Assign to company on it and on every Leads / Vendors / Customers list | P1 |
+| 42 | 20:05 | one tab for all contacts (emails, cel, research) A–Z, assign from there | DONE + LIVE: #30153 Leads › All contacts A–Z — 4,207 rows (every person + 873 phone cards not on a company), source filter Phone / TIO email / Leaked / Research / Excel | P1 |
