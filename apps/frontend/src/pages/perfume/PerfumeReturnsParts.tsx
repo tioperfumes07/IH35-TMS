@@ -18,6 +18,7 @@ import { getCustomerStatementOfAccount, type CounterpartyStatementLine } from ".
 import { createScentsxReturn, getScentsxReturnable, listScentsxReturns, type ScentsxReturnable, type ScentsxReturnReason, type ScentsxReturnRow } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, money, SitePicker, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const REASONS: Array<[ScentsxReturnReason, string]> = [["damaged", "Damaged"], ["wrong_item", "Wrong item"], ["not_ordered", "Not ordered"], ["overshipped", "Over-shipped"],
   ["customer_changed_mind", "Customer changed mind"], ["billing_error", "Billing error"], ["other", "Other"]];
@@ -59,9 +60,9 @@ export function ReturnForm({ invoiceId, onDone, onClose }: { invoiceId: string; 
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>{tr("perfume.ret.date", "Return date")} <DatePicker aria-label={tr("perfume.ret.date", "Return date")} value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label>{tr("perfume.ret.reason", "Reason")}
-          <select className={`${ctl} block`} value={reason} onChange={(e) => setReason(e.target.value as ScentsxReturnReason)} data-testid="perfume-return-reason">
+          <SelectCombobox className={`${ctl} block`} value={reason} onChange={(e) => setReason(e.target.value as ScentsxReturnReason)} data-testid="perfume-return-reason">
             {REASONS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.ret.site", "Back to site")} <span className="block"><SitePicker value={site} onChange={setSite} label={tr("perfume.ret.site", "Back to site")} testId="perfume-return-site" /></span></label>
         <label>{tr("perfume.ret.notes", "Notes")} <input className={`${ctl} block w-[260px]`} aria-label={tr("perfume.ret.notes", "Notes")} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="perfume-return-notes" /></label>

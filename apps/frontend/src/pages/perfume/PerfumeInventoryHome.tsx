@@ -15,6 +15,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { getPerfumeInventoryHome, type PerfumeAgingBucket, type PerfumeInvHomeFilters, type PerfumeInvHomeRow, type PerfumeInvHomeTop } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const BUCKETS: Array<{ id: PerfumeAgingBucket; label: string; color: string }> = [
   { id: "0_30", label: "0–30 days", color: "#2E7D5B" },
@@ -185,27 +186,27 @@ export function PerfumeInventoryHome() {
         <div className="flex flex-wrap items-center gap-2" data-testid="perfume-invhome-filters">
           <input type="search" className={`${ctl} min-w-[240px] flex-1`} aria-label={tr("perfume.invhome.search", "Search items")}
             placeholder={tr("perfume.invhome.search_ph", "Search name, item number, brand or UPC")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-invhome-search" />
-          <select className={ctl} aria-label={tr("perfume.invhome.f_age", "Age")} value={bucket} onChange={(e) => setBucket(e.target.value as PerfumeAgingBucket | "")} data-testid="perfume-invhome-f-age">
+          <SelectCombobox className={ctl} aria-label={tr("perfume.invhome.f_age", "Age")} value={bucket} onChange={(e) => setBucket(e.target.value as PerfumeAgingBucket | "")} data-testid="perfume-invhome-f-age">
             <option value="">{tr("perfume.invhome.f_age_all", "Any age")}</option>
             {BUCKETS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-          </select>
-          <select className={ctl} aria-label={tr("perfume.invhome.f_move", "Movement")} value={movement} onChange={(e) => setMovement(e.target.value as typeof movement)} data-testid="perfume-invhome-f-move">
+          </SelectCombobox>
+          <SelectCombobox className={ctl} aria-label={tr("perfume.invhome.f_move", "Movement")} value={movement} onChange={(e) => setMovement(e.target.value as typeof movement)} data-testid="perfume-invhome-f-move">
             <option value="">{tr("perfume.invhome.f_move_all", "Any movement")}</option>
             {Object.entries(MOVEMENT).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-          <select className={`${ctl} max-w-[200px]`} aria-label={tr("perfume.invhome.f_brand", "Brand")} value={brand} onChange={(e) => setBrand(e.target.value)} data-testid="perfume-invhome-f-brand">
+          </SelectCombobox>
+          <SelectCombobox className={`${ctl} max-w-[200px]`} aria-label={tr("perfume.invhome.f_brand", "Brand")} value={brand} onChange={(e) => setBrand(e.target.value)} data-testid="perfume-invhome-f-brand">
             <option value="">{tr("perfume.invhome.f_brand_all", "All brands")}</option>
             {brands.map((b) => <option key={b.brand} value={b.brand}>{b.brand} ({b.n})</option>)}
-          </select>
-          <select className={ctl} aria-label={tr("perfume.invhome.f_gender", "Gender")} value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} data-testid="perfume-invhome-f-gender">
+          </SelectCombobox>
+          <SelectCombobox className={ctl} aria-label={tr("perfume.invhome.f_gender", "Gender")} value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} data-testid="perfume-invhome-f-gender">
             <option value="">{tr("perfume.invhome.f_gender_all", "Men, women, unisex")}</option>
             {Object.entries(GENDER).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-          <select className={ctl} aria-label={tr("perfume.invhome.f_type", "Product type")} value={ptype} onChange={(e) => setPtype(e.target.value)} data-testid="perfume-invhome-f-type">
+          </SelectCombobox>
+          <SelectCombobox className={ctl} aria-label={tr("perfume.invhome.f_type", "Product type")} value={ptype} onChange={(e) => setPtype(e.target.value)} data-testid="perfume-invhome-f-type">
             <option value="">{tr("perfume.invhome.f_type_all", "All product types")}</option>
             {types.map((t) => <option key={t.product_type} value={t.product_type}>{t.product_type} ({t.n})</option>)}
-          </select>
-          <select className={ctl} aria-label={tr("perfume.invhome.f_sort", "Sort")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} data-testid="perfume-invhome-f-sort">
+          </SelectCombobox>
+          <SelectCombobox className={ctl} aria-label={tr("perfume.invhome.f_sort", "Sort")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} data-testid="perfume-invhome-f-sort">
             <option value="value">{tr("perfume.invhome.s_value", "Most value on hand")}</option>
             <option value="aged_120">{tr("perfume.invhome.s_aged", "Most over 120 days")}</option>
             <option value="sales">{tr("perfume.invhome.s_sales", "Most sales $")}</option>
@@ -213,7 +214,7 @@ export function PerfumeInventoryHome() {
             <option value="days_supply">{tr("perfume.invhome.s_dos", "Fewest days of supply")}</option>
             <option value="qty">{tr("perfume.invhome.s_qty", "Most units on hand")}</option>
             <option value="name">{tr("perfume.invhome.s_name", "Name A–Z")}</option>
-          </select>
+          </SelectCombobox>
         </div>
         {sites.length ? <p className="text-xs text-[#5B6B7A]" data-testid="perfume-invhome-site-chips">{tr("perfume.invhome.sites_on", "Sites")}: {sites.join(", ")}</p> : null}
         <ParityTable<PerfumeInvHomeRow> selectable

@@ -16,6 +16,7 @@ import { tr } from "./perfumeI18n";
 import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { ctl, DocLink, usDate } from "./perfumeDocParts";
 import { useSearchParams } from "react-router-dom";
+import { SelectCombobox } from "../../components/Combobox";
 
 /** Owner 2026-11-28 13:57 CT: a company opened from Customers stays in Customers (its profile page), never sent to All leads. */
 function HereTab() { const [p] = useSearchParams(); return p.get("tab") ?? "contacts"; }
@@ -132,9 +133,9 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
             { className: "text-left", cellClass: "text-left", key: "reasons", sortable: true, label: "Why", render: (r) => r.reasons.map((x) => REASON[x] ?? x).join(" · "), exportValue: (r) => r.reasons.join(", ") },
             { key: "score", label: "Match", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => `${Math.round(r.score * 100)}%`, exportValue: (r) => r.score },
             { key: "keep", label: "Stays", render: (r) => (
-              <select className="h-8 rounded-sm border border-[#C6D1DC] px-1 text-xs" aria-label={`Company that stays for ${r.a.name}`} value={keep[r.id] ?? r.keep} onChange={(e) => setKeep({ ...keep, [r.id]: e.target.value as "a" | "b" })}>
+              <SelectCombobox className="h-8 rounded-sm border border-[#C6D1DC] px-1 text-xs" aria-label={`Company that stays for ${r.a.name}`} value={keep[r.id] ?? r.keep} onChange={(e) => setKeep({ ...keep, [r.id]: e.target.value as "a" | "b" })}>
                 <option value="a">A</option><option value="b">B</option>
-              </select>), exportValue: (r) => (keep[r.id] ?? r.keep).toUpperCase() },
+              </SelectCombobox>), exportValue: (r) => (keep[r.id] ?? r.keep).toUpperCase() },
             { key: "first_seen_date", label: "Found", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.first_seen_at.slice(0, 10)), exportValue: (r) => r.first_seen_at.slice(0, 10) },
           ]}
         />

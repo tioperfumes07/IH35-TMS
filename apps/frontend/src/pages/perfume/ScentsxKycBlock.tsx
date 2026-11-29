@@ -18,6 +18,7 @@ import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 const LABEL: Record<string, string> = {
   kyc_profile: "KYC profile", legal_name: "legal name", phone_or_email: "phone or email", address_line: "street", city: "city", country: "country",
@@ -95,12 +96,12 @@ export function ScentsxKycBlock({ kind, partyId, companyId, defaultName }: { kin
       {open ? (
         <div className="space-y-1 rounded-[3px] bg-[#F8FAFC] p-2">
           <div className="flex flex-wrap gap-2">
-            <select className={input} aria-label={tr("scentsx.kycblock.residency", "Residency")} value={p.residency} onChange={set("residency")}>
+            <SelectCombobox className={input} aria-label={tr("scentsx.kycblock.residency", "Residency")} value={p.residency} onChange={set("residency")}>
               <option value="mexico">{tr("scentsx.kycblock.mexico", "Mexico")}</option><option value="us">{tr("scentsx.kycblock.united_states", "United States")}</option><option value="other">{tr("scentsx.kycblock.other_country", "Other country")}</option>
-            </select>
-            <select className={input} aria-label={tr("scentsx.kycblock.kind", "Kind")} value={p.entity_kind} onChange={set("entity_kind")}>
+            </SelectCombobox>
+            <SelectCombobox className={input} aria-label={tr("scentsx.kycblock.kind", "Kind")} value={p.entity_kind} onChange={set("entity_kind")}>
               <option value="individual">{tr("scentsx.kycblock.individual", "Individual")}</option><option value="business">{tr("scentsx.kycblock.business", "Business")}</option>
-            </select>
+            </SelectCombobox>
             {field("legal_name", "Legal name", "w-56")}{field("dba_name", "DBA / trade name")}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -129,9 +130,9 @@ export function ScentsxKycBlock({ kind, partyId, companyId, defaultName }: { kin
           ) : null}
           {mx && ind ? (
             <div className="flex flex-wrap gap-2">
-              <select className={input} aria-label={tr("scentsx.kycblock.visa_kind", "Visa kind")} value={p.visa_kind ?? ""} onChange={set("visa_kind")}>
+              <SelectCombobox className={input} aria-label={tr("scentsx.kycblock.visa_kind", "Visa kind")} value={p.visa_kind ?? ""} onChange={set("visa_kind")}>
                 <option value="">{tr("scentsx.kycblock.visa_kind", "Visa kind…")}</option><option value="border_crossing_card">{tr("scentsx.kycblock.border_crossing_card_laser_visa", "Border crossing card (laser visa)")}</option><option value="b1_b2">{tr("scentsx.kycblock.b1_b2_visa", "B1/B2 visa")}</option><option value="other">{tr("scentsx.kycblock.other", "Other")}</option>
-              </select>
+              </SelectCombobox>
               {field("visa_number", "Visa / card number")}{dateField("visa_expires_on", "Visa expiry")}{fileIn("visa_file_id", "Visa copy")}
             </div>
           ) : null}
@@ -171,9 +172,9 @@ function TaxForms({ kind, partyId, forms, upload, onDone }: { kind: ScentsxKycKi
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
-        <select className={input} aria-label={tr("scentsx.kycblock.form", "Form")} value={form} onChange={(e) => setForm(e.target.value as ScentsxTaxForm["form_kind"])}>
+        <SelectCombobox className={input} aria-label={tr("scentsx.kycblock.form", "Form")} value={form} onChange={(e) => setForm(e.target.value as ScentsxTaxForm["form_kind"])}>
           <option value="W-8BEN">{tr("scentsx.kycblock.w_8ben", "W-8BEN")}</option><option value="W-8BEN-E">{tr("scentsx.kycblock.w_8ben_e", "W-8BEN-E")}</option><option value="W-9">{tr("scentsx.kycblock.w_9", "W-9")}</option><option value="W-8ECI">{tr("scentsx.kycblock.w_8eci", "W-8ECI")}</option>
-        </select>
+        </SelectCombobox>
         <DatePicker aria-label={tr("scentsx.kycblock.signed_on", "Signed on")} value={signed} onChange={setSigned} />
         <input type="file" accept="image/*,application/pdf" aria-label={tr("scentsx.kycblock.signed_form", "Signed form")} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <Button type="button" className="h-[28px] px-2 text-xs" disabled={busy || !file || !signed} onClick={() => void add()}>{tr("scentsx.kycblock.add_form", "Add form")}</Button>
@@ -232,7 +233,7 @@ function Pagares({ contactId, pagares, upload, suscriptor, onDone }: { contactId
       {adding ? (
         <div className="flex flex-wrap items-center gap-2 rounded-[3px] bg-[#F8FAFC] p-2">
           <MoneyInput valueCents={amountCents} onChangeCents={setAmountCents} ariaLabel="Pagaré amount" />
-          <select className={input} aria-label={tr("scentsx.kycblock.currency", "Currency")} value={v.currency} onChange={(e) => setV({ ...v, currency: e.target.value as "USD" | "MXN" })}><option value="USD">{tr("scentsx.kycblock.usd", "USD")}</option><option value="MXN">{tr("scentsx.kycblock.mxn", "MXN")}</option></select>
+          <SelectCombobox className={input} aria-label={tr("scentsx.kycblock.currency", "Currency")} value={v.currency} onChange={(e) => setV({ ...v, currency: e.target.value as "USD" | "MXN" })}><option value="USD">{tr("scentsx.kycblock.usd", "USD")}</option><option value="MXN">{tr("scentsx.kycblock.mxn", "MXN")}</option></SelectCombobox>
           <DatePicker aria-label={tr("scentsx.kycblock.issued_on", "Issued on")} value={v.issued_on} onChange={(x) => setV({ ...v, issued_on: x })} />
           <DatePicker aria-label={tr("scentsx.kycblock.due_on_blank_a_la_vista", "Due on (blank = a la vista)")} value={v.due_on} onChange={(x) => setV({ ...v, due_on: x })} />
           <input className={`${input} w-40`} aria-label={tr("scentsx.kycblock.place_of_payment", "Place of payment")} placeholder={tr("scentsx.kycblock.place_of_payment", "Place of payment")} value={v.place} onChange={(e) => setV({ ...v, place: e.target.value })} />

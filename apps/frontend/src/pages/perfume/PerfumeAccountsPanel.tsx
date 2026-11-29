@@ -21,6 +21,7 @@ import {
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell, toCents, useOpenDoc, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const TYPE_TEXT: Record<PerfumeAccountType, string> = { cash: "Cash and carry", prepaid: "Prepaid", credit: "Credit account", export: "Export Mexico" };
 const APP_TEXT = { submitted: "Waiting for me", approved: "Approved", rejected: "Rejected", withdrawn: "Withdrawn" } as const;
@@ -51,14 +52,14 @@ export function PerfumePriceLevelsPanel() {
           columns={[
             { key: "name", label: "Level", render: (l) => <span className="font-semibold">{l.name}</span> },
             { key: "method", label: "Rule", render: (l) => (
-              <select className={ctl} aria-label={tr("perfume.acct.method", "Rule")} value={l.method} onClick={(e) => e.stopPropagation()} onChange={(e) => save(l.id, { method: e.target.value as "markup" | "margin" })} data-testid={`perfume-level-method-${l.name}`}>
+              <SelectCombobox className={ctl} aria-label={tr("perfume.acct.method", "Rule")} value={l.method} onClick={(e) => e.stopPropagation()} onChange={(e) => save(l.id, { method: e.target.value as "markup" | "margin" })} data-testid={`perfume-level-method-${l.name}`}>
                 <option value="markup">{tr("perfume.acct.markup", "Markup on cost")}</option><option value="margin">{tr("perfume.acct.margin", "Margin on price")}</option>
-              </select>), exportValue: (l) => l.method },
+              </SelectCombobox>), exportValue: (l) => l.method },
             { key: "pct", label: "%", render: (l) => <PctCell value={l.pct} label={`${l.name} %`} testId={`perfume-level-pct-${l.name}`} onSave={(v) => save(l.id, { pct: v })} />, exportValue: (l) => l.pct ?? "" },
             { key: "cost_basis", label: "On which cost", render: (l) => (
-              <select className={ctl} aria-label={tr("perfume.acct.basis", "On which cost")} value={l.cost_basis} onClick={(e) => e.stopPropagation()} onChange={(e) => save(l.id, { cost_basis: e.target.value as "avg" | "best_vendor" })} data-testid={`perfume-level-basis-${l.name}`}>
+              <SelectCombobox className={ctl} aria-label={tr("perfume.acct.basis", "On which cost")} value={l.cost_basis} onClick={(e) => e.stopPropagation()} onChange={(e) => save(l.id, { cost_basis: e.target.value as "avg" | "best_vendor" })} data-testid={`perfume-level-basis-${l.name}`}>
                 <option value="avg">{tr("perfume.acct.avg", "My average cost")}</option><option value="best_vendor">{tr("perfume.acct.best", "Best supplier cost")}</option>
-              </select>), exportValue: (l) => l.cost_basis },
+              </SelectCombobox>), exportValue: (l) => l.cost_basis },
             { key: "floor_pct", label: "Floor %", render: (l) => <PctCell value={l.floor_pct} label={`${l.name} floor %`} testId={`perfume-level-floor-${l.name}`} onSave={(v) => save(l.id, { floor_pct: v })} />, exportValue: (l) => l.floor_pct ?? "" },
             { key: "tester_pct", label: "Testers % of regular", render: (l) => <PctCell value={l.tester_pct} label={`${l.name} testers %`} testId={`perfume-level-tester-${l.name}`}
               onSave={(v) => { if (v == null || v <= 0 || v > 100) { pushToast(tr("perfume.acct.tester_bad", "Testers % must be above 0 and at most 100"), "error"); return; } save(l.id, { tester_pct: v }); }} />, exportValue: (l) => l.tester_pct },
@@ -203,16 +204,16 @@ function AccountEditor({ companyId, onChanged, onClose, push }: { companyId: str
       ) : (
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <label>{tr("perfume.acct.pays_by", "Pays by")}
-            <select className={`${ctl} block`} value={a.account_type} onChange={(e) => save({ account_type: e.target.value as "cash" | "prepaid" | "export" })} data-testid="perfume-account-type">
+            <SelectCombobox className={`${ctl} block`} value={a.account_type} onChange={(e) => save({ account_type: e.target.value as "cash" | "prepaid" | "export" })} data-testid="perfume-account-type">
               {a.account_type === "credit" ? <option value="credit">{TYPE_TEXT.credit}</option> : null}
               <option value="cash">{TYPE_TEXT.cash}</option><option value="prepaid">{TYPE_TEXT.prepaid}</option><option value="export">{TYPE_TEXT.export}</option>
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.acct.level", "Price level")}
-            <select className={`${ctl} block`} value={a.price_level_id ?? ""} onChange={(e) => save({ price_level_id: e.target.value || null })} data-testid="perfume-account-level">
+            <SelectCombobox className={`${ctl} block`} value={a.price_level_id ?? ""} onChange={(e) => save({ price_level_id: e.target.value || null })} data-testid="perfume-account-level">
               <option value="">{tr("perfume.acct.no_level", "None (desk rule)")}</option>
               {(levels.data?.levels ?? []).filter((l) => l.active).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           {a.account_type === "credit" ? (
             <>

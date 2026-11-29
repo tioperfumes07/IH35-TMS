@@ -26,6 +26,7 @@ import { tr } from "./perfumeI18n";
 import { FamilySelect } from "./PerfumeFamiliesPanel";
 import { useItemCatalogs } from "./PerfumeItemFilePanel";
 import { Badge, ctl, DASH, DocLink, ItemFinder, money, NumberCell, SitePicker, useOpenDoc, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const KIND_TEXT: Record<string, string> = { opening: "Opening stock", receipt: "Received", shipment: "Shipped", transfer_out: "Transfer out", transfer_in: "Transfer in",
   adjustment: "Adjustment", count: "Count", return: "Return", write_down: "Written off" };
@@ -102,10 +103,10 @@ export function PerfumeMovesPanel() {
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-moves-panel" aria-label={tr("perfume.inv.moves", "Stock moves")}>
       <div className="flex flex-wrap items-center gap-2">
         <SitePicker value={site} onChange={setSite} label={tr("perfume.inv.site", "Site")} testId="perfume-moves-site" />
-        <select className={ctl} aria-label={tr("perfume.inv.kind", "Kind")} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="perfume-moves-kind">
+        <SelectCombobox className={ctl} aria-label={tr("perfume.inv.kind", "Kind")} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="perfume-moves-kind">
           <option value="">{tr("perfume.inv.any_kind", "Any kind")}</option>
           {Object.entries(KIND_TEXT).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-        </select>
+        </SelectCombobox>
         <span className="text-xs text-[#64748B]">{tr("perfume.inv.moves_note", "Written once, never changed. A mistake is undone by a new move.")}</span>
       </div>
       <ParityTable<PerfumeMove> selectable
@@ -241,14 +242,14 @@ export function PerfumeCountsPanel() {
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>{tr("perfume.inv.site", "Site")} <SitePicker value={site} onChange={setSite} label={tr("perfume.inv.site", "Site")} testId="perfume-count-site" /></label>
           <label>{tr("perfume.itemfile.category", "Category")}
-            <select className={`${ctl} block`} value={sel.category} onChange={(e) => setSel({ ...sel, category: e.target.value })} data-testid="perfume-count-category">
+            <SelectCombobox className={`${ctl} block`} value={sel.category} onChange={(e) => setSel({ ...sel, category: e.target.value })} data-testid="perfume-count-category">
               <option value="">{tr("perfume.inv.any", "All")}</option>{cats.categories.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.itemfile.product_type", "Product type")}
-            <select className={`${ctl} block`} value={sel.product_type} onChange={(e) => setSel({ ...sel, product_type: e.target.value })} data-testid="perfume-count-type">
+            <SelectCombobox className={`${ctl} block`} value={sel.product_type} onChange={(e) => setSel({ ...sel, product_type: e.target.value })} data-testid="perfume-count-type">
               <option value="">{tr("perfume.inv.any", "All")}</option>{cats.types.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.itemfile.brand", "Brand")} <input className={`${ctl} block w-[160px]`} aria-label={tr("perfume.itemfile.brand", "Brand")} value={sel.brand} onChange={(e) => setSel({ ...sel, brand: e.target.value })} data-testid="perfume-count-brand" /></label>
           <label>{tr("perfume.itemfile.family", "Family")} <FamilySelect value={sel.family_id} onChange={(x) => setSel({ ...sel, family_id: x })} testId="perfume-count-family" /></label>
@@ -370,9 +371,9 @@ export function PerfumeWriteoffsPanel() {
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>{tr("perfume.inv.site", "Site")} <SitePicker value={site} onChange={setSite} label={tr("perfume.inv.site", "Site")} testId="perfume-wo-site" /></label>
           <label>{tr("perfume.inv.wo_reason", "Why")}
-            <select className={`${ctl} block`} aria-label={tr("perfume.inv.wo_reason", "Why")} value={reason} onChange={(e) => setReason(e.target.value as PerfumeWriteoffReason)} data-testid="perfume-wo-reason">
+            <SelectCombobox className={`${ctl} block`} aria-label={tr("perfume.inv.wo_reason", "Why")} value={reason} onChange={(e) => setReason(e.target.value as PerfumeWriteoffReason)} data-testid="perfume-wo-reason">
               {(Object.keys(WO_REASON) as PerfumeWriteoffReason[]).map((r) => <option key={r} value={r}>{WO_REASON[r]}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.inv.wo_notes", "What happened")} <input className={`${ctl} block w-[260px]`} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="perfume-wo-notes" /></label>
           <Button type="button" className="h-[34px] px-3 text-xs" onClick={start} data-testid="perfume-wo-start">{tr("perfume.inv.wo_start", "Start a write-off")}</Button>
@@ -499,7 +500,7 @@ export function PerfumeSitesPanel() {
             { key: "code", label: "Code", sortable: true, render: (s) => <span className="font-semibold">{s.code}</span> },
             { key: "name", label: "Name", sortable: true, render: (s) => s.name },
             { key: "kind", label: "Kind", render: (s) => (s.kind === "transit" ? SITE_KIND.transit : (
-              <select className={ctl} aria-label={tr("perfume.inv.kind", "Kind")} value={s.kind ?? ""} onChange={(e) => save(s.code, { kind: (e.target.value || null) as Exclude<PerfumeSiteKind, "transit"> | null })} data-testid={`perfume-site-kind-${s.code}`}>
+              <SelectCombobox className={ctl} aria-label={tr("perfume.inv.kind", "Kind")} value={s.kind ?? ""} onChange={(e) => save(s.code, { kind: (e.target.value || null) as Exclude<PerfumeSiteKind, "transit"> | null })} data-testid={`perfume-site-kind-${s.code}`}>
                 <option value="">{tr("perfume.inv.kind_unset", "Not set")}</option>
                 <option value="warehouse">{tr("perfume.inv.kind_wh", "Warehouse")}</option>
                 <option value="store">{tr("perfume.inv.kind_store", "Retail store")}</option>
@@ -507,7 +508,7 @@ export function PerfumeSitesPanel() {
                 <option value="border_duty_free">{tr("perfume.inv.kind_border", "Border duty free")}</option>
                 <option value="consignment">{tr("perfume.inv.kind_cons", "Consignment")}</option>
                 <option value="quarantine">{tr("perfume.inv.kind_quar", "Quarantine (not sold)")}</option>
-              </select>)), exportValue: (s) => SITE_KIND[s.kind ?? ""] ?? "" },
+              </SelectCombobox>)), exportValue: (s) => SITE_KIND[s.kind ?? ""] ?? "" },
             { key: "units", sortable: true, label: "Units", kind: "number", cellClass: "text-right tabular-nums", render: (s) => Number(s.units).toLocaleString("en-US") },
             { key: "items", sortable: true, label: "Items", kind: "number", cellClass: "text-right tabular-nums", render: (s) => Number(s.items).toLocaleString("en-US") },
             { key: "fifo_value_cents", sortable: true, label: "FIFO value", kind: "number", cellClass: "text-right tabular-nums", render: (s) => money(s.fifo_value_cents), exportValue: (s) => Number(s.fifo_value_cents) / 100 },

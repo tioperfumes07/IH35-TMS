@@ -14,6 +14,7 @@ import { getScentsxItemBooks, makeScentsxItems, syncScentsxItemAccounts, type Sc
 import { bulkEditPerfumeItems, listPerfumeCatalogs } from "../../api/perfume";
 import { DASH } from "./perfumeDocParts";
 import { ListErrorState } from "../../components/ListErrorState";
+import { SelectCombobox } from "../../components/Combobox";
 
 const PAGE = 100;
 const ctl = "h-[28px] rounded-sm border border-[#C6D1DC] px-1 text-xs";
@@ -93,19 +94,19 @@ export function ScentsxItemBooks() {
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>Search <input className={ctl} value={f.q ?? ""} onChange={(e) => upd({ q: e.target.value || undefined })} data-testid="scentsx-item-books-q" /></label>
         <label>Category{" "}
-          <select className={ctl} value={f.category ?? ""} onChange={(e) => upd({ category: e.target.value || undefined })} data-testid="scentsx-item-books-category">
+          <SelectCombobox className={ctl} value={f.category ?? ""} onChange={(e) => upd({ category: e.target.value || undefined })} data-testid="scentsx-item-books-category">
             <option value="">All</option><option value="none">No category</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>Conc.{" "}
-          <select className={ctl} value={f.conc ?? ""} onChange={(e) => upd({ conc: e.target.value || undefined })} data-testid="scentsx-item-books-conc">
+          <SelectCombobox className={ctl} value={f.conc ?? ""} onChange={(e) => upd({ conc: e.target.value || undefined })} data-testid="scentsx-item-books-conc">
             <option value="">All</option>{["EDP", "EDT", "EDC", "PARFUM", "EXTRAIT", "MIST"].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>ScentsX item{" "}
-          <select className={ctl} value={f.linked ?? ""} onChange={(e) => upd({ linked: (e.target.value || undefined) as ScentsxItemBooksFilter["linked"] })} data-testid="scentsx-item-books-linked">
+          <SelectCombobox className={ctl} value={f.linked ?? ""} onChange={(e) => upd({ linked: (e.target.value || undefined) as ScentsxItemBooksFilter["linked"] })} data-testid="scentsx-item-books-linked">
             <option value="">All</option><option value="no">Not yet</option><option value="yes">Made</option>
-          </select>
+          </SelectCombobox>
         </label>
         <button type="button" className={btn} disabled={!!busy || !d?.total || f.linked === "yes"} onClick={() => void makeAll()} data-testid="scentsx-item-books-make-all">
           {`Make ScentsX item — all ${(d ? d.total - d.linked : 0).toLocaleString("en-US")} matching`}
@@ -116,9 +117,9 @@ export function ScentsxItemBooks() {
           </button>
         ) : null}
         <label>Set category{" "}
-          <select className={ctl} value={setCat} onChange={(e) => setSetCat(e.target.value)} data-testid="scentsx-item-books-setcat">
+          <SelectCombobox className={ctl} value={setCat} onChange={(e) => setSetCat(e.target.value)} data-testid="scentsx-item-books-setcat">
             <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <button type="button" className={btn} disabled={!!busy || !setCat || !d?.total} onClick={() => void setCategoryAll()} data-testid="scentsx-item-books-setcat-all">
           {`Set for all ${(d?.total ?? 0).toLocaleString("en-US")} matching`}

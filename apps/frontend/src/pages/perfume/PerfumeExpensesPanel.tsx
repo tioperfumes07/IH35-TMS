@@ -25,6 +25,7 @@ import { getAllAccounts } from "../../api/banking";
 import { getScentsxCompany } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const LIMIT = 200;
@@ -106,17 +107,17 @@ function ExpenseModal({ companyId, onClose, onDone }: { companyId: string; onClo
     <Modal open onClose={onClose} title={tr("scentsx.ex.new_title", "New expense")} size="md" variant="drawer" data-testid="scentsx-ex-modal">
       <div className="space-y-3 text-xs">
         <label className="block">{tr("scentsx.ex.for", "What it was for")} *
-          <select className={`${ctl} block w-full`} value={itemId} onChange={(e) => setItemId(e.target.value)} data-testid="scentsx-ex-item">
+          <SelectCombobox className={`${ctl} block w-full`} value={itemId} onChange={(e) => setItemId(e.target.value)} data-testid="scentsx-ex-item">
             <option value="">{tr("scentsx.ex.pick", "Pick…")}</option>
             {expenseItems.map((i) => <option key={i.id} value={i.id}>{i.item_name}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("scentsx.ex.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Expense amount" valueCents={cents} onChangeCents={setCents} /></label>
         <label className="block">{tr("scentsx.ex.date", "Date")}<DatePicker aria-label="Expense date" value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label className="block">{tr("scentsx.ex.from", "Paid from")}
-          <select className={`${ctl} block w-full`} value={from?.id ?? ""} onChange={(e) => setFromId(e.target.value)} data-testid="scentsx-ex-from">
+          <SelectCombobox className={`${ctl} block w-full`} value={from?.id ?? ""} onChange={(e) => setFromId(e.target.value)} data-testid="scentsx-ex-from">
             {paidFrom.map((p) => <option key={p.id} value={p.id}>{`${formatAccountDisplayLabel({ account_name: p.name })}${p.type === "credit_card" ? ` (${tr("scentsx.ex.card", "card charge")})` : ""}`}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("scentsx.ex.ref", "Check no. / receipt no.")}<input className={`${ctl} block w-[180px]`} aria-label="Check or receipt number" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="scentsx-ex-ref" /></label>
         <label className="block">{tr("scentsx.ex.memo", "Memo")}<input className={`${ctl} block w-full`} aria-label="Expense memo" value={memo} onChange={(e) => setMemo(e.target.value)} data-testid="scentsx-ex-memo" /></label>

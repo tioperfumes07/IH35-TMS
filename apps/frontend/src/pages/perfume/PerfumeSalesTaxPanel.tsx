@@ -31,6 +31,7 @@ import {
 } from "../../api/sales-tax";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
@@ -173,15 +174,15 @@ function PayTax({ companyId, agency, ret, accountId, onClose, onDone }: { compan
         <label className="block">{tr("scentsx.stx.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Sales tax amount" valueCents={cents} onChangeCents={setCents} /></label>
         <label className="block">{tr("scentsx.stx.date", "Date")}<DatePicker aria-label="Payment date" value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label className="block">{tr("scentsx.stx.from_bank", "Paid from")}
-          <select className={`${ctl} block w-full`} value={bank?.id ?? ""} onChange={(e) => setBankId(e.target.value)} data-testid="scentsx-stx-bank">
+          <SelectCombobox className={`${ctl} block w-full`} value={bank?.id ?? ""} onChange={(e) => setBankId(e.target.value)} data-testid="scentsx-stx-bank">
             {from.map((b) => <option key={b.id} value={b.id}>{formatAccountDisplayLabel({ account_name: b.name })}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <div className="flex gap-2">
           <label className="block">{tr("scentsx.stx.method", "Method")}
-            <select className={`${ctl} block`} value={method} onChange={(e) => setMethod(e.target.value as BillPaymentMethod)} data-testid="scentsx-stx-method">
+            <SelectCombobox className={`${ctl} block`} value={method} onChange={(e) => setMethod(e.target.value as BillPaymentMethod)} data-testid="scentsx-stx-method">
               <option value="ach">{tr("scentsx.stx.ach", "ACH / WebFile")}</option><option value="check">{tr("scentsx.stx.check", "Check")}</option><option value="wire">{tr("scentsx.stx.wire", "Wire")}</option>
-            </select>
+            </SelectCombobox>
           </label>
           <label className="block">{method === "check" ? `${tr("scentsx.stx.check_no", "Check no.")} *` : tr("scentsx.stx.reference", "Confirmation no.")}
             <input className={`${ctl} block w-[160px]`} aria-label={method === "check" ? "Check no." : "Confirmation no."} value={ref} onChange={(e) => setRef(e.target.value)} data-testid="scentsx-stx-ref" />

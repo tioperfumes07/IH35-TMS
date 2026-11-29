@@ -18,6 +18,7 @@ import {
   type ScentsxAccount, type ScentsxItemAccountMap,
 } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 const sel = "h-[30px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
 const label = (a: ScentsxAccount) => formatAccountDisplayLabel(a);
@@ -35,10 +36,10 @@ function useAccountChoices() {
 
 function AccountPick({ value, options, onChange, placeholder, testId }: { value: string; options: ScentsxAccount[]; onChange: (v: string) => void; placeholder: string; testId?: string }) {
   return (
-    <select className={sel} value={value} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} data-testid={testId}>
+    <SelectCombobox className={sel} value={value} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} data-testid={testId}>
       <option value="">{placeholder}</option>
       {options.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
-    </select>
+    </SelectCombobox>
   );
 }
 

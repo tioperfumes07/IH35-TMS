@@ -21,6 +21,7 @@ import { getAllAccounts } from "../../api/banking";
 import { getScentsxCompany, getScentsxDailyReport, postScentsxDrawerCount, type ScentsxDailyEntry } from "../../api/scentsx";
 import { ctl, DASH, money } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const kind = (t: string | null) => (t ?? "journal entry").replace(/_/g, " ");
@@ -88,9 +89,9 @@ function DrawerCount({ date, onClose, onDone }: { date: string; onClose: () => v
       <div className="space-y-3 text-xs">
         <p>{tr("scentsx.day.count_help", "Count the cash in the register at the end of the shift. A difference from the books is booked to 6450 Cash Over & Short.")}</p>
         <label className="block">{tr("scentsx.day.register", "Register")}
-          <select className={`${ctl} block w-full`} value={reg?.id ?? ""} onChange={(e) => setRegId(e.target.value)} data-testid="scentsx-day-register">
+          <SelectCombobox className={`${ctl} block w-full`} value={reg?.id ?? ""} onChange={(e) => setRegId(e.target.value)} data-testid="scentsx-day-register">
             {regs.map((r) => <option key={r.id} value={r.id}>{formatAccountDisplayLabel({ account_name: r.name })}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("scentsx.day.counted", "Cash counted")} *<MoneyInput className="block w-[160px]" ariaLabel="Cash counted" valueCents={cents} onChangeCents={setCents} /></label>
         <label className="block">{tr("scentsx.day.memo", "Memo")}<input className={`${ctl} block w-full`} aria-label="Drawer count memo" value={memo} onChange={(e) => setMemo(e.target.value)} data-testid="scentsx-day-memo" /></label>

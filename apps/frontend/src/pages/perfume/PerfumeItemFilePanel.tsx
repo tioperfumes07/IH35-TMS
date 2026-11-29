@@ -31,7 +31,7 @@ import { ctl, DASH, DocLink, money, useOpenDoc, usDate } from "./perfumeDocParts
 import { brandShort } from "./perfumeBrandShort";
 import { ItemControlFields, VendorSelect } from "./PerfumeItemControlFields";
 import { MoneyInput } from "../../components/forms/MoneyInput";
-import { Combobox } from "../../components/Combobox";
+import { Combobox, SelectCombobox } from "../../components/Combobox";
 
 const PAGE = 100;
 const CONC = ["", "EDT", "EDP", "PARFUM", "EXTRAIT", "EDC", "MIST"] as const;
@@ -78,12 +78,12 @@ function CatalogSelect({ kind, value, options, onChange, head, className, testId
     </span>
   );
   return (
-    <select className={className ?? `${ctl} block`} aria-label={label} value={value} data-testid={testId}
+    <SelectCombobox className={className ?? `${ctl} block`} aria-label={label} value={value} data-testid={testId}
       onChange={(e) => { if (e.target.value === ADD_NEW) { setAdding(true); setText(""); } else onChange(e.target.value); }}>
       {head ?? <option value="">{DASH}</option>}
       {all.map((x) => <option key={x} value={x}>{x}</option>)}
       <option value={ADD_NEW}>{tr("perfume.cat.add_new", "+ Add new…")}</option>
-    </select>
+    </SelectCombobox>
   );
 }
 const GENDER: Record<string, string> = { M: "Men", W: "Women", U: "Unisex", "": "—" };
@@ -141,7 +141,7 @@ export function PerfumeItemFilePanel() {
                 {sc === "mine" ? tr("perfume.itemfile.ours", "Our items") : sc === "vendors" ? tr("perfume.itemfile.vendors", "Vendors only") : tr("perfume.itemfile.all_scope", "All")}
               </Button>))}
           </span>
-          <select className={ctl} aria-label={tr("perfume.itemfile.has", "Show")} value={has ?? ""} onChange={(e) => pick((e.target.value || undefined) as PerfumeItemFileHas | undefined)} data-testid="perfume-itemfile-has">
+          <SelectCombobox className={ctl} aria-label={tr("perfume.itemfile.has", "Show")} value={has ?? ""} onChange={(e) => pick((e.target.value || undefined) as PerfumeItemFileHas | undefined)} data-testid="perfume-itemfile-has">
             <option value="">{tr("perfume.itemfile.all", "All items")}</option>
             <option value="tio">{tr("perfume.itemfile.tio", "With a TIO code")}</option>
             <option value="no_tio">{tr("perfume.itemfile.no_tio", "No TIO code")}</option>
@@ -151,7 +151,7 @@ export function PerfumeItemFilePanel() {
             <option value="no_upc">{tr("perfume.itemfile.no_upc", "No UPC")}</option>
             <option value="active">{tr("perfume.itemfile.only_active", "Active items")}</option>
             <option value="inactive">{tr("perfume.itemfile.only_inactive", "Inactive items")}</option>
-          </select>
+          </SelectCombobox>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-itemfile-xlsx"
             onClick={() => void downloadPerfumeFile(perfumeItemFileExportPath({ q, has, scope, filters }), "TIO item file.xlsx").catch(fail(pushToast, "Export failed"))}>{tr("perfume.itemfile.xlsx", "Excel (all matching)")}</Button>
         </div>
@@ -270,9 +270,9 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
         <label>{tr("perfume.itemfile.size", "Size ml")} <input type="number" className={`${ctl} block w-[80px] text-right`} value={val("size_ml", it.size_ml == null ? null : Number(it.size_ml)) ?? ""}
           onChange={(e) => setEdit({ ...edit, size_ml: e.target.value === "" ? null : Number(e.target.value) })} data-testid="perfume-itemfile-size" /></label>
         <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")}
-          <select className={`${ctl} block`} value={val("conc", it.conc ?? "") ?? ""} onChange={(e) => setEdit({ ...edit, conc: e.target.value })} data-testid="perfume-itemfile-conc">
+          <SelectCombobox className={`${ctl} block`} value={val("conc", it.conc ?? "") ?? ""} onChange={(e) => setEdit({ ...edit, conc: e.target.value })} data-testid="perfume-itemfile-conc">
             {CONC.map((v) => <option key={v} value={v}>{v || DASH}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.itemfile.model", "Model")}
           <div className="block w-[180px]"><Combobox ariaLabel={tr("perfume.itemfile.model", "Model")} id="perfume-itemfile-model" dataTestId="perfume-itemfile-model" size="sm"
@@ -288,9 +288,9 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
           <CatalogSelect kind="item_category" label="Category" value={val("category", it.category ?? null) ?? ""} options={cats.categories} onChange={(x) => setEdit({ ...edit, category: x })} testId="perfume-itemfile-category" />
         </label>
         <label>{tr("perfume.itemfile.gender", "Gender")}
-          <select className={`${ctl} block`} value={val("gender", it.gender ?? "") ?? ""} onChange={(e) => setEdit({ ...edit, gender: e.target.value })} data-testid="perfume-itemfile-gender">
+          <SelectCombobox className={`${ctl} block`} value={val("gender", it.gender ?? "") ?? ""} onChange={(e) => setEdit({ ...edit, gender: e.target.value })} data-testid="perfume-itemfile-gender">
             {Object.entries(GENDER).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.itemfile.flags", "Flags")}
           <FlagsSelect value={flags} onChange={(x) => setEdit({ ...edit, flags: x })} testId="perfume-itemfile-flag" />
@@ -576,20 +576,20 @@ function BulkEdit({ ids, onDone, onClear }: { ids: string[]; onDone: () => void;
           head={<><option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option></>} /></label>
         <label>{tr("perfume.itemfile.category", "Category")} <CatalogSelect kind="item_category" label="Category" value={v.category} options={cats.categories} onChange={(x) => setV({ ...v, category: x })} testId="perfume-bulk-category"
           head={<><option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option></>} /></label>
-        <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")} <select className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-bulk-conc">{opt(CONC.filter(Boolean) as unknown as string[])}</select></label>
+        <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")} <SelectCombobox className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-bulk-conc">{opt(CONC.filter(Boolean) as unknown as string[])}</SelectCombobox></label>
         <label>{tr("perfume.itemfile.gender", "Gender")}
-          <select className={`${ctl} block`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-bulk-gender">
+          <SelectCombobox className={`${ctl} block`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-bulk-gender">
             <option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option>
             <option value="M">Men</option><option value="W">Women</option><option value="U">Unisex</option>
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.itemfile.size", "Size ml")} <input type="number" min={0} className={`${ctl} block w-[80px] text-right`} value={v.size} onChange={(e) => setV({ ...v, size: e.target.value })} data-testid="perfume-bulk-size" /></label>
         <label>{tr("perfume.bulk.flag", "Flag")}
           <span className="flex gap-1">
-            <select className={ctl} value={v.flagMode} onChange={(e) => setV({ ...v, flagMode: e.target.value as "add" | "remove" })} aria-label="Add or remove flag"><option value="add">Add</option><option value="remove">Remove</option></select>
-            <select className={ctl} value={v.flag} onChange={(e) => setV({ ...v, flag: e.target.value })} data-testid="perfume-bulk-flag" aria-label="Flag">
+            <SelectCombobox className={ctl} value={v.flagMode} onChange={(e) => setV({ ...v, flagMode: e.target.value as "add" | "remove" })} aria-label="Add or remove flag"><option value="add">Add</option><option value="remove">Remove</option></SelectCombobox>
+            <SelectCombobox className={ctl} value={v.flag} onChange={(e) => setV({ ...v, flag: e.target.value })} data-testid="perfume-bulk-flag" aria-label="Flag">
               <option value="">{DASH}</option>{FLAGS.map((f) => <option key={f} value={f}>{f.charAt(0) + f.slice(1).toLowerCase()}</option>)}
-            </select>
+            </SelectCombobox>
           </span>
         </label>
         <label>{tr("perfume.itemfile.case_pack", "Case pack")} <input type="number" min={1} className={`${ctl} block w-[70px] text-right`} value={v.case_pack} onChange={(e) => setV({ ...v, case_pack: e.target.value })} data-testid="perfume-bulk-case-pack" /></label>
@@ -600,9 +600,9 @@ function BulkEdit({ ids, onDone, onClear }: { ids: string[]; onDone: () => void;
           head={<><option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value={CLEAR}>{tr("perfume.bulk.clear", "Clear")}</option></>} /></label>
         {([["stock", "Stock item?", "perfume-bulk-stock-item"], ["active", "Active?", "perfume-bulk-active"], ["change_price", "Change price?", "perfume-bulk-change-price"], ["exclusive", "Exclusive?", "perfume-bulk-exclusive"], ["new_launch", "New launch?", "perfume-bulk-new-launch"]] as const).map(([k, label, tid]) => (
           <label key={k}>{tr(`perfume.bulk.${k}`, label)}
-            <select className={`${ctl} block w-[80px]`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} data-testid={tid}>
+            <SelectCombobox className={`${ctl} block w-[80px]`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} data-testid={tid}>
               <option value="">{tr("perfume.bulk.keep", "— keep —")}</option><option value="Y">Y</option><option value="N">N</option>
-            </select>
+            </SelectCombobox>
           </label>
         ))}
         <label>{tr("perfume.itemfile.min_price", "Minimum price")}
@@ -680,9 +680,9 @@ export function ItemCreator({ onCreated }: { onCreated: (id: string) => void }) 
         <label>{`${tr("perfume.itemfile.name", "Name")} *`} <input className={`${ctl} block w-[260px]`} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} data-testid="perfume-new-name" /></label>
         <label>{tr("perfume.itemfile.size", "Size ml")} <input list="perfume-sizes" type="number" min={0} className={`${ctl} block w-[80px] text-right`} value={v.size} onChange={(e) => setV({ ...v, size: e.target.value })} data-testid="perfume-new-size" /></label>
         <label>{tr("perfume.itemfile.conc", "EDT / EDP / Parfum")}
-          <select className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-new-conc">
+          <SelectCombobox className={`${ctl} block`} value={v.conc} onChange={(e) => setV({ ...v, conc: e.target.value })} data-testid="perfume-new-conc">
             {CONC.map((x) => <option key={x} value={x}>{x || DASH}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.itemfile.model", "Model")} <input list="perfume-models" className={`${ctl} block w-[180px]`} value={v.model} onChange={(e) => setV({ ...v, model: e.target.value })} data-testid="perfume-new-model" /></label>
         <label>{tr("perfume.itemfile.family", "Family")}
@@ -695,9 +695,9 @@ export function ItemCreator({ onCreated }: { onCreated: (id: string) => void }) 
           <CatalogSelect kind="item_category" label="Category" value={v.category} options={cats.categories} onChange={(x) => setV({ ...v, category: x })} testId="perfume-new-category" />
         </label>
         <label>{tr("perfume.itemfile.gender", "Gender")}
-          <select className={`${ctl} block`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-new-gender">
+          <SelectCombobox className={`${ctl} block`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-new-gender">
             {Object.entries(GENDER).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.itemfile.flags", "Flags")}
           <FlagsSelect value={flags} onChange={setFlags} testId="perfume-new-flag" />

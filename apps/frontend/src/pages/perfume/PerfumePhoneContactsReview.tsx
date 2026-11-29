@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
-import { Combobox } from "../../components/Combobox";
+import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { Modal } from "../../components/Modal";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
@@ -60,10 +60,10 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
         {chip("unassigned", "To assign", c?.unassigned)}
         {chip("assigned", "Assigned", c?.assigned)}
         {chip("deleted", "Deleted", c?.deleted)}
-        <select className={`${ctl} min-w-[220px]`} value={section} onChange={(e) => setSection(e.target.value)} aria-label="Phone book section" data-testid="perfume-phone-review-section">
+        <SelectCombobox className={`${ctl} min-w-[220px]`} value={section} onChange={(e) => setSection(e.target.value)} aria-label="Phone book section" data-testid="perfume-phone-review-section">
           <option value="">Every section</option>
           {(list.data?.sections ?? []).filter((s) => s.section).map((s) => <option key={s.section!} value={s.section!}>{`${s.section} (${s.n.toLocaleString("en-US")})`}</option>)}
-        </select>
+        </SelectCombobox>
         <input type="search" className={`${ctl} min-w-[240px] flex-1`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search name, company, email or phone"
           aria-label="Search phone contacts" data-testid="perfume-phone-review-search" />
       </div>

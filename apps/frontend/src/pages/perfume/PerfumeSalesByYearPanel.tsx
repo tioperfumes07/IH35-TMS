@@ -9,6 +9,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { getPerfumeSalesByYear, type PerfumeByYearRow } from "../../api/perfume";
 import { DASH, DocLink } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
+import { SelectCombobox } from "../../components/Combobox";
 
 const fmt = (c: number, cur: string) => (c / 100).toLocaleString("en-US", { style: "currency", currency: cur, maximumFractionDigits: 0 });
 
@@ -59,9 +60,9 @@ export function PerfumeSalesByYearPanel() {
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <div className="text-card-title">{tr("perfume.sby.title", "Sales by customer by year")}</div>
           <label>{tr("perfume.sby.currency", "Currency")}
-            <select className={`${ctl} block`} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-sby-currency">
+            <SelectCombobox className={`${ctl} block`} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-sby-currency">
               <option value="USD">{"USD — USA store"}</option><option value="MXN">{"MXN — Mexico"}</option>
-            </select>
+            </SelectCombobox>
           </label>
           <span className="text-[#64748B]">{tr("perfume.sby.note", "Last 5 calendar years. Growth % compares current vs prior year.")}</span>
         </div>

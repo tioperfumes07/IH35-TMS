@@ -11,6 +11,7 @@ import { DatePicker } from "../../components/forms/DatePicker";
 import { getScentsxSalesReport, type ScentsxSalesRow } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const yearStart = () => `${new Date().getFullYear()}-01-01`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -61,11 +62,11 @@ export function ScentsxSalesReport({ initialBy }: { initialBy?: "customer" | "it
     <div className="space-y-2" data-testid="scentsx-sales-report">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-semibold text-[#1F2A44]">{tr("scentsx.sales.title", "Sales")}</span>
-        <select className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.sales.by", "Sales by")} value={by} onChange={(e) => setBy(e.target.value as "customer" | "item" | "brand")} data-testid="scentsx-sales-by">
+        <SelectCombobox className="h-10 rounded-sm border border-[#C6D1DC] px-2 text-xs" aria-label={tr("scentsx.sales.by", "Sales by")} value={by} onChange={(e) => setBy(e.target.value as "customer" | "item" | "brand")} data-testid="scentsx-sales-by">
           <option value="customer">{tr("scentsx.sales.by_customer", "By customer")}</option>
           <option value="item">{tr("scentsx.sales.by_item", "By item")}</option>
           <option value="brand">{tr("scentsx.sales.by_brand", "By brand")}</option>
-        </select>
+        </SelectCombobox>
         <DatePicker aria-label={tr("scentsx.sales.from", "From")} value={from} onChange={setFrom} />
         <DatePicker aria-label={tr("scentsx.sales.to", "To")} value={to} onChange={setTo} />
       </div>

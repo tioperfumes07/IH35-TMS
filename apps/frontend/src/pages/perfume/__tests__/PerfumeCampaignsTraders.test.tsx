@@ -8,6 +8,7 @@ import { ToastProvider } from "../../../components/Toast";
 import { PerfumeCampaignPanel } from "../PerfumeCampaignPanel";
 import { PerfumeTradersPanel } from "../PerfumeTradersPanel";
 import type { PerfumeTrade, PerfumeTraders } from "../../../api/perfume";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -51,8 +52,8 @@ describe("mass email campaign", () => {
     await waitFor(() => expect(within(who).getAllByText("2").length).toBeGreaterThan(0));
     expect(within(who).getByText("Phone only (left out)")).toBeTruthy();
     expect(screen.getByText(/bob@ny.com \(EN\) · ana@rosa.mx \(ES\)/)).toBeTruthy();
-    fireEvent.change(screen.getByTestId("perfume-cmp-name"), { target: { value: "Weekly" } });
-    fireEvent.change(screen.getByTestId("perfume-cmp-subject-es"), { target: { value: "Oferta semanal" } });
+    changeOrPick(screen.getByTestId("perfume-cmp-name"), { target: { value: "Weekly" } });
+    changeOrPick(screen.getByTestId("perfume-cmp-subject-es"), { target: { value: "Oferta semanal" } });
     fireEvent.click(screen.getByTestId("perfume-cmp-save"));
     await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/campaigns")?.[1]).toMatchObject({ name: "Weekly", subject_es: "Oferta semanal", language: "auto" }));
   });
@@ -64,7 +65,7 @@ describe("traders board", () => {
     const board = await screen.findByTestId("perfume-trd-stage-offer_received");
     await waitFor(() => expect(within(board).getByText("Armani Code 4.2 oz")).toBeTruthy());
     expect(within(board).getByText(/\$28.50 → \$32.00 · 10.9%/)).toBeTruthy();
-    fireEvent.change(within(board).getByRole("combobox"), { target: { value: "offer_sent" } });
+    changeOrPick(within(board).getByRole("combobox"), { target: { value: "offer_sent" } });
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/perfume/trades/t1/stage", { stage: "offer_sent" }]));
     expect((await screen.findAllByText("Perfumeria Rosa")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("31").length).toBeGreaterThan(0);

@@ -21,6 +21,7 @@ import { applyVendorCredit, createVendorCredit } from "../../api/vendor-credits"
 import type { ScentsxVendorAccount } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, money, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
@@ -81,15 +82,15 @@ function PayDeposit({ a, depositAccountId, onClose, onDone }: { a: ScentsxVendor
         <label className="block">{tr("perfume.ap.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Deposit amount" valueCents={cents} onChangeCents={setCents} /></label>
         <label className="block">{tr("perfume.ap.date", "Date")}<DatePicker aria-label="Deposit date" value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label className="block">{tr("perfume.ap.from", "Paid from")}
-          <select className={`${ctl} block w-full`} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="perfume-ap-deposit-bank">
+          <SelectCombobox className={`${ctl} block w-full`} value={bank} onChange={(e) => setBank(e.target.value)} data-testid="perfume-ap-deposit-bank">
             {a.bank_accounts.map((b) => <option key={b.id} value={b.id}>{formatAccountDisplayLabel({ account_name: b.name, account_number: b.account_number })}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <div className="flex gap-2">
           <label className="block">{tr("perfume.ap.method", "Method")}
-            <select className={`${ctl} block`} value={method} onChange={(e) => setMethod(e.target.value as BillPaymentMethod)} data-testid="perfume-ap-deposit-method">
+            <SelectCombobox className={`${ctl} block`} value={method} onChange={(e) => setMethod(e.target.value as BillPaymentMethod)} data-testid="perfume-ap-deposit-method">
               <option value="check">{tr("perfume.ap.check", "Check")}</option><option value="ach">{tr("perfume.ap.ach", "ACH / transfer")}</option><option value="wire">{tr("perfume.ap.wire", "Wire")}</option>
-            </select>
+            </SelectCombobox>
           </label>
           <label className="block">{method === "check" ? `${tr("perfume.ap.check_no", "Check no.")} *` : tr("perfume.ap.reference", "Reference")}
             <input className={`${ctl} block w-[140px]`} aria-label={method === "check" ? "Check no." : "Reference"} value={ref} onChange={(e) => setRef(e.target.value)} data-testid="perfume-ap-deposit-ref" />
@@ -127,9 +128,9 @@ function UseDeposit({ a, depositAccountId, available, onClose, onDone }: { a: Sc
       <div className="space-y-3 text-xs">
         <p>{`${money(available)} ${tr("perfume.ap.dep_available_long", "of deposits available")}`}</p>
         <label className="block">{tr("perfume.ap.bill", "Bill")}
-          <select className={`${ctl} block w-full`} value={billId} onChange={(e) => { setBillId(e.target.value); setCents(Math.min(available, a.open_bills.find((b) => b.id === e.target.value)?.open_cents ?? 0)); }} data-testid="perfume-ap-deposit-use-bill">
+          <SelectCombobox className={`${ctl} block w-full`} value={billId} onChange={(e) => { setBillId(e.target.value); setCents(Math.min(available, a.open_bills.find((b) => b.id === e.target.value)?.open_cents ?? 0)); }} data-testid="perfume-ap-deposit-use-bill">
             {a.open_bills.map((b) => <option key={b.id} value={b.id}>{`${b.bill_number ?? b.display_id ?? b.id.slice(0, 8)} · ${usDate(b.bill_date)} · open ${money(b.open_cents)}`}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ap.amount", "Amount")}<MoneyInput className="block w-[160px]" ariaLabel="Deposit to use" valueCents={cents} onChangeCents={setCents} /></label>
         {(cents ?? 0) > max ? <p className="text-[#B91C1C]">{`${tr("perfume.ap.max", "At most")} ${money(max)}`}</p> : null}

@@ -18,6 +18,7 @@ import {
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, money } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const COL_TEXT: Record<PerfumeSendColumn, string> = { description: "Description", brand: "Brand", category: "Type", size: "Size ml", conc: "Concentration", upc: "UPC",
   tio_code: "TIO code", hk_code: "HK code", qty: "Qty", my_price: "My list price", level_price: "Price level's price" };
@@ -74,10 +75,10 @@ export function PerfumeSendListPanel() {
         <div className="flex flex-wrap items-end gap-3">
           <label>{tr("perfume.send.list_title", "Title")} <input className={`${ctl} block w-[260px]`} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="perfume-send-title" /></label>
           <label>{tr("perfume.send.level", "Price level for \"Price level's price\"")}
-            <select className={`${ctl} block`} value={levelId} onChange={(e) => setLevelId(e.target.value)} data-testid="perfume-send-level">
+            <SelectCombobox className={`${ctl} block`} value={levelId} onChange={(e) => setLevelId(e.target.value)} data-testid="perfume-send-level">
               <option value="">{tr("perfume.send.no_level", "None")}</option>
               {(levels.data?.levels ?? []).filter((l) => l.active).map((l) => <option key={l.id} value={l.id}>{`${l.name}${l.pct != null ? ` · ${l.pct}% ${l.method}` : ""}`}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label className="flex items-center gap-1"><input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} data-testid="perfume-send-instock" />{tr("perfume.send.in_stock", "Only items in stock")}</label>
           <label className="flex items-center gap-1"><input type="checkbox" checked={exRestricted} onChange={(e) => setExRestricted(e.target.checked)} data-testid="perfume-send-exrestricted" />{tr("perfume.send.ex_restricted", "Leave out restricted brands / items")}</label>
@@ -119,10 +120,10 @@ export function PerfumeSendListPanel() {
           <Button type="button" className="h-[34px] px-3 text-xs" disabled={!columns.length} data-testid="perfume-send-xlsx"
             onClick={() => void downloadPerfumeSendList(input).catch(fail(pushToast, "Export failed"))}>{tr("perfume.send.xlsx", "Excel")}</Button>
           <label>{tr("perfume.send.campaign", "Attach to campaign")}
-            <select className={`${ctl} block`} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} data-testid="perfume-send-campaign">
+            <SelectCombobox className={`${ctl} block`} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} data-testid="perfume-send-campaign">
               <option value="">{tr("perfume.send.pick_campaign", "Pick a campaign")}</option>
               {(campaigns.data?.campaigns ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!campaignId || !columns.length} data-testid="perfume-send-attach"
             onClick={() => void attachPerfumeSendList({ ...input, campaign_id: campaignId }).then((r) => pushToast(`${r.attached} attached — ${r.rows.toLocaleString("en-US")} lines`, "success")).catch(fail(pushToast, "Not attached"))}>

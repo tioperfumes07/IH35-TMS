@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeCompanyCenter } from "../PerfumeCompanyCenter";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -26,10 +27,10 @@ describe("PerfumeCompanyCenter", () => {
     expect(screen.getByText("BILL-7").closest("a")!.getAttribute("href")).toBe("/accounting/bills/b1");
     expect(screen.getByText("QT-000001").closest("button")).toBeTruthy();
     expect(screen.getAllByText("$123.45").length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByTestId("perfume-center-side"), { target: { value: "customer" } });
+    changeOrPick(screen.getByTestId("perfume-center-side"), { target: { value: "customer" } });
     expect(screen.queryByText("BILL-7")).toBeNull();
     fireEvent.click(screen.getByTestId("perfume-center-tab-notes"));
-    fireEvent.change(screen.getByTestId("perfume-center-notes"), { target: { value: "Calls on Mondays" } });
+    changeOrPick(screen.getByTestId("perfume-center-notes"), { target: { value: "Calls on Mondays" } });
     fireEvent.click(screen.getByTestId("perfume-center-notes-save"));
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/v1/perfume/companies/co1/notes", { method: "PUT", body: { notes: "Calls on Mondays" } }));
   });

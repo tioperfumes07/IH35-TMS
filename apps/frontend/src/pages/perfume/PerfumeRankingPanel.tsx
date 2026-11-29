@@ -15,6 +15,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { readSpreadsheet } from "./perfumeFileReaders";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const fmt = (c: number, cur: string) => (c / 100).toLocaleString("en-US", { style: "currency", currency: cur, maximumFractionDigits: 0 });
 const TIER_CLASS: Record<string, string> = { A: "bg-[#DCFCE7] text-[#166534]", B: "bg-[#FEF9C3] text-[#854D0E]", C: "bg-[#F1F5F9] text-[#475569]" };
@@ -102,9 +103,9 @@ export function PerfumeRankingPanel() {
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <div className="text-card-title">{tr("perfume.rank.title", "Customer ranking by purchases")}</div>
           <label>{tr("perfume.rank.currency", "Currency")}
-            <select className={`${ctl} block`} aria-label={tr("perfume.rank.currency", "Currency")} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-rank-currency">
+            <SelectCombobox className={`${ctl} block`} aria-label={tr("perfume.rank.currency", "Currency")} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-rank-currency">
               <option value="USD">{"USD — USA store + ScentsX"}</option><option value="MXN">{"MXN — Mexico"}</option>
-            </select>
+            </SelectCombobox>
           </label>
           <ImportHistory onDone={() => void q.refetch()} />
           <RelinkHistory onDone={() => void q.refetch()} />

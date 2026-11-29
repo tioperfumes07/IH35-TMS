@@ -24,6 +24,7 @@ import {
 import { tr } from "./perfumeI18n";
 import { ScentsxSalesOrderInvoice } from "./ScentsxSalesOrderInvoice";
 import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell, SitePicker, useOpenDoc, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const STATUS_TEXT: Record<PerfumeOrderStatus, string> = { open: "Open", shipped: "Shipped", cancelled: "Cancelled" };
 const STATUS_CLASS: Record<PerfumeOrderStatus, string> = { open: "bg-[#14314F]", shipped: "bg-[#1F6B32]", cancelled: "bg-[#9B2C2C]" };
@@ -62,10 +63,10 @@ export function PerfumeOrdersPanel() {
       </div>
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.orders.title", "Sales orders")}>
         <div className="flex flex-wrap items-center gap-2">
-          <select className={ctl} aria-label={tr("perfume.orders.status", "Status")} value={status} onChange={(e) => pick(e.target.value as PerfumeOrderStatus | "")} data-testid="perfume-orders-status">
+          <SelectCombobox className={ctl} aria-label={tr("perfume.orders.status", "Status")} value={status} onChange={(e) => pick(e.target.value as PerfumeOrderStatus | "")} data-testid="perfume-orders-status">
             <option value="">{tr("perfume.orders.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as PerfumeOrderStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
-          </select>
+          </SelectCombobox>
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} aria-label={tr("perfume.orders.search", "Search sales orders")} placeholder={tr("perfume.orders.search_ph", "Search number, customer or quote")}
             value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-orders-search" />
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-orders-export"
@@ -187,9 +188,9 @@ function OrderEditor({ id, onClose, onChanged }: { id: string; onClose: () => vo
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <label>{tr("perfume.orders.ship_from", "Ships from")} <SitePicker value={o.location_code} onChange={(v) => void patch({ location_code: v })} label={tr("perfume.orders.ship_from", "Ships from")} testId="perfume-order-site" selling /></label>
         <label>{tr("perfume.orders.ship_by", "Ship by")} <DatePicker aria-label={tr("perfume.orders.ship_by", "Ship by")} value={o.ship_by ?? ""} onChange={(v) => void patch({ ship_by: v || null })} /></label>
-        <select className={ctl} aria-label={tr("perfume.orders.currency", "Currency")} value={o.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
+        <SelectCombobox className={ctl} aria-label={tr("perfume.orders.currency", "Currency")} value={o.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
           <option value="USD">{"USD"}</option><option value="MXN">{"MXN"}</option>
-        </select>
+        </SelectCombobox>
       </div>
       {locked ? null : <ItemFinder testId="perfume-order-find-item" onPick={(itemId, qty) => void run(() => addPerfumeOrderLine(id, { item_id: itemId, qty }), undefined, "Not added")} />}
       {locked ? null : (

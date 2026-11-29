@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeCountsPanel, PerfumeSitesPanel, PerfumeStockPanel } from "../PerfumeInventoryPanel";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -48,7 +49,7 @@ describe("inventory screens", () => {
   });
   it("sites: set a site's kind; opening stock shows what the file brings and needs a date", async () => {
     mount(<PerfumeSitesPanel />);
-    fireEvent.change(await screen.findByTestId("perfume-site-kind-011"), { target: { value: "store" } });
+    changeOrPick(await screen.findByTestId("perfume-site-kind-011"), { target: { value: "store" } });
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/perfume/inventory/sites/011", { kind: "store" }]));
     const o = await screen.findByTestId("perfume-opening");
     await waitFor(() => expect(o.textContent).toContain("61,234 units"));

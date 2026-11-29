@@ -23,6 +23,7 @@ import type { ScentsxApCredit, ScentsxApOpenBill, ScentsxBank } from "../../api/
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, money, usDate } from "./perfumeDocParts";
 import { ListErrorState } from "../../components/ListErrorState";
+import { SelectCombobox } from "../../components/Combobox";
 
 const METHOD_LABEL: Record<RefundMethod, string> = { check: "Check", ach: "ACH", wire: "Wire", card: "Card", cash: "Cash" };
 /** Where a vendor's refund can land: ScentsX's bank and cash accounts (never the credit card). */
@@ -105,10 +106,10 @@ function ApplyCredit({ credit, openBills, companyId, onClose, onDone }: { credit
       <div className="space-y-3 text-xs">
         <p>{`${tr("perfume.ap.left", "Left to apply")}: ${money(credit.unapplied_cents)}`}</p>
         <label className="block">{tr("perfume.ap.to_bill", "Apply to bill")}
-          <select className={`${ctl} block w-full`} value={billId} data-testid="perfume-ap-apply-bill"
+          <SelectCombobox className={`${ctl} block w-full`} value={billId} data-testid="perfume-ap-apply-bill"
             onChange={(e) => { setBillId(e.target.value); const b = openBills.find((x) => x.id === e.target.value); setAmount(b ? Math.min(credit.unapplied_cents, b.open_cents) : null); }}>
             {openBills.map((b) => <option key={b.id} value={b.id}>{`${b.display_id ?? b.id.slice(0, 8)} · ${b.bill_number ?? ""} · balance ${money(b.open_cents)}`}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ap.apply_amount", "Amount")}
           <MoneyInput className="block w-[140px]" ariaLabel="Credit amount to apply" valueCents={amount} onChangeCents={setAmount} />
@@ -150,14 +151,14 @@ function ReceiveRefund({ credit, banks, companyId, onClose, onDone }: { credit: 
         {(cents ?? 0) > credit.unapplied_cents ? <p className="text-[#B91C1C]" role="alert">{`${tr("perfume.ap.over", "At most")} ${money(credit.unapplied_cents)}`}</p> : null}
         <label className="block">{tr("perfume.ap.date", "Date")}<DatePicker aria-label="Vendor refund date" value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label className="block">{tr("perfume.ap.deposit_to", "Deposit to")}
-          <select className={`${ctl} block w-full`} value={bankId} onChange={(e) => setBankId(e.target.value)} data-testid="perfume-ap-refund-to">
+          <SelectCombobox className={`${ctl} block w-full`} value={bankId} onChange={(e) => setBankId(e.target.value)} data-testid="perfume-ap-refund-to">
             {banks.map((b) => <option key={b.id} value={b.id}>{formatAccountDisplayLabel({ account_name: b.name })}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ap.method", "Paid by")}
-          <select className={`${ctl} block w-full`} value={method} onChange={(e) => setMethod(e.target.value as RefundMethod)} data-testid="perfume-ap-refund-method">
+          <SelectCombobox className={`${ctl} block w-full`} value={method} onChange={(e) => setMethod(e.target.value as RefundMethod)} data-testid="perfume-ap-refund-method">
             {(Object.keys(METHOD_LABEL) as RefundMethod[]).map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ap.ref", "Check no. / reference")}<input className={`${ctl} block w-[180px]`} aria-label="Vendor refund check number or reference" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="perfume-ap-refund-ref" /></label>
         <label className="block">{tr("perfume.ap.memo", "Memo")}<input className={`${ctl} block w-full`} aria-label="Vendor refund memo" value={memo} onChange={(e) => setMemo(e.target.value)} data-testid="perfume-ap-refund-memo" /></label>

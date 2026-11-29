@@ -30,6 +30,7 @@ function localWallClock(iso: string | null | undefined): string {
 }
 import { tr } from "./perfumeI18n";
 import { companyToday } from "../../lib/businessDate";
+import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const ctl = "h-[34px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
@@ -250,10 +251,10 @@ function ShowDetail({ show, onClose, onChanged }: { show: PerfumeShow | null; on
           { key: "phone", sortable: true, label: "Phone", render: (x) => x.phone ?? DASH },
           { key: "city", label: "City", sortable: true, render: (x) => [x.city, x.country].filter(Boolean).join(", ") || DASH },
           { key: "status", label: "Meeting", sortable: true, render: (x) => (
-            <select aria-label={`Meeting with ${x.company}`} className={ctl} value={x.status} onClick={(e) => e.stopPropagation()}
+            <SelectCombobox aria-label={`Meeting with ${x.company}`} className={ctl} value={x.status} onClick={(e) => e.stopPropagation()}
               onChange={(e) => void patch(x, { status: e.target.value as PerfumeShowContactStatus })} data-testid={`perfume-show-status-${x.id}`}>
               {(Object.keys(STATUS_TEXT) as PerfumeShowContactStatus[]).map((k) => <option key={k} value={k}>{STATUS_TEXT[k]}</option>)}
-            </select>) },
+            </SelectCombobox>) },
           { key: "meeting_at", label: "When", sortable: true, render: (x) => (
             <span onClick={(e) => e.stopPropagation()}>
               <DateTimePicker aria-label={`Meeting time with ${x.company}`} className={ctl} value={localWallClock(x.meeting_at)}

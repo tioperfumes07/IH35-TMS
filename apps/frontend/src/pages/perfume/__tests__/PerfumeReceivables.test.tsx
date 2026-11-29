@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeReceivablesPanel } from "../PerfumeReceivablesPanel";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../contexts/CompanyContext", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../contexts/CompanyContext")>()), useCompanyContext: () => ({ selectedCompanyId: "usmca-header" }) }));
 vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ user: { role: "Owner" } }) }));
@@ -53,9 +54,9 @@ describe("receivables", () => {
     const acct = await screen.findByTestId("perfume-ar-customer");
     await waitFor(() => expect(within(acct).getByTestId("perfume-ar-over-limit")).toBeTruthy());
     const pay = within(acct).getByTestId("perfume-ar-payment");
-    fireEvent.change(within(pay).getByLabelText("Payment amount"), { target: { value: "350.00" } });
+    changeOrPick(within(pay).getByLabelText("Payment amount"), { target: { value: "350.00" } });
     fireEvent.blur(within(pay).getByLabelText("Payment amount"));
-    fireEvent.change(within(pay).getByTestId("perfume-ar-pay-ref"), { target: { value: "CHK 77" } });
+    changeOrPick(within(pay).getByTestId("perfume-ar-pay-ref"), { target: { value: "CHK 77" } });
     fireEvent.click(within(pay).getByTestId("perfume-ar-pay-oldest"));
     await waitFor(() => expect((within(pay).getByTestId("perfume-ar-pay-save") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(within(pay).getByTestId("perfume-ar-pay-save"));
@@ -67,8 +68,8 @@ describe("receivables", () => {
     mount("/perfume?tab=receivables&open=c1");
     fireEvent.click(await screen.findByTestId("perfume-ar-return-i2"));
     const f = await screen.findByTestId("perfume-return-form");
-    fireEvent.change(await within(f).findByTestId("perfume-return-qty-1"), { target: { value: "2" } });
-    fireEvent.change(within(f).getByTestId("perfume-return-reason"), { target: { value: "wrong_item" } });
+    changeOrPick(await within(f).findByTestId("perfume-return-qty-1"), { target: { value: "2" } });
+    changeOrPick(within(f).getByTestId("perfume-return-reason"), { target: { value: "wrong_item" } });
     fireEvent.click(within(f).getByTestId("perfume-return-save"));
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/scentsx/returns", expect.objectContaining({ invoice_id: "i2", reason: "wrong_item",
       lines: [{ so_line_id: "l1", qty: 2, restock: true, location_code: null }] })]));

@@ -24,6 +24,7 @@ import {
 } from "../../api/perfume-salespeople";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const fmt = (c: number, cur: "USD" | "MXN") => (cur === "USD" ? formatUsdCents(c) : `MX${formatUsdCents(c)}`);
@@ -50,7 +51,7 @@ export function PerfumeSalespeoplePanel() {
           <label>{tr("perfume.sp.from", "From")} <DatePicker aria-label="From" value={from} onChange={(v) => setFrom(v || `${todayCT().slice(0, 4)}-01-01`)} /></label>
           <label>{tr("perfume.sp.to", "To")} <DatePicker aria-label="To" value={to} onChange={(v) => setTo(v || todayCT())} /></label>
           <label>{tr("perfume.sp.currency", "Currency")}
-            <select className={`${ctl} block`} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-sp-currency"><option value="USD">USD</option><option value="MXN">MXN</option></select>
+            <SelectCombobox className={`${ctl} block`} value={cur} onChange={(e) => setCur(e.target.value as "USD" | "MXN")} data-testid="perfume-sp-currency"><option value="USD">USD</option><option value="MXN">MXN</option></SelectCombobox>
           </label>
           <Button type="button" className="h-[34px] px-3 text-xs" onClick={() => setAdding(true)} data-testid="perfume-sp-new">{tr("perfume.sp.new", "+ Salesperson")}</Button>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!list.some((p) => p.active)} onClick={() => setAssigning(true)} data-testid="perfume-sp-assign">{tr("perfume.sp.assign", "Assign customers")}</Button>
@@ -163,10 +164,10 @@ function AssignModal({ people, onClose, onDone }: { people: PerfumeSalesperson[]
     <Modal open onClose={onClose} title={tr("perfume.sp.assign", "Assign customers")} size="md" data-testid="perfume-sp-assign-modal">
       <div className="space-y-3 text-xs">
         <label className="block">{tr("perfume.sp.to_sp", "Salesperson")}
-          <select className={`${ctl} block w-full`} value={sp} onChange={(e) => setSp(e.target.value)} data-testid="perfume-sp-assign-to">
+          <SelectCombobox className={`${ctl} block w-full`} value={sp} onChange={(e) => setSp(e.target.value)} data-testid="perfume-sp-assign-to">
             {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             <option value="">{tr("perfume.sp.none", "No salesperson (remove)")}</option>
-          </select>
+          </SelectCombobox>
         </label>
         <input type="search" className={`${ctl} block w-full`} aria-label="Find customers" placeholder={tr("perfume.sp.find", "Find customers (2+ letters)")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-sp-assign-find" />
         {/* TABLE_DATE_OMIT: a pick list of customers to assign — not dated rows. */}

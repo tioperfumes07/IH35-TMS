@@ -26,6 +26,7 @@ import {
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, DocLink, money, useOpenDoc } from "./perfumeDocParts";
 import { brandShort } from "./perfumeBrandShort";
+import { SelectCombobox } from "../../components/Combobox";
 
 const GENDER: Record<string, string> = { M: "Men", W: "Women", U: "Unisex" };
 const NEW = "__new__";
@@ -78,17 +79,17 @@ function FamilyForm({ initial, onSaved, onCancel }: { initial?: PerfumeFamilyPro
           <button type="button" className="underline" onClick={() => setNewScent(null)}>{tr("perfume.cat.cancel", "Cancel")}</button>
         </span>
       ) : (
-        <select className={`${ctl} w-full`} value={v.olfactory_family} data-testid="perfume-family-scent"
+        <SelectCombobox className={`${ctl} w-full`} value={v.olfactory_family} data-testid="perfume-family-scent"
           onChange={(e) => (e.target.value === NEW ? setNewScent("") : setV({ ...v, olfactory_family: e.target.value }))}>
           <option value="">{DASH}</option>
           {[...new Set([...scents, ...(v.olfactory_family ? [v.olfactory_family] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
           <option value={NEW}>{tr("perfume.cat.add_new", "+ Add new…")}</option>
-        </select>
+        </SelectCombobox>
       ))}
       {row(tr("perfume.fam.gender", "Gender"), (
-        <select className={`${ctl} w-[160px]`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-family-gender">
+        <SelectCombobox className={`${ctl} w-[160px]`} value={v.gender} onChange={(e) => setV({ ...v, gender: e.target.value })} data-testid="perfume-family-gender">
           <option value="">{DASH}</option>{Object.entries(GENDER).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-        </select>))}
+        </SelectCombobox>))}
       {row(tr("perfume.fam.year", "Launch year"), <input type="number" min={1900} max={2100} className={`${ctl} w-[120px] text-right`} value={v.launch_year} onChange={(e) => setV({ ...v, launch_year: e.target.value })} />)}
       {row(tr("perfume.fam.notes", "Notes"), <textarea className={`${ctl} h-14 w-full py-1`} maxLength={2000} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} />)}
       <div className="mt-2 flex justify-end gap-2">
@@ -225,11 +226,11 @@ export function FamilySelect({ value, onChange, brand, head, className, testId }
     </span>
   );
   return (
-    <select className={className ?? `${ctl} block`} aria-label="Family" value={value} data-testid={testId} onChange={(e) => (e.target.value === NEW ? setAdding("") : onChange(e.target.value))}>
+    <SelectCombobox className={className ?? `${ctl} block`} aria-label="Family" value={value} data-testid={testId} onChange={(e) => (e.target.value === NEW ? setAdding("") : onChange(e.target.value))}>
       {head ?? <option value="">{DASH}</option>}
       {(fams.data?.rows ?? []).map((f) => <option key={f.id} value={f.id}>{[f.brand, f.name].filter(Boolean).join(" · ")}</option>)}
       <option value={NEW}>{tr("perfume.fam.add_new", "+ New family…")}</option>
-    </select>
+    </SelectCombobox>
   );
 }
 
@@ -311,9 +312,9 @@ export function PerfumeReorderPanel() {
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>{tr("perfume.reorder.site", "Site")}
-            <select className={`${ctl} block`} value={site} onChange={(e) => setSite(e.target.value)} data-testid="perfume-reorder-site">
+            <SelectCombobox className={`${ctl} block`} value={site} onChange={(e) => setSite(e.target.value)} data-testid="perfume-reorder-site">
               <option value="">{tr("perfume.reorder.all_sites", "All own sites")}</option>{sites.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-            </select>
+            </SelectCombobox>
           </label>
           <label>{tr("perfume.reorder.expected", "Expected by")} <DatePicker aria-label="Expected by" value={expected} onChange={setExpected} /></label>
           <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !picked.length} onClick={() => void make()} data-testid="perfume-reorder-make">

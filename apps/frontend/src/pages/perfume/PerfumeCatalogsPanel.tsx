@@ -21,6 +21,7 @@ import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { PerfumeCatalogCleanup } from "./PerfumeCatalogCleanup";
 import { countryLabel } from "./perfumeCountries";
 import { perfumeHistoryOf } from "../../api/perfume";
+import { SelectCombobox } from "../../components/Combobox";
 
 const ctl = "h-[30px] rounded-sm border border-[#C6D1DC] bg-white px-2 text-xs";
 const NOTES: Partial<Record<PerfumeCatalogKind, string>> = {
@@ -122,10 +123,10 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
           <div className="space-y-3 text-xs">
             <p>{`${mergeOf.n.toLocaleString("en-US")} ${cat.used_by === "items" ? "items" : cat.used_by === "families" ? "item families" : "contacts"} ${tr("perfume.cat.merge_help", "move to the value you pick, each with a history row. The merged value is archived, never deleted.")}`}</p>
             <label className="block">{tr("perfume.cat.merge_into", "Merge into")}
-              <select className={`${ctl} block w-full`} value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} data-testid="perfume-catalog-merge-into">
+              <SelectCombobox className={`${ctl} block w-full`} value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} data-testid="perfume-catalog-merge-into">
                 <option value="">{tr("perfume.cat.pick", "Pick a value…")}</option>
                 {cat.values.filter((x) => x.id !== mergeOf.id).map((x) => <option key={x.id} value={x.id}>{`${x.value} (${x.contacts.toLocaleString("en-US")})`}</option>)}
-              </select>
+              </SelectCombobox>
             </label>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setMergeOf(null)}>{tr("perfume.cat.cancel", "Cancel")}</Button>

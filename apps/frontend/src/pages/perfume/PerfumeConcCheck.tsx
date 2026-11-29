@@ -13,6 +13,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { bulkEditPerfumeItems, getPerfumeConcCheck, type PerfumeConcRow } from "../../api/perfume";
 import { DASH } from "./perfumeDocParts";
 import { ListErrorState } from "../../components/ListErrorState";
+import { SelectCombobox } from "../../components/Combobox";
 
 const PAGE = 200;
 const ctl = "h-[28px] rounded-sm border border-[#C6D1DC] px-1 text-xs";
@@ -78,14 +79,14 @@ export function PerfumeConcCheck() {
       <div className="text-xs font-bold uppercase text-[#14314F]">Concentration check — compared with every list</div>
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>Type{" "}
-          <select className={ctl} value={type} onChange={(e) => { setType(e.target.value); setPage(0); }} data-testid="perfume-conc-type">
+          <SelectCombobox className={ctl} value={type} onChange={(e) => { setType(e.target.value); setPage(0); }} data-testid="perfume-conc-type">
             <option value="">All fragrances</option>{TYPES.map((t) => <option key={t} value={t}>{t === "(none)" ? "No type" : t}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>Lists say{" "}
-          <select className={ctl} value={status} onChange={(e) => { setStatus(e.target.value as typeof status); setPage(0); }} data-testid="perfume-conc-status">
+          <SelectCombobox className={ctl} value={status} onChange={(e) => { setStatus(e.target.value as typeof status); setPage(0); }} data-testid="perfume-conc-status">
             <option value="">Everything</option><option value="proposed">One concentration</option><option value="conflict">Disagree</option><option value="none">Nothing</option>
-          </select>
+          </SelectCombobox>
         </label>
         <button type="button" className={btn} disabled={!!busy || !d?.counts.proposed} onClick={() => void applyAll()} data-testid="perfume-conc-apply-all">
           {`Set all ${(d?.counts.proposed ?? 0).toLocaleString("en-US")} the lists agree on`}

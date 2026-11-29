@@ -28,6 +28,7 @@ import { getAllAccounts } from "../../api/banking";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, money, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 /** The engine's reasons that fit a perfume sale (the rest are freight reasons). */
@@ -127,9 +128,9 @@ function ApplyModal({ memo, companyId, open, onClose, onDone }: { memo: CreditMe
       <div className="space-y-3 text-xs">
         <p>{`${money(memo.amount_unapplied_cents)} ${tr("perfume.ar.left", "left to apply")}`}</p>
         <label className="block">{tr("perfume.ar.invoice", "Invoice")}
-          <select className={`${ctl} block w-full`} value={invId} onChange={(e) => { setInvId(e.target.value); setCents(Math.min(memo.amount_unapplied_cents, open.find((i) => i.id === e.target.value)?.open_cents ?? 0)); }} data-testid="perfume-ar-apply-invoice">
+          <SelectCombobox className={`${ctl} block w-full`} value={invId} onChange={(e) => { setInvId(e.target.value); setCents(Math.min(memo.amount_unapplied_cents, open.find((i) => i.id === e.target.value)?.open_cents ?? 0)); }} data-testid="perfume-ar-apply-invoice">
             {open.map((i) => <option key={i.id} value={i.id}>{invLabel(i)}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.amount", "Amount")}<MoneyInput className="block w-[160px]" ariaLabel="Amount to apply" valueCents={cents} onChangeCents={setCents} /></label>
         {(cents ?? 0) > max ? <p className="text-[#B91C1C]">{`${tr("perfume.ar.max", "At most")} ${money(max)}`}</p> : null}
@@ -166,20 +167,20 @@ function CreditModal({ companyId, customerId, open, accounts, onClose, onDone }:
       <div className="space-y-3 text-xs">
         <label className="block">{tr("perfume.ar.amount", "Amount")} *<MoneyInput className="block w-[160px]" ariaLabel="Credit amount" valueCents={cents} onChangeCents={setCents} /></label>
         <label className="block">{tr("perfume.ar.reason", "Reason")}
-          <select className={`${ctl} block w-full`} value={reason} onChange={(e) => setReason(e.target.value as CreditMemoReason)} data-testid="perfume-ar-credit-reason">
+          <SelectCombobox className={`${ctl} block w-full`} value={reason} onChange={(e) => setReason(e.target.value as CreditMemoReason)} data-testid="perfume-ar-credit-reason">
             {REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.account", "Account it reduces")}
-          <select className={`${ctl} block w-full`} value={accountId} onChange={(e) => setAccountId(e.target.value)} data-testid="perfume-ar-credit-account">
+          <SelectCombobox className={`${ctl} block w-full`} value={accountId} onChange={(e) => setAccountId(e.target.value)} data-testid="perfume-ar-credit-account">
             {income.map((a) => <option key={a.id} value={a.id}>{formatAccountDisplayLabel(a)}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.apply_now", "Apply to invoice now (optional)")}
-          <select className={`${ctl} block w-full`} value={invId} onChange={(e) => setInvId(e.target.value)} data-testid="perfume-ar-credit-invoice">
+          <SelectCombobox className={`${ctl} block w-full`} value={invId} onChange={(e) => setInvId(e.target.value)} data-testid="perfume-ar-credit-invoice">
             <option value="">{tr("perfume.ar.keep_credit", "Keep as customer credit")}</option>
             {open.map((i) => <option key={i.id} value={i.id}>{invLabel(i)}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.notes", "Notes")}<textarea className={`${ctl} block h-[56px] w-full py-1`} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="perfume-ar-credit-notes" /></label>
         <div className="flex justify-end gap-2">
@@ -212,9 +213,9 @@ function WriteOffModal({ companyId, customerId, open, first, badDebtId, onClose,
         <p>{tr("perfume.ar.writeoff_help", "The open balance becomes Bad Debt Expense and the invoice is closed by a credit memo. The invoice itself stays on record.")}</p>
         {!badDebtId ? <p className="text-[#B91C1C]">{tr("perfume.ar.no_bad_debt", "ScentsX has no Bad Debt Expense account.")}</p> : null}
         <label className="block">{tr("perfume.ar.invoice", "Invoice")}
-          <select className={`${ctl} block w-full`} value={invId} onChange={(e) => setInvId(e.target.value)} data-testid="perfume-ar-writeoff-invoice">
+          <SelectCombobox className={`${ctl} block w-full`} value={invId} onChange={(e) => setInvId(e.target.value)} data-testid="perfume-ar-writeoff-invoice">
             {open.map((i) => <option key={i.id} value={i.id}>{invLabel(i)}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.why", "Reason")} *<textarea className={`${ctl} block h-[56px] w-full py-1`} value={why} onChange={(e) => setWhy(e.target.value)} data-testid="perfume-ar-writeoff-reason" /></label>
         <div className="flex justify-end gap-2">
@@ -261,14 +262,14 @@ function RefundModal({ memo, companyId, onClose, onDone }: { memo: CreditMemo; c
         {(cents ?? 0) > memo.amount_unapplied_cents ? <p className="text-[#B91C1C]">{`${tr("perfume.ar.max", "At most")} ${money(memo.amount_unapplied_cents)}`}</p> : null}
         <label className="block">{tr("perfume.ar.date", "Date")}<DatePicker aria-label="Refund date" value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label className="block">{tr("perfume.ar.paid_from", "Paid from")}
-          <select className={`${ctl} block w-full`} value={bank?.id ?? ""} onChange={(e) => setBankId(e.target.value)} data-testid="perfume-ar-refund-from">
+          <SelectCombobox className={`${ctl} block w-full`} value={bank?.id ?? ""} onChange={(e) => setBankId(e.target.value)} data-testid="perfume-ar-refund-from">
             {from.map((b) => <option key={b.id} value={b.id}>{formatAccountDisplayLabel({ account_name: b.name })}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.method", "Paid by")}
-          <select className={`${ctl} block w-full`} value={method} onChange={(e) => setMethod(e.target.value as RefundMethod)} data-testid="perfume-ar-refund-method">
+          <SelectCombobox className={`${ctl} block w-full`} value={method} onChange={(e) => setMethod(e.target.value as RefundMethod)} data-testid="perfume-ar-refund-method">
             {(Object.keys(METHOD_LABEL) as RefundMethod[]).map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.ref", "Check no. / reference")}<input className={`${ctl} block w-[180px]`} aria-label="Refund check number or reference" value={ref} onChange={(e) => setRef(e.target.value)} data-testid="perfume-ar-refund-ref" /></label>
         <label className="block">{tr("perfume.ar.memo", "Memo")}<input className={`${ctl} block w-full`} aria-label="Refund memo" value={memoText} onChange={(e) => setMemoText(e.target.value)} data-testid="perfume-ar-refund-memo" /></label>

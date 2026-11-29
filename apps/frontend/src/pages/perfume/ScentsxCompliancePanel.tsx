@@ -27,6 +27,7 @@ import { tr } from "./perfumeI18n";
 import { ScentsxKycBlock } from "./ScentsxKycBlock";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { DateTimePicker } from "../../components/forms/DateTimePicker";
+import { SelectCombobox } from "../../components/Combobox";
 
 const money = (cents: number | string) => (Number(cents) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const day = (iso: string | null) => (iso ? String(iso).slice(0, 10) : "—");
@@ -241,20 +242,20 @@ function ReceiptForm({ payers, companyId, unlogged, onDone }: { payers: Array<{ 
     <div className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs" data-testid="scentsx-cash-form">
       <div className="text-card-title">{tr("scentsx.cash.log", "Log a cash receipt")}</div>
       <div className="flex flex-wrap items-center gap-2">
-        <select className={inputCls} aria-label={tr("scentsx.compliancepanel.payer", "Payer")} value={payerId} onChange={(e) => setPayerId(e.target.value)}>
+        <SelectCombobox className={inputCls} aria-label={tr("scentsx.compliancepanel.payer", "Payer")} value={payerId} onChange={(e) => setPayerId(e.target.value)}>
           <option value="">{tr("scentsx.cash.pick_payer", "Payer…")}</option>
           {payers.map((p) => <option key={p.id} value={p.id}>{p.legal_name}{p.identity_complete ? "" : " (identity incomplete)"}</option>)}
-        </select>
+        </SelectCombobox>
         <button type="button" className="underline" onClick={() => setNewPayer((v) => !v)}>{tr("scentsx.cash.new_payer", "New payer")}</button>
-        <select className={inputCls} aria-label={tr("scentsx.compliancepanel.payment_form", "Payment form")} value={form} onChange={(e) => setForm(e.target.value as ScentsxPaymentForm)}>
+        <SelectCombobox className={inputCls} aria-label={tr("scentsx.compliancepanel.payment_form", "Payment form")} value={form} onChange={(e) => setForm(e.target.value as ScentsxPaymentForm)}>
           {FORMS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
+        </SelectCombobox>
         <MoneyInput valueCents={cents} onChangeCents={setCents} ariaLabel="Amount" />
         <DateTimePicker value={when} onChange={setWhen} className={inputCls} aria-label={tr("scentsx.compliancepanel.received", "Received")} />
-        <select className={inputCls} aria-label={tr("scentsx.compliancepanel.scentsx_payment", "ScentsX payment")} value={paymentId} onChange={(e) => setPaymentId(e.target.value)}>
+        <SelectCombobox className={inputCls} aria-label={tr("scentsx.compliancepanel.scentsx_payment", "ScentsX payment")} value={paymentId} onChange={(e) => setPaymentId(e.target.value)}>
           <option value="">{tr("scentsx.cash.no_payment", "Payment in the books (optional)")}</option>
           {unlogged.map((p) => <option key={p.id} value={p.id}>{p.payment_date} · {money(p.amount_cents)}</option>)}
-        </select>
+        </SelectCombobox>
       </div>
       {INSTRUMENT.has(form) ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -296,22 +297,22 @@ function PayerForm({ companyId, payerId, onDone }: { companyId: string | null; p
     <div className="space-y-2 border-t border-[#E5EAF0] pt-2" data-testid="scentsx-payer-form">
       <div className="font-semibold">{payerId ? tr("scentsx.cash.complete_identity", "Complete payer identity (Form 8300)") : tr("scentsx.cash.new_payer", "New payer")}</div>
       <div className="flex flex-wrap items-center gap-2">
-        <select className={inputCls} aria-label={tr("scentsx.compliancepanel.payer_kind", "Payer kind")} value={p.payer_kind} onChange={(e) => setP((x) => ({ ...x, payer_kind: e.target.value as "individual" | "business" }))}>
+        <SelectCombobox className={inputCls} aria-label={tr("scentsx.compliancepanel.payer_kind", "Payer kind")} value={p.payer_kind} onChange={(e) => setP((x) => ({ ...x, payer_kind: e.target.value as "individual" | "business" }))}>
           <option value="individual">{tr("scentsx.compliancepanel.individual", "Individual")}</option><option value="business">{tr("scentsx.compliancepanel.business", "Business")}</option>
-        </select>
+        </SelectCombobox>
         {field("legal_name", "Legal name")}{field("address_line", "Street address")}{field("city", "City")}{field("state_region", "State")}
         {field("postal_code", "ZIP")}{field("country", "Country")}{field("occupation", p.payer_kind === "business" ? "Nature of business" : "Occupation (specific)")}
         {p.payer_kind === "individual" ? field("date_of_birth", "Date of birth", "date") : null}
-        <select className={inputCls} aria-label={tr("scentsx.compliancepanel.tax_id_kind", "Tax ID kind")} value={p.tin_kind ?? ""} onChange={(e) => setP((x) => ({ ...x, tin_kind: (e.target.value || null) as ScentsxPayerInput["tin_kind"] }))}>
+        <SelectCombobox className={inputCls} aria-label={tr("scentsx.compliancepanel.tax_id_kind", "Tax ID kind")} value={p.tin_kind ?? ""} onChange={(e) => setP((x) => ({ ...x, tin_kind: (e.target.value || null) as ScentsxPayerInput["tin_kind"] }))}>
           <option value="">{tr("scentsx.compliancepanel.tax_id", "Tax ID…")}</option><option value="ssn">{tr("scentsx.compliancepanel.ssn", "SSN")}</option><option value="itin">{tr("scentsx.compliancepanel.itin", "ITIN")}</option><option value="ein">{tr("scentsx.compliancepanel.ein", "EIN")}</option><option value="foreign_none">{tr("scentsx.compliancepanel.foreign_none", "Foreign, none")}</option>
-        </select>
+        </SelectCombobox>
         {p.tin_kind && p.tin_kind !== "foreign_none" ? field("tin_last4", "Tax ID last 4") : null}
         {p.payer_kind === "individual" ? (
           <>
-            <select className={inputCls} aria-label={tr("scentsx.compliancepanel.id_type", "ID type")} value={p.id_type ?? ""} onChange={(e) => setP((x) => ({ ...x, id_type: (e.target.value || null) as ScentsxPayerInput["id_type"] }))}>
+            <SelectCombobox className={inputCls} aria-label={tr("scentsx.compliancepanel.id_type", "ID type")} value={p.id_type ?? ""} onChange={(e) => setP((x) => ({ ...x, id_type: (e.target.value || null) as ScentsxPayerInput["id_type"] }))}>
               <option value="">{tr("scentsx.compliancepanel.id", "ID…")}</option><option value="drivers_license">{tr("scentsx.compliancepanel.driver_s_license", "Driver's license")}</option><option value="passport">{tr("scentsx.compliancepanel.passport", "Passport")}</option>
               <option value="alien_registration">{tr("scentsx.compliancepanel.alien_registration", "Alien registration")}</option><option value="ine_mexico">{tr("scentsx.compliancepanel.ine_mexico", "INE (Mexico)")}</option><option value="other_government">{tr("scentsx.compliancepanel.other_government_id", "Other government ID")}</option>
-            </select>
+            </SelectCombobox>
             {field("id_issuer", "ID issued by")}{field("id_number_last4", "ID number last 4")}
             <label className="flex items-center gap-1">{tr("scentsx.cash.id_copy", "ID copy")}<input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
           </>
@@ -495,7 +496,7 @@ function CmirForm({ c, companyId, onClose, onDone }: { c: Scentsx8300Case; compa
         <DatePicker aria-label={tr("scentsx.cmir.crossed_on", "Date crossed")} value={v.crossed_on} onChange={(x) => setV({ ...v, crossed_on: x })} />
         <input className={`${inputCls} w-48`} aria-label={tr("scentsx.cmir.port", "Port of entry")} placeholder={tr("scentsx.cmir.port", "Port of entry")} value={v.port} onChange={(e) => setV({ ...v, port: e.target.value })} />
         <MoneyInput valueCents={cents} onChangeCents={setCents} ariaLabel="Amount declared" />
-        <select className={inputCls} aria-label={tr("scentsx.cmir.currency", "Currency")} value={v.currency} onChange={(e) => setV({ ...v, currency: e.target.value as "USD" | "MXN" })}><option value="USD">USD</option><option value="MXN">MXN</option></select>
+        <SelectCombobox className={inputCls} aria-label={tr("scentsx.cmir.currency", "Currency")} value={v.currency} onChange={(e) => setV({ ...v, currency: e.target.value as "USD" | "MXN" })}><option value="USD">USD</option><option value="MXN">MXN</option></SelectCombobox>
         <Button type="button" className="h-10 px-3 text-xs" onClick={printToSign} data-testid="scentsx-cmir-print">{tr("scentsx.cmir.print", "Print to sign")}</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">

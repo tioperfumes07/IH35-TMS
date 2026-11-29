@@ -29,6 +29,7 @@ import { getScentsxAging, getScentsxCustomerAccount, type ScentsxAgingDays, type
 import { tr } from "./perfumeI18n";
 import { CustomerStatement, ReturnForm, ReturnsList } from "./PerfumeReturnsParts";
 import { ctl, DASH, DocLink, money, useOpenDoc, usDate } from "./perfumeDocParts";
+import { SelectCombobox } from "../../components/Combobox";
 
 const TENDERS: Array<[PaymentMethod, string]> = [["cash", "Cash"], ["check", "Check"], ["wire", "Wire"], ["ach", "ACH"], ["credit_card", "Card"], ["other", "Other"]];
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -205,9 +206,9 @@ function ApplyDepositModal({ payment, companyId, open, onClose, onDone }: { paym
       <div className="space-y-3 text-xs">
         <p>{`${tr("perfume.ar.deposit_balance", "Unapplied")} ${money(payment.unapplied_cents)}`}</p>
         <label className="block">{tr("perfume.ar.invoice", "Invoice")}
-          <select className={`${ctl} block w-full`} value={invId} onChange={(e) => { setInvId(e.target.value); setCents(Math.min(payment.unapplied_cents, open.find((i) => i.id === e.target.value)?.open_cents ?? 0)); }} data-testid="perfume-ar-deposit-invoice">
+          <SelectCombobox className={`${ctl} block w-full`} value={invId} onChange={(e) => { setInvId(e.target.value); setCents(Math.min(payment.unapplied_cents, open.find((i) => i.id === e.target.value)?.open_cents ?? 0)); }} data-testid="perfume-ar-deposit-invoice">
             {open.map((i) => <option key={i.id} value={i.id}>{`${i.number ?? "Invoice"} · ${usDate(i.issue_date)} · open ${money(i.open_cents)}`}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label className="block">{tr("perfume.ar.amount", "Amount")} <MoneyInput className="block w-[160px]" ariaLabel="Amount to apply" valueCents={cents} onChangeCents={setCents} /></label>
         {(cents ?? 0) > max ? <p className="text-[#B91C1C]">{`${tr("perfume.ar.max", "At most")} ${money(max)}`}</p> : null}
@@ -253,9 +254,9 @@ function PaymentEntry({ acctId, customerId, open, onDone }: { acctId: string; cu
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label>{tr("perfume.ar.date", "Date")} <DatePicker aria-label={tr("perfume.ar.pay_date", "Payment date")} value={date} onChange={(v) => setDate(v || todayCT())} /></label>
         <label>{tr("perfume.ar.tender", "Tender")}
-          <select className={`${ctl} block`} value={tender} onChange={(e) => setTender(e.target.value as PaymentMethod)} data-testid="perfume-ar-pay-tender">
+          <SelectCombobox className={`${ctl} block`} value={tender} onChange={(e) => setTender(e.target.value as PaymentMethod)} data-testid="perfume-ar-pay-tender">
             {TENDERS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-          </select>
+          </SelectCombobox>
         </label>
         <label>{tr("perfume.ar.amount", "Amount")} <MoneyInput className="block w-[130px]" ariaLabel="Payment amount" valueCents={amount} onChangeCents={(c) => { setAmount(c); oldestFirst(c); }} /></label>
         <label>{tr("perfume.ar.reference", "Reference")} <input className={`${ctl} block w-[180px]`} aria-label={tr("perfume.ar.reference", "Reference")} placeholder="Check no. / wire ref." value={ref} onChange={(e) => setRef(e.target.value)} data-testid="perfume-ar-pay-ref" /></label>

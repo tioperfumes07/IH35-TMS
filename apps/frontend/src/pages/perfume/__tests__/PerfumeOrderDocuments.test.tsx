@@ -7,6 +7,7 @@ import * as clientApi from "../../../api/client";
 import * as printDoc from "../../../lib/openPrintableDocument";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeOrderDocuments } from "../PerfumeOrderDocuments";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 vi.mock("../../../lib/openPrintableDocument", () => ({ openPrintableDocument: vi.fn() }));
@@ -23,7 +24,7 @@ describe("PerfumeOrderDocuments", () => {
     await waitFor(() => expect(screen.getByTestId("perfume-order-print-invoice-inv1")).toBeTruthy());
     fireEvent.click(screen.getByTestId("perfume-order-print-invoice-inv1"));
     expect(printDoc.openPrintableDocument).toHaveBeenCalledWith("/api/v1/accounting/invoices/inv1.html?operating_company_id=sx");
-    fireEvent.change(screen.getByTestId("perfume-order-email-doc"), { target: { value: "invoice" } });
+    changeOrPick(screen.getByTestId("perfume-order-email-doc"), { target: { value: "invoice" } });
     expect((screen.getByTestId("perfume-order-email-to") as HTMLInputElement).value).toBe("buyer@zz.com");
     fireEvent.click(screen.getByTestId("perfume-order-email-send"));
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/v1/perfume/orders/o1/email-document", { method: "POST", body: { doc: "invoice", to: "buyer@zz.com" } }));
