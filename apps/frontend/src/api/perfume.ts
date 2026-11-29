@@ -874,21 +874,27 @@ const qs = (o: Record<string, string | number | boolean | null | undefined>) => 
 export type PerfumeAgingBucket = "0_30" | "31_60" | "61_90" | "91_120" | "120";
 export type PerfumeInvHomeRow = { item_number: string; name: string; item_id: string | null; brand: string | null; gender: string | null; product_type: string | null;
   size_ml: number | null; conc: string | null; upc: string | null; qty: number; value_cents: number; sites: number; sold_qty: number | null; sales_cents: number | null;
-  days_of_supply: number | null } & Record<`aged_${PerfumeAgingBucket}_qty` | `aged_${PerfumeAgingBucket}_cents`, number>;
-export type PerfumeInvHomeTop = { item_number: string; name: string; brand: string | null; qty: number; value_cents: number; aged_120_cents: number; sold_qty: number | null; sales_cents: number | null };
+  days_of_supply: number | null; item_group: string | null; cost_cents: number | null; margin_pct: number | null;
+  wh_qty: number | null; wh_sales_cents: number | null; wh_margin_pct: number | null; store_qty: number | null; store_sales_cents: number | null; store_margin_pct: number | null } & Record<`aged_${PerfumeAgingBucket}_qty` | `aged_${PerfumeAgingBucket}_cents`, number>;
+export type PerfumeInvHomeTop = { item_number: string; name: string; brand: string | null; qty: number; value_cents: number; aged_120_cents: number; sold_qty: number | null; sales_cents: number | null;
+  cost_cents: number | null; wh_qty: number | null; wh_sales_cents: number | null; store_qty: number | null; store_sales_cents: number | null; store_cost_cents: number | null };
+export type PerfumeChannel = { qty: number; sales_cents: number; cost_cents: number; margin_pct: number | null };
 export type PerfumeInvHome = {
   snapshot: { id: string; as_of: string; label: string; source_file: string | null; sales_from: string | null; sales_to: string | null; imported_at: string } | null;
   kpis: { skus: number; units: number; value_cents: number; avg_cost_cents: number | null; aged_120_cents: number; aged_120_pct: number | null; aged_over_90_cents: number;
     sold_qty: number; sales_cents: number; period_days: number | null; days_of_supply: number | null; sell_through_pct: number | null; no_sale_skus: number;
-    no_sale_value_cents: number; sold_out_skus: number; unlinked_skus: number } | null;
+    no_sale_value_cents: number; sold_out_skus: number; unlinked_skus: number; cost_cents: number; margin_pct: number | null; wholesale: PerfumeChannel; stores: PerfumeChannel } | null;
   aging: Array<{ bucket: PerfumeAgingBucket; qty: number; value_cents: number }>;
-  sites: Array<{ site: string; name: string | null; kind: PerfumeSiteKind | null; skus: number; units: number; value_cents: number; aged_120_cents: number; aged_0_30_cents: number; sold_qty: number; sales_cents: number }>;
+  sites: Array<{ site: string; name: string | null; kind: PerfumeSiteKind | null; skus: number; units: number; value_cents: number; aged_120_cents: number; aged_0_30_cents: number; sold_qty: number; sales_cents: number;
+    report_site: string | null; cost_cents: number | null; margin_pct: number | null; wholesale: boolean }>;
   rows: PerfumeInvHomeRow[]; total: number;
-  top: { aged: PerfumeInvHomeTop[]; sellers: PerfumeInvHomeTop[]; dead: PerfumeInvHomeTop[] };
-  filters: { brands: Array<{ brand: string; n: number }>; product_types: Array<{ product_type: string; n: number }> };
+  top: { aged: PerfumeInvHomeTop[]; sellers: PerfumeInvHomeTop[]; dead: PerfumeInvHomeTop[]; stores: PerfumeInvHomeTop[] };
+  filters: { brands: Array<{ brand: string; n: number }>; product_types: Array<{ product_type: string; n: number }>;
+    groups: Array<{ code: string; name: string; n: number; value_cents: number }> };
 };
 export type PerfumeInvHomeFilters = { q?: string; sites?: string; bucket?: PerfumeAgingBucket; brand?: string; gender?: "M" | "W" | "U"; product_type?: string;
-  movement?: "selling" | "no_sales" | "aged_no_sales"; sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty"; dir?: "asc" | "desc"; limit?: number; offset?: number };
+  group?: string; movement?: "selling" | "no_sales" | "aged_no_sales" | "store_selling" | "wholesale_only";
+  sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty" | "margin" | "store_sales"; dir?: "asc" | "desc"; limit?: number; offset?: number };
 export const getPerfumeInventoryHome = (f: PerfumeInvHomeFilters = {}) => apiRequest<PerfumeInvHome>(`/api/v1/perfume/inventory/home${qs(f)}`);
 export const listPerfumeSites = () => apiRequest<{ sites: PerfumeSite[] }>("/api/v1/perfume/inventory/sites");
 export const updatePerfumeSite = (code: string, b: { name?: string; kind?: Exclude<PerfumeSiteKind, "transit"> | null; own?: boolean; active?: boolean; address?: string | null }) =>
