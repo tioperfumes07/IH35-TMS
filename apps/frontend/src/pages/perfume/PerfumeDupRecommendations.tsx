@@ -22,7 +22,8 @@ import { SelectCombobox } from "../../components/Combobox";
 function HereTab() { const [p] = useSearchParams(); return p.get("tab") ?? "contacts"; }
 
 const REASON: Record<string, string> = { same_name: "Same name", similar_name: "Similar name", same_phone: "Same phone", same_domain: "Same website / e-mail domain", same_address: "Same address",
-  same_contact_email: "Same contact e-mail", same_contact_similar_domain: "Same contact, near-same domain", same_core_name: "Same name without notes / alias", same_brand_initials: "Same brand initials (vendors)" };
+  same_contact_email: "Same contact e-mail", same_contact_similar_domain: "Same contact, near-same domain", same_core_name: "Same name without notes / alias", same_brand_initials: "Same brand initials (vendors)",
+  same_contact_name: "Same person (a phone contact made its own company)", same_contact_phone: "Same contact phone", same_brand: "Same brand (initials / branch domain)" };
 const where = (c: PerfumeDupCard) => [c.city, c.state].filter(Boolean).join(", ");
 const Side = ({ c, stays }: { c: PerfumeDupCard; stays: boolean }) => (
   <div className={stays ? "font-semibold" : ""}>

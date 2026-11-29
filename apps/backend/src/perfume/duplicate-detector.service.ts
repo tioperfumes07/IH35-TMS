@@ -140,6 +140,44 @@ async function extraPairs(c: Q): Promise<Extra[]> {
   };
   for (const ids of byAlias.values()) pairUp(ids, "same_core_name", 0.9, 0.2, 12);
   for (const ids of byInitials.values()) pairUp(ids, "same_brand_initials", 0.55, 0.1, 12);
+
+  // Owner 2026-11-29 15:23 CT ("rafael valbuena and esther jimenez both work for perfumes y diseno, pyd … you crated to companies …
+  // park fragrances as well"): a phone-contact import turned a person with no e-mail into a company named after that person, next to
+  // the real company that already holds the same person with an e-mail (Guillermo Rodriguez ↔ Park Fragrance — 16 such on prod).
+  // Same person name (2+ words — a lone first name is too common) at a one-person, no-domain company named after that person.
+  const solo = await c.query<{ a: string; b: string }>(
+    `WITH pk AS (SELECT p.company_id, lower(btrim(regexp_replace(translate(p.name, 'áéíóúñÁÉÍÓÚÑ', 'aeiounAEIOUN'), '\\s+', ' ', 'g'))) AS k
+                   FROM perfume.contact_people p JOIN perfume.contact_companies c ON c.id = p.company_id AND c.archived_at IS NULL
+                  WHERE p.archived_at IS NULL AND p.name ~ '\\S+\\s+\\S+'),
+          one AS (SELECT c.id, pk.k FROM perfume.contact_companies c JOIN pk ON pk.company_id = c.id
+                   WHERE c.archived_at IS NULL AND coalesce(c.domain, '') = ''
+                     AND lower(btrim(regexp_replace(translate(c.name, 'áéíóúñÁÉÍÓÚÑ', 'aeiounAEIOUN'), '\\s+', ' ', 'g'))) = pk.k
+                     AND (SELECT count(*) FROM perfume.contact_people q WHERE q.company_id = c.id AND q.archived_at IS NULL) = 1)
+     SELECT DISTINCT one.id::text AS a, pk.company_id::text AS b FROM one JOIN pk ON pk.k = one.k AND pk.company_id <> one.id`);
+  for (const r of solo.rows) push(r.a, r.b, "same_contact_name", 0.85, 0.3);
+  // The same personal phone on contacts of two companies (a number on more than 3 people is a switchboard / shared line — skipped).
+  const ph = await c.query<{ a: string; b: string }>(
+    `WITH k AS (SELECT DISTINCT p.company_id, unnest(p.phone_keys) AS k FROM perfume.contact_people p
+                  JOIN perfume.contact_companies c ON c.id = p.company_id AND c.archived_at IS NULL WHERE p.archived_at IS NULL),
+          ok AS (SELECT k FROM k WHERE length(k) = 10 GROUP BY k HAVING count(DISTINCT company_id) BETWEEN 2 AND 3)
+     SELECT DISTINCT k1.company_id::text AS a, k2.company_id::text AS b FROM k k1 JOIN k k2 ON k1.k = k2.k AND k1.company_id < k2.company_id
+      WHERE k1.k IN (SELECT k FROM ok)`);
+  for (const r of ph.rows) push(r.a, r.b, "same_contact_phone", 0.7, 0.3);
+  // One brand on two web domains / initials: "Perfumes y Diseño" (pyd.es) = "Pyd USA" (pydusa.com). A company's initials with its
+  // connector words (y, de, and …: "pyd") equal another's domain root, or one domain root is the other plus a country / branch tag.
+  const doms = (await c.query<{ id: string; name: string; domain: string | null }>(
+    `SELECT id::text, name, nullif(lower(domain), '') AS domain FROM perfume.contact_companies WHERE archived_at IS NULL`)).rows;
+  const root = (d: string | null) => (d ? (d.replace(/^www\./, "").split(".")[0] ?? "") : "");
+  const BRANCH = /^(usa|us|mx|mex|mexico|intl|international|global|group|inc|llc|corp|latam|europe|eu|uk|es|spain)$/;
+  const byRoot = new Map<string, string[]>();
+  for (const co of doms) { const r0 = root(co.domain); if (r0.length >= 3 && !FREE_DOMAINS.includes(co.domain ?? "")) byRoot.set(r0, [...(byRoot.get(r0) ?? []), co.id]); }
+  for (const co of doms) {
+    const r0 = root(co.domain);
+    const words = keyOf(co.name.replace(/\([^)]*\)/g, " ")).split(" ").filter(Boolean);
+    const ini = words.length >= 3 ? words.map((w) => w[0]).join("") : "";
+    if (ini.length >= 3) for (const id of byRoot.get(ini) ?? []) push(co.id, id, "same_brand", 0.75, 0.25);
+    if (r0.length >= 3) for (const [other, ids] of byRoot) if (other !== r0 && other.startsWith(r0) && BRANCH.test(other.slice(r0.length))) for (const id of ids) push(co.id, id, "same_brand", 0.75, 0.25);
+  }
   return out;
 }
 
