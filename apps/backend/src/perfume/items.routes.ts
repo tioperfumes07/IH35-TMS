@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemFile, listQuery,
+  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, splitMergedItem, listItemFile, listQuery,
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
@@ -225,6 +225,13 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     try {
       return await withCurrentUser(uid, (c) => linkItemTo(c, uid, p.data.from_item_id, p.data.to_item_id, { sameBottleSizes: p.data.same_bottle_sizes === true }));
     } catch (e) { return fail(reply, e); }
+  });
+  // Owner 2026-11-28 22:53 CT "Yes split": split two different products that were merged back apart.
+  app.post("/api/v1/perfume/items/:id/split", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => splitMergedItem(c, uid, id.data)); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/perfume/stock-linkage/strict", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

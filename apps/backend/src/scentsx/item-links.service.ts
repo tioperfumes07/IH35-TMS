@@ -235,3 +235,42 @@ export async function repairMergedItemLinks(c: Q, uid: string) {
   }
   return { carried: rows.length, moved, deactivated };
 }
+
+/** Owner 2026-11-28 22:53 CT "Yes split": the reverse of carryItemLinkOnMerge when two different products that were merged are split
+ *  back apart. The split item's link voided at the merge ("Item merged into …") names its ScentsX product:
+ *   - moved case: the survivor now holds that product → the survivor's link is voided ("Split back …") and the product returns;
+ *   - deactivated case: the survivor kept its own product and this one was made inactive → reactivated (audited) and linked again.
+ *  New rows only (links are void-not-delete); nothing happens when the split item never had a ScentsX product. */
+export async function returnItemLinkOnSplit(c: Q, uid: string, splitId: string, survivorId: string, splitName: string) {
+  await scopeToScentsx(c);
+  const old = (await c.query<{ co: string; catalog_item_id: string }>(
+    `SELECT operating_company_id::text AS co, catalog_item_id::text FROM scentsx.item_links
+      WHERE perfume_item_id = $1::uuid AND voided_at IS NOT NULL AND void_reason LIKE 'Item merged into%' ORDER BY voided_at DESC LIMIT 1`, [splitId])).rows[0];
+  if (!old) return { returned: false, reactivated: false };
+  if ((await c.query(`SELECT 1 FROM scentsx.item_links WHERE perfume_item_id = $1::uuid AND voided_at IS NULL`, [splitId])).rowCount) return { returned: false, reactivated: false };
+  const onSurvivor = (await c.query<{ id: string }>(
+    `SELECT id::text FROM scentsx.item_links WHERE perfume_item_id = $1::uuid AND catalog_item_id = $2::uuid AND voided_at IS NULL`, [survivorId, old.catalog_item_id])).rows[0];
+  let reactivated = false;
+  if (onSurvivor) {
+    await c.query(`UPDATE scentsx.item_links SET voided_at = now(), voided_by = $2::uuid, void_reason = $3 WHERE id = $1::uuid`,
+      [onSurvivor.id, uid, `Split back to "${splitName}" (owner 2026-11-28 22:53 CT).`.slice(0, 500)]);
+  } else {
+    const r = await c.query(
+      `UPDATE catalogs.items SET deactivated_at = NULL, updated_at = now(), updated_by_user_id = $2::uuid WHERE id = $1::uuid AND deactivated_at IS NOT NULL`,
+      [old.catalog_item_id, uid]);
+    if (r.rowCount) {
+      reactivated = true;
+      await appendCrudAudit(c as pg.PoolClient, uid, "catalogs.items.updated", {
+        resource_id: old.catalog_item_id, resource_type: "catalogs.items",
+        changes: { deactivated_at: { from: "set", to: null } }, reason: `perfume item "${splitName}" split back from a wrong merge`,
+      });
+      await enqueueTmsItemPushRequested(c as pg.PoolClient, { operating_company_id: old.co, item_id: old.catalog_item_id, operation: "update" });
+    }
+  }
+  if ((await c.query(`SELECT 1 FROM scentsx.item_links WHERE catalog_item_id = $1::uuid AND voided_at IS NULL`, [old.catalog_item_id])).rowCount) {
+    return { returned: false, reactivated, note: "that ScentsX product is linked to another item" };
+  }
+  await c.query(`INSERT INTO scentsx.item_links (operating_company_id, perfume_item_id, catalog_item_id, created_by) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
+    [old.co, splitId, old.catalog_item_id, uid]);
+  return { returned: true, reactivated };
+}
