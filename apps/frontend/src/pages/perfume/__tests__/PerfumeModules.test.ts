@@ -16,6 +16,21 @@ describe("perfume modules — Vendors and Customers centers on the one company r
   });
 });
 
+// Owner 2026-11-28 21:37 CT: "every single module must follow the transp app format, a home page for each module".
+describe("perfume modules — Sales, Purchasing, Items have home tabs first", () => {
+  it("Sales first tab is saleshome", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "sales")?.tabs[0]).toBe("saleshome");
+  });
+  it("Purchasing first tab is purchasinghome and includes receiving", () => {
+    const ptabs = PERFUME_MODULES.find((m) => m.id === "purchasing")?.tabs ?? [];
+    expect(ptabs[0]).toBe("purchasinghome");
+    expect(ptabs).toContain("receiving");
+  });
+  it("Items first tab is itemshome", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "items")?.tabs[0]).toBe("itemshome");
+  });
+});
+
 // Owner 2026-11-28 19:28 CT: "we are still missing compliance module".
 describe("perfume modules — Compliance is its own module", () => {
   it("the Compliance tab sits in the Compliance module, not in Books", () => {
