@@ -16,6 +16,16 @@ describe("perfume modules — Vendors and Customers centers on the one company r
   });
 });
 
+// L.57.3 — Catalogs and Mail home tabs first.
+describe("perfume modules — Catalogs and Mail have home tabs first", () => {
+  it("Catalogs first tab is catalogshome", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "catalogs")?.tabs[0]).toBe("catalogshome");
+  });
+  it("Mail first tab is mailhome", () => {
+    expect(PERFUME_MODULES.find((m) => m.id === "mail")?.tabs[0]).toBe("mailhome");
+  });
+});
+
 // Owner 2026-11-28 21:37 CT: "every single module must follow the transp app format, a home page for each module".
 describe("perfume modules — Sales, Purchasing, Items have home tabs first", () => {
   it("Sales first tab is saleshome", () => {

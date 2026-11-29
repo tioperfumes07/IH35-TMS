@@ -14,7 +14,7 @@ export type PerfumeModule = { id: PerfumeModuleId; label: string; Icon: Componen
 
 export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "desk", label: "Price desk", Icon: Tags, tabs: ["deskhome", "buy", "trade", "wholesale", "comp", "analysis", "all", "lists", "review", "rules"] },
-  { id: "mail", label: "Mail lists", Icon: Mail, tabs: ["mail"] },
+  { id: "mail", label: "Mail lists", Icon: Mail, tabs: ["mailhome", "mail"] },
   // Owner 2026-11-28 21:35 CT: each job its own top tab — Cust-Vendor Approval, Leaked Emails, Assign Tel Contact, Assign Email — and
   // inside each the sub tabs (hover), "this way we assign correctly".
   { id: "leads", label: "Leads", Icon: Users, tabs: ["leadshome", "contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"],
@@ -31,7 +31,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "campaigns", label: "Campaigns", Icon: Send, tabs: ["campaignshome", "campaign", "sendlist"] },
   { id: "traders", label: "Traders", Icon: Handshake, tabs: ["tradershome", "traders"] },
   { id: "shows", label: "Trade shows", Icon: CalendarDays, tabs: ["showshome", "shows"] },
-  { id: "catalogs", label: "Catalogs", Icon: BookOpen, tabs: ["catalogs"] },
+  { id: "catalogs", label: "Catalogs", Icon: BookOpen, tabs: ["catalogshome", "catalogs"] },
   // Owner 2026-11-26 18:13 CT: "we need quotations, and then historoy for quotations"; 19:12 CT: "sales order and purchase ordres
   // should already be created, i need my complete customer and vendors profile".
   { id: "sales", label: "Sales", Icon: FileText, tabs: ["saleshome", "quotes", "orders", "levels", "pricelists"] },
