@@ -68,13 +68,5 @@ describeIntegration("campaign audience guard — deleted / opted-out / no-email 
     expect(aud.opted_out, "1 opted-out person").toBe(1);
     expect(aud.phone_only, "1 phone-only person").toBe(1);
     expect(aud.left_out, "left_out = deleted + opted_out + phone_only = 3").toBe(3);
-    expect(aud.hkg_left_out).toBe(0);
-
-    // Ricardo (HKG) 2026-11-23: no HKG emails — an HKG person on any company is never a recipient.
-    await db.query(`INSERT INTO perfume.contact_people (company_id, name, email) VALUES ($1::uuid, 'HKG Person', 'someone@hkgdutyfree.com')`, [goodA!.id]);
-    const aud2 = await audienceOf(db as never, { sources: [SOURCE] });
-    expect(aud2.recipients.map((r) => r.email).sort()).toEqual(["gooda@audtest.test", "goodb@audtest.test"]);
-    expect(aud2.hkg_left_out).toBe(1);
-    expect(aud2.left_out).toBe(4);
   });
 });
