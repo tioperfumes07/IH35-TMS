@@ -10,12 +10,15 @@ import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { approvePerfumeContacts, assignPerfumePhoneContacts, createPerfumeCompany, listPerfumeCatalogs, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson } from "../../api/perfume";
+import { approvePerfumeContacts, assignPerfumePhoneContacts, createPerfumeCompany, listPerfumeCatalogs, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson, savePerfumeVendor, setPerfumeVendorCompany } from "../../api/perfume";
 import { ContactFinder } from "./PerfumeCompanyPeople";
 import { tr } from "./perfumeI18n";
 import { ctl } from "./perfumeDocParts";
 import { CompanyFields, ContactsFields, EMPTY_COMPANY_FORM, EMPTY_CONTACT, SOCIAL_FIELDS, type CompanyFormValues, type ContactRow } from "./PerfumeCompanyForm";
 import { SelectCombobox } from "../../components/Combobox";
+import { ScentsxCustomerLink } from "./ScentsxCustomerLink";
+import { ScentsxVendorLink } from "./ScentsxVendorLink";
+import { PriceLevelBlock } from "./PerfumeCompanyProfile";
 
 type Role = "vendor" | "customer" | "both" | "lead";
 type Entry = "vendor" | "customer" | "lead";
@@ -39,6 +42,10 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClos
   const [co, setCo] = useState<CompanyFormValues>({ ...EMPTY_COMPANY_FORM });
   const [people, setPeople] = useState<ContactRow[]>([{ ...EMPTY_CONTACT }]);
   const [busy, setBusy] = useState(false);
+  // Owner 2026-11-29 17:14 CT "when i cerated new company the creator did not bring the vendor or customer creator wizard": a new
+  // vendor / customer / both continues into its setup step here (ScentsX customer or A/P vendor through the existing engines,
+  // price level), then opens the profile. A lead, or a company already on file, opens the profile as before.
+  const [setup, setSetup] = useState<{ id: string; name: string; role: "vendor" | "customer" | "both"; email: string | null; phone: string | null } | null>(null);
   // Owner 2026-11-28 17:17 CT: "when i am typing a new name or contact, it should be combobox, showing those that are still not assigned …
   // this way we clear the contacts". Company name → the leads on file with that name (approve one instead of creating a second record);
   // contacts → picked from the phone contacts not assigned, the emails without a company and the people still in leads.
@@ -90,9 +97,16 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClos
         }
       }
       pushToast(r.existed ? `${name.trim()} is already on file — opened its profile (no second record)` : `${name.trim()} created with ${filled.length} contact${filled.length === 1 ? "" : "s"}`, r.existed ? "info" : "success");
-      onCreated(name.trim()); if (r.id) onOpen(r.id); onClose();
+      onCreated(name.trim());
+      if (r.id && !r.existed && asRole) {
+        const first = filled.find((p) => p.email.trim()) ?? filled[0];
+        setSetup({ id: r.id, name: name.trim(), role: asRole, email: first?.email.trim().toLowerCase() || null, phone: first?.phone.trim() || co.phone.trim() || null });
+        return;
+      }
+      if (r.id) onOpen(r.id); onClose();
     } catch (e) { pushToast(userFacingApiError(e, "Not created"), "error"); } finally { setBusy(false); }
   };
+  if (setup) return <SetupStep s={setup} onDone={() => { onOpen(setup.id); onClose(); }} />;
   return (
     <Modal open onClose={onClose} title={role === "vendor" ? tr("perfume.create.vendor_title", "New vendor") : role === "customer" ? tr("perfume.create.customer_title", "New customer") : tr("perfume.create.lead_title", "New company")} size="lg" variant="drawer" drawerWidth="wide" data-testid="perfume-create-modal">
       <div className="space-y-3 text-xs">
@@ -143,7 +157,58 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClos
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={onClose}>{tr("perfume.cat.cancel", "Cancel")}</Button>
           <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !name.trim() || Boolean(badEmail)} onClick={() => void save()} data-testid="perfume-create-save">
-            {role === "vendor" ? tr("perfume.create.save_vendor", "Create vendor") : tr("perfume.create.save_customer", "Create customer")}</Button>
+            {isA === "vendor" ? tr("perfume.create.save_vendor", "Create vendor") : isA === "customer" ? tr("perfume.create.save_customer", "Create customer")
+              : isA === "both" ? tr("perfume.create.save_both", "Create vendor + customer") : tr("perfume.create.save_lead", "Create lead")}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Step 2 of the creator — the vendor / customer setup (owner 2026-11-29 17:14 CT). Every action runs an existing engine:
+ *  customer → ScentsxCustomerLink (canonical customer route + link + OFAC, resale certificate, credit) and the price level;
+ *  vendor → a supplier profile for this company (POST /perfume/vendors, linked with PATCH /vendors/:id/company — one company
+ *  record) and ScentsxVendorLink (canonical vendor route + A/P link + OFAC, W-9 / W-8). Skip opens the profile; nothing is forced. */
+function SetupStep({ s, onDone }: { s: { id: string; name: string; role: "vendor" | "customer" | "both"; email: string | null; phone: string | null }; onDone: () => void }) {
+  const { pushToast } = useToast();
+  const isVendor = s.role === "vendor" || s.role === "both";
+  const isCustomer = s.role === "customer" || s.role === "both";
+  const [vendorId, setVendorId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const makeSupplier = async () => {
+    setBusy(true);
+    try {
+      const v = await savePerfumeVendor({ name: s.name, kind: "buy" });
+      await setPerfumeVendorCompany(v.id, s.id);
+      setVendorId(v.id);
+      pushToast(`${s.name} has a supplier profile — now make it a ScentsX vendor`, "success");
+    } catch (e) { pushToast(userFacingApiError(e, "Supplier profile not created"), "error"); } finally { setBusy(false); }
+  };
+  const title = s.role === "vendor" ? "Vendor setup" : s.role === "customer" ? "Customer setup" : "Vendor + customer setup";
+  return (
+    <Modal open onClose={onDone} title={`${title} — ${s.name}`} size="lg" variant="drawer" drawerWidth="wide" data-testid="perfume-create-setup">
+      <div className="space-y-3 text-xs">
+        <p className="text-[#475569]">{`${s.name} is created. Finish the ${s.role === "both" ? "vendor and customer" : s.role} setup below, or open the profile and do it later.`}</p>
+        {isCustomer ? (
+          <div className="space-y-2 border-t border-[#E5E7EB] pt-2" data-testid="perfume-create-setup-customer">
+            <div className="text-card-title">Customer</div>
+            <ScentsxCustomerLink contactId={s.id} name={s.name} email={s.email} phone={s.phone} />
+            <PriceLevelBlock companyId={s.id} />
+          </div>
+        ) : null}
+        {isVendor ? (
+          <div className="space-y-2 border-t border-[#E5E7EB] pt-2" data-testid="perfume-create-setup-vendor">
+            <div className="text-card-title">Vendor</div>
+            {vendorId ? <ScentsxVendorLink vendorId={vendorId} name={s.name} /> : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[#64748B]">Step 1 — the supplier profile (price lists, purchases) for this company.</span>
+                <Button type="button" className="h-[30px] px-2 text-xs" disabled={busy} onClick={() => void makeSupplier()} data-testid="perfume-create-setup-supplier">Create supplier profile</Button>
+              </div>
+            )}
+          </div>
+        ) : null}
+        <div className="flex justify-end gap-2 border-t border-[#E5E7EB] pt-2">
+          <Button type="button" className="h-[34px] px-3 text-xs" onClick={onDone} data-testid="perfume-create-setup-done">Open profile</Button>
         </div>
       </div>
     </Modal>
