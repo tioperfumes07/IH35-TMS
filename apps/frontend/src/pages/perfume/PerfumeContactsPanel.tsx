@@ -278,7 +278,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
                 TAB … THEY ARE ALL NEXT TO EACH OTHER, DISORGANIZED" — three labelled rows: My contacts (by source) · To review · More. */}
             {([
               ["My contacts", [["allcontacts", "All contacts A–Z", undefined, "Every contact in one list, A–Z — each email on any company and each phone contact not on a company yet, with its source; select and assign to a company"],
-                               ["phone", "Tel Contacts", c?.leads_phone, "Companies from your two phones — not approved yet. Phone contacts on no company yet are in To review › Phone contacts to assign"],
+                               ["phone", "Tel Contacts", phoneCounts.data ? phoneCounts.data.counts.unassigned + phoneCounts.data.counts.assigned : c?.leads_phone, "Every contact from your two phones — to assign, assigned (with its company) and deleted — and below them the lead companies from your phones"],
                                ["email", "TIO Emails", c?.leads_email, "From your 5 TIO mailboxes (emails sent / received, invoices, signatures) — not approved yet"],
                                ["leaked", "Leaked", c?.leads_leaked, "From the vendor lists other people sent and the shared Kumar list — not approved yet"],
                                ["leakedemails", "Leaked emails", undefined, "One row per leaked email — which company it is on, pending ones (no company yet), the list it leaked from; select and assign"],
@@ -322,6 +322,16 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
               <PerfumeFindContactInfo onChanged={() => void list.refetch()} />
             </div>
           ) : (<>
+        {/* Owner 2026-11-29 17:47 CT "wher are all my telephone contacts, they have not been assigned. i do not see them in leads or
+            anywhere. i only see 185." — 185 was the lead COMPANIES from his phones; the 1,190 phone contacts (667 to assign, 274
+            assigned, 249 deleted) lived only under Assign Tel Contact. Tel Contacts now lists every phone contact first. */}
+        {isLeads && section === "phone" && (!sections || sections.includes("allcontacts")) ? (
+          <div className="space-y-2 border-b border-[#E5E7EB] pb-3" data-testid="perfume-leads-tel-contacts">
+            <div className="text-card-title">{`Your phone contacts (${phoneCounts.data ? (phoneCounts.data.counts.unassigned + phoneCounts.data.counts.assigned).toLocaleString("en-US") : "…"})`}</div>
+            <PerfumePhoneContactsReview onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
+            <div className="text-card-title">{`Lead companies from your phones (${(c?.leads_phone ?? 0).toLocaleString("en-US")})`}</div>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {/* Counts of the list you are in (stage + section), not every company on file. */}
           {roleBtn("all", "All", list.data?.in_view?.all ?? c?.companies)}
