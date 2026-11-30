@@ -38,6 +38,9 @@ describe("ScentsX loans & notes payable", () => {
     expect(await screen.findByText("Jorge")).toBeTruthy();
     expect(screen.getAllByText("$4,000.00").length).toBeGreaterThan(0);
     expect(seen.some((p) => p.includes("related-party-loan-facilities?operating_company_id=sx1"))).toBe(true);
+    // The loan's account opens its ledger (linkage) — never plain text.
+    const acct = screen.getAllByText(/Loans from Owner/).find((e) => e.closest("a,button"))!;
+    expect(acct).toBeTruthy();
   });
   it("Note payable opens the loan engine on 2500 Notes Payable, lender 'other', 4%", async () => {
     mount();

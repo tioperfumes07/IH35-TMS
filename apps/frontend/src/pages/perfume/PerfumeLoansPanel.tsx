@@ -24,8 +24,11 @@ import { getScentsxCompany } from "../../api/scentsx";
 import { LoanApplicationWizard, type LoanApplicationPrefill } from "../accounting/loans/LoanApplicationWizard";
 import { tr } from "./perfumeI18n";
 import { DASH, usDate } from "./perfumeDocParts";
+import { EntityLink } from "../../components/shared/EntityLink";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+/** The business (Central) date of a timestamp — never its UTC date. */
+const ctDate = (ts: string) => new Date(ts).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 type Open = { kind: "owner" } | { kind: "note" } | { kind: "repay"; f: RelatedPartyLoanFacilityRow };
 
 const FREQ_LABELS: Record<string, string> = {
@@ -100,9 +103,9 @@ export function PerfumeLoansPanel() {
           emptyText="No loans yet. Money the owner puts in as a loan goes to 2400; a bank or lender note goes to 2500."
           columns={[
             { className: "text-left", cellClass: "text-left font-semibold", key: "counterparty_name", label: "Lender", sortable: true, render: (f) => f.counterparty_name ?? DASH, exportValue: (f) => f.counterparty_name ?? "" },
-            { className: "text-left", cellClass: "text-left", key: "account_number", label: "Account", sortable: true, render: (f) => (f.account_name || f.account_number ? formatAccountDisplayLabel(f) : DASH), exportValue: (f) => formatAccountDisplayLabel(f) },
+            { className: "text-left", cellClass: "text-left", key: "account_number", label: "Account", sortable: true, render: (f) => (f.account_name || f.account_number ? <EntityLink kind="perfume_account" id={f.account_id} label={formatAccountDisplayLabel(f)} /> : DASH), exportValue: (f) => formatAccountDisplayLabel(f) },
             { className: "text-left", cellClass: "text-left", key: "relationship", sortable: true, label: "Type", render: (f) => String(f.relationship).replace(/_/g, " "), exportValue: (f) => String(f.relationship) },
-            { key: "created_at", label: "Opened", sortable: true, cellClass: "text-right tabular-nums", render: (f) => (f.created_at ? usDate(f.created_at.slice(0, 10)) : DASH), exportValue: (f) => f.created_at ?? "" },
+            { key: "created_at", label: "Opened", sortable: true, cellClass: "text-right tabular-nums", render: (f) => (f.created_at ? usDate(ctDate(f.created_at)) : DASH), exportValue: (f) => (f.created_at ? ctDate(f.created_at) : "") },
             { key: "principal_advanced_cents", sortable: true, label: "Borrowed", kind: "number", cellClass: "text-right tabular-nums", render: (f) => formatUsdCents(f.principal_advanced_cents), exportValue: (f) => f.principal_advanced_cents / 100 },
             { key: "principal_repaid_cents", sortable: true, label: "Repaid", kind: "number", cellClass: "text-right tabular-nums", render: (f) => formatUsdCents(f.principal_repaid_cents), exportValue: (f) => f.principal_repaid_cents / 100 },
             { key: "accrued_interest_cents", sortable: true, label: "Interest accrued", kind: "number", cellClass: "text-right tabular-nums", render: (f) => formatUsdCents(f.accrued_interest_cents), exportValue: (f) => f.accrued_interest_cents / 100 },
