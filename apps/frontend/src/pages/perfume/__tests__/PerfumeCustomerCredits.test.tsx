@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeCustomerCredits } from "../PerfumeCustomerCredits";
-import { changeOrPick, optionLabels, optionValues, selectedValue } from "./pickOption";
+import { changeOrPick, optionLabels, optionValues, selectedValue, waitForOptionValues } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -69,7 +69,7 @@ describe("customer credits & write-offs", () => {
     await waitFor(() => expect(posts).toContainEqual(["/api/v1/accounting/credit-memos/cm1/apply?operating_company_id=sx1", { applications: [{ invoice_id: "i2", applied_cents: 3000 }] }]));
   });
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("new credit memo defaults to Sales Returns & Allowances and can be kept as customer credit", async () => {
+  it("new credit memo defaults to Sales Returns & Allowances and can be kept as customer credit", async () => {
     mount();
     fireEvent.click(await screen.findByTestId("perfume-ar-new-credit"));
     await waitFor(() => expect(selectedValue(screen.getByTestId("perfume-ar-credit-account"))).toBe("a4800"));
@@ -80,12 +80,12 @@ describe("customer credits & write-offs", () => {
       && (b as { amount_cents: number }).amount_cents === 2500 && !(b as { related_invoice_id?: string }).related_invoice_id)).toBe(true));
   });
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("refund a credit memo: from a bank or cash account (never the card), by check, capped at what is left; refunds listed and voidable", async () => {
+  it("refund a credit memo: from a bank or cash account (never the card), by check, capped at what is left; refunds listed and voidable", async () => {
     mount();
     await screen.findByText("RF-2026-00001");
     fireEvent.click(await screen.findByTestId("perfume-ar-refund-cm1"));
     const from = await screen.findByTestId("perfume-ar-refund-from");
-    await waitFor(() => expect(optionValues(from)).toEqual(["b1", "b3"]));
+    await waitForOptionValues(from, (v) => expect(v).toEqual(["b1", "b3"]));
     const amt = screen.getByLabelText("Refund amount"); changeOrPick(amt, { target: { value: "60.00" } }); fireEvent.blur(amt);
     await waitFor(() => expect((screen.getByTestId("perfume-ar-refund-save") as HTMLButtonElement).disabled).toBe(true));
     changeOrPick(amt, { target: { value: "30.00" } }); fireEvent.blur(amt);

@@ -32,7 +32,7 @@ const mount = (ui: React.ReactNode) => render(<MemoryRouter><QueryClientProvider
 
 describe("CONTROL item fields", () => {
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("the editor shows the item's values and saves POS code, ticket, pack of 12, vendor, prices and the lock in one PATCH", async () => {
+  it("the editor shows the item's values and saves POS code, ticket, pack of 12, vendor, prices and the lock in one PATCH", async () => {
     mount(<ItemFileEditor id="i1" onChanged={() => {}} />);
     const box = await screen.findByTestId("perfume-itemfile-control");
     expect((within(within(box).getByTestId("perfume-itemfile-min-price")).getByRole("textbox") as HTMLInputElement).value).toBe("15.00");

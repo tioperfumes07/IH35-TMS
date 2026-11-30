@@ -40,7 +40,7 @@ describe("vendor refunds", () => {
   });
 
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("refund received: into a bank or cash account (never the card), capped at the credit left; refunds listed and voidable", async () => {
+  it("refund received: into a bank or cash account (never the card), capped at the credit left; refunds listed and voidable", async () => {
     mount();
     await screen.findByText("VR-2026-00001");
     fireEvent.click(await screen.findByTestId("perfume-ap-refund-credit-vc1"));

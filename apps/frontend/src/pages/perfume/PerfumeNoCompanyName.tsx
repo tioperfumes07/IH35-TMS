@@ -37,7 +37,11 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
   const found = useQuery({ queryKey: ["perfume", "no-name-company-search", deb], queryFn: () => listPerfumeContacts({ q: deb, stage: "all", limit: 25 }), enabled: deb.length >= 2 });
   const options = useMemo(() => (found.data?.rows ?? []).filter((c) => c.id !== row.id && !c.name.includes("@"))
     .map((c) => ({ value: c.id, label: c.name, sublabel: [c.role, c.city, c.state, c.country].filter(Boolean).join(" · ") })), [found.data, row.id]);
-  const picked = options.find((o) => o.value === pick) ?? null;
+  // The company picked is remembered WITH its name at the moment it is picked: picking puts the name in the box, the box's search
+  // then re-runs on that text and the option list can change under it — the button / toast must still name the company chosen.
+  const [pickedLabel, setPickedLabel] = useState<string | null>(null);
+  const onPick = (v: string | null) => { setPick(v); setPickedLabel(v ? (options.find((o) => o.value === v)?.label ?? null) : null); };
+  const picked = pick ? (options.find((o) => o.value === pick) ?? (pickedLabel ? { value: pick, label: pickedLabel } : null)) : null;
   // A provider-named company ("Bellsouth" with 4 unrelated people) never moves whole: only this row's person goes to the company picked.
   const attach = (companyId: string) => (row.shared_provider && row.person_id ? movePerfumePerson(row.person_id, companyId) : mergeOnePerfumeDuplicate(companyId, [row.id]));
   const addTo = async () => {
@@ -74,7 +78,7 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
       {newName == null ? (
         <>
           <div className="w-full min-w-0">
-            <Combobox ariaLabel={`Company for ${row.email ?? row.name}`} dataTestId={`perfume-noname-company-${row.id}`} value={pick} onChange={setPick}
+            <Combobox ariaLabel={`Company for ${row.email ?? row.name}`} dataTestId={`perfume-noname-company-${row.id}`} value={pick} onChange={onPick}
               onSearch={setText} options={options} loading={found.isFetching} placeholder="Type a company on file…" allowClear clearCommittedOnEdit
               allowAddNew={{ label: "Create company", onAdd: (qtext) => setNewName(qtext || text) }} />
           </div>

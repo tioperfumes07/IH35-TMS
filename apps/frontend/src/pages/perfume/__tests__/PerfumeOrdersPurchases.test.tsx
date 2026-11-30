@@ -9,7 +9,7 @@ import { PerfumePurchasesPanel } from "../PerfumePurchasesPanel";
 import { PerfumeItemProfilesPanel, PerfumeSupplierProfilesPanel } from "../PerfumeProfilesPanel";
 import { CompanyRoleEditor } from "../PerfumeCompanyRole";
 import type { PerfumeItemProfile, PerfumeOrder, PerfumeOrderRow, PerfumePo, PerfumePoRow, PerfumeVendorProfile } from "../../../api/perfume";
-import { changeOrPick, optionLabels, optionValues, selectedValue } from "./pickOption";
+import { changeOrPick, optionLabels, optionValues, selectedValue, waitForOptionValues } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -226,7 +226,7 @@ describe("profiles", () => {
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/perfume/companies/coB/name", { name: "B&S Fragrances and Cosmetics" }]));
   });
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("Find another company… links a list to any company in Contacts, not only same-name ones", async () => {
+  it("Find another company… links a list to any company in Contacts, not only same-name ones", async () => {
     linkRows = true;
     mount(<PerfumeSupplierProfilesPanel />, "/perfume?tab=suppliers");
     const review = await screen.findByTestId("perfume-vendor-link-review");
@@ -239,11 +239,11 @@ describe("profiles", () => {
       { vendor_id: "vA", company_id: "co9" }, { vendor_id: "vN", company_id: "coU" }] }]));
   });
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("the supplier's company is one record: its name opens the Vendors profile; Convert to both + Trader saves role and types", async () => {
+  it("the supplier's company is one record: its name opens the Vendors profile; Convert to both + Trader saves role and types", async () => {
     mount(<PerfumeSupplierProfilesPanel />, "/perfume?tab=suppliers&open=vA");
     const role = await screen.findByTestId("perfume-company-role");
     changeOrPick(within(role).getByTestId("perfume-company-role-role"), { target: { value: "both" } });
-    await waitFor(() => expect(optionValues(within(role).getByTestId("perfume-company-role-vendor-type")).length).toBeGreaterThan(1));
+    await waitForOptionValues(within(role).getByTestId("perfume-company-role-vendor-type"), (v) => expect(v.length).toBeGreaterThan(1));
     changeOrPick(within(role).getByTestId("perfume-company-role-vendor-type"), { target: { value: "Trader" } });
     changeOrPick(within(role).getByTestId("perfume-company-role-customer-type"), { target: { value: "Trader" } });
     fireEvent.click(within(role).getByTestId("perfume-company-role-save"));
