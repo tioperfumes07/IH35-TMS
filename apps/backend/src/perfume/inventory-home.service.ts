@@ -178,13 +178,10 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
       UNION ALL
       -- Sold in the period but no stock left on the report (still a row: it sold out).
       SELECT s.item_number, NULL, NULL, NULL, 0, 0, ${BUCKETS.map(() => "0, 0").join(", ")}, 0, ${SALE_COLS.split(", ").map((k) => `s.${k}`).join(", ")}
-        FROM sales s WHERE NOT EXISTS (SELECT 1 FROM lines l WHERE l.item_number = s.item_number)),
-    -- L.72.3: single scan of item_upcs (was one correlated subquery per row)
-    upcs AS (SELECT item_id, min(upc) AS upc FROM perfume.item_upcs WHERE item_id IS NOT NULL GROUP BY item_id)
+        FROM sales s WHERE NOT EXISTS (SELECT 1 FROM lines l WHERE l.item_number = s.item_number))
     SELECT it.*, coalesce(it.product_name, (SELECT x.product_name FROM perfume.inventory_snapshot_lines x WHERE x.item_number = it.item_number LIMIT 1), it.item_number) AS name,
-           nullif(i.brand, '') AS brand, nullif(i.gender, '') AS gender, i.product_type, i.size_ml, nullif(i.conc, '') AS conc,
-           u.upc
-      FROM it LEFT JOIN perfume.items i ON i.id = it.item_id LEFT JOIN upcs u ON u.item_id = i.id
+           nullif(i.brand, '') AS brand, nullif(i.gender, '') AS gender, i.product_type, i.size_ml, nullif(i.conc, '') AS conc
+      FROM it LEFT JOIN perfume.items i ON i.id = it.item_id
      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
   const order = { value: "value_cents", aged_120: "aged_120_cents", sold: "coalesce(sold_qty, 0)", sales: "coalesce(sales_cents, 0)", qty: "qty", name: "name",
     days_supply: `CASE WHEN coalesce(sold_qty, 0) > 0 THEN qty / sold_qty ELSE 1e9 END`, store_sales: "coalesce(store_sales_cents, 0)",
@@ -211,13 +208,17 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
               count(*)::int AS _total FROM _b),
      _page AS (SELECT *, row_number() OVER (ORDER BY ${order} ${dirSQL} NULLS LAST, name) AS _pg_rn
                FROM _b ORDER BY ${order} ${dirSQL} NULLS LAST, name
-               LIMIT $${pgLimitIdx} OFFSET $${pgOffsetIdx})
+               LIMIT $${pgLimitIdx} OFFSET $${pgOffsetIdx}),
+     -- L.72.3b: UPC lookup only for the paged rows (not all items) — avoids 23 k-row scan on every call
+     _page_upcs AS (SELECT u.item_id, min(u.upc) AS upc FROM perfume.item_upcs u
+                    WHERE u.item_id = ANY(ARRAY(SELECT p.item_id FROM _page p WHERE p.item_id IS NOT NULL))
+                    GROUP BY u.item_id)
      SELECT _kp.*,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE aged_120_cents > 0 ORDER BY aged_120_cents DESC NULLS LAST LIMIT 10) r) AS _top_aged,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(sold_qty, 0) > 0 ORDER BY coalesce(sales_cents, 0) DESC NULLS LAST LIMIT 10) r) AS _top_sellers,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(sold_qty, 0) = 0 AND qty > 0 ORDER BY value_cents DESC NULLS LAST LIMIT 10) r) AS _top_dead,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(store_qty, 0) > 0 ORDER BY coalesce(store_sales_cents, 0) DESC NULLS LAST LIMIT 10) r) AS _top_stores,
-       (SELECT json_agg(r ORDER BY r._pg_rn) FROM _page r) AS _page_json
+       (SELECT json_agg(r ORDER BY r._pg_rn) FROM (SELECT p.*, pu.upc FROM _page p LEFT JOIN _page_upcs pu ON pu.item_id = p.item_id) r) AS _page_json
      FROM _kp`, args)).rows[0]!;
   const kp = megaRes as Record<string, number>;
   const total: number = kp._total;
