@@ -204,21 +204,21 @@ function InvoicePage({ id, onBack, onChanged }: { id: string; onBack: () => void
       </div>
       <ParityTable selectable rows={lines} rowKey={(l) => l.id} storageKey="perfume-invoice-lines-v1" cardTitle title={tr("perfume.inv.lines", "Lines")} emptyText="No lines."
         columns={[
-          { className: "text-left", cellClass: "text-left", key: "account_name", label: "Account", render: (l) => (l.account_id
+          { className: "text-left", cellClass: "text-left", key: "account_name", sortable: true, label: "Account", render: (l) => (l.account_id
             ? <EntityLink kind="perfume_account" id={l.account_id} label={formatAccountDisplayLabel({ account_number: l.income_account_number, account_name: l.income_account_name ?? "" })} />
             : DASH), exportValue: (l) => l.income_account_name ?? "" },
-          { className: "text-left", cellClass: "text-left", key: "description", label: "Description", render: (l) => l.description ?? DASH, exportValue: (l) => l.description ?? "" },
-          { key: "quantity", label: "Qty", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.quantity?.toLocaleString("en-US") ?? DASH, exportValue: (l) => l.quantity ?? 0 },
-          { key: "unit_amount_cents", label: "Unit price", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.unit_amount_cents != null ? money(l.unit_amount_cents) : DASH, exportValue: (l) => (l.unit_amount_cents ?? 0) / 100 },
-          { key: "amount_cents", label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (l) => money(l.amount_cents), exportValue: (l) => l.amount_cents / 100 },
+          { className: "text-left", cellClass: "text-left", key: "description", sortable: true, label: "Description", render: (l) => l.description ?? DASH, exportValue: (l) => l.description ?? "" },
+          { key: "quantity", sortable: true, label: "Qty", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.quantity?.toLocaleString("en-US") ?? DASH, exportValue: (l) => l.quantity ?? 0 },
+          { key: "unit_amount_cents", sortable: true, label: "Unit price", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.unit_amount_cents != null ? money(l.unit_amount_cents) : DASH, exportValue: (l) => (l.unit_amount_cents ?? 0) / 100 },
+          { key: "amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (l) => money(l.amount_cents), exportValue: (l) => l.amount_cents / 100 },
         ]} />
       <ParityTable selectable rows={payments} rowKey={(p) => p.id} storageKey="perfume-invoice-payments-v1" cardTitle title={tr("perfume.inv.payments", "Payments received")} emptyText="No payments received yet."
         columns={[
-          { key: "payment_date", label: "Date", cellClass: "text-right tabular-nums", render: (p) => usDate(p.payment_date), exportValue: (p) => p.payment_date ?? "" },
-          { className: "text-left", cellClass: "text-left", key: "deposited_to_account_name", label: "Bank", render: (p) => p.deposited_to_account_name ?? DASH, exportValue: (p) => p.deposited_to_account_name ?? "" },
-          { className: "text-left", cellClass: "text-left", key: "method", label: "Method", render: (p) => `${p.method ?? ""}${p.reference ? ` · ${p.reference}` : ""}`, exportValue: (p) => p.method ?? "" },
-          { key: "amount_cents", label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (p) => money(p.amount_cents), exportValue: (p) => p.amount_cents / 100 },
-          { className: "text-left", cellClass: "text-left", key: "voided", label: "Status", render: (p) => (p.voided ? "Voided" : "Posted"), exportValue: (p) => (p.voided ? "Voided" : "Posted") },
+          { key: "payment_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (p) => usDate(p.payment_date), exportValue: (p) => p.payment_date ?? "" },
+          { className: "text-left", cellClass: "text-left", key: "deposited_to_account_name", sortable: true, label: "Bank", render: (p) => p.deposited_to_account_name ?? DASH, exportValue: (p) => p.deposited_to_account_name ?? "" },
+          { className: "text-left", cellClass: "text-left", key: "method", sortable: true, label: "Method", render: (p) => `${p.method ?? ""}${p.reference ? ` · ${p.reference}` : ""}`, exportValue: (p) => p.method ?? "" },
+          { key: "amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (p) => money(p.amount_cents), exportValue: (p) => p.amount_cents / 100 },
+          { className: "text-left", cellClass: "text-left", key: "voided", sortable: true, label: "Status", render: (p) => (p.voided ? "Voided" : "Posted"), exportValue: (p) => (p.voided ? "Voided" : "Posted") },
         ]} />
       {credits.length ? <div className="text-xs" data-testid="perfume-invoice-credits">{`Credit memos applied: ${credits.map((c) => `${c.display_id ?? "credit"} ${money(c.applied_cents)} (${usDate(c.applied_at)})`).join(" · ")}`}</div> : null}
       <div className="space-y-1" data-testid="perfume-invoice-journal">
@@ -227,12 +227,12 @@ function InvoicePage({ id, onBack, onChanged }: { id: string; onBack: () => void
           <ParityTable selectable key={j.id} rows={j.lines} rowKey={(l) => `${j.id}-${l.line_sequence}`} storageKey="perfume-invoice-journal-v1" cardTitle
             title={`${j.kind === "payment" ? "Payment" : "Invoice"} · ${usDate(j.entry_date)} · ${j.memo ?? ""} · ${j.status}`}
             columns={[
-              { className: "text-left", cellClass: "text-left", key: "account_name", label: "Account", render: (l) => (
+              { className: "text-left", cellClass: "text-left", key: "account_name", sortable: true, label: "Account", render: (l) => (
                 <EntityLink kind="perfume_account" id={l.account_id ?? ""} label={formatAccountDisplayLabel({ account_number: l.account_number, account_name: l.account_name ?? "" })} />),
                 exportValue: (l) => l.account_name ?? "" },
-              { className: "text-left", cellClass: "text-left", key: "description", label: "Description", render: (l) => l.description ?? "", exportValue: (l) => l.description ?? "" },
-              { key: "debit_cents", label: "Debit", kind: "number", cellClass: "text-right tabular-nums", render: (l) => (l.debit_cents ? money(l.debit_cents) : ""), exportValue: (l) => l.debit_cents / 100 },
-              { key: "credit_cents", label: "Credit", kind: "number", cellClass: "text-right tabular-nums", render: (l) => (l.credit_cents ? money(l.credit_cents) : ""), exportValue: (l) => l.credit_cents / 100 },
+              { className: "text-left", cellClass: "text-left", key: "description", sortable: true, label: "Description", render: (l) => l.description ?? "", exportValue: (l) => l.description ?? "" },
+              { key: "debit_cents", sortable: true, label: "Debit", kind: "number", cellClass: "text-right tabular-nums", render: (l) => (l.debit_cents ? money(l.debit_cents) : ""), exportValue: (l) => l.debit_cents / 100 },
+              { key: "credit_cents", sortable: true, label: "Credit", kind: "number", cellClass: "text-right tabular-nums", render: (l) => (l.credit_cents ? money(l.credit_cents) : ""), exportValue: (l) => l.credit_cents / 100 },
             ]} />))}
       </div>
       {receivePayment && co.id ? (

@@ -11,6 +11,7 @@
  *     listed under it, each voidable (the posting reverses and the credit comes back).
  * No GL math here.
  */
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -27,7 +28,7 @@ import { createCustomerRefund, listCustomerRefunds, voidCustomerRefund, type Cus
 import { getAllAccounts } from "../../api/banking";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { tr } from "./perfumeI18n";
-import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
+import { ctl, DASH, money, usDate } from "./perfumeDocParts";
 import { EntityLink } from "../../components/shared/EntityLink";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -69,8 +70,8 @@ export function PerfumeCustomerCredits({ companyId, customerId, open, onDone }: 
           rows={rows} rowKey={(r) => r.id} loading={memos.isLoading} storageKey="perfume-ar-credits-v1" exportFilename="TIO customer credit memos" exportExcel
           emptyText="No credit memos for this customer."
           columns={[
-            { className: "text-left", cellClass: "text-left font-semibold", key: "display_id", sortable: true, label: "Credit memo", render: (r) => (r.journal_entry_id ? <DocLink tab="journal" id={r.journal_entry_id} testId={`perfume-cm-je-${r.id}`}>{r.display_id}</DocLink> : r.display_id), exportValue: (r) => r.display_id },
-            { className: "text-left", cellClass: "text-left", key: "related_invoice_display_id", sortable: true, label: "Invoice", render: (r) => (r.related_invoice_id ? <DocLink tab="invoices" id={r.related_invoice_id} testId={`perfume-cm-inv-${r.id}`}>{r.related_invoice_display_id ?? r.related_invoice_id.slice(0, 8)}</DocLink> : DASH), exportValue: (r) => r.related_invoice_display_id ?? "" },
+            { className: "text-left", cellClass: "text-left font-semibold", key: "display_id", sortable: true, label: "Credit memo", render: (r) => (r.journal_entry_id ? <Link to={`/perfume?tab=journal&open=${r.journal_entry_id}`} className="font-semibold text-[#14314F] underline" onClick={(e) => e.stopPropagation()} data-testid={`perfume-cm-je-${r.id}`}>{r.display_id}</Link> : r.display_id), exportValue: (r) => r.display_id },
+            { className: "text-left", cellClass: "text-left", key: "related_invoice_display_id", sortable: true, label: "Invoice", render: (r) => (r.related_invoice_id ? <Link to={`/perfume?tab=invoices&open=${r.related_invoice_id}`} className="font-semibold text-[#14314F] underline" onClick={(e) => e.stopPropagation()} data-testid={`perfume-cm-inv-${r.id}`}>{r.related_invoice_display_id ?? r.related_invoice_id.slice(0, 8)}</Link> : DASH), exportValue: (r) => r.related_invoice_display_id ?? "" },
             { key: "issue_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.issue_date), exportValue: (r) => r.issue_date },
             { className: "text-left", cellClass: "text-left", key: "notes", sortable: true, label: "Reason", render: (r) => r.notes || REASONS.find((x) => x.value === r.reason)?.label || r.reason, exportValue: (r) => r.notes ?? r.reason },
             { key: "amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.amount_cents), exportValue: (r) => r.amount_cents / 100 },
@@ -90,9 +91,9 @@ export function PerfumeCustomerCredits({ companyId, customerId, open, onDone }: 
             rows={refundRows} rowKey={(r) => r.id} loading={refunds.isLoading} storageKey="perfume-ar-refunds-v1" exportFilename="TIO customer refunds" exportExcel
             emptyText="No refunds for this customer."
             columns={[
-              { className: "text-left", cellClass: "text-left font-semibold", key: "display_id", sortable: true, label: "Refund", render: (r) => (r.journal_entry_id ? <DocLink tab="journal" id={r.journal_entry_id} testId={`perfume-refund-je-${r.id}`}>{r.display_id}</DocLink> : r.display_id), exportValue: (r) => r.display_id },
+              { className: "text-left", cellClass: "text-left font-semibold", key: "display_id", sortable: true, label: "Refund", render: (r) => (r.journal_entry_id ? <Link to={`/perfume?tab=journal&open=${r.journal_entry_id}`} className="font-semibold text-[#14314F] underline" onClick={(e) => e.stopPropagation()} data-testid={`perfume-refund-je-${r.id}`}>{r.display_id}</Link> : r.display_id), exportValue: (r) => r.display_id },
               { key: "refund_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.refund_date), exportValue: (r) => r.refund_date },
-              { className: "text-left", cellClass: "text-left", key: "credit_memo_display_id", sortable: true, label: "Credit memo", render: (r) => (r.credit_memo_journal_entry_id && r.credit_memo_display_id ? <DocLink tab="journal" id={r.credit_memo_journal_entry_id} testId={`perfume-refund-cm-${r.id}`}>{r.credit_memo_display_id}</DocLink> : (r.credit_memo_display_id ?? DASH)), exportValue: (r) => r.credit_memo_display_id ?? "" },
+              { className: "text-left", cellClass: "text-left", key: "credit_memo_display_id", sortable: true, label: "Credit memo", render: (r) => (r.credit_memo_journal_entry_id && r.credit_memo_display_id ? <Link to={`/perfume?tab=journal&open=${r.credit_memo_journal_entry_id}`} className="font-semibold text-[#14314F] underline" onClick={(e) => e.stopPropagation()} data-testid={`perfume-refund-cm-${r.id}`}>{r.credit_memo_display_id}</Link> : (r.credit_memo_display_id ?? DASH)), exportValue: (r) => r.credit_memo_display_id ?? "" },
               { className: "text-left", cellClass: "text-left", key: "method", sortable: true, label: "Paid by", render: (r) => `${METHOD_LABEL[r.method]}${r.reference ? ` ${r.reference}` : ""}`, exportValue: (r) => `${r.method} ${r.reference ?? ""}`.trim() },
               { className: "text-left", cellClass: "text-left", key: "bank_account_name", sortable: true, label: "From", render: (r) => (r.bank_ledger_account_id ? <EntityLink kind="perfume_account" id={r.bank_ledger_account_id} label={r.bank_account_name ?? DASH} data-testid={`perfume-refund-bank-${r.id}`} /> : (r.bank_account_name ?? DASH)), exportValue: (r) => r.bank_account_name ?? "" },
               { key: "amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.amount_cents), exportValue: (r) => r.amount_cents / 100 },
