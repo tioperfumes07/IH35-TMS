@@ -561,7 +561,13 @@ export const renamePerfumeCatalogValue = (id: string, value: string) =>
 /** Item category: its items carry no sales tax (owner 2026-11-29 18:10 CT: liquor). */
 export const setPerfumeCatalogTaxExempt = (id: string, exempt: boolean) =>
   apiRequest<{ ok: true; sales_tax_exempt: boolean }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/sales-tax-exempt`, { method: "POST", body: { exempt } });
-export const archivePerfumeCatalogValue = (id: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/archive`, { method: "POST", body: {} });
+export const archivePerfumeCatalogValue = (id: string, note?: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/archive`, { method: "POST", body: note ? { note } : {} });
+export const reorderPerfumeCatalogValues = (items: Array<{ id: string; sort: number }>) =>
+  apiRequest<{ updated: number }>(`/api/v1/perfume/catalogs/reorder`, { method: "PATCH", body: { items } });
+export const bulkSetPerfumeCompanyType = (kind: "vendor_type" | "customer_type", value: string, company_ids?: string[]) =>
+  apiRequest<{ updated: number }>(`/api/v1/perfume/companies/bulk-set-type`, { method: "POST", body: { kind, value, ...(company_ids ? { company_ids } : {}) } });
+export const getPerfumeUntypedCount = (kind: "vendor_type" | "customer_type") =>
+  apiRequest<{ count: number }>(`/api/v1/perfume/companies/untyped-count?kind=${kind}`);
 
 /** Every contact as the Excel file the owner filters and categorizes (one row per person), saved to the computer. */
 export async function downloadPerfumeContactsExcel(): Promise<number> {
@@ -820,7 +826,7 @@ export const getPerfumeItemsHome = () => apiRequest<PerfumeItemsHome>("/api/v1/p
 
 export type PerfumeSalesHome = {
   as_of: string;
-  kpis: { quotes_open: number; quotes_total: number; orders_open: number; orders_total: number; shipped_this_month_cents: number; open_orders_cents: number };
+  kpis: { quotes_open: number; quotes_total: number; orders_open: number; orders_total: number; shipped_this_month_cents: number; open_orders_cents: number; pos_today: number };
   by_month: Array<{ month: string; quotes: number; orders: number; ordered_cents: number }>;
   top_customers: Array<{ customer_name: string; orders: number; total_cents: number }>;
 };

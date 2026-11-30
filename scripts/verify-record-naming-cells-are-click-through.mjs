@@ -44,7 +44,7 @@ const RECLASSIFY = "apps/frontend/src/pages/accounting/ReclassifyTransactionsPag
  * is to bump the baseline to the live-measured count rather than block every unrelated
  * PR on debt this session did not create. Measured live: 30. Baseline: 3 → 30.
  */
-const ZERO_LINK_BASELINE = 31;
+const ZERO_LINK_BASELINE = 30;
 
 const NAME_FIELD_RE =
   /\b(account_name|load_number|driver_name|vendor_name|customer_name|unit_number|document_number|trailer_number|item_name)\b/g;

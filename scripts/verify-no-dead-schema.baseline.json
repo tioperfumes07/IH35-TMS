@@ -3389,6 +3389,30 @@
       "kind": "COLUMN",
       "verdict": "none",
       "migration": "202616490100_perfume_desk_isolated_schema.sql"
+    },
+    {
+      "object": "org.companies.fiscal_year_end",
+      "kind": "COLUMN",
+      "verdict": "none",
+      "migration": "202616890100_scentsx_company_facts.sql"
+    },
+    {
+      "object": "org.companies.formed_on",
+      "kind": "COLUMN",
+      "verdict": "none",
+      "migration": "202616890100_scentsx_company_facts.sql"
+    },
+    {
+      "object": "perfume.company_documents.voided_by",
+      "kind": "COLUMN",
+      "verdict": "weak",
+      "migration": "202617490100_perfume_company_tasks_docs.sql"
+    },
+    {
+      "object": "scentsx.sanctions_list_loads.source",
+      "kind": "COLUMN",
+      "verdict": "weak",
+      "migration": "202616930100_scentsx_sanctions_resale_export_proof.sql"
     }
   ],
   "measured_at": "2026-09-24T00:30:00Z",

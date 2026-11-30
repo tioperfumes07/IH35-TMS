@@ -10,7 +10,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { contactQueryFrom, listSchema } from "./contacts.routes.js";
 import { applyCleanup, applyCleanupSchema, CatalogMergeError, findCatalogDuplicates, mergeCatalogValue, previewCleanup } from "./catalog-cleanup.service.js";
 import {
-  addCatalogValue, applySchema, archiveCatalogValue, setCatalogTaxExempt, catalogValueSchema, discardUpload, exportWorkbook, getUpload, healStaleApplies,
+  addCatalogValue, applySchema, archiveCatalogValue, bulkSetCompanyType, countUntypedCompanies, reorderCatalogValues, setCatalogTaxExempt, catalogValueSchema, discardUpload, exportWorkbook, getUpload, healStaleApplies,
   LeadsError, listCatalogs, listUploads, renameCatalogValue, saveUpload, startApply, uploadSchema,
 } from "./leads.service.js";
 import { companyHistory, historyOf } from "./leads.events.js";
@@ -82,8 +82,30 @@ export async function registerPerfumeLeadsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/catalogs/:id/archive", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = idParam.safeParse(req.params); if (!id.success) return reply.code(400).send({ error: "validation_error" });
-    await withCurrentUser(uid, (c) => archiveCatalogValue(c, id.data.id, uid));
+    const note = z.object({ note: z.string().max(500).optional() }).safeParse(req.body ?? {}).data?.note;
+    await withCurrentUser(uid, (c) => archiveCatalogValue(c, id.data.id, uid, note));
     return { ok: true };
+  });
+
+  app.patch("/api/v1/perfume/catalogs/reorder", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ items: z.array(z.object({ id: z.string().uuid(), sort: z.number().int().min(0).max(10000) })).min(1).max(500) }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => reorderCatalogValues(c, uid, b.data.items));
+  });
+
+  app.post("/api/v1/perfume/companies/bulk-set-type", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ kind: z.enum(["vendor_type", "customer_type"]), value: z.string().min(1).max(200), company_ids: z.array(z.string().uuid()).optional() }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => bulkSetCompanyType(c, uid, b.data.kind, b.data.value, b.data.company_ids));
+  });
+
+  app.get("/api/v1/perfume/companies/untyped-count", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const kind = z.enum(["vendor_type", "customer_type"]).safeParse((req.query as Record<string, string>).kind ?? "");
+    if (!kind.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => countUntypedCompanies(c, kind.data));
   });
 
   // The contacts as one Excel file (the Leads list's own filters apply), for filtering and categorizing outside the app.

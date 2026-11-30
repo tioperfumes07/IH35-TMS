@@ -11,7 +11,7 @@ export async function salesHome(c: Q) {
   // Real schema (measured): quotes.status draft|sent|accepted|rejected|expired (open = draft or sent); sales_orders.status
   // open|shipped|cancelled; lines in sales_order_lines.order_id. Money here is ORDER value (qty × unit price), not invoices — invoices and
   // A/R live in ScentsX's books (Books home / Receivables).
-  const k = (await c.query<{ quotes_open: number; quotes_total: number; orders_open: number; orders_total: number; shipped_this_month_cents: string; open_orders_cents: string }>(`
+  const k = (await c.query<{ quotes_open: number; quotes_total: number; orders_open: number; orders_total: number; shipped_this_month_cents: string; open_orders_cents: string; pos_today: number }>(`
     SELECT (SELECT count(*)::int FROM perfume.quotes q WHERE q.archived_at IS NULL AND q.status IN ('draft', 'sent')) AS quotes_open,
            (SELECT count(*)::int FROM perfume.quotes q WHERE q.archived_at IS NULL) AS quotes_total,
            (SELECT count(*)::int FROM perfume.sales_orders o WHERE o.archived_at IS NULL AND o.status = 'open') AS orders_open,
@@ -19,7 +19,8 @@ export async function salesHome(c: Q) {
            (SELECT coalesce(sum(l.qty_shipped * l.unit_price_cents), 0)::bigint FROM perfume.sales_order_lines l JOIN perfume.sales_orders o ON o.id = l.order_id
              WHERE o.archived_at IS NULL AND l.archived_at IS NULL AND o.status <> 'cancelled' AND date_trunc('month', o.order_date) = date_trunc('month', current_date)) AS shipped_this_month_cents,
            (SELECT coalesce(sum(greatest(l.qty - l.qty_shipped, 0) * l.unit_price_cents), 0)::bigint FROM perfume.sales_order_lines l JOIN perfume.sales_orders o ON o.id = l.order_id
-             WHERE o.archived_at IS NULL AND l.archived_at IS NULL AND o.status = 'open') AS open_orders_cents`)).rows[0]!;
+             WHERE o.archived_at IS NULL AND l.archived_at IS NULL AND o.status = 'open') AS open_orders_cents,
+           (SELECT count(*)::int FROM accounting.invoices i JOIN perfume.contact_companies cc ON cc.id = i.customer_id WHERE i.status NOT IN ('proforma','void') AND cc.source = 'walk_in_store' AND cc.archived_at IS NULL AND i.created_at >= current_date) AS pos_today`)).rows[0]!;
   const byMonth = (await c.query<{ month: string; quotes: number; orders: number; ordered_cents: string }>(`
     WITH m AS (SELECT generate_series(date_trunc('month', current_date) - interval '11 months', date_trunc('month', current_date), interval '1 month') AS mo)
     SELECT to_char(m.mo, 'YYYY-MM') AS month,
@@ -35,7 +36,7 @@ export async function salesHome(c: Q) {
   return {
     as_of: new Date().toISOString(),
     kpis: { quotes_open: k.quotes_open, quotes_total: k.quotes_total, orders_open: k.orders_open, orders_total: k.orders_total,
-      shipped_this_month_cents: Number(k.shipped_this_month_cents), open_orders_cents: Number(k.open_orders_cents) },
+      shipped_this_month_cents: Number(k.shipped_this_month_cents), open_orders_cents: Number(k.open_orders_cents), pos_today: k.pos_today },
     by_month: byMonth.map((r) => ({ month: r.month, quotes: r.quotes, orders: r.orders, ordered_cents: Number(r.ordered_cents) })),
     top_customers: top.map((r) => ({ ...r, total_cents: Number(r.total_cents) })),
   };

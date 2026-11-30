@@ -168,9 +168,46 @@ export async function setCatalogTaxExempt(c: pg.PoolClient, id: string, exempt: 
   return { ok: true, sales_tax_exempt: exempt };
 }
 
-export async function archiveCatalogValue(c: pg.PoolClient, id: string, uid: string | null = null) {
+export async function archiveCatalogValue(c: pg.PoolClient, id: string, uid: string | null = null, note?: string) {
   const r = await c.query<{ kind: string; value: string }>(`UPDATE perfume.catalog_values SET archived_at = now(), updated_at = now() WHERE id = $1 AND archived_at IS NULL RETURNING kind, value`, [id]);
-  if (r.rowCount) await logEvent(c, uid, { entity: "catalog_value", entity_id: id, action: "archived", detail: { kind: r.rows[0]!.kind, value: r.rows[0]!.value } });
+  if (r.rowCount) await logEvent(c, uid, { entity: "catalog_value", entity_id: id, action: "archived", detail: { kind: r.rows[0]!.kind, value: r.rows[0]!.value, ...(note ? { note } : {}) } });
+}
+
+/** Reorder catalog values: write each row's new sort integer. Noop rows (sort unchanged) are skipped. */
+export async function reorderCatalogValues(c: pg.PoolClient, uid: string, items: Array<{ id: string; sort: number }>) {
+  if (!items.length) return { updated: 0 };
+  let updated = 0;
+  for (const { id, sort } of items) {
+    const r = await c.query(`UPDATE perfume.catalog_values SET sort = $2, updated_at = now() WHERE id = $1 AND archived_at IS NULL AND sort IS DISTINCT FROM $2`, [id, sort]);
+    updated += r.rowCount ?? 0;
+  }
+  if (updated > 0) await logEvent(c, uid, { entity: "catalog_value", entity_id: items[0]!.id, action: "reordered", detail: { count: updated } });
+  return { updated };
+}
+
+/** Set vendor_type or customer_type on companies that have none (or on explicit ids).
+ *  kind must be vendor_type or customer_type; value must exist in catalog_values. */
+export async function bulkSetCompanyType(c: pg.PoolClient, uid: string, kind: "vendor_type" | "customer_type", value: string, company_ids?: string[]) {
+  const col = kind === "vendor_type" ? "vendor_type" : "customer_type";
+  const roleFilter = kind === "vendor_type" ? `role IN ('vendor','both')` : `role IN ('customer','both')`;
+  let updated = 0;
+  if (company_ids?.length) {
+    const r = await c.query(`UPDATE perfume.contact_companies SET ${col} = $1, updated_at = now() WHERE id = ANY($2::uuid[]) AND archived_at IS NULL AND ${col} IS NULL`, [value, company_ids]);
+    updated = r.rowCount ?? 0;
+  } else {
+    const r = await c.query(`UPDATE perfume.contact_companies SET ${col} = $1, updated_at = now() WHERE archived_at IS NULL AND ${col} IS NULL AND ${roleFilter}`, [value]);
+    updated = r.rowCount ?? 0;
+  }
+  if (updated > 0) await logEvent(c, uid, { entity: "company", entity_id: uid, action: "bulk_set_type", detail: { kind, value, count: updated } });
+  return { updated };
+}
+
+/** Count companies with no vendor_type or customer_type, filtered by role. */
+export async function countUntypedCompanies(c: pg.PoolClient, kind: "vendor_type" | "customer_type") {
+  const col = kind === "vendor_type" ? "vendor_type" : "customer_type";
+  const roleFilter = kind === "vendor_type" ? `role IN ('vendor','both')` : `role IN ('customer','both')`;
+  const r = await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_companies WHERE archived_at IS NULL AND ${col} IS NULL AND ${roleFilter}`);
+  return { count: r.rows[0]?.n ?? 0 };
 }
 
 /* ------------------------------------------------------------------ download */
