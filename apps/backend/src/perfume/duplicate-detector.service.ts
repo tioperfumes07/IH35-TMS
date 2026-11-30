@@ -212,7 +212,9 @@ export async function listRecommendations(c: Q, f: { limit?: number } = {}): Pro
   };
 }
 
-export const decideSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(1000), keep: z.record(z.string().uuid(), z.enum(["a", "b"])).optional() });
+export const decideSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(1000), keep: z.record(z.string().uuid(), z.enum(["a", "b"])).optional(),
+  /** Why the pair is not the same company (L.68.1: every dismissal carries its reason in the lead events). */
+  reason: z.string().trim().min(1).max(300).optional() });
 
 /** Confirm: merge each pair (the side picked, else the recommended one, stays). */
 export async function confirmDuplicates(c: pg.PoolClient, uid: string, ids: string[], keepPick: Record<string, "a" | "b"> = {}) {
@@ -231,10 +233,10 @@ export async function confirmDuplicates(c: pg.PoolClient, uid: string, ids: stri
 }
 
 /** Not a duplicate: never suggested again. */
-export async function dismissDuplicates(c: pg.PoolClient, uid: string, ids: string[]) {
+export async function dismissDuplicates(c: pg.PoolClient, uid: string, ids: string[], reason?: string) {
   const r = await c.query<{ a_id: string; b_id: string }>(
     `UPDATE perfume.duplicate_candidates SET status = 'dismissed', decided_by = $2::uuid, decided_at = now()
       WHERE id = ANY($1::uuid[]) AND status = 'open' RETURNING a_id::text, b_id::text`, [ids, uid]);
-  await logEvents(c, uid, r.rows.map((x) => ({ entity: "company" as const, entity_id: x.a_id, company_id: x.a_id, action: "not_duplicate", detail: { of: x.b_id } })));
+  await logEvents(c, uid, r.rows.map((x) => ({ entity: "company" as const, entity_id: x.a_id, company_id: x.a_id, action: "not_duplicate", detail: reason ? { of: x.b_id, reason } : { of: x.b_id } })));
   return { dismissed: r.rowCount ?? 0 };
 }

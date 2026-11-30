@@ -1372,8 +1372,8 @@ export type PerfumeDupRec = { id: string; reasons: string[]; score: number; firs
 export const getPerfumeDupRecommendations = () => apiRequest<{ open: number; found: number | null; scanned: boolean; rows: PerfumeDupRec[] }>("/api/v1/perfume/contacts/duplicate-recommendations");
 export const confirmPerfumeDuplicates = (ids: string[], keep: Record<string, "a" | "b">) =>
   apiRequest<{ merged: number }>("/api/v1/perfume/contacts/duplicate-recommendations/confirm", { method: "POST", body: { ids, keep } });
-export const dismissPerfumeDuplicates = (ids: string[]) =>
-  apiRequest<{ dismissed: number }>("/api/v1/perfume/contacts/duplicate-recommendations/dismiss", { method: "POST", body: { ids } });
+export const dismissPerfumeDuplicates = (ids: string[], reason?: string) =>
+  apiRequest<{ dismissed: number }>("/api/v1/perfume/contacts/duplicate-recommendations/dismiss", { method: "POST", body: reason ? { ids, reason } : { ids } });
 /** Owner 17:25 CT: merge one duplicate company from its pop-up — the record picked stays, the others become its locations. */
 export const mergeOnePerfumeDuplicate = (keep: string, ids: string[]) =>
   apiRequest<{ merged: number }>("/api/v1/perfume/contacts/duplicates/merge-one", { method: "POST", body: { keep, ids } });
