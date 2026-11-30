@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
 import { registerPgTypeParsers } from "../lib/pg-type-parsers.js";
 import { buildPgPoolConfig } from "../lib/pg-connection-options.js";
@@ -224,6 +225,21 @@ function instrumentClientForDev<C extends pg.PoolClient>(client: C): C {
  * carries the actor when the caller has one and stays silent when it does not. Threading the real actor
  * through the remaining call sites is mechanical follow-up work; the plumbing has to exist first.
  */
+/**
+ * READ-ONLY DATABASE SCOPE (LEAD 2026-11-30, owner "i follow your recommendations" on repair previews). Every transaction that
+ * withLuciaBypass / withCurrentUser opens while `fn` runs starts as `BEGIN READ ONLY`, so PostgreSQL itself refuses any INSERT /
+ * UPDATE / DELETE — whatever the code inside does, including services that open their own transactions. Used by the owner-data-repair
+ * PREVIEW routes: a preview needs no AUTH (OWNER RULING 443.288-A) because it is structurally unable to write.
+ */
+const readOnlyDatabaseScope = new AsyncLocalStorage<true>();
+export function inReadOnlyDatabaseScope<T>(fn: () => Promise<T>): Promise<T> {
+  return readOnlyDatabaseScope.run(true, fn);
+}
+export function isInReadOnlyDatabaseScope(): boolean {
+  return readOnlyDatabaseScope.getStore() === true;
+}
+const beginSql = () => (readOnlyDatabaseScope.getStore() ? "BEGIN READ ONLY" : "BEGIN");
+
 export async function withLuciaBypass<T>(
   fn: (client: pg.PoolClient) => Promise<T>,
   opts?: { actorUserId?: string | null; sessionId?: string | null }
@@ -232,7 +248,7 @@ export async function withLuciaBypass<T>(
   let scoped: pg.PoolClient | null = null;
   let committed = false;
   try {
-    await client.query("BEGIN");
+    await client.query(beginSql());
     // #878 fail-closed: same as withCurrentUser — force the non-superuser app role so the
     // RLS bypass goes through the explicit `app.bypass_rls=lucia` GUC path below, never an
     // implicit superuser bypass. If ih35_app can't be assumed the txn fails closed.
@@ -347,7 +363,7 @@ export async function withCurrentUser<T>(
   let scoped: pg.PoolClient | null = null;
   let committed = false;
   try {
-    await client.query("BEGIN");
+    await client.query(beginSql());
     // #878 fail-closed: force the non-superuser app role transaction-locally, BEFORE any
     // tenant SQL runs. The pool's session-level `SET ROLE` (connect handler) can silently
     // fail or lose the race with the first query, leaving the connection as the DATABASE_URL

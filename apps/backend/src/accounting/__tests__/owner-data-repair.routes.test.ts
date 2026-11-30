@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerAuthorizationRefusal } from "../../lib/owner-authorization-runtime.js";
 
-const state = vi.hoisted(() => ({ role: "Owner", authOpen: true }));
+const state = vi.hoisted(() => ({ role: "Owner", authOpen: true, readOnlyScopes: 0, inReadOnly: false, txReadOnly: [] as boolean[] }));
 vi.mock("../../auth/session-middleware.js", () => ({
   requireAuth: (req: { user?: unknown }) => {
     req.user = { uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: state.role };
@@ -12,7 +12,12 @@ vi.mock("../../auth/session-middleware.js", () => ({
 vi.mock("../../_helpers/company-membership-guard.js", () => ({ assertCompanyMembership: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../audit/crud-audit.js", () => ({ appendCrudAudit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../auth/db.js", () => ({
-  withLuciaBypass: vi.fn(async (fn: (c: unknown) => Promise<unknown>) => fn({ query: vi.fn().mockResolvedValue({ rows: [] }) })),
+  // Records whether each transaction was opened inside the read-only scope (the real helper opens it BEGIN READ ONLY there).
+  withLuciaBypass: vi.fn(async (fn: (c: unknown) => Promise<unknown>) => { state.txReadOnly.push(state.inReadOnly); return fn({ query: vi.fn().mockResolvedValue({ rows: [] }) }); }),
+  inReadOnlyDatabaseScope: vi.fn(async (fn: () => Promise<unknown>) => {
+    state.readOnlyScopes++; state.inReadOnly = true;
+    try { return await fn(); } finally { state.inReadOnly = false; }
+  }),
 }));
 vi.mock("../../lib/owner-authorization-runtime.js", async (orig) => {
   const real = await orig<typeof import("../../lib/owner-authorization-runtime.js")>();
@@ -50,23 +55,27 @@ const F = "/api/v1/accounting/expense-families/align-repair";
 const app = Fastify();
 beforeAll(async () => { await registerOwnerDataRepairRoutes(app); await app.ready(); });
 afterAll(async () => { await app.close(); });
-beforeEach(() => { state.role = "Owner"; state.authOpen = true; vi.clearAllMocks(); });
+beforeEach(() => { state.role = "Owner"; state.authOpen = true; state.readOnlyScopes = 0; state.inReadOnly = false; state.txReadOnly = []; vi.clearAllMocks(); });
 
 describe("owner-only data repair routes (LEAD 443.260.5)", () => {
-  it.each([B, H, F])("%s refuses every role but Owner and runs nothing", async (url) => {
+  it.each([B, H, F])("%s refuses every role but Owner and runs nothing — run and preview alike", async (url) => {
     state.role = "Admin";
-    const res = await app.inject({ method: "POST", url, payload: { operating_company_id: COMPANY, dry_run: false } });
-    expect(res.statusCode).toBe(403);
+    for (const u of [url, `${url}/preview`]) {
+      const res = await app.inject({ method: "POST", url: u, payload: { operating_company_id: COMPANY } });
+      expect(res.statusCode).toBe(403);
+    }
     expect(alignExpenseFamiliesInClientTx).not.toHaveBeenCalled();
     expect(runStatementCardCreditRepair).not.toHaveBeenCalled();
     expect(repairStaleSettlementHeadersInClientTx).not.toHaveBeenCalled();
   });
 
-  it("defaults to a dry run and needs no AUTH for it", async () => {
-    const res = await app.inject({ method: "POST", url: B, payload: { operating_company_id: COMPANY } });
+  it("PREVIEW needs no AUTH: dryRun is forced true in code and runs inside the read-only database scope", async () => {
+    state.authOpen = false; // even with every AUTH closed, a preview runs
+    const res = await app.inject({ method: "POST", url: `${B}/preview`, payload: { operating_company_id: COMPANY } });
     expect(res.statusCode).toBe(200);
     expect(assertOwnerAuthorizationOpen).not.toHaveBeenCalled();
     expect(vi.mocked(runStatementCardCreditRepair).mock.calls[0]![1]).toMatchObject({ dryRun: true, maxBatches: 4 });
+    expect(state.readOnlyScopes).toBe(1);
   });
 
   it("caps a call at 10 batches (Cloudflare 100 s origin timeout)", async () => {
@@ -74,28 +83,43 @@ describe("owner-only data repair routes (LEAD 443.260.5)", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.each([[B, "AUTH-453"], [H, "AUTH-454"]])("%s real run refuses (409, nothing run) unless %s is OPEN on main", async (url, auth) => {
+  it.each([[B, "AUTH-453"], [H, "AUTH-454"], [F, "AUTH-457"]])("%s RUN always requires %s OPEN — refused 409, nothing run", async (url, auth) => {
     state.authOpen = false;
-    const res = await app.inject({ method: "POST", url, payload: { operating_company_id: COMPANY, dry_run: false } });
+    const res = await app.inject({ method: "POST", url, payload: { operating_company_id: COMPANY } });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ error: "owner_authorization_not_open", auth_id: auth });
     expect(runStatementCardCreditRepair).not.toHaveBeenCalled();
     expect(repairStaleSettlementHeadersInClientTx).not.toHaveBeenCalled();
+    expect(alignExpenseFamiliesInClientTx).not.toHaveBeenCalled();
   });
 
-  it("the header repair runs with expect = 5 (AUTH-454 scope, Lead 443.260.5 (c))", async () => {
-    const res = await app.inject({ method: "POST", url: H, payload: { operating_company_id: COMPANY, dry_run: false } });
+  it.each([B, H, F])("%s RUN refuses a request carrying dry_run (400 use_preview) — a request field can never skip the AUTH", async (url) => {
+    for (const dry_run of [true, false]) {
+      const res = await app.inject({ method: "POST", url, payload: { operating_company_id: COMPANY, dry_run } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: "use_preview" });
+    }
+    expect(assertOwnerAuthorizationOpen).not.toHaveBeenCalled();
+    expect(runStatementCardCreditRepair).not.toHaveBeenCalled();
+    expect(repairStaleSettlementHeadersInClientTx).not.toHaveBeenCalled();
+    expect(alignExpenseFamiliesInClientTx).not.toHaveBeenCalled();
+  });
+
+  it("the header repair runs with expect = 5 (AUTH-454 scope, Lead 443.260.5 (c)), outside the read-only scope", async () => {
+    const res = await app.inject({ method: "POST", url: H, payload: { operating_company_id: COMPANY } });
     expect(res.statusCode).toBe(200);
     expect(vi.mocked(repairStaleSettlementHeadersInClientTx).mock.calls[0]![1]).toMatchObject({ dryRun: false, expect: 5 });
+    expect(state.readOnlyScopes).toBe(0);
   });
 
-  it("OWNER RULING 443.288-A: the family align dry run needs no AUTH; a real run needs AUTH-457 OPEN", async () => {
-    const dry = await app.inject({ method: "POST", url: F, payload: { operating_company_id: COMPANY } });
+  it("OWNER RULING 443.288-A: the family align preview needs no AUTH (read-only); a real run needs AUTH-457 OPEN", async () => {
+    state.authOpen = false;
+    const dry = await app.inject({ method: "POST", url: `${F}/preview`, payload: { operating_company_id: COMPANY } });
     expect(dry.statusCode).toBe(200);
     expect(assertOwnerAuthorizationOpen).not.toHaveBeenCalled();
     expect(vi.mocked(alignExpenseFamiliesInClientTx).mock.calls[0]![1]).toMatchObject({ companyId: COMPANY, dryRun: true });
-    state.authOpen = false;
-    const real = await app.inject({ method: "POST", url: F, payload: { operating_company_id: COMPANY, dry_run: false } });
+    expect(state.txReadOnly).toEqual([true]); // its transaction was opened inside the read-only scope
+    const real = await app.inject({ method: "POST", url: F, payload: { operating_company_id: COMPANY } });
     expect(real.statusCode).toBe(409);
     expect(assertOwnerAuthorizationOpen).toHaveBeenCalledWith("AUTH-457");
     expect(alignExpenseFamiliesInClientTx).toHaveBeenCalledTimes(1);

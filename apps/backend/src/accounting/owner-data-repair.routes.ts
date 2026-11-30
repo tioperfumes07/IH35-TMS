@@ -3,9 +3,14 @@
  * app under the OWNER's session — never a seat holding a raw writer credential (Lead 443.237 (b), 1:50 PM "the owner has
  * no writer credential to run scripts. Make it an engine API route").
  *
- * Each route: Owner only · dry_run defaults to true and writes nothing · a real run refuses unless its AUTH-<NNN> on main
- * is OPEN and unexpired · idempotent (a rerun does nothing) · the full result JSON is returned. The work is THE same
- * service the ops script calls, so the fork rehearsal is the route's rehearsal.
+ * Each repair has TWO routes (LEAD 2026-11-30, owner "i follow your recommendations"; OWNER RULING 443.288-A "a dry run needs no AUTH"):
+ *   POST <path>/preview — Owner only · NO AUTH · the repair runs with dryRun hard-coded true (never read from the request) inside
+ *        inReadOnlyDatabaseScope: every transaction opens BEGIN READ ONLY, so PostgreSQL refuses any write — a preview cannot change
+ *        the books even if a repair service mishandled its dry-run flag. Returns exactly what the run would change.
+ *   POST <path>          — Owner only · ALWAYS requires its AUTH-<NNN> on main OPEN and unexpired · no dry_run field (a request
+ *        carrying dry_run is refused 400 → "use /preview"), so no user-controlled value decides whether the AUTH check runs
+ *        (CodeQL js/user-controlled-bypass, CI-F03b). Idempotent (a rerun does nothing) · audited · full result JSON returned.
+ * The work is THE same service the ops script calls, so the fork rehearsal is the route's rehearsal.
  *   POST /api/v1/fuel/statement-discounts/card-credit-repair            AUTH-453 (B: batches of 25, $0.00 / TB 0 per tx;
  *        max_batches per call, default 4 — the API sits behind Cloudflare's 100 s origin timeout, so the owner repeats the
  *        call until live_statement_discount_jes_left = 0; every batch commits on its own, so even a cut-off call is safe)
@@ -22,7 +27,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { appendCrudAudit } from "../audit/crud-audit.js";
-import { withLuciaBypass } from "../auth/db.js";
+import { inReadOnlyDatabaseScope, withLuciaBypass } from "../auth/db.js";
 import { requireAuth } from "../auth/session-middleware.js";
 import { assertCompanyMembership } from "../_helpers/company-membership-guard.js";
 import { assertOwnerAuthorizationOpen, OwnerAuthorizationError } from "../lib/owner-authorization-runtime.js";
@@ -33,11 +38,9 @@ import { repairStuckSettlementClose, StuckCloseRepairRefused } from "./settlemen
 import { repairStrandedExpenseJes, StrandedJeRepairRefused } from "./expense-stranded-je-repair.service.js";
 import { restampSettlementHeaderBacklinks, BacklinkRestampRefused } from "../driver-finance/settlement-header-backlink-restamp.service.js";
 
-const body = z.object({
-  operating_company_id: z.string().uuid(),
-  dry_run: z.boolean().default(true),
-});
-const cardCreditBody = body.extend({ max_batches: z.number().int().min(1).max(10).default(4) });
+/** No dry_run: .strict() refuses it, so an old "dry run" call can never become a real run on the run route. */
+const body = z.object({ operating_company_id: z.string().uuid() }).strict();
+const cardCreditBody = z.object({ operating_company_id: z.string().uuid(), max_batches: z.number().int().min(1).max(10).default(4) }).strict();
 
 function ownerOnly(req: FastifyRequest, reply: FastifyReply) {
   if (!requireAuth(req, reply)) return null;
@@ -57,147 +60,105 @@ function refused(reply: FastifyReply, e: unknown) {
   throw e;
 }
 
-export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
-  app.post("/api/v1/fuel/statement-discounts/card-credit-repair", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
-    const user = ownerOnly(req, reply);
-    if (!user) return reply;
-    const parsed = cardCreditBody.safeParse(req.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
-    const b = parsed.data;
-    await assertCompanyMembership(user.uuid, b.operating_company_id);
-    try {
-      assertOwnerAuthorizationOpen("AUTH-453");
-      const runInTx: RunInTx = (fn) => withLuciaBypass(async (client) => {
-        await client.query("SET LOCAL lock_timeout = '5s'");
-        await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [b.operating_company_id]);
-        return fn(client as never);
-      }, { actorUserId: user.uuid });
-      const result = await runStatementCardCreditRepair(runInTx, { companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run, maxBatches: b.max_batches });
-      if (!b.dry_run) {
-        await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "accounting.statement_card_credit_repair.run", {
-          owner_auth_id: "AUTH-453", operating_company_id: b.operating_company_id, batches: result.batches.length,
-          documents: result.documents_this_run, cents: result.cents_this_run, left: result.live_statement_discount_jes_left, tb: result.tb,
-        }, "info", "443.260.5"), { actorUserId: user.uuid });
+/** A transaction scoped to the company (the repairs that take a client). */
+function companyTx<T>(companyId: string, actor: string, fn: (client: never) => Promise<T>) {
+  return withLuciaBypass(async (client) => {
+    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [companyId]);
+    return fn(client as never);
+  }, { actorUserId: actor });
+}
+
+type Body = { operating_company_id: string; max_batches?: number };
+type Repair = {
+  path: string; auth: string; ref: string; action: string; schema: z.ZodType<Body>;
+  /** THE repair service; dryRun is passed by the route — true on /preview (hard-coded), false on the run route. */
+  work: (b: Body, actor: string, dryRun: boolean) => Promise<Record<string, unknown>>;
+  /** What the audit row of a real run records — null when the repair writes its own audit row inside its transaction (or none). */
+  auditOf: ((result: Record<string, unknown>, b: Body) => Record<string, unknown>) | null;
+};
+
+const REPAIRS: Repair[] = [
+  { path: "/api/v1/fuel/statement-discounts/card-credit-repair", auth: "AUTH-453", ref: "443.260.5", action: "accounting.statement_card_credit_repair.run", schema: cardCreditBody,
+    work: (b, actor, dryRun) => {
+      const runInTx: RunInTx = (fn) => companyTx(b.operating_company_id, actor, fn as never);
+      return runStatementCardCreditRepair(runInTx, { companyId: b.operating_company_id, actorUserId: actor, dryRun, maxBatches: b.max_batches ?? 4 }) as never;
+    },
+    auditOf: (r) => ({ batches: (r.batches as unknown[]).length, documents: r.documents_this_run, cents: r.cents_this_run, left: r.live_statement_discount_jes_left, tb: r.tb }) },
+  { path: "/api/v1/driver-finance/settlements/header-boundaries-repair", auth: "AUTH-454", ref: "443.260.5", action: "driver_finance.settlement_header_repair.run", schema: body,
+    work: (b, actor, dryRun) => companyTx(b.operating_company_id, actor, (c) => repairStaleSettlementHeadersInClientTx(c, { companyId: b.operating_company_id, actorUserId: actor, dryRun, expect: 5 })) as never,
+    auditOf: null },
+  { path: "/api/v1/accounting/expense-families/align-repair", auth: "AUTH-457", ref: "443.288-A", action: "accounting.expense_family_align_repair.run", schema: body,
+    // The audit row is written INSIDE the repair's transaction (all-or-nothing with the move), as before.
+    work: (b, actor, dryRun) => companyTx(b.operating_company_id, actor, async (c) => {
+      const result = await alignExpenseFamiliesInClientTx(c, { companyId: b.operating_company_id, actorUserId: actor, dryRun });
+      if (!dryRun) {
+        await appendCrudAudit(c, actor, "accounting.expense_family_align_repair.run", {
+          owner_auth_id: "AUTH-457", operating_company_id: b.operating_company_id, children_moved: result.children_moved,
+          cents: result.cents_moved, left: result.misplaced_left, tb: result.tb_after,
+        }, "info", "443.288-A");
       }
       return result;
-    } catch (e) {
-      // The repair ran in its own transaction (rolled back on throw); log it, then answer 409 by name or rethrow.
-      req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
-      return refused(reply, e);
-    }
-  });
+    }) as never,
+    auditOf: null },
+  { path: "/api/v1/driver-finance/settlements/stuck-close-repair", auth: "AUTH-476", ref: "CC-1-E1-2026-11-12", action: "driver_finance.settlement_stuck_close_repair.run", schema: body,
+    work: (b, actor, dryRun) => repairStuckSettlementClose({ companyId: b.operating_company_id, actorUserId: actor, dryRun }) as never,
+    auditOf: (r) => ({ found: r.found, retried: r.retried, posted: r.posted, still_open: r.still_open }) },
+  { path: "/api/v1/accounting/expenses/stranded-je-repair", auth: "AUTH-477", ref: "CC-1-E2-2026-11-12", action: "accounting.expense_stranded_je_repair.run", schema: body,
+    work: (b, actor, dryRun) => repairStrandedExpenseJes({ companyId: b.operating_company_id, actorUserId: actor, dryRun }) as never,
+    auditOf: (r) => ({ found_stranded: r.found_stranded, reversed: r.reversed, still_stranded: r.still_stranded }) },
+  { path: "/api/v1/driver-finance/settlements/header-backlink-restamp", auth: "AUTH-478", ref: "CC-1-SETL-HEADER-05-RESTAMP-2026-11-12", action: "driver_finance.settlement_header_backlink_restamp.run", schema: body,
+    work: (b, actor, dryRun) => restampSettlementHeaderBacklinks({ companyId: b.operating_company_id, actorUserId: actor, dryRun }) as never,
+    auditOf: (r) => ({ found: r.found, restamped: r.restamped }) },
+];
 
-  app.post("/api/v1/driver-finance/settlements/header-boundaries-repair", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
-    const user = ownerOnly(req, reply);
-    if (!user) return reply;
-    const parsed = body.safeParse(req.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
-    const b = parsed.data;
-    await assertCompanyMembership(user.uuid, b.operating_company_id);
-    try {
-      assertOwnerAuthorizationOpen("AUTH-454");
-      return await withLuciaBypass(async (client) => {
-        await client.query("SET LOCAL lock_timeout = '5s'");
-        await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [b.operating_company_id]);
-        return repairStaleSettlementHeadersInClientTx(client as never, { companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run, expect: 5 });
-      }, { actorUserId: user.uuid });
-    } catch (e) {
-      // The repair ran in its own transaction (rolled back on throw); log it, then answer 409 by name or rethrow.
-      req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
-      return refused(reply, e);
-    }
-  });
-  app.post("/api/v1/accounting/expense-families/align-repair", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
-    const user = ownerOnly(req, reply);
-    if (!user) return reply;
-    const parsed = body.safeParse(req.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
-    const b = parsed.data;
-    await assertCompanyMembership(user.uuid, b.operating_company_id);
-    try {
-      assertOwnerAuthorizationOpen("AUTH-457");
-      return await withLuciaBypass(async (client) => {
-        await client.query("SET LOCAL lock_timeout = '5s'");
-        await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [b.operating_company_id]);
-        const result = await alignExpenseFamiliesInClientTx(client as never, { companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
-        if (!b.dry_run) {
-          await appendCrudAudit(client as never, user.uuid, "accounting.expense_family_align_repair.run", {
-            owner_auth_id: "AUTH-457", operating_company_id: b.operating_company_id, children_moved: result.children_moved,
-            cents: result.cents_moved, left: result.misplaced_left, tb: result.tb_after,
-          }, "info", "443.288-A");
+const RL = { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } } as const;
+const RL_PREVIEW = { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } } as const;
+
+export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
+  for (const r of REPAIRS) {
+    // PREVIEW — no AUTH (OWNER RULING 443.288-A). dryRun is the literal `true`; the database refuses every write in this scope.
+    app.post(`${r.path}/preview`, RL_PREVIEW, async (req, reply) => {
+      const user = ownerOnly(req, reply);
+      if (!user) return reply;
+      const parsed = r.schema.safeParse(req.body ?? {});
+      if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
+      await assertCompanyMembership(user.uuid, parsed.data.operating_company_id);
+      try {
+        return await inReadOnlyDatabaseScope(() => r.work(parsed.data, user.uuid, true));
+      } catch (e) {
+        req.log.warn({ err: e, route: req.url }, "owner data repair preview refused or failed");
+        return refused(reply, e);
+      }
+    });
+    // RUN — ALWAYS requires the AUTH; nothing in the request can skip it.
+    app.post(r.path, RL, async (req, reply) => {
+      const user = ownerOnly(req, reply);
+      if (!user) return reply;
+      const parsed = r.schema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        const asksDryRun = req.body && typeof req.body === "object" && "dry_run" in (req.body as object);
+        return reply.code(400).send(asksDryRun
+          ? { error: "use_preview", detail: `a dry run is POST ${r.path}/preview (no AUTH needed); this route always runs for real and needs ${r.auth}` }
+          : { error: "validation_error", details: parsed.error.flatten() });
+      }
+      const b = parsed.data;
+      await assertCompanyMembership(user.uuid, b.operating_company_id);
+      try {
+        assertOwnerAuthorizationOpen(r.auth);
+        const result = await r.work(b, user.uuid, false);
+        const audit = r.auditOf;
+        if (audit) {
+          await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, r.action, {
+            owner_auth_id: r.auth, operating_company_id: b.operating_company_id, ...audit(result, b),
+          }, "info", r.ref), { actorUserId: user.uuid });
         }
         return result;
-      }, { actorUserId: user.uuid });
-    } catch (e) {
-      // The repair ran in its own transaction (rolled back on throw); log it, then answer 409 by name or rethrow.
-      req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
-      return refused(reply, e);
-    }
-  });
-  app.post("/api/v1/driver-finance/settlements/stuck-close-repair", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
-    const user = ownerOnly(req, reply);
-    if (!user) return reply;
-    const parsed = body.safeParse(req.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
-    const b = parsed.data;
-    await assertCompanyMembership(user.uuid, b.operating_company_id);
-    try {
-      assertOwnerAuthorizationOpen("AUTH-476");
-      const result = await repairStuckSettlementClose({ companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
-      if (!b.dry_run) {
-        await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "driver_finance.settlement_stuck_close_repair.run", {
-          owner_auth_id: "AUTH-476", operating_company_id: b.operating_company_id,
-          found: result.found, retried: result.retried, posted: result.posted, still_open: result.still_open,
-        }, "info", "CC-1-E1-2026-11-12"), { actorUserId: user.uuid });
+      } catch (e) {
+        // The repair ran in its own transaction (rolled back on throw); log it, then answer 409 by name or rethrow.
+        req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
+        return refused(reply, e);
       }
-      return result;
-    } catch (e) {
-      req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
-      return refused(reply, e);
-    }
-  });
-  app.post("/api/v1/accounting/expenses/stranded-je-repair", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
-    const user = ownerOnly(req, reply);
-    if (!user) return reply;
-    const parsed = body.safeParse(req.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
-    const b = parsed.data;
-    await assertCompanyMembership(user.uuid, b.operating_company_id);
-    try {
-      assertOwnerAuthorizationOpen("AUTH-477");
-      const result = await repairStrandedExpenseJes({ companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
-      if (!b.dry_run) {
-        await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "accounting.expense_stranded_je_repair.run", {
-          owner_auth_id: "AUTH-477", operating_company_id: b.operating_company_id,
-          found_stranded: result.found_stranded, reversed: result.reversed, still_stranded: result.still_stranded,
-        }, "info", "CC-1-E2-2026-11-12"), { actorUserId: user.uuid });
-      }
-      return result;
-    } catch (e) {
-      req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
-      return refused(reply, e);
-    }
-  });
-  app.post("/api/v1/driver-finance/settlements/header-backlink-restamp", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (req, reply) => {
-    const user = ownerOnly(req, reply);
-    if (!user) return reply;
-    const parsed = body.safeParse(req.body ?? {});
-    if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
-    const b = parsed.data;
-    await assertCompanyMembership(user.uuid, b.operating_company_id);
-    try {
-      assertOwnerAuthorizationOpen("AUTH-478");
-      const result = await restampSettlementHeaderBacklinks({ companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
-      if (!b.dry_run) {
-        await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "driver_finance.settlement_header_backlink_restamp.run", {
-          owner_auth_id: "AUTH-478", operating_company_id: b.operating_company_id,
-          found: result.found, restamped: result.restamped,
-        }, "info", "CC-1-SETL-HEADER-05-RESTAMP-2026-11-12"), { actorUserId: user.uuid });
-      }
-      return result;
-    } catch (e) {
-      req.log.warn({ err: e, route: req.url }, "owner data repair refused or failed");
-      return refused(reply, e);
-    }
-  });
+    });
+  }
 }
