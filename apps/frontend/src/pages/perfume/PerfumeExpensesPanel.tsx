@@ -24,7 +24,8 @@ import { createExpense, listExpenses, type ExpenseListRow } from "../../api/acco
 import { getAllAccounts } from "../../api/banking";
 import { getScentsxCompany } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
-import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { ctl, DASH, DocLink, usDate } from "./perfumeDocParts";
+import { PartyDateFilterBar, usePartyDateFilter } from "./perfumeListFilters";
 import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -40,7 +41,12 @@ export function PerfumeExpensesPanel() {
   const [postFilter, setPostFilter] = useState<"all" | "unposted">("all");
   const tableRef = useRef<HTMLDivElement>(null);
   const rows = list.data?.rows ?? [];
-  const visibleRows = postFilter === "unposted" ? rows.filter((r) => r.posting_status !== "posted") : rows;
+  // Owner 22:52 CT "combo box filters": payee (multi-select), date range, free-text search — on top of the posted / not-posted tiles.
+  const pf = usePartyDateFilter(rows, { id: (r) => r.vendor_uuid, name: (r) => r.vendor_name ?? tr("scentsx.ex.no_payee", "No payee"), date: (r) => String(r.transaction_date) });
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLowerCase();
+  const visibleRows = rows.filter((r) => (postFilter !== "unposted" || r.posting_status !== "posted") && pf.keep(r)
+    && (!needle || `${r.expense_number ?? ""} ${r.vendor_name ?? ""} ${r.memo ?? ""} ${r.category_account_name ?? ""} ${r.payment_account_name ?? ""}`.toLowerCase().includes(needle)));
   const scrollToTable = (filter: "all" | "unposted" = "all") => { setPostFilter(filter); setTimeout(() => tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   if (co.isError) return <ListErrorState title={tr("scentsx.ex.co_error", "Couldn't load ScentsX")} status={0} message={(co.error as Error)?.message} onRetry={() => void co.refetch()} />;
   return (
@@ -58,14 +64,22 @@ export function PerfumeExpensesPanel() {
         <>
           <div ref={tableRef} />
           <CappedListNotice shown={rows.length} limit={LIMIT} />
+          <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="scentsx-ex-filters">
+            <PartyDateFilterBar f={pf} label={tr("scentsx.ex.payee", "Payee")} allLabel={tr("scentsx.ex.all_payees", "All payees")} testId="scentsx-ex" />
+            <label className="text-left">{tr("scentsx.ex.search", "Search")}
+              <input className={`${ctl} block w-[220px]`} aria-label={tr("scentsx.ex.search_aria", "Search expenses")} placeholder={tr("scentsx.ex.search_ph", "No., payee, memo, account")} value={search} onChange={(e) => setSearch(e.target.value)} data-testid="scentsx-ex-search" />
+            </label>
+          </div>
           <ParityTable<ExpenseListRow> selectable
             rows={visibleRows} rowKey={(r) => r.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-expenses-v1" exportFilename="ScentsX expenses" exportExcel
-            emptyText="No expenses yet."
+            emptyText={pf.active || needle || postFilter === "unposted" ? tr("scentsx.ex.no_match", "No expense matches these filters.") : tr("scentsx.ex.empty", "No expenses yet.")}
             columns={[
               { key: "transaction_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(String(r.transaction_date).slice(0, 10)), exportValue: (r) => r.transaction_date },
-              { className: "text-left", cellClass: "text-left", key: "expense_number", sortable: true, label: "No.", render: (r) => r.expense_number ?? DASH, exportValue: (r) => r.expense_number ?? "" },
+              { className: "text-left", cellClass: "text-left", key: "expense_number", sortable: true, label: "No.", // Linkage: a posted expense opens its journal entry page (lines, accounts, source) in the perfume app.
+                render: (r) => (r.journal_entry_id ? <DocLink tab="journal" id={r.journal_entry_id} testId={`scentsx-ex-je-${r.id}`}>{r.expense_number ?? tr("scentsx.ex.entry", "Entry")}</DocLink> : (r.expense_number ?? DASH)), exportValue: (r) => r.expense_number ?? "" },
               { className: "text-left", cellClass: "text-left", key: "category_account_name", sortable: true, label: "For", render: (r) => r.category_account_name ?? DASH, exportValue: (r) => r.category_account_name ?? "" },
               { className: "text-left", cellClass: "text-left", key: "vendor_name", sortable: true, label: "Payee", render: (r) => r.vendor_name ?? DASH, exportValue: (r) => r.vendor_name ?? "" },
+              { className: "text-left", cellClass: "text-left", key: "payment_account_name", sortable: true, label: "Paid from", render: (r) => r.payment_account_name ?? DASH, exportValue: (r) => r.payment_account_name ?? "" },
               { className: "text-left", cellClass: "text-left", key: "memo", sortable: true, label: "Memo", render: (r) => r.memo ?? DASH, exportValue: (r) => r.memo ?? "" },
               { key: "total_amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => formatUsdCents(Number(r.total_amount_cents)), exportValue: (r) => Number(r.total_amount_cents) / 100 },
               { className: "text-left", cellClass: "text-left", key: "posting_status", sortable: true, label: "Books", render: (r) => (r.posting_status === "posted" ? "Posted" : "Not posted"), exportValue: (r) => r.posting_status },
