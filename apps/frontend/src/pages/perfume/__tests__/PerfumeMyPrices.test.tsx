@@ -60,12 +60,21 @@ describe("Perfume desk — my list price, costs, margins", () => {
   it("the screen's math is the server's math (same fixtures)", () => {
     for (const f of MY_PRICE_FIXTURES) expect(myPriceMath(...f.in)).toEqual(f.out);
   });
-  it.each(["buy", "trade", "wholesale", "comp"])("%s shows my list price, last cost, avg cost, margin and markup by default", async (tab) => {
+  it.each(["buy", "trade"])("%s shows all 7 my-price columns by default", async (tab) => {
     mount(tab);
     await screen.findByTestId("perfume-item-toggle");
     for (const h of [/^My list price/, /^My last cost/, /^My avg cost/, /^My margin % \(last cost\)/, /^My markup % \(last cost\)/, /^My margin % \(avg cost\)/, /^My markup % \(avg cost\)/]) {
       expect(screen.getAllByRole("columnheader", { name: h }).length).toBeGreaterThan(0);
     }
+  });
+  // L.71.2 follow-up: comp/wholesale show only "My list price" + "My margin % (last cost)" by default to fit 1440 px.
+  it.each(["wholesale", "comp"])("%s shows only my list price and margin pct by default (overflow fix)", async (tab) => {
+    mount(tab);
+    await screen.findByTestId("perfume-item-toggle");
+    expect(screen.getAllByRole("columnheader", { name: /^My list price/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("columnheader", { name: /^My margin % \(last cost\)/ }).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole("columnheader", { name: /^My last cost/ }).length).toBe(0);
+    expect(screen.queryAllByRole("columnheader", { name: /^My avg cost/ }).length).toBe(0);
   });
   it("typing my list price saves it and the margin recomputes on the row at once", async () => {
     mount("trade");

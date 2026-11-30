@@ -258,6 +258,8 @@ const BUY_SET = ["low_buy_price", "buy_margin_pct", "buy_markup_pct"];
 function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = null): boolean {
   // L.71.2: for "all", hide the avg-cost margins (secondary) and the BUY_SET (supplier detail lives on Purchase).
   if (view === "all" && (key === "offer_margin_avg_pct" || key === "offer_markup_avg_pct")) return false;
+  // L.71.2 follow-up: comp/wholesale show only "My list price" + "My margin % (last)" by default; the other 5 go in the gear.
+  if ((view === "comp" || view === "wholesale") && MY_PRICE_SET.includes(key)) return key === "my_offer_price" || key === "offer_margin_pct";
   // Owner 2026-11-23 12:32 CT: suppliers (PCA, MTZ …) are for Purchase and Trading — never on Wholesale or List analysis.
   if (view !== "analysis" && (MY_PRICE_SET.includes(key) || (view === "buy" && BUY_SET.includes(key)))) return true;
   // Owner 2026-11-27 15:40 CT: every tab shows the item's margin group and the % it is priced at; the price at that margin on
@@ -331,7 +333,7 @@ function useCompPicks(view: PerfumeGridView) {
   const save = (ids: string[]) => { try { window.localStorage.setItem(storeKey, JSON.stringify(ids)); } catch { /* storage blocked: this visit only */ } setStored({ key: storeKey, ids, explicit: true }); };
   // "All wholesalers" is pressed when explicitly chosen OR when auto-6 already shows every vendor (≤6 total).
   const allSelected = (stored.explicit && stored.ids.length === 0) || (!stored.explicit && allVendors.length <= 6);
-  return { wholesalers, suppliers, picked: valid, save, allSelected };
+  return { wholesalers, suppliers, picked: valid, save, allSelected, isExplicit: stored.explicit };
 }
 
 const FACETS: Array<{ key: PerfumeFacetKey; label: string; all: string }> = [
@@ -654,8 +656,11 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
     const rank = (k: string) => (k.startsWith("v:") ? 2 : k.startsWith("t:") || k.startsWith("a:") ? 3 : 1);
     return all.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.key) - rank(b.c.key) || a.i - b.i).map((x) => x.c);
   }, [query.data?.cols, view]);
-  // A wholesaler switched off on the picker: its column group is hidden too (Wholesale, Competition).
-  const compOff = (k: string) => { const m = /^[sc]:([^:]+):/.exec(k); return Boolean(m && comps.length && !comps.includes(m[1]!)); };
+  // A wholesaler switched off on the picker: its column group is hidden too (Wholesale, Competition, Analysis).
+  // L.71.2 follow-up: extend to "a:" prefix so analysis vendor columns (a:vendorId:xxx) are also filtered; fixed
+  // columns like a:c_brand use non-UUID keys absent from allVendorIdSet, so they are never hidden.
+  const allVendorIdSet = useMemo(() => new Set([...comp.wholesalers, ...comp.suppliers].map((v) => v.id)), [comp.wholesalers, comp.suppliers]);
+  const compOff = (k: string) => { const m = /^[sca]:([^:]+):/.exec(k); if (!m || !allVendorIdSet.has(m[1]!)) return false; return comps.length > 0 && !comps.includes(m[1]!); };
   // Vendor picker for Purchase (v:) and Trading (t:) views: show first 6 by default; "Vendors" dropdown adds more.
   const vendorRe = view === "buy" ? /^v:([^:]+):/ : view === "trade" ? /^t:([^:]+):/ : null;
   const vendorIds = useMemo(() => {
@@ -665,12 +670,28 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
     return seen;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cols, view]);
+  // L.71.2 follow-up: sort vendor IDs by match count in first page so the 6 most-matched vendors show by default.
+  const vendorMatchCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!vendorRe || vendorIds.length === 0) return counts;
+    const suffix = view === "trade" ? ":list" : ":price";
+    const prefix = view === "trade" ? "t:" : "v:";
+    for (const row of (query.data?.rows ?? [])) {
+      for (const id of vendorIds) {
+        const val = (row as Record<string, unknown>)[prefix + id + suffix];
+        if (val != null) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.data?.rows, vendorIds, view]);
+  const sortedVendorIds = useMemo(() => [...vendorIds].sort((a, b) => (vendorMatchCounts.get(b) ?? 0) - (vendorMatchCounts.get(a) ?? 0)), [vendorIds, vendorMatchCounts]);
   const vendorPickKey = `perfume-vendor-pick-${view}-v1`;
   type VendorPick = { ids: string[]; explicit: boolean };
   const readVendorPick = (): VendorPick => { try { const raw = window.localStorage.getItem(vendorPickKey); if (raw === null) return { ids: [], explicit: false }; const v = JSON.parse(raw); return { ids: Array.isArray(v) ? v.map(String) : [], explicit: true }; } catch { return { ids: [], explicit: false }; } };
   const [vendorPick, setVendorPick] = useState<VendorPick & { key: string }>(() => ({ key: vendorPickKey, ...readVendorPick() }));
   if (vendorPick.key !== vendorPickKey) setVendorPick({ key: vendorPickKey, ...readVendorPick() });
-  const defaultVendors = vendorIds.slice(0, 6);
+  const defaultVendors = sortedVendorIds.slice(0, 6);
   const effectiveVendors = vendorPick.explicit ? vendorPick.ids.filter((id) => vendorIds.includes(id)) : defaultVendors;
   const saveVendorPick = (ids: string[]) => { try { window.localStorage.setItem(vendorPickKey, JSON.stringify(ids)); } catch { /* storage blocked */ } setVendorPick({ key: vendorPickKey, ids, explicit: true }); };
   const vendorOff = (k: string) => {
@@ -706,7 +727,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   // price", "Cushion" … with no vendor name), so Mine / Brand / Size / Type / My last cost could not be found. The desk now
   // owns which columns show: every tab's columns grouped by section (Item, Mine, each vendor, each competitor …), a
   // switch per section and per column, kept per tab in this browser; the tab's own defaults until the owner changes one.
-  const visKey = `perfume-cols-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}-v2`;
+  const visKey = `perfume-cols-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}-v3`;
   const isItemGroup = (g: string) => g.trim().toUpperCase() === "ITEM";
   const defaultOn = (key: string) => (matchDesk ? MATCH_DESK.test(key) : defaultVisible(view, key, mine) && !(view === "analysis" && hideEmpty && ANALYSIS_EMPTY.has(key)));
   type VisState = { choices: Record<string, boolean>; itemOff: boolean; descOff: boolean };
@@ -1003,7 +1024,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
         batchActions={(sel) => <ConfirmPricesButton itemIds={sel.map((r) => String(r.id))} targetPct={target ?? null} earnPct={earn ?? null} />}
         loading={query.isLoading}
         wrapHeaders
-        storageKey={`perfume-desk-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}${view === "analysis" ? (hideEmpty ? "-h" : "-a") : ""}-v8`}
+        storageKey={`perfume-desk-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}${view === "analysis" ? (hideEmpty ? "-h" : "-a") : ""}-v9`}
         columnGroups={columnGroups}
         sortKey={sort.key}
         sortDirection={sort.dir}
@@ -1014,6 +1035,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
         hidePager
         suppressToolbarSearch
         stickyHeader
+        stickyLeftCount={view === "trade" || view === "buy" ? 2 : 0}
         scrollMaxHeight="calc(100vh - 230px)"
         gearExtra={columnPanel}
         enableColumnReorder
