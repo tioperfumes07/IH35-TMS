@@ -15,9 +15,13 @@ import {
   addPerfumeCatalogValue, archivePerfumeCatalogValue, bulkSetPerfumeCompanyType, getPerfumeUntypedCount, reorderPerfumeCatalogValues,
   setPerfumeCatalogTaxExempt, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
   getPerfumePersonTitles, renamePerfumePersonTitle, mergePerfumePersonTitle, archivePerfumePersonTitle,
-  getPerfumeCatalogDuplicates,
-  type CatalogDuplicateGroup, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle,
+  getPerfumeCatalogDuplicates, listPerfumePriceLevels, savePerfumePriceLevel,
+  type CatalogDuplicateGroup, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle, type PerfumePriceLevel,
 } from "../../api/perfume";
+import {
+  listPerfumePaymentMethods, addPerfumePaymentMethod, updatePerfumePaymentMethod, archivePerfumePaymentMethod,
+  type PaymentMethodCatalogRow,
+} from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { downloadXlsx } from "../../components/parity/useParityServerView";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
@@ -34,6 +38,8 @@ const NOTES: Partial<Record<PerfumeCatalogKind, string>> = {
   item_category: "Item categories — what the item creator, the item editor and the bulk bar offer. The number is how many items carry it; a rename moves those items.",
   concentration: "Concentration — EDT, EDP, Parfum, Extrait, EDC, Mist … offered on the item creator, editor and bulk bar. The number is how many items carry it. Add or archive; a value is not renamed (it is part of the item's name).",
   size: "Sizes in ml — every size on an item is here (a new size on an item joins the list). The number is how many items are that size. Add or archive; a size is not renamed.",
+  brand: "Every brand in the item file. The number is how many items carry it. Add or rename; a rename moves all items that carry that brand. Click a brand to see all its items.",
+  packaging_unit: "Units / packaging — how an item is sold (each, box, case, display, set …). Set on the item file; shown on PO lines and order lines. Add or archive.",
 };
 
 /** Owner 2026-11-27 16:54 CT: "you need to have header for each type and not confuse … separate all the types and categories … not mix".
@@ -53,6 +59,8 @@ const GROUPS: Array<{ key: string; title: string; note: string; kinds: string[] 
   { key: "customers", title: "Customers", note: "The kind of customer (on companies with role customer or both).", kinds: ["customer_type"] },
   { key: "vendors", title: "Vendors", note: "The kind of vendor (on companies with role vendor or both).", kinds: ["vendor_type"] },
   { key: "items", title: "Items", note: "Product type is the kind only (Regular, Tester, Set, Mini …); the gender is its own list.", kinds: ["product_type", "gender", "item_category", "olfactory_family", "origin_country"] },
+  { key: "items_ext", title: "Items — brands, concentration, size & packaging", note: "Brand is on every item and drives the brand → items drill-through. Concentration and size are part of the item name. Units/packaging is how an item is sold (each, box, case…).", kinds: ["brand", "concentration", "size", "packaging_unit"] },
+  { key: "shipping", title: "Shipping methods", note: "Offered on quotes, sales orders, and purchase orders.", kinds: ["shipping_method"] },
 ];
 
 const DEPARTMENTS = ["Executive", "Sales", "Purchasing", "Accounting & Finance", "Operations & Logistics", "Marketing", "Administration & Legal", "General"] as const;
@@ -88,6 +96,8 @@ export function PerfumeCatalogsPanel() {
         </section>
       );
     })}
+    <PriceLevelsCatalogSection />
+    <PaymentMethodsCatalogSection />
     <PersonTitlesSection titles={people.data?.titles ?? []} divisions={people.data?.divisions ?? []} loading={people.isLoading} onChanged={refetchAll} />
     </div>
   );
@@ -398,6 +408,116 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
         <Button type="button" className="h-[30px] px-3 text-xs" disabled={!add.trim()}
           onClick={() => void run(async () => { const r = await addPerfumeCatalogValue({ kind: cat.kind, value: add.trim() }); setAdd(""); return r; }, `${add.trim()} added`)}>
           {tr("perfume.cat.add", "Add")}</Button>
+      </div>
+    </section>
+  );
+}
+
+function PriceLevelsCatalogSection() {
+  const { pushToast } = useToast();
+  const levels = useQuery({ queryKey: ["perfume", "price-levels"], queryFn: listPerfumePriceLevels });
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<{ id: string | null; name: string; pct: string; method: "markup" | "margin" }>({ id: null, name: "", pct: "", method: "markup" });
+  const [open, setOpen] = useState(false);
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try { await fn(); void qc.invalidateQueries({ queryKey: ["perfume", "price-levels"] }); pushToast(ok, "success"); setOpen(false); }
+    catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); }
+  };
+  const METHOD_LABELS = { markup: "Markup %", margin: "Margin %" };
+  const rows = levels.data?.levels ?? [];
+  return (
+    <section className="space-y-2" aria-label="Price levels" data-testid="perfume-catalog-price-levels">
+      <div className="text-page-title">Price levels</div>
+      <div className="text-xs text-[#64748B]">The 4 pricing tiers (Laredo, Distributors, Retailers, Wholesalers). Customer profiles pick one; quotes and orders use it to price items.</div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <section className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label="Price levels catalog" data-testid="perfume-catalog-price-levels-box">
+          <div className="flex items-baseline justify-between">
+            <div className="text-card-title">Price levels</div>
+            <Button type="button" className="h-[26px] px-2 text-xs" onClick={() => { setEditing({ id: null, name: "", pct: "", method: "markup" }); setOpen(true); }} data-testid="perfume-price-level-add">+ Add</Button>
+          </div>
+          {levels.isLoading ? <div className="text-xs text-gray-400">Loading…</div> : null}
+          <ul className="divide-y divide-[#EEF2F6]">
+            {rows.map((l: PerfumePriceLevel) => (
+              <li key={l.id} className="flex items-center gap-2 py-1 text-xs">
+                <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]" data-testid={`perfume-price-level-row-${l.id}`}>{l.name}</span>
+                <span className="tabular-nums text-[#64748B]">{l.pct != null ? `${l.pct}% ${METHOD_LABELS[l.method]}` : "—"}</span>
+                <span className="tabular-nums text-[#64748B]">{l.customers} customer{l.customers !== 1 ? "s" : ""}</span>
+                <button type="button" className="text-xs text-[#14314F] underline" onClick={() => { setEditing({ id: l.id, name: l.name, pct: l.pct != null ? String(l.pct) : "", method: l.method }); setOpen(true); }} data-testid={`perfume-price-level-edit-${l.id}`}>Edit</button>
+              </li>
+            ))}
+          </ul>
+          {open ? (
+            <Modal open onClose={() => setOpen(false)} title={editing.id ? "Edit price level" : "Add price level"} size="sm" data-testid="perfume-price-level-modal">
+              <div className="space-y-3 text-xs">
+                <label className="block">Name<input className={`${ctl} mt-1 block w-full`} value={editing.name} onChange={(e) => setEditing((x) => ({ ...x, name: e.target.value }))} data-testid="perfume-price-level-name" /></label>
+                <label className="block">Method
+                  <SelectCombobox className={`${ctl} mt-1 block`} value={editing.method} onChange={(e) => setEditing((x) => ({ ...x, method: e.target.value as "markup" | "margin" }))} data-testid="perfume-price-level-method">
+                    <option value="markup">Markup %</option>
+                    <option value="margin">Margin %</option>
+                  </SelectCombobox>
+                </label>
+                <label className="block">%<input className={`${ctl} mt-1 block w-24`} value={editing.pct} onChange={(e) => setEditing((x) => ({ ...x, pct: e.target.value }))} data-testid="perfume-price-level-pct" /></label>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOpen(false)}>Cancel</Button>
+                  <Button type="button" className="h-[34px] px-3 text-xs" disabled={!editing.name.trim()}
+                    onClick={() => void run(() => savePerfumePriceLevel(editing.id, { name: editing.name.trim(), method: editing.method, pct: editing.pct ? Number(editing.pct) : null }), editing.id ? "Price level saved" : "Price level added")}
+                    data-testid="perfume-price-level-save">Save</Button>
+                </div>
+              </div>
+            </Modal>
+          ) : null}
+        </section>
+      </div>
+    </section>
+  );
+}
+
+function PaymentMethodsCatalogSection() {
+  const { pushToast } = useToast();
+  const methods = useQuery({ queryKey: ["perfume", "payment-methods-catalog"], queryFn: listPerfumePaymentMethods });
+  const qc = useQueryClient();
+  const [adding, setAdding] = useState("");
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try { await fn(); void qc.invalidateQueries({ queryKey: ["perfume", "payment-methods-catalog"] }); pushToast(ok, "success"); }
+    catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); }
+  };
+  const rows = (methods.data?.methods ?? []).filter((m: PaymentMethodCatalogRow) => !m.voided_at);
+  return (
+    <section className="space-y-2" aria-label="Payment methods" data-testid="perfume-catalog-payment-methods">
+      <div className="text-page-title">Payment methods</div>
+      <div className="text-xs text-[#64748B]">How customers pay and how vendors are paid (Cash, Check, ACH, Wire, Card, Zelle …). Set a default on the company profile; it pre-fills on payments and bill payments.</div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <section className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-catalog-payment-methods-box">
+          <div className="text-card-title">Payment methods ({rows.length})</div>
+          {methods.isLoading ? <div className="text-xs text-gray-400">Loading…</div> : null}
+          <ul className="max-h-[280px] divide-y divide-[#EEF2F6] overflow-y-auto">
+            {rows.map((m: PaymentMethodCatalogRow) => (
+              <li key={m.id} className="flex items-center gap-2 py-1 text-xs">
+                {editing?.id === m.id ? (
+                  <>
+                    <input className={`${ctl} min-w-0 flex-1`} value={editing.name} onChange={(e) => setEditing({ id: m.id, name: e.target.value })} data-testid={`perfume-pm-edit-input-${m.id}`} />
+                    <Button type="button" className="h-[26px] px-2 text-xs" disabled={!editing.name.trim()} onClick={() => void run(async () => { await updatePerfumePaymentMethod(m.id, { name: editing.name.trim() }); setEditing(null); }, `${m.display_name} → ${editing.name.trim()}`)}>Save</Button>
+                    <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => setEditing(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]" data-testid={`perfume-pm-row-${m.id}`}>{m.display_name}</span>
+                    {!m.is_active ? <span className="text-[#64748B]">(inactive)</span> : null}
+                    <button type="button" className="text-xs text-[#14314F] underline" onClick={() => setEditing({ id: m.id, name: m.display_name })} data-testid={`perfume-pm-edit-${m.id}`}>Rename</button>
+                    <button type="button" className="text-xs text-[#64748B] underline" onClick={() => void run(() => archivePerfumePaymentMethod(m.id), `${m.display_name} archived`)} data-testid={`perfume-pm-archive-${m.id}`}>Archive</button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <input className={`${ctl} min-w-0 flex-1`} placeholder="Add a payment method" value={adding} onChange={(e) => setAdding(e.target.value)} data-testid="perfume-pm-add-input" />
+            <Button type="button" className="h-[30px] px-3 text-xs" disabled={!adding.trim()}
+              onClick={() => void run(async () => { await addPerfumePaymentMethod({ name: adding.trim() }); setAdding(""); }, `${adding.trim()} added`)}
+              data-testid="perfume-pm-add-btn">Add</Button>
+          </div>
+        </section>
       </div>
     </section>
   );

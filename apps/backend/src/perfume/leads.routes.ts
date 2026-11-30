@@ -13,6 +13,9 @@ import {
   addCatalogValue, applySchema, archiveCatalogValue, bulkSetCompanyType, countUntypedCompanies, reorderCatalogValues, setCatalogTaxExempt, catalogValueSchema, discardUpload, exportWorkbook, getUpload, healStaleApplies,
   LeadsError, listCatalogs, listUploads, renameCatalogValue, saveUpload, startApply, uploadSchema,
 } from "./leads.service.js";
+import {
+  addPaymentMethod, archivePaymentMethod, listPaymentMethodsCatalog, PaymentMethodError, reorderPaymentMethods, updatePaymentMethod,
+} from "./doc-catalogs.service.js";
 import { companyHistory, historyOf } from "./leads.events.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -92,6 +95,40 @@ export async function registerPerfumeLeadsRoutes(app: FastifyInstance) {
     const b = z.object({ items: z.array(z.object({ id: z.string().uuid(), sort: z.number().int().min(0).max(10000) })).min(1).max(500) }).safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error" });
     return withCurrentUser(uid, (c) => reorderCatalogValues(c, uid, b.data.items));
+  });
+
+  // L.68.2: payment methods catalog CRUD (catalogs.payment_methods, ScentsX-scoped).
+  app.get("/api/v1/perfume/payment-methods", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listPaymentMethodsCatalog(c));
+  });
+  app.post("/api/v1/perfume/payment-methods", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ name: z.string().trim().min(1).max(120), sort_order: z.number().int().min(0).max(9999).optional() }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.flatten() });
+    try { return await withCurrentUser(uid, (c) => addPaymentMethod(c, uid, b.data)); }
+    catch (e) { if (e instanceof PaymentMethodError) return reply.code(e.code === "exists" ? 409 : 400).send({ error: e.code, message: e.message }); throw e; }
+  });
+  app.patch("/api/v1/perfume/payment-methods/:id", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    const b = z.object({ name: z.string().trim().min(1).max(120).optional(), sort_order: z.number().int().min(0).max(9999).optional(), is_active: z.boolean().optional() }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => updatePaymentMethod(c, id.data.id, b.data)); }
+    catch (e) { if (e instanceof PaymentMethodError) return reply.code(404).send({ error: e.code, message: e.message }); throw e; }
+  });
+  app.post("/api/v1/perfume/payment-methods/:id/archive", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    if (!id.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => archivePaymentMethod(c, uid, id.data.id)); }
+    catch (e) { if (e instanceof PaymentMethodError) return reply.code(404).send({ error: e.code, message: e.message }); throw e; }
+  });
+  app.patch("/api/v1/perfume/payment-methods/reorder", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ items: z.array(z.object({ id: z.string().uuid(), sort_order: z.number().int().min(0).max(9999) })).min(1).max(200) }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => reorderPaymentMethods(c, b.data.items));
   });
 
   app.post("/api/v1/perfume/companies/bulk-set-type", RL_WRITE, async (req, reply) => {
