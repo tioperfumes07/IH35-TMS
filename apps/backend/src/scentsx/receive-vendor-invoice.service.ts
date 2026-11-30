@@ -42,7 +42,7 @@ export async function receiveVendorInvoice(c: pg.PoolClient, uid: string, x: Rec
         AND p.notes LIKE 'Received from vendor invoice ' || $2 || ' %'`, [x.vendor_id, x.vendor_invoice_number])).rows[0]!.n
     + (await c.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM accounting.bills b JOIN scentsx.vendor_links l ON l.vendor_id::text = b.vendor_id::text AND l.voided_at IS NULL
-      WHERE b.operating_company_id = $1::uuid AND l.perfume_vendor_id = $2::uuid AND b.bill_number = $3 AND b.voided_at IS NULL`,
+      WHERE b.operating_company_id = $1::uuid AND l.perfume_vendor_id = $2::uuid AND b.bill_number = $3 AND b.voided_at IS NULL AND b.revoked_at IS NULL`,
     [co, x.vendor_id, x.vendor_invoice_number])).rows[0]!.n;
   if (dup) throw new ScentsxLinkInvalid(`Invoice ${x.vendor_invoice_number} from this vendor is already received — open it instead of receiving it twice`);
 

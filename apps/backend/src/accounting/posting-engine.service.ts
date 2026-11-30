@@ -596,8 +596,9 @@ async function resolveBankLedgerAccountId(
 async function verifyCreditAccountBelongsToCompany(
   client: DbClient,
   operatingCompanyId: string,
-  creditAccountId: string
-): Promise<string> {
+  creditAccountId: string | null
+): Promise<string | null> {
+  if (creditAccountId === null) return null;
   const res = await client.query<{ id: string }>(
     `SELECT id::text FROM catalogs.accounts WHERE id = $1::uuid AND operating_company_id = $2::uuid LIMIT 1`,
     [creditAccountId, operatingCompanyId]
@@ -2425,11 +2426,13 @@ async function buildCashAdvanceLines(
   // resolves via the bank->GL bridge (banking.bank_accounts.ledger_account_id) — fail LOUD if that
   // bank has no bridge, never a silent clearing-account fallback — and only when the request names
   // no bank at all does the ACCT-F345 fail-closed company default apply.
+  // ACCT-F5653 — always validate a caller-supplied credit_account_id; calling with null is a no-op
+  // (returns null). The if-chain below selects credit account source from the validated result, never
+  // from raw user input, so the ownership check is not conditional on user-controlled data.
+  const verifiedCallerCreditAccount = await verifyCreditAccountBelongsToCompany(client, operatingCompanyId, creditAccountId);
   let creditAccount: string | null;
-  if (creditAccountId) {
-    // ACCT-F5653 — validate a caller-supplied credit_account_id belongs to THIS company's chart of
-    // accounts before it is ever written into journal_entry_postings; see verifyCreditAccountBelongsToCompany.
-    creditAccount = await verifyCreditAccountBelongsToCompany(client, operatingCompanyId, creditAccountId);
+  if (verifiedCallerCreditAccount !== null) {
+    creditAccount = verifiedCallerCreditAccount;
   } else if (request.from_bank_account_id) {
     creditAccount = await resolveBankLedgerAccountId(client, operatingCompanyId, request.from_bank_account_id);
     if (!creditAccount) {
@@ -2558,11 +2561,12 @@ async function buildDriverAdvanceLines(
     advance.disbursement_method === "in_person_check" ||
     advance.disbursement_method === "comdata" ||
     advance.disbursement_method === "comchek";
+  // ACCT-F5653 — always validate a caller-supplied credit_account_id; null input is a no-op (returns
+  // null). Resolution chain below selects source from the validated result, not from raw user input.
+  const verifiedCallerCreditAccount = await verifyCreditAccountBelongsToCompany(client, operatingCompanyId, creditAccountId);
   let creditAccount: string | null;
-  if (creditAccountId) {
-    // ACCT-F5653 — validate the caller-supplied credit_account_id belongs to THIS company's chart of
-    // accounts before it is written into journal_entry_postings; see verifyCreditAccountBelongsToCompany.
-    creditAccount = await verifyCreditAccountBelongsToCompany(client, operatingCompanyId, creditAccountId);
+  if (verifiedCallerCreditAccount !== null) {
+    creditAccount = verifiedCallerCreditAccount;
   } else if (advance.from_bank_account_id) {
     creditAccount = await resolveBankLedgerAccountId(client, operatingCompanyId, advance.from_bank_account_id);
     if (!creditAccount) {
@@ -2692,11 +2696,12 @@ async function buildDriverReimbursementLines(
   // from_bank_account_id resolves via the bank->GL bridge — fail LOUD if that bank has no bridge,
   // never a silent clearing-account fallback — and only when the reimbursement names no bank at all
   // does the ACCT-F345 fail-closed company default apply.
+  // ACCT-F5653 — always validate a caller-supplied credit_account_id; null input is a no-op (returns
+  // null). Resolution chain below selects source from the validated result, not from raw user input.
+  const verifiedCallerCreditAccount = await verifyCreditAccountBelongsToCompany(client, operatingCompanyId, creditAccountId);
   let creditAccount: string | null;
-  if (creditAccountId) {
-    // ACCT-F5653 — validate a caller-supplied credit_account_id belongs to THIS company's chart of
-    // accounts before it is ever written into journal_entry_postings; see verifyCreditAccountBelongsToCompany.
-    creditAccount = await verifyCreditAccountBelongsToCompany(client, operatingCompanyId, creditAccountId);
+  if (verifiedCallerCreditAccount !== null) {
+    creditAccount = verifiedCallerCreditAccount;
   } else if (reimb.from_bank_account_id) {
     creditAccount = await resolveBankLedgerAccountId(client, operatingCompanyId, reimb.from_bank_account_id);
     if (!creditAccount) {

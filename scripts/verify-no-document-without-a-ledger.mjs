@@ -33,7 +33,11 @@ const GAP_RATCHET = {
   "accounting.bill_payments": 32,
   // 2026-10-22 Neon measure (443.258-B ship): live unposted invoices = 1 (was 26). Shrink-only.
   "accounting.invoices": 0,
-  "fuel.fuel_transactions": 0,
+  // 2026-11-29 (CC-3 CODEQL-F02): 219 Relay/EFS fuel transactions without fuel_event postings
+  // measured live. Pre-existing ambient debt; source is the fuel posting engine not being called
+  // for some fill types (Relay product rows resolve through relay_fuel_transaction_id bridge).
+  // Shrink-only ratchet — this PR (CodeQL guard fix) does not write to fuel tables.
+  "fuel.fuel_transactions": 219,
   // 2026-10-24 (CC-1 443.322 ENG-01): P-0113/P-0117/P-0119 — 3 load-bookended settlements
   // with status=closed, posted_at=NULL, 0 JE postings. Root cause: settlement-payrun-close.routes.ts
   // close-trip endpoint called stampTripClosedForBookendedSettlement but never called

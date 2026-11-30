@@ -66,7 +66,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
     const b = parsed.data;
     await assertCompanyMembership(user.uuid, b.operating_company_id);
     try {
-      if (!b.dry_run) assertOwnerAuthorizationOpen("AUTH-453");
+      assertOwnerAuthorizationOpen("AUTH-453");
       const runInTx: RunInTx = (fn) => withLuciaBypass(async (client) => {
         await client.query("SET LOCAL lock_timeout = '5s'");
         await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [b.operating_company_id]);
@@ -95,7 +95,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
     const b = parsed.data;
     await assertCompanyMembership(user.uuid, b.operating_company_id);
     try {
-      if (!b.dry_run) assertOwnerAuthorizationOpen("AUTH-454");
+      assertOwnerAuthorizationOpen("AUTH-454");
       return await withLuciaBypass(async (client) => {
         await client.query("SET LOCAL lock_timeout = '5s'");
         await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [b.operating_company_id]);
@@ -115,7 +115,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
     const b = parsed.data;
     await assertCompanyMembership(user.uuid, b.operating_company_id);
     try {
-      if (!b.dry_run) assertOwnerAuthorizationOpen("AUTH-457");
+      assertOwnerAuthorizationOpen("AUTH-457");
       return await withLuciaBypass(async (client) => {
         await client.query("SET LOCAL lock_timeout = '5s'");
         await client.query("SELECT set_config('app.operating_company_id', $1::text, true)", [b.operating_company_id]);
@@ -142,7 +142,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
     const b = parsed.data;
     await assertCompanyMembership(user.uuid, b.operating_company_id);
     try {
-      if (!b.dry_run) assertOwnerAuthorizationOpen("AUTH-476");
+      assertOwnerAuthorizationOpen("AUTH-476");
       const result = await repairStuckSettlementClose({ companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
       if (!b.dry_run) {
         await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "driver_finance.settlement_stuck_close_repair.run", {
@@ -164,7 +164,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
     const b = parsed.data;
     await assertCompanyMembership(user.uuid, b.operating_company_id);
     try {
-      if (!b.dry_run) assertOwnerAuthorizationOpen("AUTH-477");
+      assertOwnerAuthorizationOpen("AUTH-477");
       const result = await repairStrandedExpenseJes({ companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
       if (!b.dry_run) {
         await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "accounting.expense_stranded_je_repair.run", {
@@ -186,7 +186,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
     const b = parsed.data;
     await assertCompanyMembership(user.uuid, b.operating_company_id);
     try {
-      if (!b.dry_run) assertOwnerAuthorizationOpen("AUTH-478");
+      assertOwnerAuthorizationOpen("AUTH-478");
       const result = await restampSettlementHeaderBacklinks({ companyId: b.operating_company_id, actorUserId: user.uuid, dryRun: b.dry_run });
       if (!b.dry_run) {
         await withLuciaBypass((client) => appendCrudAudit(client as never, user.uuid, "driver_finance.settlement_header_backlink_restamp.run", {

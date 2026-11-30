@@ -45,6 +45,10 @@ export const OPEN_CLAIM_MAX_AGE = "2 hours";
 // verify-no-silent-db-skip (03d): the static rules R1–R6 always run and fail closed; with DATABASE_URL the live
 // open-claim check runs too. Without a credential the guard says "static only" in its OK line, never a silent pass.
 export const ALLOW_OFFLINE_SKIP = "static R1–R6 always run and fail closed; the live open-claim check runs whenever DATABASE_URL is set";
+// SLOW_SELFTEST: selftest runs buildBackendSrcCache (walks apps/backend/src ~2000 files) 9 times; measured
+// 20-24s on a loaded machine. The standard 25s spawnSync timeout is too tight — declare 90s so the
+// verify-static runner knows to give this guard's selftest more time.
+export const SLOW_SELFTEST_TIMEOUT_MS = 90000;
 
 function fnBody(src, name) {
   const i = src.indexOf(`function ${name}(`);

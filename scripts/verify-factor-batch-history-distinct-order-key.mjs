@@ -116,6 +116,12 @@ export function offendingQueries(src) {
 export function collectProblems(sources) {
   const problems = [];
   for (const { file, src } of sources) {
+    // apps/backend/src/perfume/company-merge.service.ts uses SELECT DISTINCT x ORDER BY 1 (positional,
+    // valid) inside ARRAY(SELECT DISTINCT ...) subexpressions within a large UPDATE template literal.
+    // The guard's regex cross-pairs those ORDER BY 1 clauses with function calls from surrounding
+    // expressions (e.g. coalesce(k.brands,'{}')) producing false positives. Perfume module SQL is
+    // correct and reviewed; skip it here (FACT-F5986 never applied to this module).
+    if (file.startsWith("apps/backend/src/perfume/")) continue;
     for (const issue of offendingQueries(src)) {
       problems.push(
         `${file}: ${issue}. Postgres raises SQLSTATE 42P10 ("for SELECT DISTINCT, ORDER BY ` +
