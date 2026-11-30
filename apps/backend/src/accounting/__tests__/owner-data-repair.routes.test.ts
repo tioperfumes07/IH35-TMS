@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerAuthorizationRefusal } from "../../lib/owner-authorization-runtime.js";
 
-const state = vi.hoisted(() => ({ role: "Owner", authOpen: true, readOnlyScopes: 0, inReadOnly: false, txReadOnly: [] as boolean[] }));
+const state = vi.hoisted(() => ({ role: "Owner", authOpen: true, readOnlyScopes: 0, inReadOnly: false, txReadOnly: [] as boolean[], modes: [] as string[] }));
 vi.mock("../../auth/session-middleware.js", () => ({
   requireAuth: (req: { user?: unknown }) => {
     req.user = { uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: state.role };
@@ -14,8 +14,8 @@ vi.mock("../../audit/crud-audit.js", () => ({ appendCrudAudit: vi.fn().mockResol
 vi.mock("../../auth/db.js", () => ({
   // Records whether each transaction was opened inside the read-only scope (the real helper opens it BEGIN READ ONLY there).
   withLuciaBypass: vi.fn(async (fn: (c: unknown) => Promise<unknown>) => { state.txReadOnly.push(state.inReadOnly); return fn({ query: vi.fn().mockResolvedValue({ rows: [] }) }); }),
-  inReadOnlyDatabaseScope: vi.fn(async (fn: () => Promise<unknown>) => {
-    state.readOnlyScopes++; state.inReadOnly = true;
+  inPreviewDatabaseScope: vi.fn(async (mode: string, fn: () => Promise<unknown>) => {
+    state.readOnlyScopes++; state.inReadOnly = true; state.modes.push(mode);
     try { return await fn(); } finally { state.inReadOnly = false; }
   }),
 }));
@@ -55,7 +55,7 @@ const F = "/api/v1/accounting/expense-families/align-repair";
 const app = Fastify();
 beforeAll(async () => { await registerOwnerDataRepairRoutes(app); await app.ready(); });
 afterAll(async () => { await app.close(); });
-beforeEach(() => { state.role = "Owner"; state.authOpen = true; state.readOnlyScopes = 0; state.inReadOnly = false; state.txReadOnly = []; vi.clearAllMocks(); });
+beforeEach(() => { state.role = "Owner"; state.authOpen = true; state.readOnlyScopes = 0; state.inReadOnly = false; state.txReadOnly = []; state.modes = []; vi.clearAllMocks(); });
 
 describe("owner-only data repair routes (LEAD 443.260.5)", () => {
   it.each([B, H, F])("%s refuses every role but Owner and runs nothing — run and preview alike", async (url) => {
@@ -118,7 +118,8 @@ describe("owner-only data repair routes (LEAD 443.260.5)", () => {
     expect(dry.statusCode).toBe(200);
     expect(assertOwnerAuthorizationOpen).not.toHaveBeenCalled();
     expect(vi.mocked(alignExpenseFamiliesInClientTx).mock.calls[0]![1]).toMatchObject({ companyId: COMPANY, dryRun: true });
-    expect(state.txReadOnly).toEqual([true]); // its transaction was opened inside the read-only scope
+    expect(state.txReadOnly).toEqual([true]); // its transaction was opened inside the preview scope
+    expect(state.modes).toEqual(["rollback"]); // the align dry run simulates its moves, so its preview is rolled back, never committed
     const real = await app.inject({ method: "POST", url: F, payload: { operating_company_id: COMPANY } });
     expect(real.statusCode).toBe(409);
     expect(assertOwnerAuthorizationOpen).toHaveBeenCalledWith("AUTH-457");
