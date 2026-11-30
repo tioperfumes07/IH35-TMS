@@ -14,6 +14,7 @@ import { getPerfumeAssigned, getPerfumeContactsView, getPerfumeNoCompanyName, ge
 import { PerfumeContactsPanel } from "./PerfumeContactsPanel";
 import { PerfumeAssignedList } from "./PerfumeAssignedList";
 import { PerfumeContactsView } from "./PerfumeContactsView";
+import { tr } from "./perfumeI18n";
 
 export type LeadsSplitTab = "approval" | "assigntel" | "assignemail" | "leakedemails" | "research";
 
@@ -52,12 +53,12 @@ export function PerfumeLeadsSplit({ tab }: { tab: LeadsSplitTab }) {
   const btn = (k: string, label: string, n: number | undefined, active: boolean) => (
     <button key={k} type="button" role="tab" aria-selected={active} onClick={() => go(k)} data-testid={`perfume-split-${tab}-${k}`}
       className={`h-[34px] border-b-2 px-4 text-xs ${active ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent bg-[var(--surface-unselected)] text-[#475569] hover:bg-[var(--surface-hover)]"}`}>
-      {label} <span data-testid={`perfume-split-${tab}-${k}-count`}>{n == null ? "" : n.toLocaleString("en-US")}</span>
+      {tr(`perfume.leads.split.${tab}.${k}`, label)} <span data-testid={`perfume-split-${tab}-${k}-count`}>{n == null ? "" : n.toLocaleString("en-US")}</span>
     </button>
   );
   return (
     <div className="space-y-3" data-testid={`perfume-split-${tab}`}>
-      <div className="flex flex-wrap items-center gap-0 border-b border-[#D8E0E8]" role="tablist" aria-label="Pending or assigned">
+      <div className="flex flex-wrap items-center gap-0 border-b border-[#D8E0E8]" role="tablist" aria-label={tr("perfume.leads.split.aria", "Pending or assigned")}>
         {btn(pendingKey, pendingLabel, nPending, !done)}{btn(doneKey, doneLabel, nDone, done)}
       </div>
       {tab === "approval" ? (done
