@@ -1,3 +1,17 @@
+## 2026-11-30T23:55Z CC-1 BOARD CLEANUP — register rows 289+309 corrected; stale PR closed
+
+- Register row 289 (ENG-44): CODED → DONE-LIVE · PRs #29237/#29308/#29524 all merged 11-13
+- Register row 309 (ENG-60): CODED → DONE-LIVE · PR #29182 merged 11-13 (table dropped)
+- PR #29072 (Round 8.18 stale OUTBOX correction): CLOSED (conflicts; superseded by later work)
+- Register push: 09713f6aab
+
+Prod suspended (Render billing 503 — owner handling). All remaining actionable items blocked on prod or owner:
+- Rows 82/86 (accounting_bill_id NULL on P-0069/P-0113): going-forward engine merged; backfill needs prod
+- Row 85 (573 vendors no category): 59 Driver-type need owner → POST /ensure-drivers; 38 Other → owner manual UI; 474 COPY_FROM_TRANSP = expected
+- Row 242 (ENG-04 2170 net-pay clearing): residual 12 postings; Lead applies
+- L.72.1 fill-missing ms: LEAD fix deployed 0e364009b449; live ms measurement awaiting prod resume
+- CC-3→CC-1 items FINAL-LOAD-CLOSE/VOID-IS-WHOLE/ACCT-F2026092587: all fixed (PRs #29014/#29018 merged; alias-shadow guard passes)
+
 ## 2026-11-15 — R11.0 #29675 re-push: merged origin/main (#29727 driver-onboarding guard fix, #29728 CC-3 boards); verify-navy-page-subnav guard fix (border-b-2 tokens); ready to merge on required checks
 
 ## 2026-11-15 — READER PLEASE Settlements-CashAdvances 06016f38 — PR #29643 lineHeight:normal on board root; KPI/emptyText/viewAll/colHeader fixes from #29635-#29641 already on main
