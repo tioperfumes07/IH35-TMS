@@ -60,6 +60,10 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("contacts view + assign (
     const all = await listContactsView(db as never);
     expect(all.rows.find((r) => r.name === "ZZLeak Card")).toMatchObject({ kind: "phone_card", status: "pending", sources: ["Phone"] });
     expect(all.rows.some((r) => r.email === "zz-keep@zzleakco.com")).toBe(true);
+    // A–Z, case-insensitive, people and phone cards in one order (one shared collator, owner 20:05 CT "alphabetical order").
+    const key = (r: { name: string | null; email: string | null }) => r.name ?? r.email ?? "";
+    const names = all.rows.map(key);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })));
     const card = all.rows.find((r) => r.name === "ZZLeak Card")!.id;
     const res = await assignPeopleToCompany(db as never, TEST_OWNER_USER_ID, [soloP, moveP], target, [card]);
     expect(res).toMatchObject({ merged_records: 1, moved: 1, already_there: 0 });
