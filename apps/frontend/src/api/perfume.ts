@@ -770,6 +770,11 @@ export type PerfumeItemProfile = {
 };
 export type PerfumeCompanyActivity = { company: PerfumeProfileCompany; quotes: PerfumeQuoteRow[]; orders: PerfumeOrderRow[]; vendors: Array<{ id: string; name: string; kind: string }>;
   purchase_orders: PerfumePoRow[]; quoted_cents: number; ordered_cents: number; bought_cents: number };
+/** Owner L.67: what the desk remembered from one vendor — its codes or its spellings, each with the item it links to. */
+export type PerfumeVendorRemembered = { kind: "codes" | "words"; total: number;
+  rows: Array<{ id: string; value: string; method: string; confirmed_at: string | null; created_at: string; item_id: string; item: string; internal_code: string | null }> };
+export const getPerfumeVendorRemembered = (vendorId: string, kind: "codes" | "words", q: string) =>
+  apiRequest<PerfumeVendorRemembered>(`/api/v1/perfume/vendors/${vendorId}/remembered?kind=${kind}&limit=200${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`);
 export const getPerfumeVendorProfile = (vendorId: string) => apiRequest<PerfumeVendorProfile>(`/api/v1/perfume/vendors/${vendorId}/profile`);
 export const setPerfumeVendorCompany = (vendorId: string, companyId: string | null) =>
   apiRequest<{ ok: true }>(`/api/v1/perfume/vendors/${vendorId}/company`, { method: "PATCH", body: { company_id: companyId } });

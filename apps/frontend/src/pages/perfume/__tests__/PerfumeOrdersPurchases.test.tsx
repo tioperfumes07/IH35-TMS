@@ -31,7 +31,9 @@ let made = false;
 let linkedB = false;
 let linkRows = false;
 let nameRows = false;
+const reads: string[] = [];
 beforeEach(() => {
+  reads.length = 0;
   calls.length = 0; made = false; linkedB = false; linkRows = false; nameRows = false;
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (opts?.method) calls.push([path, opts.body]);
@@ -49,6 +51,12 @@ beforeEach(() => {
     if (path === "/api/v1/scentsx/purchase-orders/p1/bill") return { bill_id: "b1", display_id: "BILL-2026-00001", amount_cents: 7850, journal_entry_id: "j1", variance_cents: -600,
       variance_journal_entry_id: "j2", units: 6 };
     if (path === "/api/v1/perfume/vendors") return { vendors: [{ id: "vA", name: "Vendor A", short_name: "VA", kind: "buy", roles: [], contact: null }] };
+    if (path.startsWith("/api/v1/perfume/vendors/vA/remembered")) {
+      reads.push(path);
+      const codes = path.includes("kind=codes");
+      return { kind: codes ? "codes" : "words", total: 117, rows: [{ id: "al1", value: codes ? "VA-0091" : "ZZO NITE EDP 100ML", method: codes ? "sku" : "alias", confirmed_at: null,
+        created_at: "2026-11-26T15:00:00Z", item_id: "i1", item: "ZZO NIGHT EDP 3.4OZ M", internal_code: "T-00012" }] };
+    }
     if (path === "/api/v1/perfume/vendors/vA/profile") return { vendor: { id: "vA", name: "Vendor A", short_name: "VA", kind: "buy", roles: [], contact: null, company_id: "co9" },
       company: { id: "co9", name: "Vendor A LLC", role: "vendor", vendor_type: null, customer_type: null, phone: "+1 305 000 0000", website: "vendora.test", address: null, city: "Miami",
         state: "FL", country: "US", status: "active", people: 2, email: "sales@vendora.test" },
@@ -174,6 +182,16 @@ describe("profiles", () => {
     await waitFor(() => expect(within(p).getByTestId("perfume-vendor-company").textContent).toContain("Vendor A LLC"));
     expect(within(within(p).getByTestId("perfume-vendor-kpis")).getByText("117")).toBeTruthy();
     expect(within(p).getAllByText("PO-000001").length).toBeGreaterThan(0);
+    // L.67: "Their words remembered" opens the remembered rows of this vendor (its own request), each linked to its item.
+    fireEvent.click(within(within(p).getByTestId("perfume-vendor-kpis")).getByText("Their words remembered"));
+    const rem = await screen.findByTestId("perfume-vendor-remembered");
+    await waitFor(() => expect(within(rem).getByText("ZZO NITE EDP 100ML")).toBeTruthy());
+    expect(reads[reads.length - 1]).toBe("/api/v1/perfume/vendors/vA/remembered?kind=words&limit=200");
+    expect(within(rem).getByTestId("perfume-vendor-remembered-item-al1").textContent).toBe("ZZO NIGHT EDP 3.4OZ M");
+    expect(within(rem).getByTestId("perfume-vendor-remembered-count").textContent).toBe("1 of 117 — type to narrow");
+    fireEvent.click(within(rem).getByTestId("perfume-vendor-remembered-codes"));
+    await waitFor(() => expect(within(rem).getByText("VA-0091")).toBeTruthy());
+    expect(reads[reads.length - 1]).toBe("/api/v1/perfume/vendors/vA/remembered?kind=codes&limit=200");
   });
   it("lists not linked to a company: pick the right one, name the new one, Link all sends every decision", async () => {
     linkRows = true;

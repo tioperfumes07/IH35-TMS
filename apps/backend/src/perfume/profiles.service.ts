@@ -7,6 +7,7 @@
  * Read-only except linking a vendor to its company. Owner-only perfume schema.
  */
 import type pg from "pg";
+import { z } from "zod";
 import { listQuotes } from "./quotes.service.js";
 import { listOrders } from "./orders.service.js";
 import { listPurchaseOrders } from "./purchases.service.js";
@@ -44,6 +45,24 @@ export async function vendorProfile(c: pg.PoolClient, vendorId: string) {
     po_total_cents: live.reduce((t, p) => t + Number(p["total_cents"]), 0),
     po_open: purchase_orders.filter((p) => p["status"] === "open").length,
   };
+}
+
+/** Owner L.67 (fully wired): the vendor profile tiles "Their codes remembered" / "Their words remembered" open these rows —
+ *  each code or spelling of this vendor the desk remembered and the item it links to. Paged by search: a vendor holds up to 15,064. */
+export const rememberedQuerySchema = z.object({ kind: z.enum(["codes", "words"]), q: z.string().trim().max(120).optional(), limit: z.coerce.number().int().min(1).max(500).default(200) });
+export async function vendorRemembered(c: pg.PoolClient, vendorId: string, opts: z.infer<typeof rememberedQuerySchema>) {
+  const ok = (await c.query(`SELECT 1 FROM perfume.vendors WHERE id = $1 AND archived_at IS NULL`, [vendorId])).rowCount;
+  if (!ok) throw new ProfileNotFound();
+  const col = opts.kind === "codes" ? "a.sku" : "a.text_key";
+  const q = opts.q ? `%${opts.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%` : null;
+  const where = `a.vendor_id = $1 AND ${col} IS NOT NULL AND ($2::text IS NULL OR ${col} ILIKE $2 OR i.display_name ILIKE $2 OR i.internal_code ILIKE $2)`;
+  const total = (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.item_aliases a JOIN perfume.items i ON i.id = a.item_id WHERE ${where}`, [vendorId, q])).rows[0]!.n;
+  const rows = (await c.query(
+    `SELECT a.id, ${col} AS value, a.method, a.confirmed_at, a.created_at, i.id AS item_id, i.display_name AS item, i.internal_code
+       FROM perfume.item_aliases a JOIN perfume.items i ON i.id = a.item_id
+      WHERE ${where} ORDER BY ${col}, i.display_name LIMIT $3`, [vendorId, q, opts.limit])).rows;
+  return { kind: opts.kind, total, rows };
 }
 
 /** A name reduced for matching: letters and digits only, without what is in brackets, after a dash, or company endings

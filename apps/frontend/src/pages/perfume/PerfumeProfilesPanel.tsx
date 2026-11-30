@@ -20,8 +20,8 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  getPerfumeCompanyActivity, getPerfumeItemCostHistory, getPerfumeItemProfile, getPerfumeVendorProfile, listPerfumeContacts, listPerfumeMoves, listPerfumeVendors, perfumeItemLots, searchPerfumeItems, setPerfumeVendorCompany,
-  updatePerfumeItemFile, type PerfumeItemCostHistoryRow, type PerfumeItemProfile, type PerfumeItemVendorLine, type PerfumeLot, type PerfumeMove, type PerfumeOrderRow, type PerfumePoRow, type PerfumeQuoteRow, type PerfumeVendor, type PerfumeVendorProfile,
+  getPerfumeCompanyActivity, getPerfumeItemCostHistory, getPerfumeItemProfile, getPerfumeVendorProfile, getPerfumeVendorRemembered, listPerfumeContacts, listPerfumeMoves, listPerfumeVendors, perfumeItemLots, searchPerfumeItems, setPerfumeVendorCompany,
+  updatePerfumeItemFile, type PerfumeItemCostHistoryRow, type PerfumeItemProfile, type PerfumeItemVendorLine, type PerfumeLot, type PerfumeMove, type PerfumeOrderRow, type PerfumePoRow, type PerfumeQuoteRow, type PerfumeVendor, type PerfumeVendorProfile, type PerfumeVendorRemembered,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { Badge, ctl, DASH, DocLink, ItemFinder, money, useOpenDoc, usDate } from "./perfumeDocParts";
@@ -38,7 +38,7 @@ import { apiRequest } from "../../api/client";
 
 const KIND_TEXT: Record<string, string> = { buy: "Supplier", sell: "Competitor", both: "Supplier + competitor", offer: "My offer list", inventory: "My inventory" };
 const METHOD_TEXT: Record<string, string> = { upc: "Barcode", sku: "Their code", alias: "Their words (remembered)", key: "Same name", name: "Same bottle, other spelling",
-  new_item: "Made this item", confirmed: "Confirmed by me", loose_key: "Loose" };
+  new_item: "Made this item", confirmed: "Confirmed by me", loose_key: "Loose", import: "Learned from their list" };
 const QUOTE_TEXT: Record<string, string> = { draft: "Draft", sent: "Sent", accepted: "Accepted", rejected: "Rejected", expired: "Expired" };
 const ORDER_TEXT: Record<string, string> = { open: "Open", shipped: "Shipped", cancelled: "Cancelled" };
 
@@ -194,6 +194,8 @@ function VendorProfile({ id, onClose }: { id: string; onClose: () => void }) {
   const { pushToast } = useToast();
   const prof = useQuery({ queryKey: ["perfume", "vendor-profile", id], queryFn: () => getPerfumeVendorProfile(id) });
   const [find, setFind] = useState("");
+  const [remembered, setRemembered] = useState<"codes" | "words" | null>(null);
+  const openRemembered = (k: "codes" | "words") => { setRemembered(k); scrollToList("perfume-vendor-remembered"); };
   const found = useQuery({ queryKey: ["perfume", "contacts", "vendor-link", find], queryFn: () => listPerfumeContacts({ q: find, limit: 20 }), enabled: find.trim().length >= 2 });
   const p: PerfumeVendorProfile | undefined = prof.data;
   if (prof.isError) return <ListErrorState title={tr("perfume.profiles.vendorError", "Couldn't load the vendor")} status={0} message={(prof.error as Error)?.message} onRetry={() => void prof.refetch()} />;
@@ -252,11 +254,12 @@ function VendorProfile({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-6" data-testid="perfume-vendor-kpis">
         <KpiCard label={tr("perfume.profiles.kpi_items", "Items it carries")} number={p.items.toLocaleString("en-US")} onClick={() => scrollToList("perfume-vendor-lists")} />
         <KpiCard label={tr("perfume.profiles.kpi_waiting", "Lines waiting in Review")} number={p.waiting.toLocaleString("en-US")} to="/perfume?tab=review" />
-        <KpiCard label={tr("perfume.profiles.kpi_codes", "Their codes remembered")} number={p.codes.toLocaleString("en-US")} onClick={() => scrollToList("perfume-vendor-lists")} />
-        <KpiCard label={tr("perfume.profiles.kpi_words", "Their words remembered")} number={p.words.toLocaleString("en-US")} onClick={() => scrollToList("perfume-vendor-lists")} />
+        <KpiCard label={tr("perfume.profiles.kpi_codes", "Their codes remembered")} number={p.codes.toLocaleString("en-US")} onClick={() => openRemembered("codes")} />
+        <KpiCard label={tr("perfume.profiles.kpi_words", "Their words remembered")} number={p.words.toLocaleString("en-US")} onClick={() => openRemembered("words")} />
         <KpiCard label={tr("perfume.profiles.kpi_pos", "Open purchase orders")} number={p.po_open.toLocaleString("en-US")} to="/perfume?tab=purchases" />
         <KpiCard label={tr("perfume.profiles.kpi_spend", "Bought (POs not cancelled)")} number={money(p.po_total_cents)} to="/perfume?tab=purchases" />
       </div>
+      {remembered ? <VendorRemembered vendorId={p.vendor.id} kind={remembered} onKind={setRemembered} onClose={() => setRemembered(null)} /> : null}
       <div id="perfume-vendor-lists" />
       <ParityTable<PerfumeVendorProfile["lists"][number]> selectable cardTitle title={tr("perfume.profiles.lists", "Price lists")} rows={p.lists} rowKey={(l) => l.id} storageKey="perfume-vendor-lists-v1"
         exportFilename="TIO vendor lists" exportExcel emptyText="No lists from this vendor."
@@ -270,6 +273,43 @@ function VendorProfile({ id, onClose }: { id: string; onClose: () => void }) {
         ]} />
       <PosTable rows={p.purchase_orders} storageKey="perfume-vendor-pos-v1" />
     </section>
+  );
+}
+
+/** Owner L.67 (fully wired): "Their codes remembered" / "Their words remembered" open these rows — each code or spelling of this vendor
+ *  the desk remembered, the item it links to (opens the item profile) and how it was learned. Search reaches all of them; 200 shown at a time. */
+function VendorRemembered({ vendorId, kind, onKind, onClose }: { vendorId: string; kind: "codes" | "words"; onKind: (k: "codes" | "words") => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [deb, setDeb] = useState("");
+  useEffect(() => { const t = setTimeout(() => setDeb(q), 250); return () => clearTimeout(t); }, [q]);
+  const r = useQuery({ queryKey: ["perfume", "vendor-remembered", vendorId, kind, deb], queryFn: () => getPerfumeVendorRemembered(vendorId, kind, deb) });
+  const title = kind === "codes" ? tr("perfume.profiles.rem_codes", "Their codes remembered") : tr("perfume.profiles.rem_words", "Their words remembered");
+  const d = r.data;
+  return (
+    <div id="perfume-vendor-remembered" className="space-y-2" data-testid="perfume-vendor-remembered">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="text-section-header">{title}</div>
+        <Button type="button" variant={kind === "codes" ? "primary" : "secondary"} className="h-[28px] px-2 text-xs" onClick={() => onKind("codes")} data-testid="perfume-vendor-remembered-codes">{tr("perfume.profiles.rem_codes_btn", "Codes")}</Button>
+        <Button type="button" variant={kind === "words" ? "primary" : "secondary"} className="h-[28px] px-2 text-xs" onClick={() => onKind("words")} data-testid="perfume-vendor-remembered-words">{tr("perfume.profiles.rem_words_btn", "Words")}</Button>
+        <input type="search" className={`${ctl} w-[280px]`} aria-label={tr("perfume.profiles.rem_find", "Find in what was remembered")} placeholder={tr("perfume.profiles.rem_find_ph", "Find a code, spelling or item")}
+          value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-vendor-remembered-find" />
+        <span className="text-xs text-[#64748B]" data-testid="perfume-vendor-remembered-count">
+          {d ? (d.total > d.rows.length ? `${d.rows.length.toLocaleString("en-US")} of ${d.total.toLocaleString("en-US")} — type to narrow` : `${d.total.toLocaleString("en-US")}`) : ""}
+        </span>
+        <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={onClose}>{tr("perfume.profiles.close", "Close")}</Button>
+      </div>
+      {r.isError ? <ListErrorState title={tr("perfume.profiles.rem_error", "Couldn't load what was remembered")} status={0} message={(r.error as Error)?.message} onRetry={() => void r.refetch()} /> : (
+        <ParityTable<PerfumeVendorRemembered["rows"][number]> selectable cardTitle title={title} rows={d?.rows ?? []} rowKey={(a) => a.id} storageKey="perfume-vendor-remembered-v1"
+          exportFilename="TIO vendor remembered" exportExcel emptyText={r.isLoading ? "Loading…" : "Nothing remembered."}
+          columns={[
+            { key: "value", sortable: true, label: kind === "codes" ? "Their code" : "Their words", render: (a) => a.value },
+            { key: "item", sortable: true, label: "Links to item", render: (a) => <DocLink tab="items" id={a.item_id} testId={`perfume-vendor-remembered-item-${a.id}`}>{a.item}</DocLink>, exportValue: (a) => a.item },
+            { key: "internal_code", sortable: true, label: "My code", render: (a) => a.internal_code ?? DASH },
+            { key: "method", sortable: true, label: "How", render: (a) => METHOD_TEXT[a.method] ?? a.method, exportValue: (a) => METHOD_TEXT[a.method] ?? a.method },
+            { key: "confirmed_at", sortable: true, label: "Confirmed", cellClass: "text-right tabular-nums", render: (a) => (a.confirmed_at ? usDate(a.confirmed_at.slice(0, 10)) : DASH) },
+          ]} />
+      )}
+    </div>
   );
 }
 
