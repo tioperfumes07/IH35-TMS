@@ -177,7 +177,7 @@ export function PerfumeInventoryHome() {
             {sites.length ? <button type="button" className="text-xs text-[#1F5FA8] underline" onClick={() => setSites([])}>{tr("perfume.invhome.all_sites", "All sites")}</button> : null}
           </div>
           <ParityTable<SiteRow> selectable suppressToolbar
-            rows={siteRows} rowKey={(r) => r.site} storageKey="perfume-invhome-sites-v1" exportFilename="TIO inventory by site" exportExcel emptyText="No sites in the report."
+            rows={siteRows} rowKey={(r) => r.site} storageKey="perfume-invhome-sites-v2" exportFilename="TIO inventory by site" exportExcel emptyText="No sites in the report."
             selectedKeys={sites} onSelectionChange={setSites} rowClassName={(r) => (sites.includes(r.site) ? "bg-[#EEF5FC]" : "")}
             columns={[
               { key: "site", label: "Site", sortable: true, render: (r) => (
@@ -188,7 +188,7 @@ export function PerfumeInventoryHome() {
               { key: "skus", label: "Items", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n0(r.skus) },
               { key: "units", label: "Units", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n0(r.units) },
               { key: "value_cents", label: "Value", kind: "number", sortable: true, cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.value_cents), exportValue: (r) => Number(r.value_cents) / 100 },
-              { key: "share", label: "Share", sortValue: (r) => Number(r.value_cents), render: (r) => { const sh = siteTotal ? Number(r.value_cents) / siteTotal : 0; return (
+              { defaultHidden: true, key: "share", label: "Share", sortValue: (r) => Number(r.value_cents), render: (r) => { const sh = siteTotal ? Number(r.value_cents) / siteTotal : 0; return (
                 <span className="flex items-center gap-1"><span className="inline-block h-[6px] rounded-sm bg-[#1F5FA8]" style={{ width: `${Math.max(2, sh * 80)}px` }} /><span className="tabular-nums text-[#5B6B7A]">{pct(sh)}</span></span>); },
                 exportValue: (r) => (siteTotal ? Number(r.value_cents) / siteTotal : 0) },
               { key: "aged_120_cents", label: "Over 120 d", kind: "number", sortable: true, cellClass: "text-right tabular-nums text-[#B83A3A]", render: (r) => (Number(r.aged_120_cents) ? money(r.aged_120_cents) : DASH), exportValue: (r) => Number(r.aged_120_cents) / 100 },
