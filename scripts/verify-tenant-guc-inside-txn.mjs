@@ -43,8 +43,8 @@ const LABEL = "verify-tenant-guc-inside-txn";
 
 const CONNECT = /await\s+(\w*[Pp]ool)\.connect\(\)/g;
 const SETS_GUC = /set_config\(\s*['"`]app\.operating_company_id/;
-/** `withCurrentUser` / `withLuciaBypass` open the transaction for the caller, so their clients are fine. */
-const BEGINS = /query\(\s*['"`]BEGIN/;
+/** `withCurrentUser` / `withLuciaBypass` open the transaction for the caller, so their clients are fine. `beginSql()` is a local helper that returns a 'BEGIN' or 'BEGIN READ ONLY' string — both are transactions. */
+const BEGINS = /query\(\s*(['"`]BEGIN|beginSql\(\))/;
 
 function walk(dir, out = []) {
   for (const e of readdirSync(dir)) {

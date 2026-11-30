@@ -44,26 +44,43 @@ export class TradeError extends Error {
 const EXPOSED = `o.how = 'Copied on vendor email' AND o.source ILIKE 'Copied by %'`;
 
 export async function tradersOverview(c: pg.PoolClient, opts: { brands?: string[] } = {}) {
+  // L.71.1: MATERIALIZED CTEs avoid scanning contact_origins twice and replace N EXISTS with one join scan.
   const k = (await c.query(
-    `SELECT (SELECT count(*)::int FROM perfume.contact_companies WHERE role = 'both' AND archived_at IS NULL) AS both,
-            (SELECT count(*)::int FROM perfume.contact_companies WHERE role = 'both' AND archived_at IS NULL
-               AND EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = contact_companies.id AND p.email IS NOT NULL AND p.archived_at IS NULL)) AS both_with_email,
-            (SELECT count(*)::int FROM perfume.contact_people WHERE sent_lists AND archived_at IS NULL) AS sent_lists,
-            (SELECT count(DISTINCT o.source)::int FROM perfume.contact_origins o WHERE ${EXPOSED}) AS exposed_lists,
-            (SELECT count(*)::int FROM (SELECT o.company_id FROM perfume.contact_origins o WHERE ${EXPOSED}
-               GROUP BY o.company_id HAVING count(DISTINCT o.source) >= 2) x) AS common_buyers,
-            (SELECT count(*)::int FROM perfume.trades WHERE archived_at IS NULL AND stage NOT IN ('closed', 'lost')) AS open_trades,
-            (SELECT count(*)::int FROM perfume.trades WHERE archived_at IS NULL AND stage = 'closed') AS closed_trades`)).rows[0];
+    `WITH cc_both AS MATERIALIZED (
+       SELECT id FROM perfume.contact_companies WHERE role = 'both' AND archived_at IS NULL
+     ),
+     exposed AS MATERIALIZED (
+       SELECT o.source, o.company_id FROM perfume.contact_origins o WHERE ${EXPOSED}
+     )
+     SELECT
+       (SELECT count(*)::int FROM cc_both) AS both,
+       (SELECT count(DISTINCT p.company_id)::int FROM perfume.contact_people p
+          WHERE p.archived_at IS NULL AND p.email IS NOT NULL AND p.company_id IN (SELECT id FROM cc_both)) AS both_with_email,
+       (SELECT count(*)::int FROM perfume.contact_people WHERE sent_lists AND archived_at IS NULL) AS sent_lists,
+       (SELECT count(DISTINCT source)::int FROM exposed) AS exposed_lists,
+       (SELECT count(*)::int FROM (SELECT company_id FROM exposed GROUP BY company_id HAVING count(DISTINCT source) >= 2) x) AS common_buyers,
+       (SELECT count(*)::int FROM perfume.trades WHERE archived_at IS NULL AND stage NOT IN ('closed', 'lost')) AS open_trades,
+       (SELECT count(*)::int FROM perfume.trades WHERE archived_at IS NULL AND stage = 'closed') AS closed_trades`)).rows[0];
 
+  // L.71.1: replace 500 correlated json_agg subqueries with one scan of trade_buyers filtered to this page.
   const trades = (await c.query(
-    `SELECT t.id, t.item, t.brand, t.upc, t.from_company_id, co.name AS from_company, t.buy_cents, t.sell_cents, t.qty, t.stage, t.note,
-            t.closed_on, t.created_at, t.updated_at,
-            coalesce((SELECT json_agg(json_build_object('id', b.id, 'company_id', b.company_id, 'company', bc.name, 'status', b.status,
-                       'offer_cents', b.offer_cents, 'note', b.note) ORDER BY bc.name)
-                        FROM perfume.trade_buyers b JOIN perfume.contact_companies bc ON bc.id = b.company_id
-                       WHERE b.trade_id = t.id AND b.archived_at IS NULL), '[]'::json) AS buyers
-       FROM perfume.trades t LEFT JOIN perfume.contact_companies co ON co.id = t.from_company_id
-      WHERE t.archived_at IS NULL ORDER BY t.updated_at DESC LIMIT 500`)).rows;
+    `WITH t_paged AS MATERIALIZED (
+       SELECT t.id, t.item, t.brand, t.upc, t.from_company_id, t.buy_cents, t.sell_cents, t.qty, t.stage, t.note, t.closed_on, t.created_at, t.updated_at
+         FROM perfume.trades t WHERE t.archived_at IS NULL ORDER BY t.updated_at DESC LIMIT 500
+     ),
+     buyers_agg AS (
+       SELECT b.trade_id, json_agg(json_build_object('id', b.id, 'company_id', b.company_id, 'company', bc.name, 'status', b.status,
+                      'offer_cents', b.offer_cents, 'note', b.note) ORDER BY bc.name) AS buyers
+         FROM perfume.trade_buyers b JOIN perfume.contact_companies bc ON bc.id = b.company_id
+        WHERE b.archived_at IS NULL AND b.trade_id IN (SELECT id FROM t_paged)
+        GROUP BY b.trade_id
+     )
+     SELECT t.id, t.item, t.brand, t.upc, t.from_company_id, co.name AS from_company, t.buy_cents, t.sell_cents, t.qty, t.stage, t.note,
+            t.closed_on, t.created_at, t.updated_at, coalesce(ba.buyers, '[]'::json) AS buyers
+       FROM t_paged t
+       LEFT JOIN perfume.contact_companies co ON co.id = t.from_company_id
+       LEFT JOIN buyers_agg ba ON ba.trade_id = t.id
+      ORDER BY t.updated_at DESC`)).rows;
 
   const commonBuyers = (await c.query(
     `SELECT co.id, co.name, co.role, co.city, co.country, count(DISTINCT o.source)::int AS lists,
@@ -91,10 +108,14 @@ export async function tradersOverview(c: pg.PoolClient, opts: { brands?: string[
  */
 export async function brandMatrix(c: pg.PoolClient, picked: string[]) {
   const pairs = (await c.query<{ vendor_id: string; vendor: string; brand: string; lines: number; company_id: string | null }>(
-    `SELECT v.id AS vendor_id, v.name AS vendor, v.company_id, upper(btrim(i.brand)) AS brand, count(*)::int AS lines
-       FROM perfume.price_list_rows r
-       JOIN perfume.price_lists l ON l.id = r.list_id AND l.voided_at IS NULL AND l.is_current
-       JOIN perfume.vendors v ON v.id = l.vendor_id
+    // L.71.1: MATERIALIZED current_lists lets planner hash-join price_list_rows against a small pre-filtered set.
+    `WITH current_lists AS MATERIALIZED (
+       SELECT l.id, l.vendor_id FROM perfume.price_lists l WHERE l.voided_at IS NULL AND l.is_current
+     )
+     SELECT cl.vendor_id, v.name AS vendor, v.company_id, upper(btrim(i.brand)) AS brand, count(*)::int AS lines
+       FROM current_lists cl
+       JOIN perfume.price_list_rows r ON r.list_id = cl.id
+       JOIN perfume.vendors v ON v.id = cl.vendor_id
        JOIN perfume.items i ON i.id = r.item_id AND btrim(i.brand) <> ''
       GROUP BY 1, 2, 3, 4`)).rows;
   const vendorsPerBrand = new Map<string, Set<string>>();

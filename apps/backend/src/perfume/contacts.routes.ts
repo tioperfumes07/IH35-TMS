@@ -297,14 +297,16 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     return withCurrentUser(uid, async (c) => {
       const stale = (await c.query<{ stale: boolean }>(
         `SELECT coalesce(max(last_seen_at) < now() - interval '60 minutes', true) AS stale FROM perfume.duplicate_candidates`)).rows[0]!.stale;
-      const scan = stale ? await scanDuplicates(c) : null;
-      return { ...(await listRecommendations(c)), found: scan?.found ?? null, scanned: stale };
+      if (stale) rescanDuplicatesSoon(uid, req.log);
+      return { ...(await listRecommendations(c)), found: null, scanned: !stale, rescanning: stale };
     });
   });
   app.post("/api/v1/perfume/contacts/duplicate-recommendations/confirm", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = decideSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, (c) => confirmDuplicates(c, uid, b.data.ids, b.data.keep ?? {}));
+    const result = await withCurrentUser(uid, (c) => confirmDuplicates(c, uid, b.data.ids, b.data.keep ?? {}));
+    rescanDuplicatesSoon(uid, req.log);
+    return result;
   });
   app.post("/api/v1/perfume/contacts/duplicate-recommendations/dismiss", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

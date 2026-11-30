@@ -13,6 +13,7 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { listPerfumeContacts } from "../../api/perfume";
 import { listPaymentTermOptions } from "../../api/mdata";
+import { MoneyInput } from "../../components/forms/MoneyInput";
 import { createScentsxDirectInvoice, getStoreSalePrice, getStoreSaleTax } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, ItemFinder, money, SitePicker } from "./perfumeDocParts";
@@ -109,8 +110,7 @@ export function PerfumeDirectInvoice({ companyId, onClose, onSaved }: { companyI
                 <span className="min-w-[220px] flex-1">{l.name}</span>
                 <input type="number" min={1} className={`${ctl} w-[70px]`} aria-label={`${l.name} ${tr("perfume.di.qty", "qty")}`} value={l.qty}
                   onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, qty: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : x)))} />
-                <input type="number" min={0} step="0.01" className={`${ctl} w-[100px]`} aria-label={`${l.name} ${tr("perfume.di.price", "price")}`} value={(l.unit_price_cents / 100).toFixed(2)}
-                  onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, unit_price_cents: Math.round(Number(e.target.value) * 100) || 0 } : x)))} />
+                <MoneyInput valueCents={l.unit_price_cents} onChangeCents={(v) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, unit_price_cents: v ?? 0 } : x)))} className="w-[100px]" aria-label={`${l.name} ${tr("perfume.di.price", "price")}`} />
                 <span className="text-[#64748B]" title={tr("perfume.di.level_title", "Where the price came from")}>{l.level}</span>
                 <span className="w-[90px] text-right tabular-nums">{money(l.qty * l.unit_price_cents)}</span>
                 <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`${tr("perfume.di.remove", "Remove")} ${l.name}`}>×</Button>

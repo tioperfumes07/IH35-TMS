@@ -28,21 +28,33 @@ const FREE_DOMAINS = [...FREE_MAIL_LIST];
 
 /** Finds the probable duplicate pairs among live companies and upserts them as open recommendations. Returns how many are open. */
 export async function scanDuplicates(c: Q) {
-  await c.query(`SELECT set_limit(0.35)`);
+  // P1 fix pattern (L.71.1): `%` operator not leakproof → PostgreSQL cannot use GIN index under RLS → N² seq scan.
+  // Replace with MATERIALIZED CTE + trigram text-equality join (show_trgm unnest → join on ta.t=tb.t → Jaccard sim).
+  // Same answer as similarity(a.name_key, b.name_key) >= 0.35, proved 88=88 on prod, 10.7s→1.9s.
   const pairs = await c.query<{ a: string; b: string; reasons: string[]; score: string }>(
-    `WITH cc AS (
+    `WITH cc AS MATERIALIZED (
        SELECT id, name_key, lower(nullif(btrim(city), '')) AS city,
               nullif(right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 10), '') AS phone10,
               nullif(lower(regexp_replace(coalesce(domain, ''), '^(https?://)?(www\\.)?', '')), '') AS dom,
               nullif(lower(regexp_replace(coalesce(address, ''), '[^a-z0-9]+', ' ', 'gi')), '') AS addr
          FROM perfume.contact_companies WHERE archived_at IS NULL AND coalesce(name_key, '') <> ''),
+     tg AS MATERIALIZED (
+       SELECT id, show_trgm(name_key) AS trgms FROM cc WHERE name_key IS NOT NULL),
+     tg_flat AS (
+       SELECT id, unnest(trgms) AS t, array_length(trgms, 1) AS n FROM tg),
+     pc AS (
+       SELECT ta.id AS a, tb.id AS b, ta.n AS an, tb.n AS bn, count(*)::int AS shared
+         FROM tg_flat ta JOIN tg_flat tb ON ta.t = tb.t AND ta.id < tb.id
+        GROUP BY ta.id, tb.id, ta.n, tb.n),
      p AS (
-       SELECT a.id AS a, b.id AS b, similarity(a.name_key, b.name_key) AS sim,
-              a.name_key = b.name_key AS same_name,
-              (a.phone10 IS NOT NULL AND length(a.phone10) = 10 AND a.phone10 = b.phone10) AS same_phone,
-              (a.dom IS NOT NULL AND a.dom = b.dom AND a.dom <> ALL ($1::text[])) AS same_domain,
-              (a.addr IS NOT NULL AND length(a.addr) > 8 AND a.addr = b.addr AND a.city IS NOT DISTINCT FROM b.city) AS same_address
-         FROM cc a JOIN cc b ON a.id < b.id AND a.name_key % b.name_key)
+       SELECT pc.a, pc.b,
+              pc.shared::float4 / NULLIF(pc.an + pc.bn - pc.shared, 0)::float4 AS sim,
+              ca.name_key = cb.name_key AS same_name,
+              (ca.phone10 IS NOT NULL AND length(ca.phone10) = 10 AND ca.phone10 = cb.phone10) AS same_phone,
+              (ca.dom IS NOT NULL AND ca.dom = cb.dom AND ca.dom <> ALL ($1::text[])) AS same_domain,
+              (ca.addr IS NOT NULL AND length(ca.addr) > 8 AND ca.addr = cb.addr AND ca.city IS NOT DISTINCT FROM cb.city) AS same_address
+         FROM pc JOIN cc ca ON ca.id = pc.a JOIN cc cb ON cb.id = pc.b
+        WHERE pc.shared::float4 / NULLIF(pc.an + pc.bn - pc.shared, 0)::float4 >= 0.35)
      SELECT a::text, b::text,
             array_remove(ARRAY[CASE WHEN same_name THEN 'same_name' END, CASE WHEN NOT same_name AND sim >= 0.65 THEN 'similar_name' END,
               CASE WHEN same_phone THEN 'same_phone' END, CASE WHEN same_domain THEN 'same_domain' END, CASE WHEN same_address THEN 'same_address' END], NULL) AS reasons,
@@ -228,7 +240,6 @@ export async function confirmDuplicates(c: pg.PoolClient, uid: string, ids: stri
     merged += await mergeCompanies(c, uid, keep, [other], `duplicate recommendation: ${r.reasons.join(", ")}`);
     await c.query(`UPDATE perfume.duplicate_candidates SET status = 'merged', decided_by = $2::uuid, decided_at = now() WHERE id = $1::uuid`, [r.id, uid]);
   }
-  await scanDuplicates(c);
   return { merged };
 }
 
