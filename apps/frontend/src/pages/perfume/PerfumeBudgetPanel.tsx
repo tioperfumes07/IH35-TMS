@@ -19,6 +19,7 @@ import {
 import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { tr } from "./perfumeI18n";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
+import { EntityLink } from "../../components/shared/EntityLink";
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const pct = (v: number | null) => v === null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
@@ -228,7 +229,7 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
           rows={accts} rowKey={(a) => a.account_id} storageKey="scentsx-budget-grid-v1" exportFilename={`Budget ${header.fiscal_year}`} exportExcel
           columns={[
             { key: "account_name", label: "Account", className: "text-left", cellClass: "text-left font-medium whitespace-nowrap", sortable: true,
-              render: (a) => <a href={`/perfume?tab=books&account=${encodeURIComponent(a.account_id)}`} className="text-[#14314F] underline">{a.account_name}</a>, exportValue: (a) => a.account_name },
+              render: (a) => <EntityLink kind="perfume_account" id={a.account_id} label={a.account_name} />, exportValue: (a) => a.account_name },
             ...MONTHS.map((m, i): ParityColumn<ScentsxBudgetLine> => ({
               key: `m${i + 1}`, label: m, kind: "number", cellClass: "text-right",
               render: (a) => (
@@ -294,7 +295,7 @@ function BudgetVsActualView({ budgetId }: { budgetId: string }) {
         emptyText="No budget lines yet. Add entries in the Entry grid tab."
         columns={[
           { key: "account_name", label: "Account", className: "text-left", cellClass: "text-left font-medium", sortable: true,
-            render: (r) => <a href={`/perfume?tab=books&account=${encodeURIComponent(r.account_id)}`} className="text-[#14314F] underline" data-testid={`bva-acct-${r.account_id}`}>{r.account_name}</a>, exportValue: (r) => r.account_name },
+            render: (r) => <span data-testid={`bva-acct-${r.account_id}`}><EntityLink kind="perfume_account" id={r.account_id} label={r.account_name} /></span>, exportValue: (r) => r.account_name },
           { key: "bud", label: "Budget", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => <span data-testid={`bva-budget-${r.account_id}`}>{money(r.bud)}</span>, exportValue: (r) => r.bud / 100 },
           { key: "act", label: "Actual", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => <span data-testid={`bva-actual-${r.account_id}`}>{money(r.act)}</span>, exportValue: (r) => r.act / 100 },
           { key: "diff", label: "$ Variance", kind: "number", sortable: true, cellClass: "text-right tabular-nums font-semibold",

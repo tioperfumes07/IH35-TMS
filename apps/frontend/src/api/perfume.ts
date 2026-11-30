@@ -819,9 +819,9 @@ export const getPerfumeLeadsHome = () => apiRequest<PerfumeLeadsHome>("/api/v1/p
 export type PerfumePurchasingHome = {
   as_of: string;
   kpis: { total: number; open: number; received: number; cancelled: number; to_receive_lines: number; pending_value_cents: number };
-  by_vendor: Array<{ vendor_name: string; open: number; total_cents: number }>;
+  by_vendor: Array<{ vendor_id: string; vendor_name: string; open: number; total_cents: number }>;
   by_month: Array<{ month: string; pos: number; value_cents: number }>;
-  recent_pos: Array<{ id: string; number: string; vendor_name: string | null; order_date: string; status: string; total_cents: number }>;
+  recent_pos: Array<{ id: string; number: string; vendor_id: string | null; vendor_name: string | null; order_date: string; status: string; total_cents: number }>;
 };
 export const getPerfumePurchasingHome = () => apiRequest<PerfumePurchasingHome>("/api/v1/perfume/purchasing/home");
 
@@ -838,7 +838,7 @@ export type PerfumeSalesHome = {
   as_of: string;
   kpis: { quotes_open: number; quotes_total: number; orders_open: number; orders_total: number; shipped_this_month_cents: number; open_orders_cents: number; pos_today: number };
   by_month: Array<{ month: string; quotes: number; orders: number; ordered_cents: number }>;
-  top_customers: Array<{ customer_name: string; orders: number; total_cents: number }>;
+  top_customers: Array<{ company_id: string | null; customer_name: string; orders: number; total_cents: number }>;
 };
 export const getPerfumeSalesHome = () => apiRequest<PerfumeSalesHome>("/api/v1/perfume/sales/home");
 
