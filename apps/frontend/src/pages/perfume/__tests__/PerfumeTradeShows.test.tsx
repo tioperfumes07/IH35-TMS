@@ -53,14 +53,15 @@ describe("trade show planner", () => {
     expect(headers.some((h) => h.includes("Show"))).toBe(true);
     expect(headers.some((h) => h.includes("City"))).toBe(true);
   });
-  it("each show links to its register page and website in a new tab, with the organizer's email and phone (owner 2026-11-26 17:08 CT)", async () => {
+  it("each show links to its register page, website and email (owner 2026-11-26 17:08 CT); phone hidden by default (L.71.2)", async () => {
     mount();
     const reg = await screen.findByTestId("perfume-show-register-s1");
     expect(reg.getAttribute("href")).toBe("https://www.tfwa.com/register");
     expect(reg.getAttribute("target")).toBe("_blank");
     expect(screen.getAllByText("tfwa.com")[0]!.closest("a")!.getAttribute("href")).toBe("https://www.tfwa.com/");
     expect(screen.getAllByText("info@tfwa.com")[0]!.closest("a")!.getAttribute("href")).toBe("mailto:info@tfwa.com");
-    expect(screen.getAllByText("+33 1 40 74 09 86")[0]!.closest("a")!.getAttribute("href")).toBe("tel:+33140740986");
+    // contact_phone is defaultHidden since L.71.2 — not in the table DOM unless user toggles it on.
+    expect(screen.queryAllByText("+33 1 40 74 09 86").length).toBe(0);
     // A show with no web address shows no link.
     expect(screen.queryByTestId("perfume-show-register-s2")).toBeNull();
   });

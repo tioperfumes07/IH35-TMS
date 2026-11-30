@@ -69,7 +69,7 @@ describe("PerfumeInventoryHome", () => {
     expect(headers.some((h) => h.includes("90-day"))).toBe(false);
     // Core visible columns
     expect(headers.some((h) => h.includes("Item"))).toBe(true);
-    expect(headers.some((h) => h.includes("Qty"))).toBe(true);
+    expect(headers.some((h) => h.includes("On hand"))).toBe(true);
   });
 
   it("says plainly when no report is loaded", async () => {

@@ -921,19 +921,19 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
           <button type="button" aria-pressed={comp.allSelected} data-testid="perfume-comp-all" onClick={() => { comp.save([]); setPage(1); }}
             className={`h-[30px] rounded-sm border px-3 ${comp.allSelected ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{tr("perfume.comps.all", "All wholesalers")}</button>
           {comp.wholesalers.map((w) => {
-            const on = comps.includes(w.id);
+            const on = !comp.allSelected && comps.includes(w.id);
             return (
               <button key={w.id} type="button" aria-pressed={on} data-testid={`perfume-comp-${(w.short_name || w.name).replace(/\s+/g, "-").toLowerCase()}`}
-                onClick={() => { comp.save(on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
+                onClick={() => { comp.save(comp.allSelected ? [w.id] : on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
                 className={`h-[30px] rounded-sm border px-3 ${on ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{w.name}</button>
             );
           })}
           {comp.suppliers.length ? <span className="ml-2 font-semibold text-[#1F2A44]">{tr("perfume.comps.vendors", "Vendors")}</span> : null}
           {comp.suppliers.map((w) => {
-            const on = comps.includes(w.id);
+            const on = !comp.allSelected && comps.includes(w.id);
             return (
               <button key={w.id} type="button" aria-pressed={on} data-testid={`perfume-comp-vendor-${(w.short_name || w.name).replace(/\s+/g, "-").toLowerCase()}`}
-                onClick={() => { comp.save(on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
+                onClick={() => { comp.save(comp.allSelected ? [w.id] : on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
                 className={`h-[30px] rounded-sm border px-3 ${on ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{w.name}</button>
             );
           })}

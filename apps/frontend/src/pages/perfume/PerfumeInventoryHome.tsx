@@ -194,7 +194,7 @@ export function PerfumeInventoryHome() {
               { key: "aged_120_cents", label: "Over 120 d", kind: "number", sortable: true, cellClass: "text-right tabular-nums text-[#B83A3A]", render: (r) => (Number(r.aged_120_cents) ? money(r.aged_120_cents) : DASH), exportValue: (r) => Number(r.aged_120_cents) / 100 },
               { key: "sold_qty", label: "Sold", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sold_qty) ? n0(r.sold_qty) : DASH) },
               { key: "sales_cents", label: "Sales", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sales_cents) ? money(r.sales_cents) : DASH), exportValue: (r) => Number(r.sales_cents) / 100 },
-              { key: "margin_pct", label: "Margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.margin_pct), exportValue: (r) => r.margin_pct ?? "" },
+              { defaultHidden: true, key: "margin_pct", label: "Margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.margin_pct), exportValue: (r) => r.margin_pct ?? "" },
             ]}
           />
         </section>

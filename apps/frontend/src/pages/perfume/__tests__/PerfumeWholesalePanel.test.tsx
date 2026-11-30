@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
@@ -22,7 +23,7 @@ beforeEach(() => {
   });
 });
 
-const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeWholesalePanel /></ToastProvider></QueryClientProvider>);
+const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeWholesalePanel /></ToastProvider></QueryClientProvider></MemoryRouter>);
 
 describe("PerfumeWholesalePanel", () => {
   it("v3 layout: hides TIO code, gender, UPC, case pack, case price, quantity breaks and price date by default", async () => {
