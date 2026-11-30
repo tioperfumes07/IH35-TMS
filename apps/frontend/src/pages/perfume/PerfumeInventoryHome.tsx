@@ -300,7 +300,7 @@ function TopList({ title, rows, value, sub, testId, tone = "#1B2B3A" }: { title:
         <ol className="divide-y divide-[#EEF2F6]">
           {rows.map((r, i) => (
             <li key={r.item_number} className="flex items-baseline gap-2 py-[5px] text-xs">
-              <span className="w-[16px] shrink-0 text-right tabular-nums text-[#8A99A8]">{i + 1}</span>
+              <span data-quantity className="w-[16px] shrink-0 text-right tabular-nums text-[#8A99A8]">{i + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[#1B2B3A]" title={r.name}>{r.name}</span>
                 <span className="block truncate text-section-header text-[#5B6B7A]">{r.item_number}{r.brand ? ` · ${r.brand}` : ""} · {sub(r)}</span>

@@ -11,6 +11,7 @@ import { MoneyInput } from "../../components/forms/MoneyInput";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { formatUsdCents } from "../../lib/money";
+import { ListErrorState } from "../../components/ListErrorState";
 import { createPerfumePurchaseOrder, addPerfumePurchaseLine } from "../../api/scentsx";
 import { listPerfumeVendors, listPerfumeLocations, searchPerfumeItems, type PerfumeItemHit } from "../../api/perfume";
 import { SelectCombobox } from "../../components/Combobox";
@@ -85,6 +86,7 @@ export function ScentsxControlPurchaseEntry() {
 
   const vendors = useQuery({ queryKey: ["perfume", "vendors"], queryFn: listPerfumeVendors, staleTime: 60_000 });
   const locations = useQuery({ queryKey: ["perfume", "locations"], queryFn: listPerfumeLocations, staleTime: 60_000 });
+  if (vendors.isError) return <ListErrorState title="Couldn't load vendors" status={0} message={(vendors.error as Error)?.message} onRetry={() => void vendors.refetch()} />;
 
   const [vendorId, setVendorId] = useState("");
   const [orderDate, setOrderDate] = useState(todayCT());
@@ -169,7 +171,7 @@ export function ScentsxControlPurchaseEntry() {
         <MoneyInput className="w-24 text-right" ariaLabel={`Unit cost line ${r.i + 1}`} valueCents={r.unit_cost_cents} onChangeCents={(v) => setLines((prev) => prev.map((x) => x.key === r.key ? { ...x, unit_cost_cents: v ?? 0 } : x))} />
       </span>
     ) },
-    { key: "ext", label: tr("scentsx.po.th_ext", "Extension"), sortable: false, cellClass: "text-right tabular-nums font-semibold", render: (r) => r.unit_cost_cents > 0 ? formatUsdCents(r.qty * r.unit_cost_cents) : DASH },
+    { key: "ext", label: tr("scentsx.po.th_ext", "Extension"), sortable: false, cellClass: "text-right font-semibold", render: (r) => r.unit_cost_cents > 0 ? formatUsdCents(r.qty * r.unit_cost_cents) : DASH },
     { key: "rm", label: "", sortable: false, render: (r) => (
       <button type="button" aria-label={`Remove line ${r.i + 1}`} className="text-[#9CA3AF] hover:text-[#B91C1C]" onClick={(e) => { e.stopPropagation(); setLines((prev) => prev.filter((x) => x.key !== r.key)); }}>×</button>
     ) },
@@ -229,9 +231,9 @@ export function ScentsxControlPurchaseEntry() {
           <div className="border-t border-[#E5E7EB] pt-3">
             <div className="grid max-w-[220px] grid-cols-2 gap-1 text-xs ml-auto">
               <span className="text-[#5B6B82]">{tr("scentsx.po.total_units", "Total units")}</span>
-              <span className="tabular-nums text-right font-semibold" data-testid="po-entry-total-units">{totalUnits}</span>
+              <span className="font-semibold tabular-nums" data-testid="po-entry-total-units">{totalUnits}</span>
               <span className="text-[#5B6B82]">{tr("scentsx.po.total_cost", "Total cost")}</span>
-              <span className="tabular-nums text-right font-bold" data-testid="po-entry-total-cost">{totalCostCents > 0 ? money(totalCostCents) : DASH}</span>
+              <span className="font-bold" data-testid="po-entry-total-cost">{totalCostCents > 0 ? money(totalCostCents) : DASH}</span>
             </div>
             <div className="mt-3 flex items-center gap-3">
               <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" disabled={busy || !vendorId} onClick={() => void save()} data-testid="po-entry-save">

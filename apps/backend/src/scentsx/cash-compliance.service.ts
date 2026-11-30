@@ -14,6 +14,7 @@
  */
 import type pg from "pg";
 import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound } from "./links.service.js";
+import { pgDateOnly } from "../lib/pg-date-only.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -81,7 +82,7 @@ export async function updatePayer(c: Q, uid: string, payerId: string, patch: Par
   const cur = await c.query<PayerInput & { id: string }>(`SELECT * FROM scentsx.cash_payers WHERE id = $1::uuid AND voided_at IS NULL FOR UPDATE`, [payerId]);
   const row = cur.rows[0];
   if (!row) throw new ScentsxLinkNotFound();
-  const merged = { ...row, ...patch, date_of_birth: patch.date_of_birth ?? (row.date_of_birth ? String(row.date_of_birth).slice(0, 10) : null) } as PayerInput;
+  const merged = { ...row, ...patch, date_of_birth: patch.date_of_birth ?? pgDateOnly(row.date_of_birth) } as PayerInput;
   const missing = missingIdentity(merged);
   await c.query(
     `UPDATE scentsx.cash_payers SET payer_kind = $2, legal_name = $3, address_line = $4, city = $5, state_region = $6, postal_code = $7, country = $8,
