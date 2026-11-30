@@ -28,8 +28,11 @@ import { getScentsxCompany, listScentsxAccounts } from "../../api/scentsx";
 import { RecordTransferModal } from "../banking/RecordTransferModal";
 import { tr } from "./perfumeI18n";
 import { DASH, usDate } from "./perfumeDocParts";
+import { EntityLink } from "../../components/shared/EntityLink";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+/** The business (Central) date of a timestamp — never its UTC date. */
+const ctDate = (ts: string) => new Date(ts).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 type BankRow = { id: string; name: string; type: string; ledger_account_id: string | null; book_cents: number | null };
 
 export function PerfumeBankingPanel() {
@@ -60,6 +63,12 @@ export function PerfumeBankingPanel() {
   }, [banks.data, ledger.data]);
   const nameOf = (bankOrLedgerId: string) => rows.find((r) => r.id === bankOrLedgerId || r.ledger_account_id === bankOrLedgerId)?.name
     ?? (ledger.data?.accounts ?? []).find((a) => a.id === bankOrLedgerId)?.account_name ?? DASH;
+  /** A bank / card account (by its bank id or ledger id) as a link to its ledger in the ScentsX books. */
+  const acctLink = (bankOrLedgerId: string) => {
+    const r = rows.find((x) => x.id === bankOrLedgerId || x.ledger_account_id === bankOrLedgerId);
+    const label = nameOf(bankOrLedgerId);
+    return r?.ledger_account_id ? <EntityLink kind="perfume_account" id={r.ledger_account_id} label={String(label)} /> : label;
+  };
   const cash = rows.filter((r) => r.type !== "credit_card").reduce((s, r) => s + (r.book_cents ?? 0), 0);
   const card = rows.filter((r) => r.type === "credit_card").reduce((s, r) => s + (r.book_cents ?? 0), 0);
   const allSessions = [...(sessions.data?.open_sessions ?? []), ...(sessions.data?.completed_sessions ?? [])];
@@ -87,7 +96,7 @@ export function PerfumeBankingPanel() {
             rows={rows} rowKey={(r) => r.id} loading={banks.isLoading || ledger.isLoading || co.isLoading} storageKey="scentsx-banks-v1" exportFilename="ScentsX bank accounts" exportExcel
             emptyText="No bank accounts."
             columns={[
-              { className: "text-left", cellClass: "text-left font-semibold", key: "name", sortable: true, label: "Account", render: (r) => r.name, exportValue: (r) => r.name },
+              { className: "text-left", cellClass: "text-left font-semibold", key: "name", sortable: true, label: "Account", render: (r) => (r.ledger_account_id ? <EntityLink kind="perfume_account" id={r.ledger_account_id} label={r.name} /> : r.name), exportValue: (r) => r.name },
               { className: "text-left", cellClass: "text-left", key: "type", sortable: true, label: "Type", render: (r) => r.type.replace(/_/g, " "), exportValue: (r) => r.type },
               { key: "book_cents", sortable: true, label: "Book balance", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => (r.book_cents == null ? DASH : formatUsdCents(r.book_cents)), exportValue: (r) => (r.book_cents ?? 0) / 100 },
               { key: "last_reconciled_date", sortable: true, label: "Last reconciled", cellClass: "text-right tabular-nums",
@@ -109,8 +118,8 @@ export function PerfumeBankingPanel() {
           columns={[
             { key: "transfer_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (t) => usDate(String(t.transfer_date).slice(0, 10)), exportValue: (t) => t.transfer_date },
             { className: "text-left", cellClass: "text-left", key: "transfer_type", sortable: true, label: "Type", render: (t) => (t.transfer_type === "cc_payment" ? "Credit card payment" : t.transfer_type.replace(/_/g, " ")), exportValue: (t) => t.transfer_type },
-            { className: "text-left", cellClass: "text-left", key: "from_account_id", sortable: true, label: "From", render: (t) => nameOf(t.from_account_id), exportValue: (t) => nameOf(t.from_account_id) },
-            { className: "text-left", cellClass: "text-left", key: "to_account_id", sortable: true, label: "To", render: (t) => nameOf(t.to_account_id), exportValue: (t) => nameOf(t.to_account_id) },
+            { className: "text-left", cellClass: "text-left", key: "from_account_id", sortable: true, label: "From", render: (t) => acctLink(t.from_account_id), exportValue: (t) => nameOf(t.from_account_id) },
+            { className: "text-left", cellClass: "text-left", key: "to_account_id", sortable: true, label: "To", render: (t) => acctLink(t.to_account_id), exportValue: (t) => nameOf(t.to_account_id) },
             { key: "amount_cents", sortable: true, label: "Amount", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (t) => formatUsdCents(t.amount_cents), exportValue: (t) => t.amount_cents / 100 },
             { className: "text-left", cellClass: "text-left", key: "memo", sortable: true, label: "Memo", render: (t) => t.memo ?? DASH, exportValue: (t) => t.memo ?? "" },
             { className: "text-left", cellClass: "text-left", key: "status", sortable: true, label: "Status", render: (t) => (t.revoked_at ? "Reversed" : "Posted"), exportValue: (t) => (t.revoked_at ? "Reversed" : "Posted") },
@@ -126,12 +135,12 @@ export function PerfumeBankingPanel() {
           rows={allSessions} rowKey={(s) => s.id} loading={sessions.isLoading} storageKey="scentsx-recons-v1" exportFilename="ScentsX reconciliations" exportExcel
           emptyText="No reconciliations yet." onRowClick={(s) => setWorkspace(s.id)}
           columns={[
-            { className: "text-left", cellClass: "text-left font-semibold", key: "bank_account_id", sortable: true, label: "Account", render: (s) => nameOf(s.bank_account_id), exportValue: (s) => nameOf(s.bank_account_id) },
+            { className: "text-left", cellClass: "text-left font-semibold", key: "bank_account_id", sortable: true, label: "Account", render: (s) => acctLink(s.bank_account_id), exportValue: (s) => nameOf(s.bank_account_id) },
             { key: "period_end", sortable: true, label: "Statement ending", cellClass: "text-right tabular-nums", render: (s) => usDate(s.period_end), exportValue: (s) => s.period_end },
             { key: "statement_balance_cents", sortable: true, label: "Statement balance", kind: "number", cellClass: "text-right tabular-nums", render: (s) => formatUsdCents(s.statement_balance_cents), exportValue: (s) => s.statement_balance_cents / 100 },
             { key: "variance_cents", sortable: true, label: "Difference", kind: "number", cellClass: "text-right tabular-nums", render: (s) => (s.variance_cents == null ? DASH : formatUsdCents(s.variance_cents)), exportValue: (s) => (s.variance_cents ?? 0) / 100 },
             { className: "text-left", cellClass: "text-left", key: "status", sortable: true, label: "Status", render: (s) => (s.status === "reconciled" ? "Reconciled" : s.status === "open" ? "In progress" : s.status), exportValue: (s) => s.status },
-            { key: "reconciled_at", sortable: true, label: "Finished", cellClass: "text-right tabular-nums", render: (s) => (s.reconciled_at ? usDate(s.reconciled_at.slice(0, 10)) : DASH), exportValue: (s) => s.reconciled_at ?? "" },
+            { key: "reconciled_at", sortable: true, label: "Finished", cellClass: "text-right tabular-nums", render: (s) => (s.reconciled_at ? usDate(ctDate(s.reconciled_at)) : DASH), exportValue: (s) => (s.reconciled_at ? ctDate(s.reconciled_at) : "") },
           ]}
         />
       </section>

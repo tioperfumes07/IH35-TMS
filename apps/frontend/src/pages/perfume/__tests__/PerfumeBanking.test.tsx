@@ -51,6 +51,9 @@ describe("ScentsX banking", () => {
     mount();
     expect((await screen.findAllByText("$7,500.00")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("$500.00").length).toBeGreaterThan(0);
+    // Each bank / card account opens its ledger (linkage) — never plain text.
+    expect(screen.getAllByText("Operating Checking").some((e) => e.closest("a,button"))).toBe(true);
+    expect(screen.getAllByText("Business Credit Card").some((e) => e.closest("a,button"))).toBe(true);
     fireEvent.click(screen.getByTestId("scentsx-bk-ccpay"));
     expect(screen.getByTestId("transfer-modal").textContent).toBe("sx1:cc_payment");
   });
