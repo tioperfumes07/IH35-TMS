@@ -8,7 +8,7 @@
  * Money column: Subtotal · Tax (from /tax endpoint, with jurisdiction+rate) · TOTAL big · Tender · Change.
  * Labels LEFT-aligned (owner law). Save → POST /api/v1/scentsx/store-sale.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ListErrorState } from "../../components/ListErrorState";
@@ -317,6 +317,17 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
   );
 }
 
+/** A search list closes a beat after its box loses focus (so a click on an option lands first) — and that pending close is
+ *  CANCELLED when the box is focused or typed in again. Without the cancel, a cashier who picks an item and starts the next
+ *  search within 150 ms has the new list snap shut under them (measured: StoreSalePanel test failed 1 run in 3 on it). */
+function useDelayedClose(setOpen: (v: boolean) => void, ms = 150) {
+  const timer = useRef<number | null>(null);
+  const cancel = useCallback(() => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; } }, []);
+  const schedule = useCallback(() => { cancel(); timer.current = window.setTimeout(() => { timer.current = null; setOpen(false); }, ms); }, [cancel, setOpen, ms]);
+  useEffect(() => cancel, [cancel]);
+  return { cancel, schedule };
+}
+
 function Row({ label, value, bold, muted }: { label: string; value: string; bold?: boolean; muted?: boolean }) {
   return (
     <div className={`flex items-center justify-between gap-2 ${muted ? "text-[#9CA3AF]" : ""}`}>
@@ -333,6 +344,7 @@ function CustomerBox({ contactId, contactName, contactPhone, contactCity, contac
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const closer = useDelayedClose(setOpen);
   const hits = useQuery({
     queryKey: ["perfume", "contacts", "search", q],
     queryFn: () => listPerfumeContacts({ q, role: "customer", limit: 8, stage: "approved" }),
@@ -363,9 +375,9 @@ function CustomerBox({ contactId, contactName, contactPhone, contactCity, contac
           placeholder={L.CUST_PLACEHOLDER}
           aria-label={L.CUST_SEARCH}
           value={q}
-          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+          onChange={(e) => { setQ(e.target.value); closer.cancel(); setOpen(true); }}
+          onFocus={() => { closer.cancel(); setOpen(true); }}
+          onBlur={() => closer.schedule()}
           data-testid="store-sale-customer-search"
         />
         {q && <span className="self-center text-xs text-[#9CA3AF]">{L.WALK_IN}</span>}
@@ -391,6 +403,7 @@ function CustomerBox({ contactId, contactName, contactPhone, contactCity, contac
 function ItemSearch({ onAdd }: { onAdd: (item: PerfumeQuoteItem) => void | Promise<void> }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const closer = useDelayedClose(setOpen);
   const hits = useQuery({
     queryKey: ["perfume", "item-search", q],
     queryFn: () => searchPerfumeQuoteItems(q),
@@ -408,9 +421,9 @@ function ItemSearch({ onAdd }: { onAdd: (item: PerfumeQuoteItem) => void | Promi
           placeholder={tr("scentsx.sale.item_placeholder", "Item code, name or UPC… (2+ chars)")}
           value={q}
           autoFocus
-          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+          onChange={(e) => { setQ(e.target.value); closer.cancel(); setOpen(true); }}
+          onFocus={() => { closer.cancel(); setOpen(true); }}
+          onBlur={() => closer.schedule()}
           data-testid="store-sale-item-search"
           aria-expanded={open && Boolean(hits.data?.items?.length)}
         />
