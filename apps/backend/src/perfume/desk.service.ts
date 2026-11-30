@@ -674,7 +674,10 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
        ON CONFLICT (vendor_id, sku) WHERE sku IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id WHERE perfume.item_aliases.method = 'import'`,
       [JSON.stringify(skuRows.slice(i, i + 1000)), vendor.id]);
   }
-  for (let i = 0; i < out.length; i += 2000) {
+  // One constant for the step and the slice (2026-11-30 12:30 CT: #30323 stepped 2000 but sliced 500 → rows 501–2000 of every
+  // 2,000 were never inserted; HAZ list 878 rows stored 500 and the store check refused the import).
+  const ROW_BATCH = 2000;
+  for (let i = 0; i < out.length; i += ROW_BATCH) {
     await c.query(
       `INSERT INTO perfume.price_list_rows (list_id, sheet, row_no, raw, upc, sku, brand, description, size_text, price_cents, qty, case_pack,
          purchase_date, qty_purchased, qty_sold, qty_by_location, identity_key, loose_key, item_id, match_method, match_status, suggestions)
@@ -682,7 +685,7 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
               x.purchase_date, x.qty_purchased, x.qty_sold, x.qty_by_location, x.identity_key, x.loose_key, x.item_id, x.match_method, x.match_status, coalesce(x.suggestions, '[]'::jsonb)
          FROM jsonb_to_recordset($2::jsonb) AS x(sheet text, row_no int, raw jsonb, upc text, sku text, brand text, description text, size_text text,
               price_cents int, qty int, case_pack int, purchase_date date, qty_purchased int, qty_sold int, qty_by_location jsonb, identity_key text, loose_key text, item_id uuid, match_method text, match_status text, suggestions jsonb)`,
-      [listId, JSON.stringify(out.slice(i, i + 500))]);
+      [listId, JSON.stringify(out.slice(i, i + ROW_BATCH))]);
   }
   // Re-read what was stored: the check is proven against the table, not against memory.
   const stored = await c.query<{ n: number; total: string }>(`SELECT count(*)::int AS n, coalesce(sum(price_cents),0)::text AS total FROM perfume.price_list_rows WHERE list_id = $1`, [listId]);
