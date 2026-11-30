@@ -754,6 +754,66 @@
       "schema": "perfume",
       "table": "price_list_events",
       "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — price-list void / restore history (P1 #29932, migration 202617060500)"
+    },
+    {
+      "schema": "perfume",
+      "table": "company_documents",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "company_tasks",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "customer_purchase_history",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "customer_salespeople",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "duplicate_candidates",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "inventory_snapshot_lines",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "inventory_snapshots",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "item_sales_periods",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "person_titles",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "phone_contacts",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "perfume",
+      "table": "salespeople",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+    },
+    {
+      "schema": "scentsx",
+      "table": "budget_lines",
+      "reason": "ScentsX LLC budget lines (migration 202617500100) — child of scentsx.budgets, which carries operating_company_id + FK to org.companies; FORCE RLS policy budget_lines_owner_only admits a row only when its parent budget's operating_company_id = current_setting('app.operating_company_id') AND role Owner (or lucia bypass). Entity scope is inherited from the parent row — verified 2026-11-29."
     }
   ],
   "remediation_backlog": [
