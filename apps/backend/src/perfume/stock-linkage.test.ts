@@ -68,6 +68,21 @@ describeIntegration("stock linkage (real Postgres, rolled back)", () => {
     expect(qm.candidates[0]).toMatchObject({ id: vend, exact: true, same_brand: true });
     expect(qm.candidates.some((cd) => cd.id === vend50 || cd.id === vendT)).toBe(false);
 
+    // Candidates are read only from vendors' items of a size on the page (prod 1,017 → 442 ms) — NULL size still meets NULL size,
+    // and equal-ranking candidates come in id order so a page never reshuffles between loads.
+    const rouge = await item("ZZS", "ROUGE", 100, "M");
+    await line(invL, 5, rouge, "Z700005", null, "ZZS ROUGE EDP 100ML (M)", 4100);
+    const [t1, t2] = [await item("ZZS", "ROUGE", 100, "M", ["SET"]), await item("ZZS", "ROUGE", 100, "M", ["REFILL"])];
+    await db.query(`UPDATE perfume.items SET flags = '{}' WHERE id = ANY($1::uuid[])`, [[t1, t2]]);
+    await line(supL, 5, t1, "S-5", null, "ZZS ROUGE EDP 3.4 M", 3900); await line(supL, 6, t2, "S-6", null, "ZZS ROUGE EDP 3.4 M", 3950);
+    const rq = (await stockLinkQueue(db as never, { q: "zzs · rouge", perfumes_only: true, limit: 50, offset: 0 })).rows.find((r) => r.id === rouge)!;
+    expect(rq.candidates.map((cd) => cd.id)).toEqual([t1, t2].sort());
+    const noSize = await item("ZZS", "VERT", 100, "M"); const noSizeV = await item("ZZS", "VERT", 100, "M", ["MINI"]);
+    await db.query(`UPDATE perfume.items SET size_ml = NULL, flags = '{}' WHERE id = ANY($1::uuid[])`, [[noSize, noSizeV]]);
+    await line(invL, 6, noSize, "Z700006", null, "ZZS VERT EDP", 1000); await line(supL, 7, noSizeV, "S-7", null, "ZZS VERT EDP", 900);
+    const vq = (await stockLinkQueue(db as never, { q: "zzs · vert", perfumes_only: false, limit: 50, offset: 0 })).rows.find((r) => r.id === noSize)!;
+    expect(vq.candidates.map((cd) => cd.id)).toEqual([noSizeV]);
+
     // Skincare / cosmetics / hair care are their own category (owner 07:50 CT): never in the perfume queue.
     const cream = await item("ZZS", "NOIR NIGHT CREAM", 50, null);
     await line(invL, 9, cream, "Z700009", null, "ZZS NOIR NIGHT CREAM 50ML", 2000);
