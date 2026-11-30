@@ -98,7 +98,7 @@ export function PerfumeItemMergeHistoryPanel() {
             key: "cost_carried",
             label: "Cost",
             sortable: true,
-            cellClass: "text-center w-[60px]",
+            cellClass: "w-[60px]",
             render: (r) => (r.cost_carried ? <span className="text-[#16A34A] font-semibold">✓</span> : <span className="text-[#9CA3AF]">{DASH}</span>),
             exportValue: (r) => (r.cost_carried ? "Yes" : "No"),
           },

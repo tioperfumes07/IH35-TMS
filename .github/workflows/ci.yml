@@ -721,6 +721,9 @@ jobs:
       - name: verify:perf-budget-perfume-grid-cache
         run: node scripts/verify-perf-budget-perfume-grid-cache.mjs
 
+      - name: verify:perfume-label-left-align
+        run: node scripts/verify-perfume-label-left-align.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

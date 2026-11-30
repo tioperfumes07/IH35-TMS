@@ -225,7 +225,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
                 { key: "name", label: "Name", sortable: true, render: (x) => <span className="font-semibold">{x.name ?? DASH}</span> },
                 { key: "title", label: "Title", sortable: true, render: (x) => x.title_id ? <a href={`/perfume?tab=contacts&title_ids[]=${encodeURIComponent(x.title_id)}`} className="text-[#14314F] underline">{x.title ?? DASH}</a> : (x.title ?? DASH) },
                 { key: "division", label: "Division", sortable: true, render: (x) => x.division ? <a href={`/perfume?tab=contacts&divisions[]=${encodeURIComponent(x.division)}`} className="text-[#14314F] underline">{x.division}</a> : DASH },
-                { key: "sent_lists", label: "Lists sent", sortable: true, cellClass: "text-center", render: (x) => x.sent_lists ? <span className="text-[#16A34A]">✓</span> : DASH },
+                { key: "sent_lists", label: "Lists sent", sortable: true, cellClass: "", render: (x) => x.sent_lists ? <span className="text-[#16A34A]">✓</span> : DASH },
                 { key: "email", label: "Email", sortable: true, render: (x) => (x.email ? <a className="underline" href={`mailto:${x.email}`}>{x.email}</a> : DASH) },
                 { key: "phones", label: "Phones", sortable: true, render: (x) => x.phones.join(" · ") || DASH },
                 { key: "role", label: "Role", sortable: true, render: (x) => (x.role ? ROLE_TEXT[x.role] : DASH) },
