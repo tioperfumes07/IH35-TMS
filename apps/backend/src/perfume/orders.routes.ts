@@ -12,8 +12,7 @@ import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
   addOrderLine, archiveOrder, createOrder, getOrder, listOrders, ORDER_STATUSES, OrderInvalid, orderFromQuote, orderLinePatchSchema, orderLineSchema,
-  OrderNotFound, orderPdf, orderSchema, ordersListXlsx, ordersOfCompany, ordersOfItem, orderXlsx, removeOrderLine, setOrderStatus, shipOrder, shipSchema, updateOrder, updateOrderLine,
-} from "./orders.service.js";
+  OrderNotFound, orderPdf, orderSchema, ordersListXlsx, ordersOfCompany, ordersOfItem, orderXlsx, removeOrderLine, setOrderStatus, shipOrder, shipSchema, updateOrder, updateOrderLine, listShipments } from "./orders.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -201,27 +200,6 @@ export async function registerPerfumeOrderRoutes(app: FastifyInstance) {
   // L.58.3: shipments list — all orders with at least one shipment move, newest first.
   app.get("/api/v1/perfume/shipments", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    return withCurrentUser(uid, async (c) => {
-      const { rows } = await c.query<{
-        order_id: string; order_number: string; ship_date: string;
-        customer_name: string | null; lines: number; units: number; location_code: string | null;
-      }>(`
-        SELECT
-          sm.sales_order_id::text AS order_id,
-          so.number AS order_number,
-          max(sm.moved_at)::date::text AS ship_date,
-          so.customer_name,
-          count(DISTINCT sm.so_line_id)::int AS lines,
-          sum(-sm.qty)::int AS units,
-          so.location_code
-        FROM perfume.stock_moves sm
-        JOIN perfume.sales_orders so ON so.id = sm.sales_order_id
-        WHERE sm.kind = 'shipment' AND sm.sales_order_id IS NOT NULL
-        GROUP BY sm.sales_order_id, so.number, so.customer_name, so.location_code
-        ORDER BY max(sm.moved_at) DESC
-        LIMIT 500
-      `);
-      return { shipments: rows, as_of: new Date().toISOString() };
-    });
+    return withCurrentUser(uid, async (c) => ({ shipments: await listShipments(c), as_of: new Date().toISOString() }));
   });
 }
