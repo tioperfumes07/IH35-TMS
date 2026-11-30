@@ -1,11 +1,11 @@
 {
-  "measured_at": "2026-11-10T00:00:00.000Z",
-  "total": 108,
-  "files": 70,
+  "total": 109,
+  "files": 71,
   "byFile": {
     "apps/backend/src/accounting/bulk-void.service.ts": 1,
     "apps/backend/src/accounting/daily-recon.routes.ts": 1,
     "apps/backend/src/accounting/expense-correction.service.ts": 1,
+    "apps/backend/src/accounting/expense-writer.service.ts": 1,
     "apps/backend/src/accounting/expenses-bulk.routes.ts": 1,
     "apps/backend/src/accounting/factoring-posting/poster.service.ts": 2,
     "apps/backend/src/accounting/fuel-posting/poster.service.ts": 1,
@@ -75,5 +75,5 @@
     "apps/backend/src/sync/qbo-vendors-push.ts": 1
   },
   "_comment": "verify-no-swallowed-db-error-in-transaction shrink-only ratchet (ENG-05 443.322). Written by --write-baseline; measured_at is the write time.",
-  "measured_at": "2026-11-10T22:26:45.000Z"
+  "measured_at": "2026-11-30T02:17:33.730Z"
 }

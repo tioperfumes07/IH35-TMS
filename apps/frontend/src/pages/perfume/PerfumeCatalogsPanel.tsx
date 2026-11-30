@@ -12,7 +12,8 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  addPerfumeCatalogValue, archivePerfumeCatalogValue, setPerfumeCatalogTaxExempt, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
+  addPerfumeCatalogValue, archivePerfumeCatalogValue, bulkSetPerfumeCompanyType, getPerfumeUntypedCount, reorderPerfumeCatalogValues,
+  setPerfumeCatalogTaxExempt, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
   getPerfumePersonTitles, renamePerfumePersonTitle, mergePerfumePersonTitle, archivePerfumePersonTitle,
   getPerfumeCatalogDuplicates,
   type CatalogDuplicateGroup, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle,
@@ -258,9 +259,26 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
   const [histOf, setHistOf] = useState<string | null>(null);
   const [mergeOf, setMergeOf] = useState<{ id: string; value: string; n: number } | null>(null);
   const [mergeInto, setMergeInto] = useState("");
+  const [archiving, setArchiving] = useState<{ id: string; value: string } | null>(null);
+  const [archiveNote, setArchiveNote] = useState("");
+  const [massAssignVal, setMassAssignVal] = useState<{ id: string; value: string } | null>(null);
   const history = useQuery({ queryKey: ["perfume", "catalog", histOf, "history"], queryFn: () => perfumeHistoryOf("catalogs", histOf!), enabled: Boolean(histOf) });
+  const isMassKind = cat.kind === "vendor_type" || cat.kind === "customer_type";
+  const untypedQ = useQuery({
+    queryKey: ["perfume", "untyped-count", cat.kind],
+    queryFn: () => getPerfumeUntypedCount(cat.kind as "vendor_type" | "customer_type"),
+    enabled: isMassKind,
+  });
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); onChanged(); pushToast(ok, "success"); } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); }
+  };
+  const moveSort = async (idx: number, dir: -1 | 1) => {
+    const vals = cat.values;
+    const target = vals[idx + dir];
+    if (!target) return;
+    const a = vals[idx]!;
+    const items = [{ id: a.id, sort: target.sort ?? (idx + dir) * 10 }, { id: target.id, sort: a.sort ?? idx * 10 }];
+    await run(() => reorderPerfumeCatalogValues(items), `${a.value} moved`);
   };
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={cat.label} data-testid={`perfume-catalog-${cat.kind}`}>
@@ -270,7 +288,7 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
       </div>
       {NOTES[cat.kind] ? <div className="text-xs text-[#64748B]">{tr(`perfume.cat.note_${cat.kind}`, NOTES[cat.kind]!)}</div> : null}
       <ul className="max-h-[320px] divide-y divide-[#EEF2F6] overflow-y-auto">
-        {cat.values.map((v) => (
+        {cat.values.map((v, idx) => (
           <li key={v.id} className="flex items-center gap-2 py-1 text-xs">
             {edit?.id === v.id ? (
               <>
@@ -282,6 +300,10 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
               </>
             ) : (
               <>
+                <span className="flex shrink-0 flex-col gap-0">
+                  <button type="button" aria-label={`Move ${v.value} up`} disabled={idx === 0} className="leading-none text-[#9CA3AF] hover:text-[#374151] disabled:opacity-30" data-testid={`perfume-catalog-up-${v.id}`} onClick={() => void moveSort(idx, -1)}>▲</button>
+                  <button type="button" aria-label={`Move ${v.value} down`} disabled={idx === cat.values.length - 1} className="leading-none text-[#9CA3AF] hover:text-[#374151] disabled:opacity-30" data-testid={`perfume-catalog-down-${v.id}`} onClick={() => void moveSort(idx, 1)}>▼</button>
+                </span>
                 <span className="min-w-0 flex-1 truncate font-semibold text-[#1F2A44]">{cat.kind === "origin_country" ? countryLabel(v.value) : v.value}</span>
                 {(() => {
                   const title = cat.used_by === "families" ? tr("perfume.cat.used_families", "Item families with this value") : cat.used_by === "items" ? tr("perfume.cat.used_items", "Items with this value") : tr("perfume.cat.used", "Contacts with this value");
@@ -297,6 +319,13 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
                   <button type="button" className="text-xs text-[#14314F] underline" data-testid={`perfume-catalog-merge-${v.id}`}
                     onClick={() => { setMergeOf({ id: v.id, value: v.value, n: v.contacts }); setMergeInto(""); }}>{tr("perfume.cat.merge", "Merge into…")}</button>
                 ) : null}
+                {isMassKind ? (
+                  <button type="button" className="text-xs text-[#14314F] underline" data-testid={`perfume-catalog-mass-assign-${v.id}`}
+                    onClick={() => setMassAssignVal({ id: v.id, value: v.value })}>
+                    {tr("perfume.cat.set_all", "Set on untyped")}
+                    {untypedQ.data ? ` (${untypedQ.data.count})` : ""}
+                  </button>
+                ) : null}
                 {cat.kind === "item_category" ? (
                   <label className="flex items-center gap-1 text-xs" title={tr("perfume.cat.no_tax_help", "Items of this category carry no sales tax on any sale (liquor)")}>
                     <input type="checkbox" checked={Boolean(v.sales_tax_exempt)} data-testid={`perfume-catalog-taxexempt-${v.id}`}
@@ -306,12 +335,43 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
                 ) : null}
                 <button type="button" className="text-xs text-[#64748B] underline" onClick={() => setHistOf(histOf === v.id ? null : v.id)}>{tr("perfume.cat.history", "History")}</button>
                 <button type="button" className="text-xs text-[#64748B] underline" data-testid={`perfume-catalog-archive-${v.id}`}
-                  onClick={() => void run(() => archivePerfumeCatalogValue(v.id), `${v.value} archived`)}>{tr("perfume.cat.archive", "Archive")}</button>
+                  onClick={() => { setArchiving({ id: v.id, value: v.value }); setArchiveNote(""); }}>{tr("perfume.cat.archive", "Archive")}</button>
               </>
             )}
           </li>
         ))}
       </ul>
+      {archiving ? (
+        <Modal open onClose={() => setArchiving(null)} title={`${tr("perfume.cat.archive_title", "Archive")} "${archiving.value}"`} size="sm" data-testid="perfume-catalog-archive-modal">
+          <div className="space-y-3 text-xs">
+            <p>{tr("perfume.cat.archive_help", "The value is hidden from drop-downs; existing contacts keep it in their history. Never deleted.")}</p>
+            <label className="block">{tr("perfume.cat.archive_note_label", "Reason (optional)")}
+              <input className={`${ctl} mt-1 block w-full`} placeholder={tr("perfume.cat.archive_note_ph", "Why are you archiving this value?")}
+                aria-label={tr("perfume.cat.archive_note_label", "Reason (optional)")}
+                value={archiveNote} onChange={(e) => setArchiveNote(e.target.value)} data-testid="perfume-catalog-archive-note" />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setArchiving(null)}>{tr("perfume.cat.cancel", "Cancel")}</Button>
+              <Button type="button" className="h-[34px] px-3 text-xs" data-testid="perfume-catalog-archive-confirm"
+                onClick={() => void run(async () => { await archivePerfumeCatalogValue(archiving.id, archiveNote.trim() || undefined); setArchiving(null); }, `${archiving.value} archived`)}>
+                {tr("perfume.cat.archive_confirm", "Confirm — archive")}</Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+      {massAssignVal && isMassKind ? (
+        <Modal open onClose={() => setMassAssignVal(null)} title={`Set "${massAssignVal.value}" on untyped`} size="sm" data-testid="perfume-catalog-mass-assign-modal">
+          <div className="space-y-3 text-xs">
+            <p>{`Set "${massAssignVal.value}" as the ${cat.kind === "vendor_type" ? "vendor type" : "customer type"} on all ${cat.kind === "vendor_type" ? "vendors" : "customers"} that have no type yet${untypedQ.data ? ` (${untypedQ.data.count} companies)` : ""}. Each company moves with a history row.`}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setMassAssignVal(null)}>{tr("perfume.cat.cancel", "Cancel")}</Button>
+              <Button type="button" className="h-[34px] px-3 text-xs" data-testid="perfume-catalog-mass-assign-confirm"
+                onClick={() => void run(async () => { const r = await bulkSetPerfumeCompanyType(cat.kind as "vendor_type" | "customer_type", massAssignVal.value); setMassAssignVal(null); return r; }, `${massAssignVal.value} set on untyped companies`)}>
+                {tr("perfume.cat.set_all_confirm", "Set on all untyped")}</Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
       {mergeOf ? (
         <Modal open onClose={() => setMergeOf(null)} title={`${tr("perfume.cat.merge_title", "Merge")} "${mergeOf.value}"`} size="sm" data-testid="perfume-catalog-merge-modal">
           <div className="space-y-3 text-xs">
