@@ -417,7 +417,9 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
           rows={list.isPlaceholderData ? [] : list.data?.rows ?? []}
           rowKey={(r) => r.id}
           loading={list.isLoading || list.isPlaceholderData}
-          storageKey="perfume-contacts-v1"
+          // Leads / Vendors / Customers open at 15 columns so they fit a 1440 window (measured live 11-30 09:20 CT: 16 columns = 1,257 px in
+          // a 1,245 px box on all three; owner 2026-11-29 "all screens must fit"). "With email" stays in the column chooser.
+          storageKey="perfume-contacts-v2"
 
           exportFilename="TIO contacts"
 
@@ -453,7 +455,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
                 onClick={(e) => { e.stopPropagation(); setSelected(r.id); }}>{r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</button>
             ) : DASH) },
             { key: "people", label: "People", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
-            { key: "with_email", label: "With email", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
+            { key: "with_email", label: "With email", sortable: true, kind: "number", cellClass: "text-right tabular-nums", defaultHidden: true },
             { key: "first_contact_on", label: "First contact", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.first_contact_on) },
             { key: "last_email_on", label: "Last email", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.last_email_on) },
             { key: "source", label: "Source", sortable: true },
