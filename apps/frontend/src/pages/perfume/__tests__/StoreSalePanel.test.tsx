@@ -67,6 +67,7 @@ describe("store sale window", () => {
     await addItem("Test", "Test EDP 100ml");
     await addItem("Teq", "Tequila 750ml");
     await waitFor(() => expect(within(win).getAllByText("$130.00").length).toBeGreaterThan(0)); // subtotal 100 + 30
+    expect(within(win).getByText("Tax — choose For export or Stays in the USA")).toBeTruthy(); // never "loading" while waiting on the cashier
     expect(within(win).getByText(/no sales tax/)).toBeTruthy(); // the tequila line
 
     // duty-free: Ring up is blocked until the sale names export / USA
