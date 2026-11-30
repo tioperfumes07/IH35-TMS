@@ -240,6 +240,17 @@ export const createScentsxReturn = (b: { invoice_id: string; return_date?: strin
   lines: Array<{ so_line_id: string; qty: number; restock: boolean; location_code?: string | null }> }) =>
   apiRequest<{ id: string; return_no: string; merchandise_cents: number; tax_cents: number; credit_memo_ids: string[] }>("/api/v1/scentsx/returns", { method: "POST", body: b });
 
+/* ---- Invoice lookup + Shipper Export (L.62.2) ---- */
+export type ScentsxInvoiceLookup = { id: string; number: string | null; customer: string | null; date: string; total_cents: number; tax_cents: number; status: string };
+export const lookupScentsxInvoice = (number: string) =>
+  apiRequest<{ invoices: ScentsxInvoiceLookup[] }>(`/api/v1/scentsx/invoices/lookup?number=${encodeURIComponent(number)}`);
+export const listScentsxBankAccounts = () => apiRequest<{ banks: ScentsxBank[] }>("/api/v1/scentsx/bank-accounts");
+export const shipperExportInvoice = (invoiceId: string, b: {
+  bank_account_id: string; method: "check" | "ach" | "wire" | "card" | "cash"; reference?: string | null;
+  file_id?: string | null; proof_kind?: string; document_number?: string | null; crossed_on?: string | null; port?: string | null; notes?: string | null;
+}) => apiRequest<{ credit_memo_id: string; refund_id: string; export_proof_id: string | null; tax_refunded_cents: number }>(
+  `/api/v1/scentsx/invoices/${encodeURIComponent(invoiceId)}/shipper-export`, { method: "POST", body: b });
+
 /** Purchase bills (migration 202617120100): a received perfume PO billed through the one bill writer + poster (GRNI -> A/P). */
 export type ScentsxBillablePoLine = { po_line_id: string; line_no: number; item_id: string | null; description: string; ordered: number; received: number;
   received_value_cents: number; billed: number; billed_received_value_cents: number; billed_value_cents: number; credited: number; credited_received_value_cents: number;

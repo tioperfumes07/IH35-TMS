@@ -15,6 +15,8 @@ import { PerfumeValuationPanel } from "./PerfumeInventoryPanel";
 import { PerfumeReorderPanel } from "./PerfumeFamiliesPanel";
 import { PerfumeStatementsPanel } from "./PerfumeStatementsPanel";
 import { PerfumeSalesTaxPanel } from "./PerfumeSalesTaxPanel";
+import { ScentsxControlReturnsEntry } from "./ScentsxControlReturnsEntry";
+import { ScentsxShipperExportPanel } from "./ScentsxShipperExportPanel";
 
 type ReportTypeId = "sales" | "ar" | "ap" | "items" | "pricing" | "accounting";
 type ReportDef = { key: string; label: string; type: ReportTypeId; Panel: ComponentType };
@@ -32,6 +34,8 @@ const REPORTS: ReportDef[] = [
   { key: "salesinquiry", label: "Sales inquiry", type: "sales", Panel: PerfumeSalesInquiryPanel },
   { key: "salespeople", label: "Salespeople", type: "sales", Panel: PerfumeSalespeoplePanel },
   { key: "returns", label: "Returns", type: "sales", Panel: PerfumeReturnsPanel },
+  { key: "returns-entry", label: "Returns entry (CONTROL)", type: "sales", Panel: ScentsxControlReturnsEntry },
+  { key: "shipper-export", label: "Shipper export", type: "sales", Panel: ScentsxShipperExportPanel },
   { key: "openorders", label: "Open orders by customer", type: "sales", Panel: PerfumeOpenOrdersPanel },
   { key: "salesbyitem", label: "Sales by item / brand", type: "sales", Panel: ScentsxSalesReport },
   { key: "receivables", label: "Receivables (A/R aging)", type: "ar", Panel: PerfumeReceivablesPanel },

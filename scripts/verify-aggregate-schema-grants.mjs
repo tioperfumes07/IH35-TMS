@@ -149,6 +149,8 @@ const SQL_FALSE_SCHEMAS = new Set([
   "qv",
   "process",
   "q",
+  // budget.service.ts uses `j` as a table alias in EXTRACT(MONTH FROM j.entry_date); not a schema.
+  "j",
 ]);
 
 function runSelfTest() {

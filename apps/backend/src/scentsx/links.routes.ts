@@ -23,6 +23,7 @@ import ExcelJS from "exceljs";
 import { budgetVsActual, copyFromActuals, getBudget, getBudgetYtdKpi, netIncomeSign, listBudgets, setBudgetLines, spreadEvenly, upsertBudget, voidBudget } from "./budget.service.js";
 import { accountMapSchema, itemAccountMap, itemPostingAccounts, setCategoryAccounts, setItemAccounts } from "./item-accounts.service.js";
 import { hasExportProof, hasResaleCertificate, partyStatus, screenParty } from "./sanctions.service.js";
+import { listScentsxBankAccounts, lookupInvoiceByNumber, shipperExport, shipperExportSchema } from "./shipper-export.service.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "../perfume/desk.routes.js";
 import { generalLedger, glQuery } from "./general-ledger.service.js";
@@ -61,6 +62,25 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = agingQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query", message: q.error.issues[0]?.message ?? "Bad aging query" });
     try { return await withCurrentUser(uid, (c) => agingReport(c, q.data)); } catch (e) { return fail(reply, e); }
+  });
+  // Bank accounts for the shipper export / returns refund UI
+  app.get("/api/v1/scentsx/bank-accounts", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    try { return await withCurrentUser(uid, async (c) => ({ banks: await listScentsxBankAccounts(c) })); } catch (e) { return fail(reply, e); }
+  });
+  // Invoice lookup by display number (CONTROL Returns / Shipper Export screen)
+  app.get("/api/v1/scentsx/invoices/lookup", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const { number } = req.query as { number?: string };
+    if (!number || number.trim().length < 2) return reply.code(400).send({ error: "number_required", message: "Provide at least 2 characters of the invoice number." });
+    try { return await withCurrentUser(uid, async (c) => ({ invoices: await lookupInvoiceByNumber(c, number.trim()) })); } catch (e) { return fail(reply, e); }
+  });
+  // Shipper export — L.62.2: credit memo for tax only + immediate customer refund (existing engines)
+  app.post("/api/v1/scentsx/invoices/:id/shipper-export", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = shipperExportSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "invalid", message: b.error.issues[0]?.message ?? "Bad input" });
+    try { return reply.code(201).send(await withCurrentUser(uid, (c) => shipperExport(c, uid, id.data, b.data))); } catch (e) { return fail(reply, e); }
   });
   // Sales returns — CONTROL Returns (migration 202617080100): credit memo(s) through the one credit-memo writer + restock at shipped cost.
   app.get("/api/v1/scentsx/returns", RL_READ, async (req, reply) => {

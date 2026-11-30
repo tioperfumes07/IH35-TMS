@@ -123,8 +123,8 @@ export async function ensureScentsxCustomerLink(c: Q, uid: string, companyId: st
   )).rows[0]?.email ?? null;
   const { name } = co.rows[0]!;
   const cust = await c.query<{ id: string }>(
-    `INSERT INTO mdata.customers (customer_name, customer_type, status, operating_company_id, created_by_user_id, updated_by_user_id, billing_email)
-     VALUES ($1, 'direct_shipper', 'active', $2::uuid, $3::uuid, $3::uuid, $4) RETURNING id::text`,
+    `INSERT INTO mdata.customers (customer_name, customer_type, status, operating_company_id, created_by_user_id, updated_by_user_id, billing_email, is_sample_data)
+     VALUES ($1, 'direct_shipper', 'active', $2::uuid, $3::uuid, $3::uuid, $4, false) RETURNING id::text`,
     [name, opco, uid, email]
   );
   const customerId = cust.rows[0]!.id;
@@ -168,8 +168,8 @@ export async function ensureScentsxVendorLink(c: Q, uid: string, perfumeVendorId
     [vrow.company_id]
   )).rows[0]?.email ?? null;
   const engVendor = await c.query<{ id: string }>(
-    `INSERT INTO mdata.vendors (vendor_name, vendor_code, vendor_type, phone, email, operating_company_id, address_line1, tax_id, notes, created_by_user_id, updated_by_user_id)
-     VALUES ($1, null, 'Supplier', null, $2, $3::uuid, null, null, null, $4::uuid, $4::uuid) RETURNING id::text`,
+    `INSERT INTO mdata.vendors (vendor_name, vendor_code, vendor_type, phone, email, operating_company_id, address_line1, tax_id, notes, created_by_user_id, updated_by_user_id, is_sample_data)
+     VALUES ($1, null, 'Supplier', null, $2, $3::uuid, null, null, null, $4::uuid, $4::uuid, false) RETURNING id::text`,
     [vrow.name, email, opco, uid]
   );
   const vendorId = engVendor.rows[0]!.id;
