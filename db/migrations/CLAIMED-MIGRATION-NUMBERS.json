@@ -1155,7 +1155,8 @@
     "202617530100",
     "202617540100",
     "202617550100",
-    "202617560100"
+    "202617560100",
+    "202617570100"
   ],
   "202616330100": {
     "claimed_at": "2026-11-03",
@@ -1492,6 +1493,7 @@
   "202617450100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME contact_people.division (Perfume / Liquor) — owner 2026-11-28 21:45 CT"},
   "202617450200": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME person_titles catalog + contact_people.title_id — owner 2026-11-28 21:58 CT"},
   "202617460100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME inventory home: sales cost + lines (margin) and HK report site on snapshot lines — HKG invoiced sales order lines, owner 2026-11-28 22:15 CT"},
+  "202617570100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME Laredo 011 address = HKG Duty Free 801 Hidalgo St, Laredo TX 78040 (Iturbide closed) — owner 21:35 CT"},
   "202617560100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME retire Relationship + fold Business type into Customer type — owner 18:59 CT"},
   "202617550100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME HK Global stores: Google addresses, all HKG Duty Free, Otay 7.75 % — owner 19:01-19:02 CT"},
   "202617540100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME store sales tax rates with sources: El Paso, Austin, San Ysidro, Calexico, New Orleans — owner 18:42 CT"},
