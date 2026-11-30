@@ -9,11 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { createLink } from "./links.service.js";
 import { createExpandedInvoice } from "../accounting/invoices.service.js";
 import { createInvoiceLineInClientTx } from "../accounting/invoice-line-create.js";
 import { postInvoiceGlIfEnabled } from "../accounting/invoice-gl.service.js";
-import { insertPaymentRowInClientTx, insertPaymentApplicationRowInClientTx, postCustomerPaymentOrRecordSkipInClientTx } from "../accounting/payment-writer.service.js";
+import { recordCustomerPaymentInClientTx } from "../accounting/payment-writer.service.js";
 import { getScentsxInvoice, listScentsxInvoiceCustomers, listScentsxInvoices } from "./invoices.service.js";
 
 const describeIntegration = describe.skipIf(process.env.GITHUB_ACTIONS !== "true");
@@ -38,94 +37,56 @@ describeIntegration("ScentsX invoices read model (real Postgres, rolled back)", 
   });
   afterAll(async () => { await db?.query("ROLLBACK").catch(() => {}); await db?.end().catch(() => {}); });
 
+  // LEAD 2026-11-30: CC-1's first version inserted perfume.contact_companies.kind (no such column) and called guessed writer
+  // functions — it had never run. Rewritten on the ONE invoice + payment engines exactly as scentsx/receive-payment.test.ts drives them.
+  const acct = async (num: string) =>
+    (await db.query<{ id: string }>(`SELECT id::text FROM catalogs.accounts WHERE operating_company_id = $1::uuid AND account_number = $2 AND deactivated_at IS NULL`, [co, num])).rows[0]!.id;
+
   it("an invoice paid partially carries customer, lines, payment and a balanced journal; filters and counts tie", async () => {
-    // 1. Create a contact company + link to a new mdata.customers row.
-    const pc = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, kind) VALUES ('INV Test Customer Co', 'customer') RETURNING id::text`)).rows[0]!.id;
-    const mc = (await db.query<{ id: string }>(`INSERT INTO mdata.customers (operating_company_id, customer_name, customer_type, is_sample_data)
-      VALUES ($1::uuid, 'INV Test Customer Co', 'direct', false) RETURNING id::text`, [co])).rows[0]!.id;
-    await createLink(db as never, u, "customer", pc, mc);
+    // 1. A customer on ScentsX's books, linked to its perfume contact company.
+    const pc = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('ZZINV Test Customer Co', 'test') RETURNING id::text`)).rows[0]!.id;
+    const mc = (await db.query<{ id: string }>(`INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data) VALUES ('ZZINV Test Customer Co', $1::uuid, false) RETURNING id::text`, [co])).rows[0]!.id;
+    await db.query(`INSERT INTO scentsx.customer_links (operating_company_id, contact_company_id, customer_id, created_by) VALUES ($4::uuid, $1::uuid, $2::uuid, $3::uuid)`, [pc, mc, u, co]);
 
-    // 2. Find the revenue account (4000) for ScentsX.
-    const revAcct = (await db.query<{ id: string }>(`SELECT id::text FROM catalogs.accounts WHERE operating_company_id = $1::uuid AND account_number = '4000' AND deactivated_at IS NULL LIMIT 1`, [co])).rows[0]?.id;
-    if (!revAcct) throw new Error("ScentsX revenue account 4000 not found — seed missing");
+    // 2. A $100.00 invoice (4 × $25.00 on 4000), sent and posted (Dr 1100 / Cr 4000).
+    const inv = await createExpandedInvoice(db as never, { operatingCompanyId: co, userId: u, invoiceType: "manual", customerId: mc, billToEntityType: "customer", billToEntityId: mc });
+    await createInvoiceLineInClientTx(db, { operatingCompanyId: co, invoiceId: inv.id, line_type: "other", description: "ZZINV Product", quantity: 4, unit_amount_cents: 2500, account_id: await acct("4000") }, u);
+    await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now() WHERE id = $1::uuid`, [inv.id]);
+    expect(await postInvoiceGlIfEnabled(db, co, inv.id, { userId: u })).toMatchObject({ posted: true });
+    const displayId = (await db.query<{ d: string }>(`SELECT display_id AS d FROM accounting.invoices WHERE id = $1::uuid`, [inv.id])).rows[0]!.d;
 
-    // 3. Create a draft invoice and add a line.
-    const today = (await db.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text d`)).rows[0]!.d;
-    const inv = await createExpandedInvoice(db as never, {
-      operatingCompanyId: co, userId: u, invoiceType: "manual", customerId: mc,
-      billToEntityType: "customer", billToEntityId: mc, issueDate: today,
-    });
-    const lineResult = await createInvoiceLineInClientTx(db as never, {
-      operatingCompanyId: co, invoiceId: inv.id, line_type: "other",
-      description: "INV Test Product", quantity: 4, unit_amount_cents: 2500, account_id: revAcct,
-    }, u);
-    expect((lineResult as { ok: boolean }).ok).toBe(true);
+    // 3. $60.00 received by check against it (Dr 1000 / Cr 1100).
+    await recordCustomerPaymentInClientTx(db, {
+      row: { operating_company_id: co, customer_id: mc, payment_method: "check", payment_date: new Date().toISOString().slice(0, 10), reference: "ZZINV-CHK-9001", amount_cents: 6000,
+        deposited_to_account_id: await acct("1000"), notes: null, created_by_user_id: u, is_sample_data: false },
+      applications: [{ invoice_id: inv.id, amount_cents: 6000 }], validate_application: async () => null, skip_context: {},
+      audit: { action: "accounting.payment.create", module: "accounting" }, spine: { event_type: "payment.recorded" as never, entity_type: "payment" },
+    } as never);
 
-    // 4. Finalize the invoice so the read model includes it (draft is excluded from list).
-    await db.query(`UPDATE accounting.invoices SET status = 'final' WHERE id = $1::uuid`, [inv.id]);
-
-    // 5. Post the invoice to GL (Dr A/R, Cr Revenue).
-    const glOut = await postInvoiceGlIfEnabled(db as never, co, inv.id, { userId: u });
-    expect(["posted", "already_posted"]).toContain((glOut as { posted?: boolean; reason?: string }).posted !== false ? "posted" : glOut.reason);
-
-    // 6. Receive a partial payment ($60 of $100).
-    const bank = (await db.query<{ id: string }>(`SELECT b.ledger_account_id::text AS id FROM banking.bank_accounts b
-      JOIN catalogs.accounts a ON a.id = b.ledger_account_id
-      WHERE b.operating_company_id = $1::uuid AND a.account_number = '1000' AND b.deactivated_at IS NULL LIMIT 1`, [co])).rows[0]?.id;
-    if (!bank) throw new Error("Bank account 1000 not found for ScentsX");
-    const pay = await insertPaymentRowInClientTx(db as never, {
-      operating_company_id: co, customer_id: mc, display_id: "INV-TEST-PMT-01", payment_method: "check",
-      payment_date: today, reference: "CHK-9001", amount_cents: 6000,
-      deposited_to_account_id: bank, notes: null, created_by_user_id: u, is_sample_data: false,
-    });
-    expect(pay?.id).toBeTruthy();
-    await insertPaymentApplicationRowInClientTx(db as never, {
-      operating_company_id: co, payment_id: pay!.id, target_kind: "invoice",
-      target_id: inv.id, amount_cents: 6000, user_id: u,
-    });
-    await postCustomerPaymentOrRecordSkipInClientTx(db as never, {
-      operating_company_id: co, payment_id: pay!.id, user_id: u, skip_context: {},
-    });
-
-    // 7. Verify: list picks it up with correct status.
-    const list = await listScentsxInvoices(db as never, { status: "open", customer_ids: [mc] });
-    const row = list.rows.find((r) => r.id === inv.id);
+    // 4. The list: open, $60 paid / $40 open, partial, under this customer, with its contact company.
+    const list = await listScentsxInvoices(db as never, { status: "open", customer_ids: [mc] } as never);
+    const row = list.rows.find((r) => r.id === inv.id)!;
     expect(row).toBeTruthy();
-    expect(row!.paid_cents).toBe(6000);
-    expect(row!.open_cents).toBe(4000);
-    expect(["open", "partial"]).toContain(row!.status);
+    expect([row.total_cents, row.paid_cents, row.open_cents, row.status, row.perfume_company_id]).toEqual([10000, 6000, 4000, "partial", pc]);
 
-    // 8. Full invoice page: customer, lines, payment, journal balanced.
+    // 5. The page: customer, one line on 4000, the check, and two journal entries — each balanced.
     const page = await getScentsxInvoice(db as never, inv.id);
-    expect(page.invoice.customer).toBeTruthy();
-    expect(page.lines).toHaveLength(1);
-    expect(page.lines[0]!.description).toBe("INV Test Product");
-    expect(page.payments).toHaveLength(1);
-    expect(page.payments[0]!.amount_cents).toBe(6000);
-    // Journal: invoice JE (Dr A/R / Cr Revenue) — each entry balanced.
-    const invJe = page.journal.find((j) => j.kind === "invoice");
-    expect(invJe).toBeTruthy();
-    const invDebits = invJe!.lines.reduce((t, l) => t + (l.debit_cents ?? 0), 0);
-    const invCredits = invJe!.lines.reduce((t, l) => t + (l.credit_cents ?? 0), 0);
-    expect(invDebits).toBe(invCredits);
-    expect(invDebits).toBeGreaterThan(0);
-    // Payment JE balanced too.
-    const payJe = page.journal.find((j) => j.kind === "payment");
-    expect(payJe).toBeTruthy();
-    const payDebits = payJe!.lines.reduce((t, l) => t + (l.debit_cents ?? 0), 0);
-    const payCredits = payJe!.lines.reduce((t, l) => t + (l.credit_cents ?? 0), 0);
-    expect(payDebits).toBe(payCredits);
+    expect(page.lines.map((l) => [l.description, l.amount_cents, l.income_account_number])).toEqual([["ZZINV Product", 10000, "4000"]]);
+    expect(page.payments.map((p) => [p.amount_cents, p.reference])).toEqual([[6000, "ZZINV-CHK-9001"]]);
+    expect(page.journal.map((j) => j.kind).sort()).toEqual(["invoice", "payment"]);
+    for (const j of page.journal) {
+      const dr = j.lines.reduce((t, l) => t + l.debit_cents, 0), cr = j.lines.reduce((t, l) => t + l.credit_cents, 0);
+      expect(dr).toBe(cr); expect(dr).toBeGreaterThan(0);
+    }
+    expect(page.journal.find((j) => j.kind === "invoice")!.lines.map((l) => [l.account_number, l.debit_cents, l.credit_cents]).sort())
+      .toEqual([["1100", 10000, 0], ["4000", 0, 10000]]);
+    expect(page.journal.find((j) => j.kind === "payment")!.lines.map((l) => [l.account_number, l.debit_cents, l.credit_cents]).sort())
+      .toEqual([["1000", 6000, 0], ["1100", 0, 6000]]);
 
-    // 9. Customer-list includes the new customer.
-    const custList = await listScentsxInvoiceCustomers(db as never);
-    expect(custList.customers.some((c) => c.id === mc)).toBe(true);
-
-    // 10. Filters: status=paid finds 0, date range outside today finds 0, search by display_id finds it.
-    const paid = await listScentsxInvoices(db as never, { status: "paid", customer_ids: [mc] });
-    expect(paid.rows.some((r) => r.id === inv.id)).toBe(false);
-    const future = await listScentsxInvoices(db as never, { from: "2099-01-01", to: "2099-12-31" });
-    expect(future.rows.some((r) => r.id === inv.id)).toBe(false);
-    const byId = await listScentsxInvoices(db as never, { search: inv.display_id ?? "" });
-    expect(byId.rows.some((r) => r.id === inv.id)).toBe(true);
+    // 6. The customer filter list carries it; status / date / search filters tie.
+    expect((await listScentsxInvoiceCustomers(db as never)).some((c) => c.id === mc && c.perfume_company_id === pc)).toBe(true);
+    expect((await listScentsxInvoices(db as never, { status: "paid", customer_ids: [mc] } as never)).rows.some((r) => r.id === inv.id)).toBe(false);
+    expect((await listScentsxInvoices(db as never, { status: "all", from: "2099-01-01", to: "2099-12-31" } as never)).rows.some((r) => r.id === inv.id)).toBe(false);
+    expect((await listScentsxInvoices(db as never, { status: "all", search: displayId } as never)).rows.some((r) => r.id === inv.id)).toBe(true);
   });
 });
