@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
@@ -66,6 +66,18 @@ describe("ScentsX banking", () => {
     fireEvent.click(await screen.findByTestId("scentsx-bk-clear-p1"));
     await waitFor(() => expect(calls.some(([p, b]) => p.includes("/reconciliation/s1/clear?operating_company_id=sx1") && (b as { posting_id: string; cleared: boolean }).posting_id === "p1")).toBe(true));
     await waitFor(() => expect((screen.getByTestId("scentsx-bk-finish") as HTMLButtonElement).disabled).toBe(false));
+    // L.67: each summary tile opens the lines behind its number (QuickBooks Payments / Deposits, Cleared / Not cleared).
+    const sum = screen.getByTestId("scentsx-bk-summary");
+    fireEvent.click(within(sum).getByText("Cleared payments"));
+    await waitFor(() => expect(screen.getByTestId("scentsx-bk-shown").textContent).toBe("1 of 1 lines"));
+    expect(screen.getByTestId("scentsx-bk-clear-p1")).toBeTruthy();
+    fireEvent.click(within(sum).getByText("Cleared deposits"));
+    await waitFor(() => expect(screen.getByTestId("scentsx-bk-shown").textContent).toBe("0 of 1 lines"));
+    expect(screen.queryByTestId("scentsx-bk-clear-p1")).toBeNull();
+    fireEvent.click(within(sum).getByText("Difference"));
+    await waitFor(() => expect(screen.getByTestId("scentsx-bk-shown").textContent).toBe("0 of 1 lines"));
+    fireEvent.click(within(sum).getByText("Beginning balance"));
+    await waitFor(() => expect(screen.getByTestId("scentsx-bk-shown").textContent).toBe("1 of 1 lines"));
     fireEvent.click(screen.getByTestId("scentsx-bk-finish"));
     await waitFor(() => expect(calls.some(([p]) => p.includes("/reconciliation/s1/complete?operating_company_id=sx1"))).toBe(true));
   });

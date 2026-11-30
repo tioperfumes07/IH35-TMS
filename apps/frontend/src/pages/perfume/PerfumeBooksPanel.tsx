@@ -131,7 +131,7 @@ export function PerfumeBooksPanel() {
             data-testid="scentsx-books-kpi-budget"
           />
         ) : (
-          <KpiCard label={tr("scentsx.books.kpi_budget_none", "Budget vs Actual")} number="—" to="/perfume?tab=budgets" disabled={!budgetKpi.isLoading && !budgetKpi.data?.kpi} disabledReason="No active budget for this year" />
+          <KpiCard label={tr("scentsx.books.kpi_budget_none", "Budget vs Actual — no budget this year, make one")} number="—" to="/perfume?tab=budgets" />
         )}
       </div>
       <div className="flex items-center gap-2 rounded-[3px] border border-[#D8E0E8] bg-white p-2 text-xs" data-testid="scentsx-books-pending">

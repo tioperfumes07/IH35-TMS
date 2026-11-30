@@ -179,8 +179,15 @@ function WorkspaceModal({ sessionId, companyId, onClose }: { sessionId: string; 
   const { pushToast } = useToast();
   const ws = useQuery({ queryKey: ["scentsx", "recon", sessionId], queryFn: () => getReconciliationWorkspace(sessionId, companyId), enabled: Boolean(companyId) });
   const [busy, setBusy] = useState<string | null>(null);
+  // QuickBooks reconcile: Payments / Deposits / All and Cleared / Not cleared. Each summary tile opens the lines behind its number
+  // (owner L.67 "fully wired": a tile that opens nothing is a shell).
+  const [side, setSide] = useState<"all" | "deposits" | "payments">("all");
+  const [state, setState] = useState<"all" | "cleared" | "uncleared">("all");
+  const show = (sd: typeof side, st: typeof state) => { setSide(sd); setState(st); };
   const d = ws.data;
   const open = d?.session.status === "open";
+  const lines = (d?.gl_lines ?? []).filter((l) => (side === "all" || (side === "deposits" ? l.is_credit : !l.is_credit))
+    && (state === "all" || (state === "cleared" ? l.register_cleared : !l.register_cleared)));
   const variance = d?.summary.variance_cents ?? null;
   const toggle = async (l: ReconciliationGlLine) => {
     setBusy(l.posting_id);
@@ -198,15 +205,31 @@ function WorkspaceModal({ sessionId, companyId, onClose }: { sessionId: string; 
         {ws.isError ? <ListErrorState title={tr("scentsx.bk.ws_error", "Couldn't load the reconciliation")} status={0} message={(ws.error as Error)?.message} onRetry={() => void ws.refetch()} /> : null}
         {d ? (
           <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5" data-testid="scentsx-bk-summary">
-            <KpiCard label={tr("scentsx.bk.s_begin", "Beginning balance")} number={formatUsdCents(d.summary.beginning_balance_cents ?? 0)} disabled />
-            <KpiCard label={tr("scentsx.bk.s_dep", "Cleared deposits")} number={formatUsdCents(d.summary.cleared_credits_cents ?? d.summary.matched_credits_cents)} disabled />
-            <KpiCard label={tr("scentsx.bk.s_pay", "Cleared payments")} number={formatUsdCents(d.summary.cleared_debits_cents ?? d.summary.matched_debits_cents)} disabled />
-            <KpiCard label={tr("scentsx.bk.s_stmt", "Statement ending")} number={formatUsdCents(d.summary.statement_balance_cents)} disabled />
-            <KpiCard label={tr("scentsx.bk.s_diff", "Difference")} number={formatUsdCents(variance ?? 0)} disabled />
+            <KpiCard label={tr("scentsx.bk.s_begin", "Beginning balance")} number={formatUsdCents(d.summary.beginning_balance_cents ?? 0)} onClick={() => show("all", "all")} />
+            <KpiCard label={tr("scentsx.bk.s_dep", "Cleared deposits")} number={formatUsdCents(d.summary.cleared_credits_cents ?? d.summary.matched_credits_cents)} onClick={() => show("deposits", "cleared")} />
+            <KpiCard label={tr("scentsx.bk.s_pay", "Cleared payments")} number={formatUsdCents(d.summary.cleared_debits_cents ?? d.summary.matched_debits_cents)} onClick={() => show("payments", "cleared")} />
+            <KpiCard label={tr("scentsx.bk.s_stmt", "Statement ending")} number={formatUsdCents(d.summary.statement_balance_cents)} onClick={() => show("all", "all")} />
+            <KpiCard label={tr("scentsx.bk.s_diff", "Difference")} number={formatUsdCents(variance ?? 0)} onClick={() => show("all", "uncleared")} />
+          </div>
+        ) : null}
+        {d ? (
+          <div className="flex flex-wrap items-center gap-2" data-testid="scentsx-bk-filter">
+            {(["all", "payments", "deposits"] as const).map((k) => (
+              <Button key={k} type="button" variant={side === k ? "primary" : "secondary"} className="h-[28px] px-2 text-xs" onClick={() => setSide(k)} data-testid={`scentsx-bk-side-${k}`}>
+                {{ all: tr("scentsx.bk.f_all", "All"), payments: tr("scentsx.bk.f_pay", "Payments"), deposits: tr("scentsx.bk.f_dep", "Deposits") }[k]}
+              </Button>
+            ))}
+            <span className="w-2" />
+            {(["all", "cleared", "uncleared"] as const).map((k) => (
+              <Button key={k} type="button" variant={state === k ? "primary" : "secondary"} className="h-[28px] px-2 text-xs" onClick={() => setState(k)} data-testid={`scentsx-bk-state-${k}`}>
+                {{ all: tr("scentsx.bk.f_any", "Cleared and not"), cleared: tr("scentsx.bk.f_clr", "Cleared"), uncleared: tr("scentsx.bk.f_unclr", "Not cleared") }[k]}
+              </Button>
+            ))}
+            <span className="text-[#64748B]" data-testid="scentsx-bk-shown">{`${lines.length.toLocaleString("en-US")} of ${(d.gl_lines ?? []).length.toLocaleString("en-US")} lines`}</span>
           </div>
         ) : null}
         <ParityTable<ReconciliationGlLine> selectable
-          rows={d?.gl_lines ?? []} rowKey={(l) => l.posting_id} loading={ws.isLoading} storageKey="scentsx-recon-lines-v1" exportFilename="ScentsX reconciliation lines" exportExcel
+          rows={lines} rowKey={(l) => l.posting_id} loading={ws.isLoading} storageKey="scentsx-recon-lines-v1" exportFilename="ScentsX reconciliation lines" exportExcel
           emptyText="No entries on this account in the period."
           columns={[
             { key: "cleared", sortable: false, label: "", render: (l) => (
