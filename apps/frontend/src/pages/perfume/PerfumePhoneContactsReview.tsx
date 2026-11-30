@@ -19,6 +19,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { assignPerfumePhoneContacts, deletePerfumePhoneContacts, getPerfumeContactPicker, getPerfumePhoneReview, listPerfumeContacts, restorePerfumePhoneContacts,
   type PerfumePhoneReviewRow } from "../../api/perfume";
 import { ctl, DASH } from "./perfumeDocParts";
+import { createPlacedCompany, PerfumeBulkPlace } from "./PerfumeBulkPlace";
 
 type Status = "unassigned" | "assigned" | "deleted";
 
@@ -75,6 +76,16 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
             <span key={a.key}>{i ? " · " : ""}{a.who} → <a className="underline" href={`/perfume?tab=contacts&open=${a.company_id}`}>{a.where}</a></span>
           ))}
         </div>
+      ) : null}
+      {status === "unassigned" ? (
+        <PerfumeBulkPlace count={checked.length} busy={busy} testId="perfume-phone-place"
+          suggestedName={(list.data?.rows ?? []).find((r) => r.id === checked[0])?.company_text ?? (list.data?.rows ?? []).find((r) => r.id === checked[0])?.name}
+          onAssign={(companyId, companyName) => void act(async () => `${(await assignPerfumePhoneContacts([...checked], companyId)).assigned.toLocaleString("en-US")} assigned to ${companyName}`)}
+          onCreate={(name, role) => void act(async () => {
+            const co = await createPlacedCompany(name, role, "Leads · Phone contacts to assign");
+            const r = await assignPerfumePhoneContacts([...checked], co.id);
+            return `${co.existed ? `${name} is already on file — ` : `Created ${name} — `}${r.assigned.toLocaleString("en-US")} phone contact${r.assigned === 1 ? "" : "s"} assigned`;
+          })} />
       ) : null}
       <div className="flex flex-wrap items-center gap-2" data-testid="perfume-phone-review-bulk">
         {status === "unassigned" ? (
