@@ -46,12 +46,17 @@ async function queryLines(c: pg.PoolClient, field: FieldId, item_ids?: string[])
     args)).rows;
 }
 
-/** identify() is the costly part of the preview (regex parsing — 46,185 calls measured 842 ms): one line feeds size, conc and gender,
- *  so each line is parsed once and the answer reused for the other two fields. Same input → same result (identify is pure). */
-const identified = new WeakMap<LineRow, ReturnType<typeof identify>>();
+/** identify() is the costly part of the preview (regex parsing): same input → same result (pure). Cache by value
+ *  so rows from different price lists with identical description+brand share one identify() call. */
+const identifyCache = new Map<string, ReturnType<typeof identify>>();
 function identifyLine(row: LineRow & { description: string }) {
-  let id = identified.get(row);
-  if (!id) { id = identify({ description: row.description, brand: row.line_brand ?? row.item_brand ?? undefined }); identified.set(row, id); }
+  const brand = row.line_brand ?? row.item_brand ?? "";
+  const k = `${row.description}\x01${brand}`;
+  let id = identifyCache.get(k);
+  if (id === undefined) {
+    id = identify({ description: row.description, brand: brand || undefined });
+    identifyCache.set(k, id);
+  }
   return id;
 }
 
