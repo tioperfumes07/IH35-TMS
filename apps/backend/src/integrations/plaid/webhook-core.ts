@@ -4,7 +4,7 @@ import jwt, { type Algorithm } from "jsonwebtoken";
 import { z } from "zod";
 import { withLuciaBypass } from "../../auth/db.js";
 import { getPlaidClient } from "./plaid-client.js";
-import { handleItemError, handlePlaidItemLoginRequiredWebhook, syncTransactions } from "./plaid.service.js";
+import { handleItemError, markPlaidItemNeedsRelink, syncTransactions } from "./plaid.service.js";
 
 export const plaidWebhookBodySchema = z.object({
   webhook_type: z.string().trim().min(1),
@@ -142,15 +142,11 @@ export async function processPlaidWebhookAsync(body: z.infer<typeof plaidWebhook
       return;
     }
 
-    // codeql[js/user-controlled-bypass] — webhook body is cryptographically verified by verifyPlaidWebhookJwt
-    // (ES256 signature + iat freshness + SHA-256 body binding) before processPlaidWebhookAsync is called.
-    // webhookType and webhookCode are dispatch selectors on a JWT-verified payload, not attacker-controlled
-    // bypasses. The absence of itemId is handled by an early-return guard below, not a silent skip.
+    // ITEM/LOGIN_REQUIRED: the bank wants the person to re-link the connection. markPlaidItemNeedsRelink flags the item's
+    // accounts needs_reauth and tells the Owners — it signs nobody in. The body was JWT-verified (ES256 + iat + body hash) first.
     if (webhookType === "ITEM" && webhookCode === "LOGIN_REQUIRED") {
-      // codeql[js/user-controlled-bypass] — itemId comes from a JWT-verified Plaid payload. The guard
-      // below is a defensive early return for missing item_id, not a bypass of the handler.
       if (!itemId) { logger.warn({ webhookCode }, "ITEM/LOGIN_REQUIRED webhook missing item_id — skipping"); return; }
-      await handlePlaidItemLoginRequiredWebhook(itemId);
+      await markPlaidItemNeedsRelink(itemId);
       return;
     }
 

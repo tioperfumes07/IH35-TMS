@@ -981,7 +981,9 @@ export async function getAccountBalance(bankAccountId: string) {
   return updated;
 }
 
-export async function handlePlaidItemLoginRequiredWebhook(itemId: string) {
+/** Plaid ITEM/LOGIN_REQUIRED: the bank needs the person to re-link this connection. Flags the item's active accounts
+ *  sync_status = 'needs_reauth' and notifies each affected company's Owners. It authenticates no one. */
+export async function markPlaidItemNeedsRelink(itemId: string) {
   const affected = await withLuciaBypass(async (client) => {
     const res = await client.query<{ id: string; operating_company_id: string; institution_name: string | null }>(
       `

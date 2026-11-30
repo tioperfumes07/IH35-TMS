@@ -11,13 +11,13 @@ import { registerBankingPlaidWebhookRoutes } from "./webhook.routes.js";
 const plaidMocks = vi.hoisted(() => ({
   syncTransactions: vi.fn(async () => ({})),
   handleItemError: vi.fn(async () => undefined),
-  handlePlaidItemLoginRequiredWebhook: vi.fn(async () => undefined),
+  markPlaidItemNeedsRelink: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../integrations/plaid/plaid.service.js", () => ({
   syncTransactions: plaidMocks.syncTransactions,
   handleItemError: plaidMocks.handleItemError,
-  handlePlaidItemLoginRequiredWebhook: plaidMocks.handlePlaidItemLoginRequiredWebhook,
+  markPlaidItemNeedsRelink: plaidMocks.markPlaidItemNeedsRelink,
 }));
 
 function mockLogger(): FastifyInstance["log"] {
@@ -129,10 +129,10 @@ describe("banking/plaid/webhook.routes.ts", () => {
     expect(plaidMocks.syncTransactions).toHaveBeenCalledWith("item_123");
   });
 
-  it("processPlaidWebhookAsync routes ITEM:LOGIN_REQUIRED to handlePlaidItemLoginRequiredWebhook", async () => {
+  it("processPlaidWebhookAsync routes ITEM:LOGIN_REQUIRED to markPlaidItemNeedsRelink", async () => {
     const logger = mockLogger();
     await processPlaidWebhookAsync({ webhook_type: "ITEM", webhook_code: "LOGIN_REQUIRED", item_id: "item_456" }, logger);
-    expect(plaidMocks.handlePlaidItemLoginRequiredWebhook).toHaveBeenCalledWith("item_456");
+    expect(plaidMocks.markPlaidItemNeedsRelink).toHaveBeenCalledWith("item_456");
   });
 
   it("processPlaidWebhookAsync routes ITEM:ERROR to handleItemError", async () => {
