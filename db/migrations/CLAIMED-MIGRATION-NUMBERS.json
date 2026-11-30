@@ -1513,5 +1513,6 @@
   "202617500100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "SCENTSX budgets + budget_lines — CC1 L.60.1 landed by LEAD (renumbered from 202617490100, which P1 already used)"},
   "202617490100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME company_tasks + company_documents — CC3 L.58.5/L.58.6 applied by P1"},
   "202617480100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME item_events kind split — owner 2026-11-28 22:53 CT split wrongly merged items"},
-  "202617400100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME phone_contacts index on assigned_person_id / assigned_company_id — contacts list counts 595 ms seq scans — owner 2026-11-28 19:49 CT speed"}
+  "202617400100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME phone_contacts index on assigned_person_id / assigned_company_id — contacts list counts 595 ms seq scans — owner 2026-11-28 19:49 CT speed"},
+  "202617610100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "AUDIT set_scenario_status serialised per (scenario, entity) — prod: certifier duplicate-key every 5 min on 2 instances"}
 }
