@@ -122,13 +122,13 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Post
   // L.71.3 (2026-11-30): merged_into event must store detail.people with IDs of moved people (email undo fix).
   it("L.71.3 email company merge → merged_into detail.people contains both person IDs", async () => {
     const emailCo = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('zz.test@emailco.example', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('zz.test@emailco.example', 'test', NULL) RETURNING id::text`)).rows[0]!.id;
     const realCo = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Email Co Real', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Email Co Real', 'test', NULL) RETURNING id::text`)).rows[0]!.id;
     const p1 = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Email P1') RETURNING id::text`, [emailCo])).rows[0]!.id;
+      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Email Alicia') RETURNING id::text`, [emailCo])).rows[0]!.id;
     const p2 = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Email P2') RETURNING id::text`, [emailCo])).rows[0]!.id;
+      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Email Bruno') RETURNING id::text`, [emailCo])).rows[0]!.id;
     await mergeCompanies(db as never, TEST_OWNER_USER_ID, realCo, [emailCo]);
     const ev = (await db.query<{ detail: { into: string; people: string[] } }>(
       `SELECT detail FROM perfume.lead_events WHERE entity_id = $1::uuid AND action = 'merged_into'`, [emailCo])).rows[0];
@@ -142,11 +142,11 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Post
   // L.71.3: person_moved_in undo → person moves back; refuses if person moved again; writes lead_event.
   it("L.71.3 unassignPersonPlacements: person goes back to from_company; refused when moved again; lead_event written", async () => {
     const co1 = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co1', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co1', 'test', NULL) RETURNING id::text`)).rows[0]!.id;
     const co2 = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co2', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co2', 'test', NULL) RETURNING id::text`)).rows[0]!.id;
     const co3 = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co3', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co3', 'test', NULL) RETURNING id::text`)).rows[0]!.id;
     const person = (await db.query<{ id: string }>(
       `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Undo Person') RETURNING id::text`, [co1])).rows[0]!.id;
     const personMovedAgain = (await db.query<{ id: string }>(
