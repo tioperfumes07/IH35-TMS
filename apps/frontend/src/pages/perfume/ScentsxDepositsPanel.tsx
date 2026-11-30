@@ -3,6 +3,7 @@
  * Moves undeposited receipts from 1090 Undeposited Funds → 1000 Operating Checking using the
  * existing accounting/bank-deposits engine (createBankDeposit). Lists past deposits. No new GL math.
  */
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
@@ -24,7 +25,6 @@ import {
 import { getScentsxCompany, listScentsxAccounts } from "../../api/scentsx";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 import { tr } from "./perfumeI18n";
-import { DocLink } from "./perfumeDocParts";
 import { EntityLink } from "../../components/shared/EntityLink";
 import { SelectCombobox } from "../../components/Combobox";
 
@@ -217,7 +217,7 @@ function DepositsContent({ companyId }: { companyId: string }) {
         emptyText="No deposits yet."
         columns={[
           { key: "deposit_date", label: "Date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.deposit_date), exportValue: (r) => r.deposit_date },
-          { className: "text-left", key: "display_id", label: "Deposit #", sortable: true, render: (r) => (r.journal_entry_id ? <DocLink tab="journal" id={r.journal_entry_id} testId={`scentsx-dep-je-${r.id}`}>{r.display_id}</DocLink> : r.display_id), exportValue: (r) => r.display_id },
+          { className: "text-left", key: "display_id", label: "Deposit #", sortable: true, render: (r) => (r.journal_entry_id ? <Link to={`/perfume?tab=journal&open=${r.journal_entry_id}`} className="font-semibold text-[#14314F] underline" onClick={(e) => e.stopPropagation()} data-testid={`scentsx-dep-je-${r.id}`}>{r.display_id}</Link> : r.display_id), exportValue: (r) => r.display_id },
           { className: "text-left", key: "bank_account_name", label: "Bank", sortable: true, render: (r) => (r.bank_ledger_account_id ? <EntityLink kind="perfume_account" id={r.bank_ledger_account_id} label={r.bank_account_name ?? "—"} data-testid={`scentsx-dep-bank-${r.id}`} /> : (r.bank_account_name ?? "—")), exportValue: (r) => r.bank_account_name ?? "" },
           { key: "amount_deposited_cents", label: "Amount", sortable: true, kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.amount_deposited_cents), exportValue: (r) => Number(r.amount_deposited_cents) / 100 },
           { className: "text-left", key: "voided_at", label: "Status", sortable: true, render: (r) => r.voided_at ? "Voided" : "Posted", exportValue: (r) => r.voided_at ? "Voided" : "Posted" },
