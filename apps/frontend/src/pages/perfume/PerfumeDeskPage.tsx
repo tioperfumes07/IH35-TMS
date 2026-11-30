@@ -256,7 +256,29 @@ const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
  *  analysis (which keeps the owner's own format). Blank cost = "—"; margin / markup read 0 until a cost exists. */
 const MY_PRICE_SET = ["my_offer_price", "my_last_cost", "my_avg_cost", "offer_margin_pct", "offer_markup_pct", "offer_margin_avg_pct", "offer_markup_avg_pct"];
 const BUY_SET = ["low_buy_price", "buy_margin_pct", "buy_markup_pct"];
+/** Owner 2026-11-30 14:20 CT ("yes hide i follow your recommendation"): Purchase, Trading, Competition, Wholesale and List analysis
+ *  open fitting a 1440 screen (table box 1,256 px measured live). Each keeps the item and the one or two figures the tab is for;
+ *  every other column — costs, margins, markups, margin group, cushions, their description, the rest of the analysis — is one tick
+ *  away in the gear (nothing removed). Widths that set the budget (live 14:22 CT): select 48, Brand ~160, Name ~240–320, Size 64,
+ *  Type 64–110, a money column 64–110. */
+const FIT_ITEM = ["brand", "name", "size_ml", "conc"];
+const FIT_VIEWS: Partial<Record<PerfumeGridView, (key: string) => boolean>> = {
+  // Purchase: item, Laredo warehouse qty (owner 11-27), my last cost (owner 11-14), each supplier's list price.
+  buy: (k) => FIT_ITEM.includes(k) || k === "loc:008" || k === "my_last_cost" || /^v:.*:price$/.test(k),
+  // Trading: item, my last cost, my estimated cost, and per supplier what I sell to them at.
+  trade: (k) => FIT_ITEM.includes(k) || k === "my_last_cost" || k === "landed_likely" || /^t:.*:cost$/.test(k),
+  // Competition: item, my list price + margin, each competitor's list and real (sales) price.
+  comp: (k) => FIT_ITEM.includes(k) || k === "my_offer_price" || k === "offer_margin_pct" || /^c:.*:(price|sales)$/.test(k),
+  // Wholesale: item, my list price + margin, each wholesaler's list and real price.
+  wholesale: (k) => FIT_ITEM.includes(k) || k === "my_offer_price" || k === "offer_margin_pct" || /^s:.*:(price|real)$/.test(k),
+  // List analysis (the owner's format, trimmed): brand, my description, size, type, last cost, inventory, offer, margin,
+  // competitor price, match price, change to match, min purchase price, recommendation.
+  analysis: (k) => ["a:brand", "a:name", "a:size", "a:type", "a:last_cost", "a:inv_qty", "a:offer", "a:margin", "a:esp", "a:match_price",
+    "a:match_change", "a:min_buy", "a:advice"].includes(k),
+};
 function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = null): boolean {
+  const fit = FIT_VIEWS[view];
+  if (fit) return fit(key);
   // L.71.2: for "all", hide the avg-cost margins (secondary) and the BUY_SET (supplier detail lives on Purchase).
   if (view === "all" && (key === "offer_margin_avg_pct" || key === "offer_markup_avg_pct")) return false;
   // L.71.2 follow-up: comp/wholesale show only "My list price" + "My margin % (last)" by default; the other 5 go in the gear.
@@ -729,7 +751,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   // price", "Cushion" … with no vendor name), so Mine / Brand / Size / Type / My last cost could not be found. The desk now
   // owns which columns show: every tab's columns grouped by section (Item, Mine, each vendor, each competitor …), a
   // switch per section and per column, kept per tab in this browser; the tab's own defaults until the owner changes one.
-  const visKey = `perfume-cols-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}-v3`;
+  const visKey = `perfume-cols-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}-v4`;
   const isItemGroup = (g: string) => g.trim().toUpperCase() === "ITEM";
   const defaultOn = (key: string) => (matchDesk ? MATCH_DESK.test(key) : defaultVisible(view, key, mine) && !(view === "analysis" && hideEmpty && ANALYSIS_EMPTY.has(key)));
   type VisState = { choices: Record<string, boolean>; itemOff: boolean; descOff: boolean };
@@ -1038,8 +1060,8 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
         suppressToolbarSearch
         stickyHeader
         // Owner 2026-11-30 09:49 CT "autoadjust": every desk grid keeps the item on screen while the vendor / competitor columns
-        // scroll inside the box — Brand + Name pinned (List analysis: UPC, SKU, Brand, Description, the owner's own format).
-        stickyLeftCount={view === "analysis" ? 4 : view === "trade" || view === "buy" || view === "comp" || view === "wholesale" ? 2 : 0}
+        // scroll inside the box — Brand + Name pinned (List analysis: Brand + My description).
+        stickyLeftCount={view === "analysis" ? 2 : view === "trade" || view === "buy" || view === "comp" || view === "wholesale" ? 2 : 0}
         scrollMaxHeight="calc(100vh - 230px)"
         gearExtra={columnPanel}
         enableColumnReorder
