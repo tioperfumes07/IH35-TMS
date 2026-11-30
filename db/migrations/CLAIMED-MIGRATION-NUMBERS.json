@@ -1517,5 +1517,6 @@
   "202617610100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "AUDIT set_scenario_status serialised per (scenario, entity) — prod: certifier duplicate-key every 5 min on 2 instances"},
   "202617620100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS: role check evaluated once per query (SELECT identity.current_user_role()) instead of once per row — Books item-books 4.2–5.7 s live"},
   "202617630100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS role check once per query — redo of 202617620100, which was a no-op on prod (runner search_path includes identity, so pg_policies deparsed the call unqualified and the pattern matched nothing)"},
-  "202617610200": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS policies evaluate identity functions once per query (SELECT-wrapped) — item-books 2.4-9 s"}
+  "202617610200": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS policies evaluate identity functions once per query (SELECT-wrapped) — item-books 2.4-9 s"},
+  "202617640100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "CATALOGS + SCENTSX RLS: identity.current_user_role / is_lucia_bypass / current_user_id once per query (SELECT-wrapped) — Books item-books still 1.6–2.8 s live"}
 }
