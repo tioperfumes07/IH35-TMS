@@ -1158,7 +1158,9 @@
     "202617560100",
     "202617570100",
     "202617580100",
-    "202617590100"
+    "202617590100",
+    "202617600100",
+    "202617600200"
   ],
   "202616330100": {
     "claimed_at": "2026-11-03",
@@ -1495,6 +1497,8 @@
   "202617450100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME contact_people.division (Perfume / Liquor) — owner 2026-11-28 21:45 CT"},
   "202617450200": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME person_titles catalog + contact_people.title_id — owner 2026-11-28 21:58 CT"},
   "202617460100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME inventory home: sales cost + lines (margin) and HK report site on snapshot lines — HKG invoiced sales order lines, owner 2026-11-28 22:15 CT"},
+  "202617600200": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "PERFUME items.pack_unit + contact_companies.payment_method_id — CC2 L.68.2 work landed by P1 (CC2 out of usage)"},
+  "202617600100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "PERFUME catalog kinds brand + packaging_unit + direct_brand_domain (seeded) — owner 08:15/08:16 CT direct brands are vendors only"},
   "202617590100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "WORM: refuse hard DELETE on accounting.customer_refunds + vendor_refunds (display-id MAX+1 tables, GO-18 Gap 5)"},
   "202617580100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "ACCOUNTING as-of dates in the company business time zone (America/Chicago), not UTC — invoice_applied_cents_as_of + journal_entry_live_as_of"},
   "202617570100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME Laredo 011 address = HKG Duty Free 801 Hidalgo St, Laredo TX 78040 (Iturbide closed) — owner 21:35 CT"},
