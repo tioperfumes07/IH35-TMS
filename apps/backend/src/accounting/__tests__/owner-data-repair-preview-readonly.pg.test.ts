@@ -1,11 +1,12 @@
 /**
  * Real PostgreSQL proof for the owner-data-repair PREVIEW routes (LEAD 2026-11-30, owner "i follow your recommendations"):
- * inside inReadOnlyDatabaseScope every transaction withLuciaBypass / withCurrentUser opens is BEGIN READ ONLY, so the database
+ * inside the read_only preview scope every transaction withLuciaBypass / withCurrentUser opens is BEGIN READ ONLY, so the database
  * itself refuses a write — and every repair's dry run completes inside that scope (it reads only; a dry run that tried to write,
  * or to take a sequence number, would fail here with "cannot execute … in a read-only transaction").
  */
+import pg from "pg";
 import { describe, expect, it } from "vitest";
-import { inReadOnlyDatabaseScope, isInReadOnlyDatabaseScope, withLuciaBypass } from "../../auth/db.js";
+import { inPreviewDatabaseScope, inReadOnlyDatabaseScope, isInReadOnlyDatabaseScope, withLuciaBypass } from "../../auth/db.js";
 import { runStatementCardCreditRepair } from "../../fuel/statement-card-credit-repair.service.js";
 import { repairStaleSettlementHeadersInClientTx } from "../../driver-finance/settlement-header-repair.service.js";
 import { alignExpenseFamiliesInClientTx } from "../expense-family-align-repair.service.js";
@@ -38,7 +39,30 @@ describe.skipIf(!hasDb)("read-only database scope (real PostgreSQL)", () => {
       c.query(`SELECT nextval($1::regclass)`, [seq])))).rejects.toThrow(/read-only transaction/);
   });
 
-  it("every repair's dry run completes inside the read-only scope (none of them writes on a preview)", async () => {
+  it("rollback scope: a write inside it runs (so a simulation can check its trial balance) but is never committed", async () => {
+    const tag = `preview-rollback-${Date.now()}`;
+    const seen = await inPreviewDatabaseScope("rollback", () => withLuciaBypass(async (c) => {
+      await c.query(`UPDATE org.companies SET updated_at = updated_at WHERE false`); // allowed in this mode
+      return (await c.query<{ ro: string }>(`SELECT current_setting('transaction_read_only') AS ro`)).rows[0]!.ro;
+    }));
+    expect(seen).toBe("off");
+    // a real row written inside the scope is gone afterwards (the probe table is made by the test's own superuser connection)
+    const table = `public.preview_probe_${process.pid}`;
+    const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await admin.connect();
+    try {
+      await admin.query(`CREATE TABLE ${table} (v text); GRANT ALL ON ${table} TO PUBLIC`);
+      await inPreviewDatabaseScope("rollback", () => withLuciaBypass((c) => c.query(`INSERT INTO ${table} VALUES ($1)`, [tag])));
+      expect(Number((await admin.query(`SELECT count(*) FROM ${table} WHERE v = $1`, [tag])).rows[0].count)).toBe(0);
+      await withLuciaBypass((c) => c.query(`INSERT INTO ${table} VALUES ($1)`, [tag])); // outside the scope it commits
+      expect(Number((await admin.query(`SELECT count(*) FROM ${table} WHERE v = $1`, [tag])).rows[0].count)).toBe(1);
+    } finally {
+      await admin.query(`DROP TABLE IF EXISTS ${table}`);
+      await admin.end();
+    }
+  });
+
+  it("every repair's dry run completes inside its preview scope (the three read-only ones never write)", async () => {
     const tx = <T>(fn: (c: import("pg").PoolClient) => Promise<T>) => withLuciaBypass(async (c) => {
       await c.query("SELECT set_config('app.operating_company_id', $1::text, true)", [USMCA]);
       return fn(c);
@@ -52,7 +76,8 @@ describe.skipIf(!hasDb)("read-only database scope (real PostgreSQL)", () => {
       ["backlink-restamp", () => restampSettlementHeaderBacklinks({ companyId: USMCA, actorUserId: SYSTEM, dryRun: true })],
     ];
     for (const [name, run] of runs) {
-      const out = await inReadOnlyDatabaseScope(run).then(() => "ok", (e: Error) => e.message);
+      const mode = ["card-credit", "header-boundaries", "align"].includes(name) ? "rollback" : "read_only";
+      const out = await inPreviewDatabaseScope(mode, run).then(() => "ok", (e: Error) => e.message);
       expect(`${name}: ${out}`).toBe(`${name}: ok`);
     }
   });

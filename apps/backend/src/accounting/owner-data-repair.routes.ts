@@ -5,8 +5,10 @@
  *
  * Each repair has TWO routes (LEAD 2026-11-30, owner "i follow your recommendations"; OWNER RULING 443.288-A "a dry run needs no AUTH"):
  *   POST <path>/preview — Owner only · NO AUTH · the repair runs with dryRun hard-coded true (never read from the request) inside
- *        inReadOnlyDatabaseScope: every transaction opens BEGIN READ ONLY, so PostgreSQL refuses any write — a preview cannot change
- *        the books even if a repair service mishandled its dry-run flag. Returns exactly what the run would change.
+ *        a preview database scope, per repair: "read_only" (the dry run only reads — every transaction opens BEGIN READ ONLY, so
+ *        PostgreSQL refuses any write) or "rollback" (card-credit, header-boundaries, align: the dry run SIMULATES the real postings
+ *        to prove TB 0, so every transaction runs and is then ROLLED BACK, never committed, after-commit queue discarded). Either way a
+ *        preview cannot change the books even if a repair service mishandled its dry-run flag. Returns exactly what the run would do.
  *   POST <path>          — Owner only · ALWAYS requires its AUTH-<NNN> on main OPEN and unexpired · no dry_run field (a request
  *        carrying dry_run is refused 400 → "use /preview"), so no user-controlled value decides whether the AUTH check runs
  *        (CodeQL js/user-controlled-bypass, CI-F03b). Idempotent (a rerun does nothing) · audited · full result JSON returned.
@@ -27,7 +29,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { appendCrudAudit } from "../audit/crud-audit.js";
-import { inReadOnlyDatabaseScope, withLuciaBypass } from "../auth/db.js";
+import { inPreviewDatabaseScope, withLuciaBypass, type PreviewDatabaseMode } from "../auth/db.js";
 import { requireAuth } from "../auth/session-middleware.js";
 import { assertCompanyMembership } from "../_helpers/company-membership-guard.js";
 import { assertOwnerAuthorizationOpen, OwnerAuthorizationError } from "../lib/owner-authorization-runtime.js";
@@ -74,6 +76,8 @@ type Repair = {
   path: string; auth: string; ref: string; action: string; schema: z.ZodType<Body>;
   /** THE repair service; dryRun is passed by the route — true on /preview (hard-coded), false on the run route. */
   work: (b: Body, actor: string, dryRun: boolean) => Promise<Record<string, unknown>>;
+  /** How the /preview runs: read_only (the dry run only reads) or rollback (the dry run simulates its postings, then everything is rolled back). */
+  preview: PreviewDatabaseMode;
   /** What the audit row of a real run records — null when the repair writes its own audit row inside its transaction (or none). */
   auditOf: ((result: Record<string, unknown>, b: Body) => Record<string, unknown>) | null;
 };
@@ -84,10 +88,10 @@ const REPAIRS: Repair[] = [
       const runInTx: RunInTx = (fn) => companyTx(b.operating_company_id, actor, fn as never);
       return runStatementCardCreditRepair(runInTx, { companyId: b.operating_company_id, actorUserId: actor, dryRun, maxBatches: b.max_batches ?? 4 }) as never;
     },
-    auditOf: (r) => ({ batches: (r.batches as unknown[]).length, documents: r.documents_this_run, cents: r.cents_this_run, left: r.live_statement_discount_jes_left, tb: r.tb }) },
+    preview: "rollback", auditOf: (r) => ({ batches: (r.batches as unknown[]).length, documents: r.documents_this_run, cents: r.cents_this_run, left: r.live_statement_discount_jes_left, tb: r.tb }) },
   { path: "/api/v1/driver-finance/settlements/header-boundaries-repair", auth: "AUTH-454", ref: "443.260.5", action: "driver_finance.settlement_header_repair.run", schema: body,
     work: (b, actor, dryRun) => companyTx(b.operating_company_id, actor, (c) => repairStaleSettlementHeadersInClientTx(c, { companyId: b.operating_company_id, actorUserId: actor, dryRun, expect: 5 })) as never,
-    auditOf: null },
+    preview: "rollback", auditOf: null },
   { path: "/api/v1/accounting/expense-families/align-repair", auth: "AUTH-457", ref: "443.288-A", action: "accounting.expense_family_align_repair.run", schema: body,
     // The audit row is written INSIDE the repair's transaction (all-or-nothing with the move), as before.
     work: (b, actor, dryRun) => companyTx(b.operating_company_id, actor, async (c) => {
@@ -100,16 +104,16 @@ const REPAIRS: Repair[] = [
       }
       return result;
     }) as never,
-    auditOf: null },
+    preview: "rollback", auditOf: null },
   { path: "/api/v1/driver-finance/settlements/stuck-close-repair", auth: "AUTH-476", ref: "CC-1-E1-2026-11-12", action: "driver_finance.settlement_stuck_close_repair.run", schema: body,
     work: (b, actor, dryRun) => repairStuckSettlementClose({ companyId: b.operating_company_id, actorUserId: actor, dryRun }) as never,
-    auditOf: (r) => ({ found: r.found, retried: r.retried, posted: r.posted, still_open: r.still_open }) },
+    preview: "read_only", auditOf: (r) => ({ found: r.found, retried: r.retried, posted: r.posted, still_open: r.still_open }) },
   { path: "/api/v1/accounting/expenses/stranded-je-repair", auth: "AUTH-477", ref: "CC-1-E2-2026-11-12", action: "accounting.expense_stranded_je_repair.run", schema: body,
     work: (b, actor, dryRun) => repairStrandedExpenseJes({ companyId: b.operating_company_id, actorUserId: actor, dryRun }) as never,
-    auditOf: (r) => ({ found_stranded: r.found_stranded, reversed: r.reversed, still_stranded: r.still_stranded }) },
+    preview: "read_only", auditOf: (r) => ({ found_stranded: r.found_stranded, reversed: r.reversed, still_stranded: r.still_stranded }) },
   { path: "/api/v1/driver-finance/settlements/header-backlink-restamp", auth: "AUTH-478", ref: "CC-1-SETL-HEADER-05-RESTAMP-2026-11-12", action: "driver_finance.settlement_header_backlink_restamp.run", schema: body,
     work: (b, actor, dryRun) => restampSettlementHeaderBacklinks({ companyId: b.operating_company_id, actorUserId: actor, dryRun }) as never,
-    auditOf: (r) => ({ found: r.found, restamped: r.restamped }) },
+    preview: "read_only", auditOf: (r) => ({ found: r.found, restamped: r.restamped }) },
 ];
 
 const RL = { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } } as const;
@@ -125,7 +129,7 @@ export async function registerOwnerDataRepairRoutes(app: FastifyInstance) {
       if (!parsed.success) return reply.code(400).send({ error: "validation_error", details: parsed.error.flatten() });
       await assertCompanyMembership(user.uuid, parsed.data.operating_company_id);
       try {
-        return await inReadOnlyDatabaseScope(() => r.work(parsed.data, user.uuid, true));
+        return await inPreviewDatabaseScope(r.preview, () => r.work(parsed.data, user.uuid, true));
       } catch (e) {
         req.log.warn({ err: e, route: req.url }, "owner data repair preview refused or failed");
         return refused(reply, e);

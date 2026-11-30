@@ -226,19 +226,34 @@ function instrumentClientForDev<C extends pg.PoolClient>(client: C): C {
  * through the remaining call sites is mechanical follow-up work; the plumbing has to exist first.
  */
 /**
- * READ-ONLY DATABASE SCOPE (LEAD 2026-11-30, owner "i follow your recommendations" on repair previews). Every transaction that
- * withLuciaBypass / withCurrentUser opens while `fn` runs starts as `BEGIN READ ONLY`, so PostgreSQL itself refuses any INSERT /
- * UPDATE / DELETE — whatever the code inside does, including services that open their own transactions. Used by the owner-data-repair
- * PREVIEW routes: a preview needs no AUTH (OWNER RULING 443.288-A) because it is structurally unable to write.
+ * PREVIEW DATABASE SCOPES (LEAD 2026-11-30, owner "i follow your recommendations" on repair previews). Two modes, both applied
+ * to EVERY transaction withLuciaBypass / withCurrentUser opens while `fn` runs — including those that services open themselves:
+ *   read_only — the transaction starts `BEGIN READ ONLY`; PostgreSQL itself refuses any INSERT / UPDATE / DELETE.
+ *   rollback  — the transaction runs normally (so a repair can SIMULATE its real postings and check the trial balance) but it is
+ *               always ended with ROLLBACK, never COMMIT, and its after-commit queue is discarded: nothing it did ever lands.
+ * Used by the owner-data-repair PREVIEW routes: a preview needs no AUTH (OWNER RULING 443.288-A) because it cannot persist.
  */
-const readOnlyDatabaseScope = new AsyncLocalStorage<true>();
+export type PreviewDatabaseMode = "read_only" | "rollback";
+const previewDatabaseScope = new AsyncLocalStorage<PreviewDatabaseMode>();
+export function inPreviewDatabaseScope<T>(mode: PreviewDatabaseMode, fn: () => Promise<T>): Promise<T> {
+  return previewDatabaseScope.run(mode, fn);
+}
 export function inReadOnlyDatabaseScope<T>(fn: () => Promise<T>): Promise<T> {
-  return readOnlyDatabaseScope.run(true, fn);
+  return inPreviewDatabaseScope("read_only", fn);
+}
+export function previewDatabaseMode(): PreviewDatabaseMode | null {
+  return previewDatabaseScope.getStore() ?? null;
 }
 export function isInReadOnlyDatabaseScope(): boolean {
-  return readOnlyDatabaseScope.getStore() === true;
+  return previewDatabaseScope.getStore() === "read_only";
 }
-const beginSql = () => (readOnlyDatabaseScope.getStore() ? "BEGIN READ ONLY" : "BEGIN");
+const beginSql = () => (previewDatabaseScope.getStore() === "read_only" ? "BEGIN READ ONLY" : "BEGIN");
+/** COMMIT — except inside a rollback preview scope, where the transaction is rolled back and reported as not committed. */
+async function endTransaction(client: pg.PoolClient): Promise<boolean> {
+  if (previewDatabaseScope.getStore() === "rollback") { await client.query("ROLLBACK"); return false; }
+  await client.query("COMMIT");
+  return true;
+}
 
 export async function withLuciaBypass<T>(
   fn: (client: pg.PoolClient) => Promise<T>,
@@ -286,8 +301,7 @@ export async function withLuciaBypass<T>(
     scoped = instrumentClientForDev(client);
     beginAfterCommitScope(scoped);
     const result = await fn(scoped);
-    await client.query("COMMIT");
-    committed = true;
+    committed = await endTransaction(client);
     return result;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -393,8 +407,7 @@ export async function withCurrentUser<T>(
     scoped = instrumentClientForDev(client);
     beginAfterCommitScope(scoped);
     const result = await fn(scoped);
-    await client.query("COMMIT");
-    committed = true;
+    committed = await endTransaction(client);
     return result;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
