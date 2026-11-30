@@ -9,7 +9,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
-import { identify, normalizeUpc } from "./normalize.js";
+import { identify, identifyGeneration, normalizeUpc } from "./normalize.js";
 import { ItemInvalid, addUpc, updateItemFile } from "./items.service.js";
 
 export type FieldId = "size_ml" | "conc" | "gender" | "upc";
@@ -46,10 +46,17 @@ async function queryLines(c: pg.PoolClient, field: FieldId, item_ids?: string[])
     args)).rows;
 }
 
-/** identify() is the costly part of the preview (regex parsing): same input → same result (pure). Cache by value
- *  so rows from different price lists with identical description+brand share one identify() call. */
+/** identify() is the costly part of the preview (regex parsing): one line feeds size, conc and gender, and the same description +
+ *  brand recurs across lists and loads, so answers are kept by value (#30371). identify() also reads the desk's shared brand tables
+ *  (normalize.ts DESK_NAME_BRANDS / DESK_BRANDS, replaced at runtime by setNameBrands / setDeskBrands) — so the cache starts over
+ *  whenever identifyGeneration() moves, and it is capped so it can never grow without limit. */
+const IDENTIFY_CACHE_MAX = 60_000;
 const identifyCache = new Map<string, ReturnType<typeof identify>>();
+let identifyCacheGeneration = -1;
 function identifyLine(row: LineRow & { description: string }) {
+  if (identifyCacheGeneration !== identifyGeneration() || identifyCache.size >= IDENTIFY_CACHE_MAX) {
+    identifyCache.clear(); identifyCacheGeneration = identifyGeneration();
+  }
   const brand = row.line_brand ?? row.item_brand ?? "";
   const k = `${row.description}\x01${brand}`;
   let id = identifyCache.get(k);

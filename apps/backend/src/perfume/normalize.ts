@@ -449,7 +449,10 @@ export const NAME_BRAND_HINTS: Record<string, string> = {
 };
 let DESK_NAME_BRANDS: Record<string, string> = {};
 /** The desk's cross-reference, loaded from every vendor's items (PCA, MTZ, JIZAN, NANDANSONS …). */
-export function setNameBrands(m: Record<string, string>): void { DESK_NAME_BRANDS = m; }
+export function setNameBrands(m: Record<string, string>): void { DESK_NAME_BRANDS = m; identityGeneration += 1; }
+/** Bumped whenever identify()'s shared brand tables change, so a cache of identify() answers knows to start over. */
+let identityGeneration = 0;
+export function identifyGeneration(): number { return identityGeneration; }
 const GENERIC_NAME_WORDS = new Set(["BLUE", "BLACK", "WHITE", "RED", "GOLD", "PINK", "ROSE", "NOIR", "LOVE", "SEXY", "SPORT", "INTENSE",
   "NIGHT", "OUD", "MUSK", "AMBER", "PURE", "CLASSIC", "ORIGINAL", "FRESH", "LIGHT", "DARK", "HOMME", "FEMME", "MAN", "MEN", "WOMAN",
   "WOMEN", "GIRL", "BOY", "BODY", "MIST", "SET", "MINI", "TESTER", "EDT", "EDP", "PARFUM", "COLOGNE", "SPRAY", "NEW", "THE", "DE", "LA",
@@ -497,7 +500,7 @@ export function nameBrandIndex(items: ReadonlyArray<{ brand: string; name: strin
 }
 let DESK_BRANDS: string[] = [];
 /** Every brand the item master carries on 5+ items — read wherever it sits in a line that names no other brand. */
-export function setDeskBrands(b: string[]): void { DESK_BRANDS = b; }
+export function setDeskBrands(b: string[]): void { DESK_BRANDS = b; identityGeneration += 1; }
 function brandFromName(words: readonly string[], idx: Record<string, string>): string {
   for (let n = Math.min(3, words.length); n >= 1; n--) {
     const ph = words.slice(0, n).join(" ");

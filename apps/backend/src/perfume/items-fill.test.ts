@@ -14,7 +14,7 @@ import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { applyFillMissing, preview } from "./items-fill.service.js";
-import { identify } from "./normalize.js";
+import { identify, setDeskBrands } from "./normalize.js";
 
 // Pass-through spy: identify() keeps its real behaviour; the speed test below counts calls.
 vi.mock("./normalize.js", async (orig) => {
@@ -35,6 +35,22 @@ describe("fill-missing preview parses each line once", () => {
     expect(vi.mocked(identify)).toHaveBeenCalledTimes(1);
     const by = Object.fromEntries(r.fields.map((f) => [f.field, f.proposed.map((p) => p.proposed)]));
     expect(by).toEqual({ size_ml: [100], conc: ["EDP"], gender: ["W"], upc: [] });
+  });
+});
+
+describe("fill-missing keeps parsed lines between loads", () => {
+  it("a second load parses nothing new; a change to the desk's brand tables starts over", async () => {
+    const mk = () => [{ item_id: "i9", display_name: "ZZ NINE", item_brand: "ZZ", description: "ZZ NINE EDT 50ML MEN", line_brand: "ZZ", upc: null,
+      needs_size: true, needs_conc: true, needs_gender: true, needs_upc: false }];
+    const fake = { query: async () => ({ rows: mk() }) };
+    vi.mocked(identify).mockClear();
+    const first = await preview(fake as never);
+    const second = await preview(fake as never);
+    expect(vi.mocked(identify)).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    setDeskBrands([]);
+    await preview(fake as never);
+    expect(vi.mocked(identify)).toHaveBeenCalledTimes(2);
   });
 });
 
