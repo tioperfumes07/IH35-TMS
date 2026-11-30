@@ -111,15 +111,7 @@ function TioLogo() {
 
 export function BackButton({ firstTab }: { firstTab: string }) {
   const navigate = useNavigate();
-  const handleBack = () => {
-    // history.state.idx > 0 means we navigated here from within the app
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-    if (idx > 0) {
-      navigate(-1);
-    } else {
-      navigate(`/perfume?tab=${firstTab}`);
-    }
-  };
+  const handleBack = () => { navigate(`/perfume?tab=${firstTab}`); };
   return (
     <button
       type="button"

@@ -93,7 +93,7 @@ function DepositsContent({ companyId }: { companyId: string }) {
         ...(fee > 0 ? { cash_back_cents: fee, cash_back_account_id: effectiveFeeAccountId } : {}),
       });
       pushToast(
-        `Deposit ${res.deposit.display_id} posted · JE ${res.deposit.journal_entry_id.slice(0, 8)} · ${money(res.deposit.amount_deposited_cents)}`,
+        `Deposit ${res.deposit.display_id} posted · JE created · ${money(res.deposit.amount_deposited_cents)}`,
         "success"
       );
       setSelectedIds([]);
@@ -127,7 +127,7 @@ function DepositsContent({ companyId }: { companyId: string }) {
         columns={[
           { key: "receipt_date", label: "Date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.receipt_date) },
           { className: "text-left", key: "payee_name", label: "Received from", sortable: true, render: (r) => r.payee_name ?? "—" },
-          { className: "text-left", key: "display_id", label: "Ref", sortable: true, render: (r) => r.display_id ?? r.id.slice(0, 8) },
+          { className: "text-left", key: "display_id", label: "Ref", sortable: true, render: (r) => r.display_id ?? "—" },
           { className: "text-left", key: "kind", label: "Type", sortable: true, render: (r) => r.kind === "customer_payment" ? "Payment" : "Factoring" },
           { key: "amount_cents", label: "Amount", sortable: true, kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.amount_cents) },
         ]}

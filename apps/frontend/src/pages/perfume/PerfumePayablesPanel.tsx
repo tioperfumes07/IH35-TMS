@@ -171,7 +171,7 @@ function VendorAccount({ vendorId, asOf, onChanged }: { vendorId: string; asOf: 
         emptyText="No payments to this vendor."
         columns={[
           { key: "date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.date), exportValue: (r) => r.date },
-          { className: "text-left", key: "bill", label: "Bill", render: (r) => <Link className="underline" to={`/accounting/bills/${encodeURIComponent(r.bill_id)}`}>{r.bill ?? r.bill_id.slice(0, 8)}</Link>, exportValue: (r) => r.bill ?? "" },
+          { className: "text-left", key: "bill", label: "Bill", render: (r) => <Link className="underline" to={`/accounting/bills/${encodeURIComponent(r.bill_id)}`}>{r.bill ?? DASH}</Link>, exportValue: (r) => r.bill ?? "" },
           { className: "text-left", key: "method", sortable: true, label: "Method", render: (r) => r.method, exportValue: (r) => r.method },
           { className: "text-left", key: "check_number", sortable: true, label: "Check / ref.", render: (r) => r.check_number ?? r.reference_number ?? DASH, exportValue: (r) => r.check_number ?? r.reference_number ?? "" },
           { className: "text-left", key: "paid_from", sortable: true, label: "Paid from", render: (r) => r.paid_from ?? DASH, exportValue: (r) => r.paid_from ?? "" },

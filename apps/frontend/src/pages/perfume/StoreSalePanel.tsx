@@ -411,7 +411,7 @@ function ItemSearch({ onAdd }: { onAdd: (item: PerfumeQuoteItem) => void | Promi
           onFocus={() => setOpen(true)}
           onBlur={() => window.setTimeout(() => setOpen(false), 150)}
           data-testid="store-sale-item-search"
-          aria-expanded={open && Boolean(hits.data?.items.length)}
+          aria-expanded={open && Boolean(hits.data?.items?.length)}
         />
       </div>
       {open && hits.data?.items?.length ? (

@@ -14,7 +14,7 @@ export const isDutyFreeKind = (kind: PerfumeSite["kind"] | null | undefined) => 
 /** Is this site a duty-free store? (the sites list is cached across the desk) */
 export function useIsDutyFree(code: string | null | undefined) {
   const sites = useQuery({ queryKey: ["perfume", "inventory", "sites"], queryFn: listPerfumeSites, staleTime: 60_000 });
-  return Boolean(code && isDutyFreeKind(sites.data?.sites.find((s) => s.code === code)?.kind));
+  return Boolean(code && isDutyFreeKind(sites.data?.sites?.find((s) => s.code === code)?.kind));
 }
 
 export function ExportChoice({ value, onChange, testId }: { value: boolean | null; onChange: (v: boolean | null) => void; testId: string }) {

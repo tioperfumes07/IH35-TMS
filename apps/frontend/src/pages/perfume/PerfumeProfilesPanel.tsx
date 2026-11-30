@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
+import { scrollToList } from "./perfumeKpiDrill";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -249,13 +250,14 @@ function VendorProfile({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
       {p.vendor.kind === "buy" ? <ScentsxVendorLink vendorId={p.vendor.id} name={c?.name ?? p.vendor.name} /> : null}
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-6" data-testid="perfume-vendor-kpis">
-        <KpiCard label={tr("perfume.profiles.kpi_items", "Items it carries")} number={p.items.toLocaleString("en-US")} disabled />
+        <KpiCard label={tr("perfume.profiles.kpi_items", "Items it carries")} number={p.items.toLocaleString("en-US")} onClick={() => scrollToList("perfume-vendor-lists")} />
         <KpiCard label={tr("perfume.profiles.kpi_waiting", "Lines waiting in Review")} number={p.waiting.toLocaleString("en-US")} to="/perfume?tab=review" />
-        <KpiCard label={tr("perfume.profiles.kpi_codes", "Their codes remembered")} number={p.codes.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.profiles.kpi_words", "Their words remembered")} number={p.words.toLocaleString("en-US")} disabled />
+        <KpiCard label={tr("perfume.profiles.kpi_codes", "Their codes remembered")} number={p.codes.toLocaleString("en-US")} onClick={() => scrollToList("perfume-vendor-lists")} />
+        <KpiCard label={tr("perfume.profiles.kpi_words", "Their words remembered")} number={p.words.toLocaleString("en-US")} onClick={() => scrollToList("perfume-vendor-lists")} />
         <KpiCard label={tr("perfume.profiles.kpi_pos", "Open purchase orders")} number={p.po_open.toLocaleString("en-US")} to="/perfume?tab=purchases" />
         <KpiCard label={tr("perfume.profiles.kpi_spend", "Bought (POs not cancelled)")} number={money(p.po_total_cents)} to="/perfume?tab=purchases" />
       </div>
+      <div id="perfume-vendor-lists" />
       <ParityTable<PerfumeVendorProfile["lists"][number]> selectable cardTitle title={tr("perfume.profiles.lists", "Price lists")} rows={p.lists} rowKey={(l) => l.id} storageKey="perfume-vendor-lists-v1"
         exportFilename="TIO vendor lists" exportExcel emptyText="No lists from this vendor."
         columns={[
@@ -318,9 +320,9 @@ function ItemProfile({ id }: { id: string }) {
     <section className="space-y-3 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-item-profile" aria-label={p.item.display_name}>
       <div className="text-card-title">{p.item.display_name}{p.item.internal_code ? ` · ${p.item.internal_code}` : ""}{(p.hk_codes ?? []).length ? ` · ${(p.hk_codes ?? []).map((h) => h.sku).join(" · ")}` : ""}{p.upcs.length ? ` · ${p.upcs.join(" · ")}` : ""}{p.item.flags.length ? ` · ${p.item.flags.join(", ")}` : ""}</div>
       <div className="grid grid-cols-2 gap-[10px] bg-[var(--surface-unselected)] rounded p-2 md:grid-cols-6" data-testid="perfume-item-kpis">
-        <KpiCard label={tr("perfume.profiles.kpi_upcs", "Barcodes")} number={p.upcs.length.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.profiles.kpi_vendors", "Vendors carrying it")} number={vendors.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.profiles.kpi_best", "Best supplier cost")} number={money(p.best_cost_cents)} disabled />
+        <KpiCard label={tr("perfume.profiles.kpi_upcs", "Barcodes")} number={p.upcs.length.toLocaleString("en-US")} onClick={() => scrollToList("perfume-item-upcs-anchor")} />
+        <KpiCard label={tr("perfume.profiles.kpi_vendors", "Vendors carrying it")} number={vendors.toLocaleString("en-US")} onClick={() => scrollToList("perfume-item-vendor-lines-anchor")} />
+        <KpiCard label={tr("perfume.profiles.kpi_best", "Best supplier cost")} number={money(p.best_cost_cents)} onClick={() => scrollToList("perfume-item-vendor-lines-anchor")} />
         <KpiCard label={tr("perfume.profiles.kpi_quotes", "Quotes")} number={p.quotes.length.toLocaleString("en-US")} to="/perfume?tab=quotes" />
         <KpiCard label={tr("perfume.profiles.kpi_orders", "Sales orders")} number={p.orders.length.toLocaleString("en-US")} to="/perfume?tab=orders" />
         <KpiCard label={tr("perfume.profiles.kpi_item_pos", "Purchase orders")} number={p.purchase_orders.length.toLocaleString("en-US")} to="/perfume?tab=purchases" />
@@ -332,6 +334,7 @@ function ItemProfile({ id }: { id: string }) {
       {p.item.flags.includes("TESTER") ? <RegularVersionLine itemId={id} regularId={p.item.regular_item_id ?? null} regularName={p.item.regular_name ?? null} onChanged={() => void prof.refetch()} /> : null}
       <ScentsxItemAccountLine itemId={id} />
       <ItemSitesBlock itemId={id} />
+      <div id="perfume-item-upcs-anchor" />
       <ParityTable<PerfumeItemProfile["upc_sources"][number]> selectable cardTitle
         title={tr("perfume.profiles.upcs", "Barcodes")} rows={p.upc_sources ?? []} rowKey={(r) => `${r.upc}-${r.vendor_id ?? ""}`}
         storageKey="perfume-item-upc-sources-v1" exportFilename="TIO item barcodes" exportExcel
@@ -342,6 +345,7 @@ function ItemProfile({ id }: { id: string }) {
           { className: "text-left", key: "source_list", sortable: true, label: "List", render: (r) => r.source_list ?? DASH, exportValue: (r) => r.source_list ?? "" },
           { key: "list_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => r.list_date ? usDate(r.list_date) : DASH },
         ]} />
+      <div id="perfume-item-vendor-lines-anchor" />
       <ParityTable<PerfumeItemVendorLine> selectable cardTitle title={tr("perfume.profiles.vendor_lines", "Every vendor's line for it (their code, their words, their price)")} rows={p.vendor_lines} rowKey={(l) => l.id}
         storageKey="perfume-item-vendor-lines-v1" exportFilename="TIO item vendor lines" exportExcel emptyText="No current list carries it."
         columns={[

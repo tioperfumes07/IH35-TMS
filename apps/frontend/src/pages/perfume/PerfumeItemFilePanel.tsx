@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
+import { scrollToList } from "./perfumeKpiDrill";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -460,8 +461,8 @@ export function PerfumeStockLinkagePanel() {
   return (
     <div className="space-y-3" data-testid="perfume-stock-linkage-panel">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <KpiCard label={tr("perfume.stock_link.mine", "Our items")} number={d ? d.mine.toLocaleString("en-US") : DASH} disabled disabledReason="Every item on your inventory and offer lists — the list below is the ones not linked yet" />
-        <KpiCard label={tr("perfume.stock_link.linked", "Linked to a vendor")} number={d ? d.linked.toLocaleString("en-US") : DASH} disabled disabledReason="Already on at least one supplier or competitor line — open any in the item file" />
+        <KpiCard label={tr("perfume.stock_link.mine", "Our items")} number={d ? d.mine.toLocaleString("en-US") : DASH} onClick={() => scrollToList("perfume-stocklink-table")} />
+        <KpiCard label={tr("perfume.stock_link.linked", "Linked to a vendor")} number={d ? d.linked.toLocaleString("en-US") : DASH} to="/perfume?tab=itemfile" />
         <KpiCard label={tr("perfume.stock_link.open", "Not linked yet")} number={d ? (d.mine - d.linked).toLocaleString("en-US") : DASH} onClick={() => { setTyped(""); setQ(""); setAll(true); setOffset(0); }} />
         <KpiCard label={tr("perfume.stock_link.shown", "Matching this search")} number={d ? d.total.toLocaleString("en-US") : DASH} onClick={() => setOffset(0)} />
       </div>
@@ -492,6 +493,7 @@ export function PerfumeStockLinkagePanel() {
               <Button type="button" className="h-[32px] px-3 text-xs" disabled={busy} onClick={applyStrict} data-testid="perfume-stock-link-strict-apply">
                 {`Link these ${strict.data.pairs.length}`}</Button>) : null}
           </div>) : null}
+        <div id="perfume-stocklink-table" />
         <ParityTable<PerfumeStockLinkRow> selectable
           rows={d?.rows ?? []} rowKey={(r) => r.id} loading={sq.isLoading} storageKey="perfume-stock-linkage-v1" exportFilename="TIO stock linkage" exportExcel
           emptyText="Every one of our items here is linked to a vendor."
