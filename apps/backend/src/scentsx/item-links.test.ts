@@ -83,6 +83,19 @@ describeIntegration("ScentsX item books (real Postgres, rolled back)", () => {
     const ev = await db.query(`SELECT 1 FROM audit.audit_events WHERE payload->>'resource_id' = $1 AND payload->'changes' ? 'default_expense_account_id'`, [bp.id]);
     expect(ev.rowCount).toBe(1);
     expect((await syncScentsxItemAccounts(db, TEST_OWNER_USER_ID, 500)).updated).toBe(0);
+
+    // The category lookup ignores case and outer spaces (same key as the unique index): a respelled category is not drift.
+    await db.query(`UPDATE perfume.items SET category = '  zzbooks PERFUME ' WHERE id = $1::uuid`, [b]);
+    expect((await syncScentsxItemAccounts(db, TEST_OWNER_USER_ID, 500)).updated).toBe(0);
+    // No category any more → the role account 5000 is expected; the sync moves exactly that product back.
+    await db.query(`UPDATE perfume.items SET category = NULL WHERE id = $1::uuid`, [b]);
+    const s2 = await syncScentsxItemAccounts(db, TEST_OWNER_USER_ID, 500);
+    expect(s2).toMatchObject({ updated: 1, remaining: 0 });
+    const back = (await db.query<{ exp: string }>(
+      `SELECT ci.default_expense_account_id::text AS exp FROM catalogs.items ci WHERE ci.id = $1::uuid`, [bp.id])).rows[0]!;
+    const r5000 = (await db.query<{ id: string }>(
+      `SELECT id::text FROM catalogs.accounts WHERE operating_company_id = scentsx.company_id() AND account_number = '5000' AND deactivated_at IS NULL`)).rows[0]!;
+    expect(back.exp).toBe(r5000.id);
   });
 
   it("merging two items: the old product moves when the survivor has none; else it is voided and made inactive (audit row)", async () => {
