@@ -150,7 +150,7 @@ export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) 
   if (!acct) throw new ScentsxSalesTaxNotMapped("ScentsX has no sales_tax_payable account bound");
   const gl = await generalLedger(c, { from: q.from, to: q.to, account_id: acct.account_id, include_empty: "true" });
   const a = gl.accounts[0];
-  const months = (await c.query<{ month: string; invoices: string; taxable: string; exempt: string; tax: string; exempt_invoices: string }>(
+  const sold = (await c.query<{ month: string; invoices: string; taxable: string; exempt: string; tax: string; exempt_invoices: string }>(
     `SELECT to_char(date_trunc('month', i.issue_date), 'YYYY-MM') AS month,
             count(*)::text AS invoices,
             -- a taxed invoice's exempt-category lines (liquor) are exempt sales, not taxable ones (Texas 01-114 reports them apart)
@@ -167,7 +167,24 @@ export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) 
     [co, q.from, q.to]
   )).rows.map((m) => ({ month: m.month, invoices: Number(m.invoices), exempt_invoices: Number(m.exempt_invoices), taxable_sales_cents: Number(m.taxable),
     exempt_sales_cents: Number(m.exempt), tax_cents: Number(m.tax) }));
-  const sum = (k: "taxable_sales_cents" | "exempt_sales_cents" | "tax_cents") => months.reduce((t, m) => t + m[k], 0);
+  // Shipper-export refunds (owner 2026-11-29 14:59 CT; 34 TAC §3.323(e)): the tax given back on goods the customer exported — a credit
+  // memo Dr 2100 dated the refund day. Reported in the month it was given back, so tax due = tax on invoices − refunds.
+  const refunds = (await c.query<{ month: string; n: string; cents: string }>(
+    `SELECT to_char(date_trunc('month', cm.issue_date), 'YYYY-MM') AS month, count(*)::text AS n, COALESCE(SUM(cm.amount_cents), 0)::text AS cents
+       FROM accounting.credit_memos cm
+      WHERE cm.operating_company_id = $1::uuid AND cm.voided_at IS NULL AND cm.notes ILIKE 'SHIPPER-EXPORT:%'
+        AND cm.issue_date BETWEEN $2::date AND $3::date
+      GROUP BY 1`,
+    [co, q.from, q.to])).rows;
+  const byMonth = new Map(sold.map((m) => [m.month, { ...m, export_refunds: 0, tax_refunded_cents: 0 }]));
+  for (const r of refunds) {
+    const m = byMonth.get(r.month) ?? { month: r.month, invoices: 0, exempt_invoices: 0, taxable_sales_cents: 0, exempt_sales_cents: 0, tax_cents: 0, export_refunds: 0, tax_refunded_cents: 0 };
+    m.export_refunds = Number(r.n); m.tax_refunded_cents = Number(r.cents);
+    byMonth.set(r.month, m);
+  }
+  const months = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
+    .map((m) => ({ ...m, net_tax_cents: m.tax_cents - m.tax_refunded_cents }));
+  const sum = (k: "taxable_sales_cents" | "exempt_sales_cents" | "tax_cents" | "tax_refunded_cents") => months.reduce((t, m) => t + m[k], 0);
   return {
     operating_company_id: co, from: q.from, to: q.to,
     account: { account_id: acct.account_id, account_number: acct.account_number, account_name: acct.account_name },
@@ -175,7 +192,8 @@ export async function salesTaxLiability(c: Q, q: z.infer<typeof salesTaxQuery>) 
       opening_cents: a?.opening_cents ?? 0, collected_cents: a?.credit_cents ?? 0, paid_cents: a?.debit_cents ?? 0, closing_cents: a?.closing_cents ?? 0,
       lines: a?.lines ?? [],
     },
-    sales: { months, taxable_sales_cents: sum("taxable_sales_cents"), exempt_sales_cents: sum("exempt_sales_cents"), tax_on_invoices_cents: sum("tax_cents") },
+    sales: { months, taxable_sales_cents: sum("taxable_sales_cents"), exempt_sales_cents: sum("exempt_sales_cents"), tax_on_invoices_cents: sum("tax_cents"),
+      tax_refunded_cents: sum("tax_refunded_cents"), net_tax_cents: sum("tax_cents") - sum("tax_refunded_cents") },
   };
 }
 
