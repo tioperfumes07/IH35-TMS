@@ -21,7 +21,7 @@ function assertContract(source) {
     'setSeverity(next as "all" | CertSeverity)',
     'row.cert_type === certType',
     'row.severity === severity',
-    'options={CERT_OPTIONS}',
+    'options={EXPIRY_DOCUMENT_KIND_OPTIONS}', // renamed from CERT_OPTIONS in #30322 (CodeQL classed "CERT" as a credential name)
     'options={SEVERITY_OPTIONS}',
   ]) if (!source.includes(token)) throw new Error(`missing Certificate Expiry filter contract: ${token}`);
   if (source.includes("text-[11px]")) throw new Error("leftover text-[11px]");
