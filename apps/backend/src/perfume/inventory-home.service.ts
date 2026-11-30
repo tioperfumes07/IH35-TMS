@@ -178,7 +178,7 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
       UNION ALL
       -- Sold in the period but no stock left on the report (still a row: it sold out).
       SELECT s.item_number, NULL, NULL, NULL, 0, 0, ${BUCKETS.map(() => "0, 0").join(", ")}, 0, ${SALE_COLS.split(", ").map((k) => `s.${k}`).join(", ")}
-        FROM sales s WHERE NOT EXISTS (SELECT 1 FROM lines l WHERE l.item_number = s.item_number)),
+        FROM sales s WHERE NOT EXISTS (SELECT 1 FROM lines l WHERE l.item_number = s.item_number))
     SELECT it.*, coalesce(it.product_name, (SELECT x.product_name FROM perfume.inventory_snapshot_lines x WHERE x.item_number = it.item_number LIMIT 1), it.item_number) AS name,
            nullif(i.brand, '') AS brand, nullif(i.gender, '') AS gender, i.product_type, i.size_ml, nullif(i.conc, '') AS conc
       FROM it LEFT JOIN perfume.items i ON i.id = it.item_id
