@@ -458,6 +458,39 @@ export const listScentsxBillVendors = () => apiRequest<{ vendors: Array<{ id: st
 export const listScentsxBillAccounts = () =>
   apiRequest<{ accounts: Array<{ id: string; account_number: string | null; account_name: string; account_type: string | null }> }>("/api/v1/scentsx/bill-accounts");
 
+/* ---------------------------------------------------------------- A/R Invoices (L.70.1) — scentsx/invoices.service.ts */
+export type ScentsxInvoiceStatusFilter = "all" | "open" | "overdue" | "paid" | "voided";
+export type ScentsxInvoiceRow = {
+  id: string; display_id: string | null; customer_id: string | null; customer: string | null; perfume_company_id: string | null;
+  issue_date: string; due_date: string | null; days_overdue: number; total_cents: number; paid_cents: number; open_cents: number;
+  status: "open" | "partial" | "paid" | "voided"; overdue: boolean; so_id: string | null; so_number: string | null; memo: string | null;
+};
+export type ScentsxInvoiceList = { rows: ScentsxInvoiceRow[]; truncated: boolean;
+  counts: { all: number; open: number; overdue: number; paid: number; voided: number };
+  totals: { total_cents: number; open_cents: number; overdue_cents: number } };
+export type ScentsxInvoiceDetail = {
+  invoice: ScentsxInvoiceRow & { void_reason: string | null };
+  lines: Array<{ id: string; display_order: number; description: string | null; account_id: string | null;
+    income_account_number: string | null; income_account_name: string | null;
+    amount_cents: number; quantity: number | null; unit_amount_cents: number | null; item_id: string | null }>;
+  payments: Array<{ id: string; payment_display_id: string | null; payment_date: string | null; method: string | null;
+    reference: string | null; amount_cents: number; deposited_to_account_name: string | null; voided: boolean }>;
+  credits: Array<{ id: string; credit_memo_id: string; display_id: string | null; applied_cents: number; applied_at: string }>;
+  journal: Array<{ id: string; entry_date: string; memo: string | null; status: string; kind: "invoice" | "payment";
+    lines: Array<{ journal_entry_id: string; line_sequence: number; account_id: string | null; account_number: string | null; account_name: string | null; debit_cents: number; credit_cents: number; description: string | null }> }>;
+};
+export const listScentsxInvoices = (f: { status?: ScentsxInvoiceStatusFilter; customer_ids?: string[]; from?: string; to?: string; search?: string }) => {
+  const q = new URLSearchParams();
+  if (f.status) q.set("status", f.status);
+  (f.customer_ids ?? []).forEach((id) => q.append("customer_ids[]", id));
+  if (f.from) q.set("from", f.from);
+  if (f.to) q.set("to", f.to);
+  if (f.search?.trim()) q.set("search", f.search.trim());
+  return apiRequest<ScentsxInvoiceList>(`/api/v1/scentsx/invoices?${q.toString()}`);
+};
+export const getScentsxInvoiceDetail = (id: string) => apiRequest<ScentsxInvoiceDetail>(`/api/v1/scentsx/invoices/${encodeURIComponent(id)}`);
+export const listScentsxInvoiceCustomers = () => apiRequest<{ customers: Array<{ id: string; name: string; perfume_company_id: string | null }> }>("/api/v1/scentsx/invoice-customers");
+
 // L.68.2: payment methods catalog CRUD (catalogs.payment_methods, ScentsX-scoped via /api/v1/perfume/payment-methods).
 export type PaymentMethodCatalogRow = { id: string; code: string; display_name: string; sort_order: number; is_active: boolean; voided_at: string | null };
 export const listPerfumePaymentMethods = () => apiRequest<{ methods: PaymentMethodCatalogRow[] }>("/api/v1/perfume/payment-methods");

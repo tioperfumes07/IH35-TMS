@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -17,7 +17,7 @@ import { openPrintableDocument } from "../../lib/openPrintableDocument";
 import { getCustomerStatementOfAccount, type CounterpartyStatementLine } from "../../api/reports";
 import { createScentsxReturn, getScentsxReturnable, listScentsxReturns, type ScentsxReturnable, type ScentsxReturnReason, type ScentsxReturnRow } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
-import { ctl, DASH, money, SitePicker, usDate } from "./perfumeDocParts";
+import { ctl, DASH, DocLink, money, SitePicker, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
 const REASONS: Array<[ScentsxReturnReason, string]> = [["damaged", "Damaged"], ["wrong_item", "Wrong item"], ["not_ordered", "Not ordered"], ["overshipped", "Over-shipped"],
@@ -105,7 +105,7 @@ export function ReturnsList() {
       columns={[
         { className: "text-left", key: "return_no", label: "Return", sortable: true, render: (r) => <span className="font-semibold">{r.return_no}</span>, exportValue: (r) => r.return_no },
         { key: "return_date", label: "Date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.return_date), exportValue: (r) => r.return_date },
-        { className: "text-left", key: "invoice_no", label: "Invoice", render: (r) => <Link className="underline" to={`/accounting/invoices/${encodeURIComponent(r.invoice_id)}`}>{r.invoice_no ?? DASH}</Link>, exportValue: (r) => r.invoice_no ?? "" },
+        { className: "text-left", key: "invoice_no", label: "Invoice", render: (r) => <DocLink tab="invoices" id={r.invoice_id}>{r.invoice_no ?? DASH}</DocLink>, exportValue: (r) => r.invoice_no ?? "" },
         { className: "text-left", key: "customer", label: "Customer", sortable: true, render: (r) => r.customer ?? DASH, exportValue: (r) => r.customer ?? "" },
         { className: "text-left", key: "reason", sortable: true, label: "Reason", render: (r) => reasonText(r.reason), exportValue: (r) => reasonText(r.reason) },
         { key: "units", sortable: true, label: "Units", kind: "number", cellClass: "text-right tabular-nums", render: (r) => r.units.toLocaleString("en-US") },

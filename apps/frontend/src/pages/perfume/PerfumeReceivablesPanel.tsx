@@ -13,7 +13,7 @@
 import { PerfumeCustomerCredits } from "./PerfumeCustomerCredits";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+
 import { Modal } from "../../components/Modal";
 import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { Button } from "../../components/Button";
@@ -130,7 +130,7 @@ function CustomerAccount({ customerId, asOf, days, onChanged }: { customerId: st
         cardTitle title={tr("perfume.ar.history", "Invoice history — click an invoice for its payments")} rows={a.invoices} rowKey={(r) => r.id} storageKey="perfume-ar-invoices-v1"
         exportFilename={`TIO invoices ${a.customer.name}`} exportExcel emptyText="No invoices on ScentsX's books for this customer." onRowClick={(r) => setOpenInv(r.id === openInv ? null : r.id)}
         columns={[
-          { className: "text-left", key: "number", label: "Invoice", sortable: true, render: (r) => <Link className="underline" to={`/accounting/invoices/${encodeURIComponent(r.id)}`} onClick={(e) => e.stopPropagation()}>{r.number ?? r.id.slice(0, 8)}</Link>, exportValue: (r) => r.number ?? "" },
+          { className: "text-left", key: "number", label: "Invoice", sortable: true, render: (r) => <DocLink tab="invoices" id={r.id}>{r.number ?? r.id.slice(0, 8)}</DocLink>, exportValue: (r) => r.number ?? "" },
           { className: "text-left", key: "so_number", label: "Sales order", sortable: true, render: (r) => (r.so_id && r.so_number ? <DocLink tab="orders" id={r.so_id}>{r.so_number}</DocLink> : DASH), exportValue: (r) => r.so_number ?? "" },
           { key: "issue_date", label: "Date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.issue_date), exportValue: (r) => r.issue_date },
           { key: "due_date", label: "Due date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.due_date ? usDate(r.due_date) : DASH), exportValue: (r) => r.due_date ?? "" },
@@ -149,7 +149,7 @@ function CustomerAccount({ customerId, asOf, days, onChanged }: { customerId: st
           cardTitle title={`${tr("perfume.ar.payments_on", "Payments on invoice")} ${shown.number ?? ""} · ${tr("perfume.ar.amount", "amount")} ${money(shown.total_cents)} · ${tr("perfume.ar.paid", "paid")} ${money(shown.paid_cents)} · ${tr("perfume.ar.balance", "A/R balance")} ${money(shown.open_cents)}`}
           rows={shown.payments} rowKey={(p) => `${p.payment_id}-${p.amount_cents}`} storageKey="perfume-ar-inv-payments-v1" exportFilename="TIO invoice payments" exportExcel emptyText="No payment applied to this invoice."
           columns={[
-            { className: "text-left", key: "payment_no", label: "Payment", render: (p) => <Link className="underline" to={`/accounting/payments/${encodeURIComponent(p.payment_id)}`}>{p.payment_no ?? DASH}</Link>, exportValue: (p) => p.payment_no ?? "" },
+            { className: "text-left", key: "payment_no", label: "Payment", render: (p) => <span>{p.payment_no ?? DASH}</span>, exportValue: (p) => p.payment_no ?? "" },
             { key: "date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (p) => (p.date ? usDate(p.date) : DASH), exportValue: (p) => p.date ?? "" },
             { className: "text-left", key: "method", sortable: true, label: "Tender", render: (p) => p.method ?? DASH, exportValue: (p) => p.method ?? "" },
             { className: "text-left", key: "reference", sortable: true, label: "Reference", render: (p) => p.reference ?? DASH, exportValue: (p) => p.reference ?? "" },
@@ -181,7 +181,7 @@ function CustomerDeposits({ companyId, payments, open, onDone }: { companyId: st
         rows={deposits} rowKey={(r) => r.id} storageKey="perfume-ar-deposits-v1" exportFilename="TIO customer deposits" exportExcel
         emptyText="No unapplied deposits."
         columns={[
-          { className: "text-left", key: "number", sortable: true, label: "Payment", render: (r) => <Link className="underline" to={`/accounting/payments/${encodeURIComponent(r.id)}`}>{r.number ?? "Payment"}</Link>, exportValue: (r) => r.number ?? "" },
+          { className: "text-left", key: "number", sortable: true, label: "Payment", render: (r) => <span>{r.number ?? "Payment"}</span>, exportValue: (r) => r.number ?? "" },
           { key: "date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.date), exportValue: (r) => r.date },
           { className: "text-left", key: "method", sortable: true, label: "Tender", render: (r) => r.method, exportValue: (r) => r.method },
           { className: "text-left", key: "reference", sortable: true, label: "Reference", render: (r) => r.reference ?? DASH, exportValue: (r) => r.reference ?? "" },
@@ -235,7 +235,7 @@ function ApplyDepositModal({ payment, companyId, open, onClose, onDone }: { paym
 }
 
 /** CONTROL Payments Entry: one payment (tender, amount, reference) applied across the customer's open invoices, oldest first by default. */
-function PaymentEntry({ acctId, customerId, open, onDone }: { acctId: string; customerId: string; open: ScentsxArInvoice[]; onDone: () => Promise<void> }) {
+export function PaymentEntry({ acctId, customerId, open, onDone }: { acctId: string; customerId: string; open: ScentsxArInvoice[]; onDone: () => Promise<void> }) {
   const { pushToast } = useToast();
   const [amount, setAmount] = useState<number | null>(null);
   const [tender, setTender] = useState<PaymentMethod>("check");
@@ -315,7 +315,7 @@ function PaymentsList({ companyId, rows, onDone }: { companyId: string; rows: Sc
       cardTitle title={tr("perfume.ar.payments", "Payments")} rows={rows} rowKey={(r) => `${r.id}-${r.voided_at ?? ""}`} storageKey="perfume-ar-payments-v1" exportFilename="TIO customer payments" exportExcel
       emptyText="No payments recorded for this customer."
       columns={[
-        { className: "text-left", key: "number", label: "Payment", render: (r) => <Link className="underline" to={`/accounting/payments/${encodeURIComponent(r.id)}`}>{r.number ?? r.id.slice(0, 8)}</Link>, exportValue: (r) => r.number ?? "" },
+        { className: "text-left", key: "number", label: "Payment", render: (r) => <span>{r.number ?? r.id.slice(0, 8)}</span>, exportValue: (r) => r.number ?? "" },
         { key: "date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.date), exportValue: (r) => r.date },
         { className: "text-left", key: "method", sortable: true, label: "Tender", render: (r) => r.method, exportValue: (r) => r.method },
         { className: "text-left", key: "reference", sortable: true, label: "Reference", render: (r) => r.reference ?? DASH, exportValue: (r) => r.reference ?? "" },

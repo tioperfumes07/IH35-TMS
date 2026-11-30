@@ -34,13 +34,13 @@ const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: 
 /** Map a register line's source_transaction_type + id → the right accounting page (forward AND reverse drill). */
 function scentsxSourceRoute(type: string | null, id: string | null, jeId: string | null): string {
   const t = (type ?? "").toLowerCase();
-  if (t === "invoice" && id) return `/accounting/invoices/${id}`;
-  if (t === "customer_payment" && id) return `/accounting/payments/${id}`;
+  if (t === "invoice" && id) return `/perfume?tab=invoices&open=${encodeURIComponent(id)}`;
+  if (t === "customer_payment" && id) return `/perfume?tab=receivables`;
   // Owner 2026-11-29 22:52 CT: a ScentsX bill opens in the perfume Bills page (lines, PO, payments, transaction journal).
   if (t === "bill" && id) return `/perfume?tab=bills&open=${encodeURIComponent(id)}`;
   // A bill payment opens its journal entry inside perfume — that page links the bill (lines, PO, every payment).
   if (t === "bill_payment" && jeId) return `/perfume?tab=journal&open=${encodeURIComponent(jeId)}`;
-  if (t === "credit_memo" && id) return `/accounting/credit-memos?credit_memo_id=${id}`;
+  if (t === "credit_memo" && id) return `/perfume?tab=receivables`;
   if (t === "bank_deposit" && id) return `/banking/deposits/${id}`;
   if (t === "expense") return jeId ? `/perfume?tab=journal&open=${encodeURIComponent(jeId)}` : "/perfume?tab=expenses";
   if (t === "perfume_stock_move") return "/perfume?tab=moves";

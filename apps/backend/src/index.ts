@@ -505,6 +505,7 @@ import { registerScentsxComplianceRoutes } from "./scentsx/compliance.routes.js"
 import { registerScentsxInquiryRoutes } from "./scentsx/inquiry.routes.js";
 import { registerScentsxSalesTaxReportRoutes } from "./scentsx/sales-tax-reports.routes.js";
 import { registerScentsxBillRoutes } from "./scentsx/bills.routes.js";
+import { registerScentsxInvoiceRoutes } from "./scentsx/invoices.routes.js";
 import { registerStoreSaleRoutes } from "./scentsx/store-sale.routes.js";
 import { initializeScentsxSanctionsCron } from "./scentsx/sanctions.cron.js";
 import { registerPerfumePurchaseRoutes } from "./perfume/purchases.routes.js";
@@ -1501,6 +1502,7 @@ async function main() {
   await registerScentsxInquiryRoutes(app);
   await registerScentsxSalesTaxReportRoutes(app);
   await registerScentsxBillRoutes(app);
+  await registerScentsxInvoiceRoutes(app);
   registerStoreSaleRoutes(app);
   await registerPerfumePurchaseRoutes(app);
   await registerPerfumeProfileRoutes(app);
