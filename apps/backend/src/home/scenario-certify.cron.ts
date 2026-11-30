@@ -20,6 +20,7 @@ import type { FastifyInstance } from "fastify";
 import cron from "node-cron";
 import { withLuciaBypass } from "../auth/db.js";
 import { wrapBackgroundJobTick } from "../lib/background-jobs.js";
+import { tryXactSingleFlight } from "../lib/single-flight.js";
 import { certifyAllScenarios } from "./scenario-certify.service.js";
 
 let initialized = false;
@@ -41,7 +42,16 @@ export function registerScenarioCertifyCron(app: FastifyInstance) {
           // withLuciaBypass supplies the session-scoped bypass. Deliberately NOT setting
           // app.operating_company_id: measured on prod, setting it alongside the bypass drops
           // visibility to zero. Entity scoping lives in each probe's $1 parameter.
-          const summary = await withLuciaBypass((client) => certifyAllScenarios(client));
+          // Single-flight across the API instances (2 on prod): only one certifier sweep at a time. The other instance's tick
+          // skips instead of racing the same rows (prod 2026-11-30: duplicate key on uq_scenario_status_one_current every 5 min).
+          const summary = await withLuciaBypass(async (client) => {
+            if (!(await tryXactSingleFlight(client, "scenario.certify_cron"))) return null;
+            return certifyAllScenarios(client);
+          });
+          if (!summary) {
+            app.log.info("scenario certify tick skipped — another instance is running the sweep");
+            return;
+          }
           app.log.info(
             {
               certified: summary.certified,
