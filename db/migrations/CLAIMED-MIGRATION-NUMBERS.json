@@ -1514,5 +1514,6 @@
   "202617490100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME company_tasks + company_documents — CC3 L.58.5/L.58.6 applied by P1"},
   "202617480100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME item_events kind split — owner 2026-11-28 22:53 CT split wrongly merged items"},
   "202617400100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME phone_contacts index on assigned_person_id / assigned_company_id — contacts list counts 595 ms seq scans — owner 2026-11-28 19:49 CT speed"},
-  "202617610100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "AUDIT set_scenario_status serialised per (scenario, entity) — prod: certifier duplicate-key every 5 min on 2 instances"}
+  "202617610100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "AUDIT set_scenario_status serialised per (scenario, entity) — prod: certifier duplicate-key every 5 min on 2 instances"},
+  "202617620100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS: role check evaluated once per query (SELECT identity.current_user_role()) instead of once per row — Books item-books 4.2–5.7 s live"}
 }
