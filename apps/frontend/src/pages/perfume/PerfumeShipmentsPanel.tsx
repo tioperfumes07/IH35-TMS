@@ -47,10 +47,10 @@ export function PerfumeShipmentsPanel() {
   return (
     <div className="space-y-4" data-testid="perfume-shipments">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <KpiCard label="Orders with shipments" number={n(all.length)} onClick={() => setStatus("")} />
-        <KpiCard label="Fully shipped" number={n(all.filter((r) => r.order_status === "shipped").length)} onClick={() => setStatus("shipped")} />
-        <KpiCard label="Partly shipped" number={n(all.filter((r) => r.order_status === "open").length)} onClick={() => setStatus("open")} />
-        <KpiCard label="Cancelled after shipping" number={n(all.filter((r) => r.order_status === "cancelled").length)} onClick={() => setStatus("cancelled")} />
+        <KpiCard label={tr("perfume.ship.kpi_all", "Orders with shipments")} number={n(all.length)} onClick={() => setStatus("")} />
+        <KpiCard label={tr("perfume.ship.kpi_shipped", "Fully shipped")} number={n(all.filter((r) => r.order_status === "shipped").length)} onClick={() => setStatus("shipped")} />
+        <KpiCard label={tr("perfume.ship.kpi_partly", "Partly shipped")} number={n(all.filter((r) => r.order_status === "open").length)} onClick={() => setStatus("open")} />
+        <KpiCard label={tr("perfume.ship.kpi_cancelled", "Cancelled after shipping")} number={n(all.filter((r) => r.order_status === "cancelled").length)} onClick={() => setStatus("cancelled")} />
       </div>
       <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="perfume-shipments-filters">
         <MultiSelectDropdown label={tr("perfume.ship.customer", "Customer")} allLabel={tr("perfume.ship.all_customers", "All customers")} searchable data-testid="perfume-shipments-customer"
@@ -58,20 +58,20 @@ export function PerfumeShipmentsPanel() {
         <MultiSelectDropdown label={tr("perfume.ship.site", "Ships from")} allLabel={tr("perfume.ship.all_sites", "All stores")} data-testid="perfume-shipments-site"
           options={siteOptions} selected={sites} onChange={setSites} />
         <label className="text-left">{tr("perfume.ship.status", "Order status")}
-          <SelectCombobox className={`${ctl} block w-[160px]`} aria-label="Order status" value={status} onChange={(e) => setStatus(e.target.value)} data-testid="perfume-shipments-status">
-            <option value="">Any status</option>
+          <SelectCombobox className={`${ctl} block w-[160px]`} aria-label={tr("perfume.ship.status_aria", "Order status")} value={status} onChange={(e) => setStatus(e.target.value)} data-testid="perfume-shipments-status">
+            <option value="">{tr("perfume.ship.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as (keyof typeof STATUS_TEXT)[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
           </SelectCombobox>
         </label>
-        <label className="text-left">{tr("perfume.ship.from", "Shipped from")} <DatePicker aria-label="Shipped from" value={from} onChange={(v) => setFrom(v || "")} /></label>
-        <label className="text-left">{tr("perfume.ship.to", "Shipped to")} <DatePicker aria-label="Shipped to" value={to} onChange={(v) => setTo(v || "")} /></label>
+        <label className="text-left">{tr("perfume.ship.from", "Shipped from")} <DatePicker aria-label={tr("perfume.ship.from_aria", "Shipped from")} value={from} onChange={(v) => setFrom(v || "")} /></label>
+        <label className="text-left">{tr("perfume.ship.to", "Shipped to")} <DatePicker aria-label={tr("perfume.ship.to_aria", "Shipped to")} value={to} onChange={(v) => setTo(v || "")} /></label>
         <label className="text-left">{tr("perfume.ship.search", "Search")}
-          <input className={`${ctl} block w-[200px]`} aria-label="Search shipments" placeholder="Order, customer, ship-to, method" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="perfume-shipments-search" />
+          <input className={`${ctl} block w-[200px]`} aria-label={tr("perfume.ship.search_aria", "Search shipments")} placeholder={tr("perfume.ship.search_ph", "Order, customer, ship-to, method")} value={search} onChange={(e) => setSearch(e.target.value)} data-testid="perfume-shipments-search" />
         </label>
       </div>
       <div className="text-left text-xs text-[#4A5A6A]" data-testid="perfume-shipments-totals">{`${n(rows.length)} shown · ${n(totalUnits)} units · ${n(totalLines)} lines`}</div>
       <ParityTable<PerfumeShipmentRow> selectable
-        cardTitle title="Shipments"
+        cardTitle title={tr("perfume.ship.title", "Shipments")}
         rows={rows}
         rowKey={(r) => r.order_id}
         loading={q.isLoading}
@@ -82,7 +82,7 @@ export function PerfumeShipmentsPanel() {
         columns={[
           { key: "order_number", label: "Order", sortable: true, render: (r) => <DocLink tab="orders" id={r.order_id} testId={`perfume-shipment-order-${r.order_id}`}>{r.order_number}</DocLink>, exportValue: (r) => r.order_number },
           { key: "customer_name", label: "Customer", sortable: true,
-            render: (r) => (r.company_id ? <DocLink tab="customers" id={r.company_id}>{r.customer_name ?? "—"}</DocLink> : <span title="Not linked to a contact yet">{r.customer_name ?? DASH}</span>), exportValue: (r) => r.customer_name ?? "" },
+            render: (r) => (r.company_id ? <DocLink tab="customers" id={r.company_id}>{r.customer_name ?? "—"}</DocLink> : <span title={tr("perfume.ship.not_linked", "Not linked to a contact yet")}>{r.customer_name ?? DASH}</span>), exportValue: (r) => r.customer_name ?? "" },
           { key: "ship_date", label: "Last shipped", sortable: true, cellClass: "tabular-nums", render: (r) => usDate(r.ship_date), exportValue: (r) => r.ship_date },
           { key: "order_status", label: "Order", sortable: true, render: (r) => STATUS_TEXT[r.order_status] ?? r.order_status, exportValue: (r) => STATUS_TEXT[r.order_status] ?? r.order_status },
           { key: "moves", label: "Shipments", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => n(r.moves) },
