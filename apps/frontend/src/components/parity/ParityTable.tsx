@@ -15,8 +15,10 @@
  *  - toolbar slot (Print / Export / etc.)
  */
 import {
+  createContext,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -737,6 +739,11 @@ function savePersisted(storageKey: string | undefined, value: Persisted) {
   }
 }
 
+/** Defaults a whole area of the app can give every ParityTable inside it (a table's own prop still wins). Owner 2026-11-29 17:14 CT
+ *  ("the leads screen and all screens are not autoadjusting, to screen"): the perfume app wraps headers so a list shrinks to the window
+ *  — measured live at 1024 px, the one-line header floors pushed Vendors to 2,747 px inside an 844 px box. Nothing outside a provider changes. */
+export const ParityTableDefaults = createContext<{ wrapHeaders?: boolean; fitToWidth?: boolean }>({});
+
 export function ParityTable<T>({
   columns,
   rows: sourceRows,
@@ -775,7 +782,7 @@ export function ParityTable<T>({
   scrollMaxHeight,
   minWidthPx,
   columnLayout = "fixed",
-  wrapHeaders = false,
+  wrapHeaders: wrapHeadersProp,
   enableColumnResize = true,
   enableColumnReorder = true,
   stickyLeftCount = 0,
@@ -814,6 +821,8 @@ export function ParityTable<T>({
   footer,
   footerCells,
 }: ParityTableProps<T>) {
+  const tableDefaults = useContext(ParityTableDefaults);
+  const wrapHeaders = wrapHeadersProp ?? tableDefaults.wrapHeaders ?? false;
   const persisted = useMemo(() => loadPersisted(storageKey), [storageKey]);
   const serverView = useParityServerView(serverViewKey);
 
@@ -1276,7 +1285,13 @@ export function ParityTable<T>({
       ? longestWordWidth(c.label, renderedHeaderFontPx, headerWeight ?? (board ? BOARD_LABEL.fontWeight : 700), board ? renderedHeaderFontPx * 0.09 : 0.3)
       : measureHeaderLabelWidth(c.label, renderedHeaderFontPx, headerWeight ?? (board ? BOARD_LABEL.fontWeight : 700), board ? renderedHeaderFontPx * 0.09 : 0.3)) + AUTO_FIT_CHROME_PX,
   );
-  const proportionalMinTable = proportional
+  // fitToWidth (perfume): each text column gets at least its header floor, the rest of the width is shared by content — so the table's
+  // floor is the SUM of the floors (a narrow column with a long one-word header no longer multiplies the whole table: Vendors 2,747 px).
+  const fitToWidth = proportional && tableDefaults.fitToWidth === true;
+  const proportionalMinTable = fitToWidth
+    ? Math.ceil(figurePx + visibleColumns.filter((c) => !isFigureColumn(c)).reduce((sum, c) => sum + headerLabelFloor(c), 0))
+      + (selectable ? TABLE_SELECT_COLUMN_PX : 0) + (renderExpanded ? 32 : 0)
+    : proportional
     ? Math.ceil(Math.max(
         figurePx + visibleColumns.filter((c) => !isFigureColumn(c)).reduce((sum, c) => sum + headerLabelFloor(c), 0),
         ...visibleColumns.filter((c) => !isFigureColumn(c)).map((c) => {
@@ -1293,6 +1308,8 @@ export function ParityTable<T>({
       ? undefined
       : proportional && column && isFigureColumn(column)
         ? w
+        : fitToWidth && column && proportionalTotal > 0
+          ? `max(${Math.ceil(headerLabelFloor(column))}px, ${((w / (proportionalTotal + figurePx)) * 100).toFixed(4)}%)`
         : proportional && proportionalTotal > 0
           ? // a text column's share of the WHOLE content width, so the text shares sum below 100% by exactly the room the
             // pixel figure columns keep.
