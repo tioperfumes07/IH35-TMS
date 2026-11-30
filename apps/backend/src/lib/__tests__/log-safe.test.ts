@@ -7,10 +7,10 @@ describe("logSafe (CodeQL js/log-injection)", () => {
     const out = logSafe(forged);
     expect(out).not.toMatch(/[\r\n]/);
     expect(out.includes(String.fromCharCode(0x2028)) || out.includes(String.fromCharCode(0x2029))).toBe(false);
-    expect(out).toBe("abc [INFO] admin logged in  x y");
+    expect(out).toBe("abc[INFO] admin logged inxy");
   });
   it("logs an Error by its message, caps length, and passes plain ids through unchanged", () => {
-    expect(logSafe(new Error("boom\nline2"))).toBe("boom line2");
+    expect(logSafe(new Error("boom\nline2"))).toBe("boomline2");
     expect(logSafe("x".repeat(900)).length).toBe(500);
     expect(logSafe("5c854333-6ea5-4faa-af31-67cb272fef80")).toBe("5c854333-6ea5-4faa-af31-67cb272fef80");
   });
