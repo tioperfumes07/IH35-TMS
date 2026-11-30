@@ -330,6 +330,18 @@ function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = n
   return item || ["upc", "my_qty", "my_last_cost", "my_offer_price", "landed_likely", "best_vendor", "low_sell"].includes(key);
 }
 
+/** Owner 2026-11-30 14:20 CT ("yes hide i follow your recommendation") — List analysis must open inside 1440 px. Measured live
+ *  after #30342: 1,306 px of columns in a 1,098 px box (208 hidden), and the description and recommendation were CLIPPED
+ *  (332 → 320, 271 → 180 px). Brand, description and recommendation now wrap inside a capped width instead — every word
+ *  stays readable and the row grows a line rather than the grid growing sideways. */
+export function deskColumnFit(view: string, key: string): { minWidth?: number; maxWidth?: number; allowWrap?: boolean } {
+  if (view !== "analysis") return {};
+  if (key === "a:name") return { minWidth: 200, maxWidth: 200, allowWrap: true };
+  if (key === "a:advice") return { maxWidth: 120, allowWrap: true };
+  if (key === "a:brand") return { maxWidth: 100, allowWrap: true };
+  return {};
+}
+
 /** Owner 2026-11-23 12:32 CT: "in analysis or the wholesale vs competition i need to have wholesalers … not PCA and those,
  *  those are vendors … for trading and for purchasing, so they should not be appearing in wholesale or list analysis."
  *  Every supplier column (each supplier's prices, Trading, cheapest supplier, the cost built from a supplier) is left out
@@ -797,7 +809,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
       cellClass: [c.kind === "text" ? "text-left" : "text-right tabular-nums", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : ""].filter(Boolean).join(" ") || undefined,
       className: [c.kind === "text" ? "text-left" : "", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : ""].filter(Boolean).join(" ") || undefined,
       sortValue: (r: PerfumeGridRow) => r[c.key] ?? null,
-      ...(c.key === "a:c_desc" ? { minWidth: 360 } : view === "analysis" && c.key === "a:name" ? { minWidth: 240 } : view === "analysis" && c.key === "a:advice" ? { maxWidth: 180 } : {}),
+      ...(c.key === "a:c_desc" ? { minWidth: 360 } : deskColumnFit(view, c.key)),
       exportValue: (r: PerfumeGridRow) => (Array.isArray(r[c.key]) ? (r[c.key] as unknown as Array<{ label: string }>).map((x) => x.label).join("; ") : r[c.key] ?? null),
       render: (r: PerfumeGridRow) => {
         const v = r[c.key];

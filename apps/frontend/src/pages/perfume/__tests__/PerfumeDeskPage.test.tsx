@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
-import PerfumeDeskPage from "../PerfumeDeskPage";
+import PerfumeDeskPage, { deskColumnFit } from "../PerfumeDeskPage";
 import { extractRows, guessMapping, PDF_NO_NAME, pdfLinePairs, priceToCents } from "../perfumeFileReaders";
 
 vi.mock("../../../auth/useAuth", () => ({ useAuth: () => ({ user: { uuid: "u", role: "Owner" } }) }));
@@ -166,6 +166,19 @@ describe("PERFUME-DESK page", () => {
     expect(screen.queryByText("$61.50")).toBeNull();
     expect(screen.queryByText("$70.00")).toBeNull();
     expect(screen.getAllByRole("columnheader").some((h) => h.textContent?.startsWith("Margin group"))).toBe(false);
+  });
+
+  // Live 1440 after #30342: List analysis 1,306 px in a 1,098 px box, description and recommendation clipped. They wrap now.
+  it("List analysis fits 1440: brand, description and recommendation wrap inside capped widths", () => {
+    const shown = { "a:brand": 100, "a:name": 200, "a:size": 64, "a:type": 80, "a:last_cost": 64, "a:inv_qty": 64, "a:margin": 75,
+      "a:offer": 67, "a:esp": 105, "a:match_price": 109, "a:advice": 120 } as Record<string, number>;
+    for (const k of ["a:brand", "a:name", "a:advice"]) {
+      const fit = deskColumnFit("analysis", k);
+      expect(fit.allowWrap).toBe(true);
+      expect(fit.maxWidth).toBe(shown[k]);
+    }
+    expect(48 + Object.values(shown).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1098);
+    expect(deskColumnFit("trade", "a:name")).toEqual({});
   });
 
   it("every tab renders without crashing", async () => {
