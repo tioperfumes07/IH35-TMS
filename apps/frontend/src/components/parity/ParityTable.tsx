@@ -1283,7 +1283,10 @@ export function ParityTable<T>({
     MIN_COL_WIDTH_PX, c.minWidth ?? 0,
     (wrapHeaders
       ? longestWordWidth(c.label, renderedHeaderFontPx, headerWeight ?? (board ? BOARD_LABEL.fontWeight : 700), board ? renderedHeaderFontPx * 0.09 : 0.3)
-      : measureHeaderLabelWidth(c.label, renderedHeaderFontPx, headerWeight ?? (board ? BOARD_LABEL.fontWeight : 700), board ? renderedHeaderFontPx * 0.09 : 0.3)) + AUTO_FIT_CHROME_PX,
+      : measureHeaderLabelWidth(c.label, renderedHeaderFontPx, headerWeight ?? (board ? BOARD_LABEL.fontWeight : 700), board ? renderedHeaderFontPx * 0.09 : 0.3))
+      // fitToWidth: 16 px padding + the sort mark fit in 24 (measured live 2026-11-29: 0 headers clipped at the 86 px floors) — the 4 px a
+      // column saves is what lets a 16-column perfume list fit a 1440 px window (1,309 px → under the 1,260 px box).
+      + (tableDefaults.fitToWidth === true ? AUTO_FIT_CHROME_PX - 4 : AUTO_FIT_CHROME_PX),
   );
   // fitToWidth (perfume): each text column gets at least its header floor, the rest of the width is shared by content — so the table's
   // floor is the SUM of the floors (a narrow column with a long one-word header no longer multiplies the whole table: Vendors 2,747 px).
