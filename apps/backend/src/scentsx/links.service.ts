@@ -247,15 +247,25 @@ export async function scentsxChart(c: Q) {
     roles: string[]; debit_cents: string; credit_cents: string; parent_account_id: string | null;
   }>(
     `SELECT a.id::text, a.account_number, a.account_name, a.account_type, a.account_subtype, a.parent_account_id::text AS parent_account_id,
-            coalesce((SELECT array_agg(r.role ORDER BY r.role) FROM accounting.chart_of_accounts_roles r
-                       WHERE r.account_id = a.id AND r.operating_company_id = a.operating_company_id AND r.is_active), '{}') AS roles,
-            coalesce((SELECT sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'debit') FROM accounting.journal_entry_postings p
-                        JOIN accounting.journal_entries j ON j.id = p.journal_entry_uuid
-                       WHERE p.account_id = a.id AND j.operating_company_id = a.operating_company_id AND j.status = 'posted'), 0)::text AS debit_cents,
-            coalesce((SELECT sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'credit') FROM accounting.journal_entry_postings p
-                        JOIN accounting.journal_entries j ON j.id = p.journal_entry_uuid
-                       WHERE p.account_id = a.id AND j.operating_company_id = a.operating_company_id AND j.status = 'posted'), 0)::text AS credit_cents
+            coalesce(r.roles, '{}') AS roles,
+            coalesce(d.debit_cents, 0)::text AS debit_cents,
+            coalesce(d.credit_cents, 0)::text AS credit_cents
        FROM catalogs.accounts a
+       LEFT JOIN (
+         SELECT r.account_id, array_agg(r.role ORDER BY r.role) AS roles
+           FROM accounting.chart_of_accounts_roles r
+          WHERE r.operating_company_id = $1::uuid AND r.is_active
+          GROUP BY r.account_id
+       ) r ON r.account_id = a.id
+       LEFT JOIN (
+         SELECT p.account_id,
+                sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'debit') AS debit_cents,
+                sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'credit') AS credit_cents
+           FROM accounting.journal_entry_postings p
+           JOIN accounting.journal_entries j ON j.id = p.journal_entry_uuid
+          WHERE j.operating_company_id = $1::uuid AND j.status = 'posted'
+          GROUP BY p.account_id
+       ) d ON d.account_id = a.id
       WHERE a.operating_company_id = $1::uuid AND a.deactivated_at IS NULL
       ORDER BY a.account_number NULLS LAST, a.account_name`,
     [co]

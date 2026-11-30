@@ -160,4 +160,17 @@ describeIntegration("a mailed list saved through the Lists tab's import (real Po
     expect([viaBrowser.status, viaBrowser.rowsRead, viaBrowser.rowsSaved, viaBrowser.totalCents]).toEqual(["imported", 10, 10, 12_500]);
     expect((await db.query(`SELECT source_kind FROM perfume.price_lists WHERE id = $1`, [viaBrowser.listId])).rows[0].source_kind).toBe("xls");
   });
+
+  it("batch-inserts a large xls (>2000 rows) without skipping any rows", async () => {
+    const v2 = await upsertVendor(db as never, TEST_OWNER_USER_ID, { name: "MAILTEST BIGBATCH VENDOR", kind: "buy", short_name: "MBB" });
+    await db.query(`INSERT INTO perfume.mail_accounts (email, refresh_token_enc, status) VALUES ('bigbatch@tioperfumes.com', '\\x00'::bytea, 'connected') ON CONFLICT DO NOTHING`);
+    const ruleRow2 = (await db.query<{ id: string }>(`INSERT INTO perfume.mail_rules (from_address, vendor_id) VALUES ('bigbatch@mailtest.com', $1) RETURNING id`, [v2.id])).rows[0];
+    const ctx2 = { ownerUid: TEST_OWNER_USER_ID, runId: null, account: "bigbatch@tioperfumes.com" };
+    const r2 = { id: ruleRow2.id, vendor_id: v2.id, special: false };
+    const N = 2500;
+    const bigCells = { kind: "xls" as const, sheets: [{ name: "Sheet1", cells: [["UPC", "Description", "Price"],
+      ...Array.from({ length: N }, (_, i) => [`91000${String(i).padStart(8, "0")}`, `MAILTEST BIG ${i} EDT 100ML`, 10.0])] }] };
+    const big = await importMailFile(db as never, ctx2, { messageId: "big-msg-1", fileName: "MAILTEST BIG PCA.xls", sender: "bigbatch@mailtest.com", subject: "Big list", receivedAt: new Date("2026-11-30T10:00:00Z") }, Buffer.from("x"), r2, { readInBrowser: bigCells });
+    expect([big.status, big.rowsRead, big.rowsSaved]).toEqual(["imported", N, N]);
+  });
 });

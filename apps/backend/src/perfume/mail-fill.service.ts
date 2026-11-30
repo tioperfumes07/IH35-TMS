@@ -104,12 +104,17 @@ export async function listNoCompanyNameRecommendations(c: pg.PoolClient): Promis
      keys AS (SELECT DISTINCT b.id, b.person_id, k.key FROM base b CROSS JOIN LATERAL (VALUES (lower(coalesce(b.person, ''))),
                 (lower(regexp_replace(split_part(coalesce(b.email, ''), '@', 1), '[^A-Za-z]+', ' ', 'g')))) k(key)),
      kt AS (SELECT k.id, k.person_id, k.key, t, count(*) OVER (PARTITION BY k.id, k.person_id, k.key) AS nk FROM keys k, unnest(show_trgm(k.key)) t),
+     key_trgm_set AS MATERIALIZED (SELECT array_agg(DISTINCT t) AS arr FROM kt),
+     cc_candidates AS MATERIALIZED (
+       SELECT cc.id FROM perfume.contact_companies cc, key_trgm_set
+       WHERE cc.archived_at IS NULL AND cc.name NOT LIKE '%@%'
+         AND lower(regexp_replace(cc.name, '[^A-Za-z]', '', 'g')) <> ALL ($1::text[])
+         -- a one-word generic name ("Perfumes", "Parfum", "Dutyfree") matches every perfume mailbox: never recommended.
+         AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$'
+         AND show_trgm(cc.name_key) && key_trgm_set.arr),
      ct AS (SELECT cc.id, cc.name, t, count(*) OVER (PARTITION BY cc.id) AS nc
-              FROM perfume.contact_companies cc, unnest(show_trgm(cc.name_key)) t
-             WHERE cc.archived_at IS NULL AND cc.name NOT LIKE '%@%'
-               AND lower(regexp_replace(cc.name, '[^A-Za-z]', '', 'g')) <> ALL ($1::text[])
-               -- a one-word generic name ("Perfumes", "Parfum", "Dutyfree") matches every perfume mailbox: never recommended.
-               AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$'),
+              FROM cc_candidates cand JOIN perfume.contact_companies cc ON cc.id = cand.id,
+                   unnest(show_trgm(cc.name_key)) t),
      m AS (SELECT kt.id, kt.person_id, ct.id AS cid, ct.name, (count(*)::float4 / (max(kt.nk) + max(ct.nc) - count(*))::float4) AS sim
              FROM kt JOIN ct ON ct.t = kt.t AND ct.id::text <> kt.id GROUP BY kt.id, kt.person_id, kt.key, ct.id, ct.name)
      SELECT DISTINCT ON (id, person_id) id, person_id, cid::text AS rec_company_id, name AS rec_company, sim::float8 AS rec_score
