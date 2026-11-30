@@ -9,7 +9,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
-import { identify, normalizeUpc } from "./normalize.js";
+import { identify, identifyGeneration, normalizeUpc } from "./normalize.js";
 import { ItemInvalid, addUpc, updateItemFile } from "./items.service.js";
 
 export type FieldId = "size_ml" | "conc" | "gender" | "upc";
@@ -47,11 +47,22 @@ async function queryLines(c: pg.PoolClient, field: FieldId, item_ids?: string[])
 }
 
 /** identify() is the costly part of the preview (regex parsing — 46,185 calls measured 842 ms): one line feeds size, conc and gender,
- *  so each line is parsed once and the answer reused for the other two fields. Same input → same result (identify is pure). */
+ *  so each line is parsed once and the answer reused for the other two fields. The answers are also kept between loads (keyed by the
+ *  exact description + brand it was given): identify reads only its input and the desk's brand tables, and the cache starts over the
+ *  moment those tables change (identifyGeneration). Capped so it can never grow without limit. */
 const identified = new WeakMap<LineRow, ReturnType<typeof identify>>();
+const IDENTIFY_CACHE_MAX = 60_000;
+const byText = new Map<string, ReturnType<typeof identify>>();
+let byTextGeneration = -1;
 function identifyLine(row: LineRow & { description: string }) {
   let id = identified.get(row);
-  if (!id) { id = identify({ description: row.description, brand: row.line_brand ?? row.item_brand ?? undefined }); identified.set(row, id); }
+  if (id) return id;
+  if (byTextGeneration !== identifyGeneration() || byText.size >= IDENTIFY_CACHE_MAX) { byText.clear(); byTextGeneration = identifyGeneration(); }
+  const brand = row.line_brand ?? row.item_brand ?? undefined;
+  const key = `${brand ?? "\u0001"}\u0000${row.description}`;
+  id = byText.get(key);
+  if (!id) { id = identify({ description: row.description, brand }); byText.set(key, id); }
+  identified.set(row, id);
   return id;
 }
 
