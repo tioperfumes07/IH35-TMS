@@ -32,11 +32,11 @@ const VENDOR_CREDITS_SQL = `
   SELECT vc.vendor_id::text,
          sum(vc.amount_cents
              - coalesce((SELECT sum(a.applied_cents) FROM accounting.vendor_credit_applications a WHERE a.credit_id = vc.id AND a.voided_at IS NULL
-                          AND (a.applied_at AT TIME ZONE 'UTC')::date <= $2::date), 0)
+                          AND (a.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date), 0)
              - coalesce((SELECT sum(r.amount_cents) FROM accounting.vendor_refunds r WHERE r.vendor_credit_id = vc.id AND r.voided_at IS NULL
                           AND r.refund_date <= $2::date), 0))::text AS credit_cents
     FROM accounting.vendor_credits vc
-   WHERE vc.operating_company_id = $1::uuid AND vc.issue_date <= $2::date AND (vc.voided_at IS NULL OR vc.voided_at::date > $2::date)
+   WHERE vc.operating_company_id = $1::uuid AND vc.issue_date <= $2::date AND (vc.voided_at IS NULL OR (vc.voided_at AT TIME ZONE 'America/Chicago')::date > $2::date)
      AND coalesce(vc.status, '') NOT IN ('void', 'voided')
    GROUP BY 1`;
 
@@ -56,10 +56,10 @@ const SETTLED_SQL = (b: string) => `(
                    AND (bp.revoked_at IS NULL OR bp.revoked_at::date > $2::date)), 0)
     + coalesce((SELECT sum(vca.applied_cents) FROM accounting.vendor_credit_applications vca
                  WHERE vca.bill_id = ${b}.id AND vca.operating_company_id = $1::uuid AND vca.voided_at IS NULL
-                   AND (vca.applied_at AT TIME ZONE 'UTC')::date <= $2::date), 0)
+                   AND (vca.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date), 0)
     + coalesce((SELECT sum(pa.amount_cents) FROM accounting.payment_applications pa
                  WHERE pa.target_kind = 'bill' AND pa.target_id = ${b}.id AND pa.operating_company_id = $1::uuid AND pa.unapplied_at IS NULL
-                   AND (pa.applied_at AT TIME ZONE 'UTC')::date <= $2::date), 0))`;
+                   AND (pa.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date), 0))`;
 
 export const ON_BOOKS = (b: string) => `${b}.operating_company_id = $1::uuid AND ${b}.bill_date <= $2::date AND ${b}.amount_cents IS NOT NULL
       AND (${b}.revoked_at IS NULL OR ${b}.revoked_at::date > $2::date) AND ${b}.status NOT IN ('void', 'voided', 'draft') AND ${b}.is_sample_data = false`;

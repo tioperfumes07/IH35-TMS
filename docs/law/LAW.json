@@ -1320,5 +1320,14 @@
     "added": "2026-11-29",
     "type": "enforced",
     "source_file": "docs/specs/GLOBAL-TYPE-SIZE-BASELINE.md"
+  },
+  {
+    "id": "BOOKS-DATE-BUSINESS-TIMEZONE",
+    "title": "Accounting / ScentsX as-of dates from event timestamps are the business date (America/Chicago), never UTC or a bare ::date",
+    "guard": "scripts/verify-books-date-is-business-timezone.mjs",
+    "owner": "LEAD",
+    "added": "2026-11-29",
+    "type": "enforced",
+    "source_file": "apps/backend/src/lib/company-business-date.ts"
   }
 ]

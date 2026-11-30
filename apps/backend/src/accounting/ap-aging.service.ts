@@ -288,7 +288,7 @@ export const AP_AGING_OPEN_BILLS_SQL = `
                   WHERE vca.bill_id = b.id
                     AND vca.operating_company_id = $1::uuid
                     AND vca.voided_at IS NULL
-                    AND (vca.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                    AND (vca.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
                 ), 0)
               -- ACCT-F5691 — accounting.payment_applications (target_kind='bill'), a separate
               -- cash-application path (apply.service.ts's applyToBill) that also never updates
@@ -300,7 +300,7 @@ export const AP_AGING_OPEN_BILLS_SQL = `
                     AND pa.target_id = b.id
                     AND pa.operating_company_id = $1::uuid
                     AND pa.unapplied_at IS NULL
-                    AND (pa.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                    AND (pa.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
                 ), 0)
           , 0)::bigint AS outstanding_cents,
           v.vendor_type AS vendor_type,
@@ -359,7 +359,7 @@ export const AP_AGING_OPEN_BILLS_SQL = `
                   WHERE vca.bill_id = b.id
                     AND vca.operating_company_id = $1::uuid
                     AND vca.voided_at IS NULL
-                    AND (vca.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                    AND (vca.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
                 ), 0)
               -- ACCT-F5691 — same netting as the SELECT projection above, so a bill this WHERE
               -- clause excludes as "settled" (outstanding <= 0) matches what the row itself reports.
@@ -370,7 +370,7 @@ export const AP_AGING_OPEN_BILLS_SQL = `
                     AND pa.target_id = b.id
                     AND pa.operating_company_id = $1::uuid
                     AND pa.unapplied_at IS NULL
-                    AND (pa.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                    AND (pa.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
                 ), 0)
           , 0) > 0
         ORDER BY COALESCE(v.vendor_name, 'Unknown Vendor') ASC, COALESCE(b.due_date, b.bill_date) ASC NULLS LAST

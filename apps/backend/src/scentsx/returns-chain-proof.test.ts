@@ -297,7 +297,7 @@ describeIntegration("ScentsX returns + credit memo chain proof (real Postgres, r
     const foreign = await db.query<{ n: string }>(
       `SELECT count(*)::text n FROM accounting.journal_entries
         WHERE operating_company_id != $1::uuid
-          AND id IN (SELECT id FROM accounting.journal_entries WHERE created_at > now() - interval '5 minutes')`, [co]);
+          AND id IN (SELECT id FROM accounting.journal_entries WHERE created_at = now() /* this test's own transaction only — parallel tests' committed JEs are not this test's */)`, [co]);
     expect(Number(foreign.rows[0]!.n)).toBe(0);
 
     // No pending stock moves for this item

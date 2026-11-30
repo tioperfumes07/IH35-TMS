@@ -68,7 +68,7 @@ async function customerOpeningBalanceCents(
                 WHERE cma.invoice_id = i.id
                   AND cma.operating_company_id = i.operating_company_id
                   AND cma.voided_at IS NULL
-                  AND (cma.applied_at AT TIME ZONE 'UTC')::date < $3::date
+                  AND (cma.applied_at AT TIME ZONE 'America/Chicago')::date < $3::date
               ), 0)
         , 0)
       ), 0) AS opening_cents
@@ -77,7 +77,7 @@ async function customerOpeningBalanceCents(
         AND i.customer_id = $2::uuid
         AND i.issue_date < $3::date
         AND i.total_cents IS NOT NULL
-        AND (i.voided_at IS NULL OR i.voided_at::date >= $3::date)
+        AND (i.voided_at IS NULL OR (i.voided_at AT TIME ZONE 'America/Chicago')::date >= $3::date)
         AND i.status NOT IN ${AR_STATUS_EXCLUSIONS}
         AND ${invoiceOnTradeArSql("i")}
         AND i.is_sample_data = false
@@ -103,7 +103,7 @@ async function customerLedgerLines(
         AND i.customer_id = $2::uuid
         AND i.issue_date BETWEEN $3::date AND $4::date
         AND i.total_cents IS NOT NULL
-        AND (i.voided_at IS NULL OR i.voided_at::date > $4::date)
+        AND (i.voided_at IS NULL OR (i.voided_at AT TIME ZONE 'America/Chicago')::date > $4::date)
         AND i.status NOT IN ${AR_STATUS_EXCLUSIONS}
         AND ${invoiceOnTradeArSql("i")}
         AND i.is_sample_data = false
@@ -134,14 +134,14 @@ async function customerLedgerLines(
   );
   const creditMemoRows = await client.query<{ date: string; reference: string; description: string; amount_cents: string | number; id: string }>(
     `
-      SELECT cma.applied_at::date::text AS date, cm.display_id AS reference,
+      SELECT (cma.applied_at AT TIME ZONE 'America/Chicago')::date::text AS date, cm.display_id AS reference,
              ('Credit memo ' || cm.display_id) AS description, cma.applied_cents AS amount_cents, cm.id::text AS id
       FROM accounting.credit_memo_applications cma
       JOIN accounting.credit_memos cm ON cm.id = cma.credit_memo_id AND cm.operating_company_id = cma.operating_company_id
       JOIN accounting.invoices i ON i.id = cma.invoice_id AND i.operating_company_id = cma.operating_company_id
       WHERE cma.operating_company_id = $1::uuid
         AND i.customer_id = $2::uuid
-        AND (cma.applied_at AT TIME ZONE 'UTC')::date BETWEEN $3::date AND $4::date
+        AND (cma.applied_at AT TIME ZONE 'America/Chicago')::date BETWEEN $3::date AND $4::date
         AND cma.voided_at IS NULL
     `,
     [operatingCompanyId, customerId, fromDate, toDate]
@@ -250,7 +250,7 @@ async function vendorOpeningBalanceCents(
                 WHERE vca.bill_id = b.id
                   AND vca.operating_company_id = b.operating_company_id
                   AND vca.voided_at IS NULL
-                  AND (vca.applied_at AT TIME ZONE 'UTC')::date < $3::date
+                  AND (vca.applied_at AT TIME ZONE 'America/Chicago')::date < $3::date
               ), 0)
             - COALESCE((
                 SELECT SUM(pa.amount_cents)
@@ -259,7 +259,7 @@ async function vendorOpeningBalanceCents(
                   AND pa.target_id = b.id
                   AND pa.operating_company_id = b.operating_company_id
                   AND pa.unapplied_at IS NULL
-                  AND (pa.applied_at AT TIME ZONE 'UTC')::date < $3::date
+                  AND (pa.applied_at AT TIME ZONE 'America/Chicago')::date < $3::date
               ), 0)
         , 0)
       ), 0) AS opening_cents
@@ -316,14 +316,14 @@ async function vendorLedgerLines(
   );
   const vendorCreditRows = await client.query<{ date: string; reference: string; description: string; amount_cents: string | number; id: string }>(
     `
-      SELECT vca.applied_at::date::text AS date, vc.display_id AS reference,
+      SELECT (vca.applied_at AT TIME ZONE 'America/Chicago')::date::text AS date, vc.display_id AS reference,
              ('Vendor credit ' || vc.display_id) AS description, vca.applied_cents AS amount_cents, vc.id::text AS id
       FROM accounting.vendor_credit_applications vca
       JOIN accounting.vendor_credits vc ON vc.id = vca.credit_id AND vc.operating_company_id = vca.operating_company_id
       JOIN accounting.bills b ON b.id = vca.bill_id AND b.operating_company_id = vca.operating_company_id
       WHERE vca.operating_company_id = $1::uuid
         AND b.vendor_uuid = $2::text
-        AND (vca.applied_at AT TIME ZONE 'UTC')::date BETWEEN $3::date AND $4::date
+        AND (vca.applied_at AT TIME ZONE 'America/Chicago')::date BETWEEN $3::date AND $4::date
         AND vca.voided_at IS NULL
     `,
     [operatingCompanyId, vendorId, fromDate, toDate]

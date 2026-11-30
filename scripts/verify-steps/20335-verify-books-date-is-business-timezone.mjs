@@ -1,0 +1,1 @@
+export default { name: "verify:verify-books-date-is-business-timezone", run(ctx) { ctx.run("node", ["scripts/verify-books-date-is-business-timezone.mjs", "--selftest"]); ctx.run("node", ["scripts/verify-books-date-is-business-timezone.mjs"]); } };

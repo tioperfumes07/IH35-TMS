@@ -34,6 +34,6 @@ describe("getArAgingReport — credit-memo netting (ACCT-F5612 regression)", () 
     // A voided (reversed) application must not still reduce reported AR.
     expect(invoiceSql).toMatch(/cma\.voided_at\s+IS\s+NULL/i);
     // A credit memo applied AFTER the statement date must not reduce a historical statement.
-    expect(invoiceSql).toMatch(/cma\.applied_at AT TIME ZONE 'UTC'\)::date <= \$2::date/i);
+    expect(invoiceSql).toMatch(/cma\.applied_at AT TIME ZONE 'America\/Chicago'\)::date <= \$2::date/i);
   });
 });

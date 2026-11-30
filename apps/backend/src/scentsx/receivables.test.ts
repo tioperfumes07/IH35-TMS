@@ -42,7 +42,7 @@ describeIntegration("ScentsX receivables (real Postgres, rolled back)", () => {
   });
 
   it("ages open invoices by invoice date, applies payments, ignores drafts / voids / voided payments", async () => {
-    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('AR test buyer', 'test') RETURNING id::text`);
+    const co = await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, country) VALUES ('AR test buyer', 'test', 'Mexico') RETURNING id::text`);
     const item = await db.query<{ id: string }>(
       `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ('AR-TEST-1', 'Test Brand', 'AR EDP', 'AR EDP 100ml', 'ar-edp-100-test', 'ar-edp-test') RETURNING id::text`);
     const cust = await db.query<{ id: string }>(`INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data) VALUES ('AR test buyer', scentsx.company_id(), false) RETURNING id::text`);
@@ -60,7 +60,11 @@ describeIntegration("ScentsX receivables (real Postgres, rolled back)", () => {
       if (ageDays != null) await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now(), issue_date = $2::date - $3::int WHERE id = $1::uuid`, [inv.invoice_id, today, ageDays]);
       return inv.invoice_id;
     };
+    // This test is the aging: the buyer is a Mexico customer, so the sales-tax engine adds no Texas tax (out of the country).
     const a = await mk(10000, 0), b = await mk(20000, 45), c = await mk(30000, 120);
+    const taxLines = await db.query<{ n: string }>(
+      `SELECT count(*)::text n FROM accounting.invoice_lines WHERE invoice_id = ANY($1::uuid[]) AND description ILIKE '%sales tax%'`, [[a, b, c]]);
+    expect(Number(taxLines.rows[0]!.n)).toBe(0);
     await mk(99900, null); // draft — never on A/R
 
     let ag = await agingReport(db, D);

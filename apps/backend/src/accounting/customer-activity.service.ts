@@ -153,7 +153,7 @@ export async function getCustomerActivity(input: {
       amount_cents: string | number; status: string;
     }>(
       `
-        SELECT cm.id::text AS id, (cma.applied_at AT TIME ZONE 'UTC')::date::text AS date,
+        SELECT cm.id::text AS id, (cma.applied_at AT TIME ZONE 'America/Chicago')::date::text AS date,
                cm.display_id AS reference, l.load_number AS load_number,
                cma.applied_cents AS amount_cents, COALESCE(cm.status, 'applied') AS status
         FROM accounting.credit_memo_applications cma

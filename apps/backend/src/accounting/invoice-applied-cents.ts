@@ -34,7 +34,7 @@ export function invoiceAppliedCentsLiveSql(alias: string): string {
  * `pa` = accounting.payment_applications alias, `p` = accounting.payments alias reached through a LEFT JOIN.
  */
 export function applicationDateSql(pa: string, p: string): string {
-  return `COALESCE(${p}.payment_date, (${pa}.applied_at AT TIME ZONE 'UTC')::date)`;
+  return `COALESCE(${p}.payment_date, (${pa}.applied_at AT TIME ZONE 'America/Chicago')::date)`;
 }
 
 /**
@@ -42,9 +42,9 @@ export function applicationDateSql(pa: string, p: string): string {
  * row's payment exists and is not voided by then; a payment-less row's source journal entry is live by then.
  */
 export function applicationRelievesAsOfSql(pa: string, p: string, asOfSql: string): string {
-  return `((${pa}.unapplied_at IS NULL OR (${pa}.unapplied_at AT TIME ZONE 'UTC')::date > ${asOfSql})
+  return `((${pa}.unapplied_at IS NULL OR (${pa}.unapplied_at AT TIME ZONE 'America/Chicago')::date > ${asOfSql})
     AND CASE WHEN ${pa}.payment_id IS NOT NULL
-             THEN ${p}.id IS NOT NULL AND (${p}.voided_at IS NULL OR (${p}.voided_at AT TIME ZONE 'UTC')::date > ${asOfSql})
+             THEN ${p}.id IS NOT NULL AND (${p}.voided_at IS NULL OR (${p}.voided_at AT TIME ZONE 'America/Chicago')::date > ${asOfSql})
              ELSE ${pa}.source_journal_entry_id IS NOT NULL
                   AND accounting.journal_entry_live_as_of(${pa}.source_journal_entry_id, ${asOfSql})
         END)`;
