@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeCompanyEdit } from "../PerfumeCompanyEdit";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -14,6 +15,9 @@ beforeEach(() => {
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     calls.push([path, opts?.method, opts?.body]);
     if (path === "/api/v1/perfume/catalogs") return { kinds: [] };
+    if (path === "/api/v1/perfume/payment-methods") return { methods: [
+      { id: "pm-ach", code: "ach", display_name: "ACH", sort_order: 1, is_active: true, voided_at: null },
+      { id: "pm-old", code: "old", display_name: "Retired method", sort_order: 2, is_active: true, voided_at: "2026-01-01" }] };
     if (path.endsWith("/details")) return { changed: 0 };
     if (path.startsWith("/api/v1/perfume/people/")) return { person: { id: "p1" }, changed: ["phones"], removed: true };
     if (path.endsWith("/people")) return { person: { id: "new" } };
@@ -44,5 +48,14 @@ describe("Edit company — contacts", () => {
     fireEvent.click(await screen.findByTestId("perfume-coedit-contact-0-remove"));
     fireEvent.click(screen.getByTestId("perfume-coedit-save"));
     await waitFor(() => expect(calls.some(([p, m]) => p === "/api/v1/perfume/people/p1/remove" && m === "POST")).toBe(true));
+  });
+  it("L.70.2: the default payment method is picked from the live payment methods (voided ones hidden) and saved on the company", async () => {
+    mount();
+    fireEvent.click(screen.getByTestId("perfume-company-edit"));
+    await waitFor(() => expect(calls.some(([p]) => p === "/api/v1/perfume/payment-methods")).toBe(true));
+    changeOrPick(await screen.findByTestId("perfume-coedit-payment-method"), { target: { value: "pm-ach" } });
+    expect(screen.queryByText("Retired method")).toBeNull();
+    fireEvent.click(screen.getByTestId("perfume-coedit-save"));
+    await waitFor(() => expect(calls.find(([p, m]) => p === "/api/v1/perfume/companies/c1/details" && m === "PATCH")?.[2]).toMatchObject({ payment_method_id: "pm-ach" }));
   });
 });

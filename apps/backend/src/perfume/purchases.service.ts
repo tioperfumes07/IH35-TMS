@@ -87,8 +87,10 @@ export async function getPurchaseOrder(c: pg.PoolClient, id: string): Promise<Po
   const h = (await c.query(`SELECT ${HEADER}, ${TOTALS} FROM ${FROM} WHERE p.id = $1 AND p.archived_at IS NULL`, [id])).rows[0];
   if (!h) throw new PoNotFound();
   const lines = (await c.query(
-    `SELECT l.id, l.line_no, l.sales_order_line_id, l.item_id, l.price_list_row_id, l.vendor_sku, l.description, l.upc, l.qty, l.qty_received, l.unit_cost_cents::bigint AS unit_cost_cents
-       FROM perfume.purchase_order_lines l WHERE l.po_id = $1 AND l.archived_at IS NULL ORDER BY l.line_no`, [id])).rows;
+    `SELECT l.id, l.line_no, l.sales_order_line_id, l.item_id, l.price_list_row_id, l.vendor_sku, l.description, l.upc, l.qty, l.qty_received, l.unit_cost_cents::bigint AS unit_cost_cents,
+            i.sold_by, i.pack_unit, i.units_per_pack
+       FROM perfume.purchase_order_lines l LEFT JOIN perfume.items i ON i.id = l.item_id
+      WHERE l.po_id = $1 AND l.archived_at IS NULL ORDER BY l.line_no`, [id])).rows;
   const events = (await c.query(
     `SELECT e.id, e.kind, e.detail, e.created_at, u.email AS by_email FROM perfume.purchase_order_events e LEFT JOIN identity.users u ON u.id = e.created_by
       WHERE e.po_id = $1 ORDER BY e.created_at, e.id`, [id])).rows;

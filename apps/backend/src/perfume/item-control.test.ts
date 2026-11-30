@@ -60,6 +60,13 @@ describeIntegration("CONTROL item fields + minimum price (real Postgres, rolled 
     const n = ev.length;
     await updateItemFile(db as never, U, a.id, { sold_by: "piece", is_stock_item: false }); // no change → no event
     expect((await events(a.id, "attributes")).length).toBe(n);
+    // L.70.2: the pack unit comes from Catalogs → Packaging units; a word not in that list is refused.
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value) VALUES ('packaging_unit', 'zzc case')`);
+    await updateItemFile(db as never, U, a.id, { sold_by: "pack", units_per_pack: 12, pack_unit: "zzc case" });
+    const fp = await getItemFile(db as never, a.id) as Record<string, unknown>;
+    expect(((fp.item ?? fp) as Record<string, unknown>).pack_unit).toBe("zzc case");
+    await expect(updateItemFile(db as never, U, a.id, { pack_unit: "not a packaging unit zz" })).rejects.toThrow(/Packaging units/);
+    await updateItemFile(db as never, U, a.id, { sold_by: "piece" });
   });
 
   it("refuses an order line below the minimum unless the owner writes the reason (item history), and holds the price lock", async () => {

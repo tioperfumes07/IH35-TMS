@@ -85,8 +85,8 @@ export async function getOrder(c: pg.PoolClient, id: string): Promise<OrderFull>
   if (!h) throw new OrderNotFound();
   const lines = (await c.query(
     `SELECT l.id, l.line_no, l.item_id, l.description, l.upc, l.qty, l.qty_shipped, l.unit_price_cents::bigint AS unit_price_cents, l.cost_cents::bigint AS cost_cents,
-            l.cost_vendor_id, v.name AS cost_vendor
-       FROM perfume.sales_order_lines l LEFT JOIN perfume.vendors v ON v.id = l.cost_vendor_id
+            l.cost_vendor_id, v.name AS cost_vendor, i.sold_by, i.pack_unit, i.units_per_pack
+       FROM perfume.sales_order_lines l LEFT JOIN perfume.vendors v ON v.id = l.cost_vendor_id LEFT JOIN perfume.items i ON i.id = l.item_id
       WHERE l.order_id = $1 AND l.archived_at IS NULL ORDER BY l.line_no`, [id])).rows;
   const events = (await c.query(
     `SELECT e.id, e.kind, e.detail, e.created_at, u.email AS by_email FROM perfume.sales_order_events e LEFT JOIN identity.users u ON u.id = e.created_by
