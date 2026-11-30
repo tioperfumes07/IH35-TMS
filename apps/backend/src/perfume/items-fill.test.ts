@@ -9,13 +9,34 @@
  *   collision— apply collides with existing item under same identity key → skipped + already_an_item
  */
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { applyFillMissing, preview } from "./items-fill.service.js";
+import { identify } from "./normalize.js";
+
+// Pass-through spy: identify() keeps its real behaviour; the speed test below counts calls.
+vi.mock("./normalize.js", async (orig) => {
+  const m = await orig<typeof import("./normalize.js")>();
+  return { ...m, identify: vi.fn(m.identify) };
+});
 
 const U = TEST_OWNER_USER_ID;
+
+// Live 2026-11-30 15:52 CT: GET item-file-fill-missing 1,545–5,872 ms; 15,395 lines × up to 3 fields re-parsed each line per field.
+describe("fill-missing preview parses each line once", () => {
+  it("one line missing size, conc and gender: identify runs once and all three are proposed", async () => {
+    const row = { item_id: "i1", display_name: "ZZ ONE", item_brand: "ZZ", description: "ZZ ONE EDP 100ML WOMEN", line_brand: "ZZ", upc: null,
+      needs_size: true, needs_conc: true, needs_gender: true, needs_upc: false };
+    const fake = { query: async () => ({ rows: [row] }) };
+    vi.mocked(identify).mockClear();
+    const r = await preview(fake as never);
+    expect(vi.mocked(identify)).toHaveBeenCalledTimes(1);
+    const by = Object.fromEntries(r.fields.map((f) => [f.field, f.proposed.map((p) => p.proposed)]));
+    expect(by).toEqual({ size_ml: [100], conc: ["EDP"], gender: ["W"], upc: [] });
+  });
+});
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("items fill missing data (real Postgres, rolled back)", () => {
   let db: pg.Client;

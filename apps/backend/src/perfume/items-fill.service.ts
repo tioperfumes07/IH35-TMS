@@ -46,6 +46,15 @@ async function queryLines(c: pg.PoolClient, field: FieldId, item_ids?: string[])
     args)).rows;
 }
 
+/** identify() is the costly part of the preview (regex parsing — 46,185 calls measured 842 ms): one line feeds size, conc and gender,
+ *  so each line is parsed once and the answer reused for the other two fields. Same input → same result (identify is pure). */
+const identified = new WeakMap<LineRow, ReturnType<typeof identify>>();
+function identifyLine(row: LineRow & { description: string }) {
+  let id = identified.get(row);
+  if (!id) { id = identify({ description: row.description, brand: row.line_brand ?? row.item_brand ?? undefined }); identified.set(row, id); }
+  return id;
+}
+
 function extractValue(field: FieldId, row: LineRow): string | number | null {
   if (field === "upc") {
     if (!row.upc) return null;
@@ -53,7 +62,7 @@ function extractValue(field: FieldId, row: LineRow): string | number | null {
     return n || null;
   }
   if (!row.description) return null;
-  const id = identify({ description: row.description, brand: row.line_brand ?? row.item_brand ?? undefined });
+  const id = identifyLine(row as LineRow & { description: string });
   if (field === "size_ml") return id.sizeMl;
   if (field === "conc") return id.conc || null;
   if (field === "gender") return id.gender || null;
