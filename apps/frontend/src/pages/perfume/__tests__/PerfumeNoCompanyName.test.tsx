@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
@@ -29,7 +30,7 @@ beforeEach(() => {
     throw new Error(`unexpected ${path}`);
   });
 });
-const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeNoCompanyName onChanged={() => {}} /></ToastProvider></QueryClientProvider>);
+const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeNoCompanyName onChanged={() => {}} /></ToastProvider></QueryClientProvider></MemoryRouter>);
 
 describe("Leads › No company name", () => {
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.

@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
+import { scrollToList } from "./perfumeKpiDrill";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -120,12 +121,12 @@ export function PerfumeFamiliesPanel() {
   return (
     <div className="space-y-3" data-testid="perfume-families-panel">
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-        <KpiCard label={tr("perfume.fam.kpi_families", "Families")} number={rows.length.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.fam.kpi_items", "Items in families")} number={rows.reduce((t, r) => t + r.items, 0).toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.fam.kpi_units", "Units on hand")} number={rows.reduce((t, r) => t + r.on_hand, 0).toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.fam.kpi_value", "Stock value (avg cost)")} number={money(rows.reduce((t, r) => t + r.stock_value_cents, 0))} disabled />
+        <KpiCard label={tr("perfume.fam.kpi_families", "Families")} number={rows.length.toLocaleString("en-US")} onClick={() => scrollToList("perfume-fam-list")} />
+        <KpiCard label={tr("perfume.fam.kpi_items", "Items in families")} number={rows.reduce((t, r) => t + r.items, 0).toLocaleString("en-US")} onClick={() => scrollToList("perfume-fam-list")} />
+        <KpiCard label={tr("perfume.fam.kpi_units", "Units on hand")} number={rows.reduce((t, r) => t + r.on_hand, 0).toLocaleString("en-US")} onClick={() => scrollToList("perfume-fam-list")} />
+        <KpiCard label={tr("perfume.fam.kpi_value", "Stock value (avg cost)")} number={money(rows.reduce((t, r) => t + r.stock_value_cents, 0))} onClick={() => scrollToList("perfume-fam-list")} />
       </div>
-      <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
+      <section id="perfume-fam-list" className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Button type="button" className="h-[34px] px-3 text-xs" onClick={() => setCreating((x) => !x)} data-testid="perfume-families-new">{creating ? tr("perfume.fam.cancel_new", "Cancel new family") : tr("perfume.fam.new", "New family")}</Button>
           <input type="search" className={`${ctl} w-full max-w-[360px]`} placeholder={tr("perfume.fam.search", "Find a family — name or brand")} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a family" />
@@ -304,12 +305,12 @@ export function PerfumeReorderPanel() {
   return (
     <div className="space-y-3" data-testid="perfume-reorder-panel">
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
-        <KpiCard label={tr("perfume.reorder.kpi_short", "Items to reorder")} number={rows.length.toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.reorder.kpi_units", "Units to buy")} number={rows.reduce((t, r) => t + r.to_buy, 0).toLocaleString("en-US")} disabled />
-        <KpiCard label={tr("perfume.reorder.kpi_cost", "Cost at best price")} number={money(rows.reduce((t, r) => t + (r.line_cost_cents ?? 0), 0))} disabled />
-        <KpiCard label={tr("perfume.reorder.kpi_nosupplier", "No supplier carries it")} number={rows.filter((r) => !r.vendor_id).length.toLocaleString("en-US")} disabled />
+        <KpiCard label={tr("perfume.reorder.kpi_short", "Items to reorder")} number={rows.length.toLocaleString("en-US")} onClick={() => scrollToList("perfume-reorder-table")} />
+        <KpiCard label={tr("perfume.reorder.kpi_units", "Units to buy")} number={rows.reduce((t, r) => t + r.to_buy, 0).toLocaleString("en-US")} onClick={() => scrollToList("perfume-reorder-table")} />
+        <KpiCard label={tr("perfume.reorder.kpi_cost", "Cost at best price")} number={money(rows.reduce((t, r) => t + (r.line_cost_cents ?? 0), 0))} onClick={() => scrollToList("perfume-reorder-table")} />
+        <KpiCard label={tr("perfume.reorder.kpi_nosupplier", "No supplier carries it")} number={rows.filter((r) => !r.vendor_id).length.toLocaleString("en-US")} onClick={() => scrollToList("perfume-reorder-table")} />
       </div>
-      <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
+      <section id="perfume-reorder-table" className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
         <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>{tr("perfume.reorder.site", "Site")}
             <SelectCombobox className={`${ctl} block`} value={site} onChange={(e) => setSite(e.target.value)} data-testid="perfume-reorder-site">

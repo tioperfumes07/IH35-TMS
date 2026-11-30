@@ -149,7 +149,7 @@ function CustomerAccount({ customerId, asOf, days, onChanged }: { customerId: st
           cardTitle title={`${tr("perfume.ar.payments_on", "Payments on invoice")} ${shown.number ?? ""} · ${tr("perfume.ar.amount", "amount")} ${money(shown.total_cents)} · ${tr("perfume.ar.paid", "paid")} ${money(shown.paid_cents)} · ${tr("perfume.ar.balance", "A/R balance")} ${money(shown.open_cents)}`}
           rows={shown.payments} rowKey={(p) => `${p.payment_id}-${p.amount_cents}`} storageKey="perfume-ar-inv-payments-v1" exportFilename="TIO invoice payments" exportExcel emptyText="No payment applied to this invoice."
           columns={[
-            { className: "text-left", key: "payment_no", label: "Payment", render: (p) => <Link className="underline" to={`/accounting/payments/${encodeURIComponent(p.payment_id)}`}>{p.payment_no ?? p.payment_id.slice(0, 8)}</Link>, exportValue: (p) => p.payment_no ?? "" },
+            { className: "text-left", key: "payment_no", label: "Payment", render: (p) => <Link className="underline" to={`/accounting/payments/${encodeURIComponent(p.payment_id)}`}>{p.payment_no ?? DASH}</Link>, exportValue: (p) => p.payment_no ?? "" },
             { key: "date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (p) => (p.date ? usDate(p.date) : DASH), exportValue: (p) => p.date ?? "" },
             { className: "text-left", key: "method", sortable: true, label: "Tender", render: (p) => p.method ?? DASH, exportValue: (p) => p.method ?? "" },
             { className: "text-left", key: "reference", sortable: true, label: "Reference", render: (p) => p.reference ?? DASH, exportValue: (p) => p.reference ?? "" },

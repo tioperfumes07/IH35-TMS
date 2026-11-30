@@ -174,7 +174,7 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
             { key: "unit_price_cents", label: tr("scentsx.ctrl.returns.th_unit_price", "Unit Price"), sortable: false, cellClass: "text-right tabular-nums", render: (r) => money(r.unit_price_cents) },
             { key: "billed", label: tr("scentsx.ctrl.returns.th_billed", "Billed"), sortable: false, cellClass: "text-right tabular-nums", render: (r) => r.billed },
             { key: "returned", label: tr("scentsx.ctrl.returns.th_returned", "Returned"), sortable: false, cellClass: "text-right tabular-nums text-[#5B6B82]", render: (r) => r.returned },
-            { key: "qty_return", label: tr("scentsx.ctrl.returns.th_qty_return", "Qty Return"), sortable: false, cellClass: "text-center", overflowVisible: true, render: (r) => {
+            { key: "qty_return", label: tr("scentsx.ctrl.returns.th_qty_return", "Qty Return"), sortable: false, cellClass: "text-right", overflowVisible: true, render: (r) => {
               const qr = lines[r.so_line_id]?.qty_return ?? 0;
               return r.can_return > 0 ? (
                 <input type="number" min="0" max={r.can_return} step="1"
@@ -195,7 +195,7 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
               const qr = lines[r.so_line_id]?.qty_return ?? 0;
               return qr > 0 ? money(qr * r.unit_price_cents) : DASH;
             }},
-            { key: "reposition", label: tr("scentsx.ctrl.returns.th_reposition", "Reposition"), sortable: false, cellClass: "text-center", render: (r) => r.item_id ? (
+            { key: "reposition", label: tr("scentsx.ctrl.returns.th_reposition", "Reposition"), sortable: false, render: (r) => r.item_id ? (
               <input type="checkbox" checked={lines[r.so_line_id]?.restock ?? true}
                 onChange={(e) => setRestock(r.so_line_id, e.target.checked)}
                 data-testid={`ctrl-returns-restock-${r.line_no}`} className="rounded" />
