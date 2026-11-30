@@ -9,11 +9,13 @@ export type SalesTaxAgency = { id: string; operating_company_id: string; name: s
 export type SalesTaxReturn = { id: string; agency_id: string; agency_name: string; period_start: string; period_end: string; taxable_sales_cents: number | string;
   non_taxable_sales_cents: number | string; tax_collected_cents: number | string; tax_owed_cents: number | string; status: "open" | "filed" | "paid";
   filed_at: string | null; paid_bill_id: string | null; paid_bill_number: string | null; created_at: string };
-export type SalesTaxMonth = { month: string; invoices: number; exempt_invoices: number; taxable_sales_cents: number; exempt_sales_cents: number; tax_cents: number };
+export type SalesTaxMonth = { month: string; invoices: number; exempt_invoices: number; taxable_sales_cents: number; exempt_sales_cents: number; tax_cents: number; export_refunds: number; tax_refunded_cents: number; net_tax_cents: number };
 export type SalesTaxLiability = {
   operating_company_id: string; from: string; to: string; account: { account_id: string; account_number: string | null; account_name: string };
   liability: { opening_cents: number; collected_cents: number; paid_cents: number; closing_cents: number; lines: ScentsxGlLine[] };
-  sales: { months: SalesTaxMonth[]; taxable_sales_cents: number; exempt_sales_cents: number; tax_on_invoices_cents: number };
+  sales: { months: SalesTaxMonth[]; taxable_sales_cents: number; exempt_sales_cents: number; tax_on_invoices_cents: number;
+    /** Shipper-export refunds (tax given back on exported goods) and the tax due after them. */
+    tax_refunded_cents: number; net_tax_cents: number };
 };
 const co = (id: string) => `operating_company_id=${encodeURIComponent(id)}`;
 

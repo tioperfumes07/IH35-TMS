@@ -24,6 +24,7 @@ import { receivePurchase } from "../perfume/purchases.service.js";
 import { billPurchaseOrder } from "./purchase-bill.service.js";
 import { payBillInClientTx } from "../accounting/bills.service.js";
 import { shipperExport } from "./shipper-export.service.js";
+import { salesTaxLiability } from "./sales-tax.service.js";
 import { createStoreSale } from "./store-sale.service.js";
 import { sendDraftInvoice } from "../accounting/invoice-send.service.js";
 
@@ -157,6 +158,12 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
     expect(tb.dr).toBe(tb.cr);
     await expect(shipperExport(db, u, sale.invoice_id, { bank_account_id: bank, method: "cash", reference: null }))
       .rejects.toThrow(/already been processed/i);
+    // the sales-tax report shows the refund in its month: tax due = tax on invoices − export refunds
+    const rep = await salesTaxLiability(db as never, { from: "2000-01-01", to: "2100-12-31" });
+    expect(rep.sales.tax_refunded_cents).toBeGreaterThanOrEqual(825);
+    expect(rep.sales.net_tax_cents).toBe(rep.sales.tax_on_invoices_cents - rep.sales.tax_refunded_cents);
+    const thisMonth = rep.sales.months.find((m) => m.tax_refunded_cents > 0)!;
+    expect(thisMonth.net_tax_cents).toBe(thisMonth.tax_cents - thisMonth.tax_refunded_cents);
 
     /* ── B. OPEN WHOLESALE INVOICE → the tax credit is applied, no cash moves ──────────────── */
     const quote = await createQuote(db as pg.PoolClient, u, {

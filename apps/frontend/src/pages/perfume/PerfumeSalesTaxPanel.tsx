@@ -93,6 +93,7 @@ export function PerfumeSalesTaxPanel() {
               <KpiCard label={tr("scentsx.stx.owed", "Owed now")} number={money(L?.liability.closing_cents ?? 0)} to="/perfume?tab=gl" />
               <KpiCard label={tr("scentsx.stx.taxable", "Taxable sales")} number={money(L?.sales.taxable_sales_cents ?? 0)} onClick={() => monthsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
               <KpiCard label={tr("scentsx.stx.exempt", "Exempt sales")} number={money(L?.sales.exempt_sales_cents ?? 0)} onClick={() => monthsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+              <KpiCard label={tr("scentsx.stx.refunds", "Export tax refunds")} number={money(L?.sales.tax_refunded_cents ?? 0)} onClick={() => monthsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
             </div>
             {L ? <div className="text-xs text-[#5B6B7F]" data-testid="scentsx-stx-account">{`${tr("scentsx.stx.from_books", "From the books")}: ${formatAccountDisplayLabel({ account_number: L.account.account_number, account_name: L.account.account_name })}${agency ? ` · ${tr("scentsx.stx.agency", "Agency")}: ${agency.name}` : ""}`}</div> : null}
             <div ref={monthsTableRef} />
@@ -106,7 +107,9 @@ export function PerfumeSalesTaxPanel() {
                 { key: "taxable_sales_cents", sortable: true, label: "Taxable sales", kind: "number", cellClass: "text-right tabular-nums", render: (m) => money(m.taxable_sales_cents), exportValue: (m) => m.taxable_sales_cents / 100 },
                 { key: "exempt_sales_cents", sortable: true, label: "Exempt sales", kind: "number", cellClass: "text-right tabular-nums", render: (m) => money(m.exempt_sales_cents), exportValue: (m) => m.exempt_sales_cents / 100 },
                 { key: "exempt_invoices", sortable: true, label: "Exempt invoices", kind: "number", cellClass: "text-right tabular-nums", render: (m) => String(m.exempt_invoices), exportValue: (m) => m.exempt_invoices },
-                { key: "tax_cents", sortable: true, label: "Tax", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (m) => money(m.tax_cents), exportValue: (m) => m.tax_cents / 100 },
+                { key: "tax_cents", sortable: true, label: "Tax on invoices", kind: "number", cellClass: "text-right tabular-nums", render: (m) => money(m.tax_cents), exportValue: (m) => m.tax_cents / 100 },
+                { key: "tax_refunded_cents", sortable: true, label: "Export refunds", kind: "number", cellClass: "text-right tabular-nums", render: (m) => money(m.tax_refunded_cents), exportValue: (m) => m.tax_refunded_cents / 100 },
+                { key: "net_tax_cents", sortable: true, label: "Tax due", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (m) => money(m.net_tax_cents), exportValue: (m) => m.net_tax_cents / 100 },
               ]}
             />
           </>
