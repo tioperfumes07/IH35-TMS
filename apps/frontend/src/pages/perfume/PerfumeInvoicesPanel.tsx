@@ -18,7 +18,6 @@ import { EntityLink } from "../../components/shared/EntityLink";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
-import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { voidInvoice } from "../../api/accounting";
 import {
   getScentsxCompany, getScentsxInvoiceDetail, listScentsxInvoiceCustomers, listScentsxInvoices,
