@@ -128,4 +128,21 @@ describeIntegration("ScentsX item books (real Postgres, rolled back)", () => {
       WHERE l.voided_at IS NULL AND i.merged_into_id IS NOT NULL`)).rows;
     expect(live).toEqual([]);
   });
+
+  it("itemBooks total/linked counts are correct even at an offset past the last row (L.71.5 speed: window-fn fallback)", async () => {
+    // Insert 2 items; link one. Query with offset=9999 → rows=[] but total/linked must still be non-zero.
+    const mk = async (name: string) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, identity_key, loose_key, display_name)
+       VALUES ('ZZOFF', $1, 50, 'EDT', 'U', $2, 'x', $3) RETURNING id::text`, [name, `ZZOFF|${name}`, `ZZOFF · ${name}`])).rows[0]!.id;
+    const a = await mk("ZZOFF-A"), b = await mk("ZZOFF-B");
+    await makeScentsxItems(db, TEST_OWNER_USER_ID, makeItemsSchema.parse({ item_ids: [a] }));
+    const full = await itemBooks(db, itemBooksQuery.parse({ q: "zzoff" }));
+    expect(full.total).toBe(2);
+    expect(full.linked).toBe(1);
+    const paged = await itemBooks(db, itemBooksQuery.parse({ q: "zzoff", limit: 100, offset: 9999 }));
+    expect(paged.total).toBe(2);
+    expect(paged.linked).toBe(1);
+    expect(paged.rows).toHaveLength(0);
+    void b; // used in the fixture above
+  });
 });

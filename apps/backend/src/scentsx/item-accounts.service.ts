@@ -96,9 +96,13 @@ export async function itemAccountMap(c: Q) {
             ${acct.replace("%s", "m.inventory_account_id")} AS inventory_account, ${acct.replace("%s", "m.cogs_account_id")} AS cogs_account, m.created_at
        FROM scentsx.item_account_map m LEFT JOIN perfume.items i ON i.id = m.item_id
       WHERE m.operating_company_id = $1::uuid AND m.archived_at IS NULL ORDER BY m.scope, lower(coalesce(m.category, i.display_name))`, [co]);
+  // Pre-aggregated join replaces the correlated subquery (N+1 per category value → one scan).
   const categories = await c.query<{ value: string; items: number }>(
-    `SELECT v.value, (SELECT count(*)::int FROM perfume.items i WHERE lower(btrim(i.category)) = lower(btrim(v.value)) AND i.merged_into_id IS NULL) AS items
-       FROM perfume.catalog_values v WHERE v.kind = 'item_category' AND v.archived_at IS NULL ORDER BY v.sort, lower(v.value)`);
+    `SELECT v.value, coalesce(ic.n, 0)::int AS items
+       FROM perfume.catalog_values v
+       LEFT JOIN (SELECT lower(btrim(category)) AS k, count(*)::int AS n FROM perfume.items WHERE merged_into_id IS NULL GROUP BY 1) ic
+         ON ic.k = lower(btrim(v.value))
+      WHERE v.kind = 'item_category' AND v.archived_at IS NULL ORDER BY v.sort, lower(v.value)`);
   const history = await c.query(
     `SELECT m.id::text, m.scope, m.category, i.display_name AS item, ${acct.replace("%s", "m.inventory_account_id")} AS inventory_account,
             ${acct.replace("%s", "m.cogs_account_id")} AS cogs_account, m.created_at, m.archived_at, cu.email AS created_by, au.email AS archived_by

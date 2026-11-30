@@ -44,5 +44,8 @@ describeIntegration("concentration check (real Postgres, rolled back)", () => {
     const only = await concCheck(db as never, concCheckQuery.parse({ q: "zz", status: "proposed" }));
     expect(only.rows.map((x) => x.id)).toEqual([tester]);
     expect(only.counts).toMatchObject({ proposed: 1, conflict: 1 });
+    // L.71.5: merged CTE — counts come from the same pass as rows; no internal cnt_* keys leak out.
+    expect(Object.keys(only.rows[0] ?? {})).not.toContain("cnt_proposed");
+    expect(only.total).toBe(1);
   });
 });

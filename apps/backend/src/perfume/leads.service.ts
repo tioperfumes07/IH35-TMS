@@ -60,25 +60,32 @@ export class LeadsError extends Error {
 export async function listCatalogs(c: pg.PoolClient) {
   const rows = (await c.query<{ id: string; kind: CatalogKind; value: string; sort: number; sales_tax_exempt: boolean }>(
     `SELECT id, kind, value, sort, sales_tax_exempt FROM perfume.catalog_values WHERE archived_at IS NULL ORDER BY kind, sort, lower(value)`)).rows;
+  // Single scan per table via MATERIALIZED CTEs: was 7 scans of contact_companies + 5 scans of items.
   const used = (await c.query<{ kind: string; value: string; n: number }>(
-    `SELECT 'vendor_type' AS kind, vendor_type AS value, count(*)::int AS n FROM perfume.contact_companies WHERE archived_at IS NULL AND vendor_type IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'customer_type', customer_type, count(*)::int FROM perfume.contact_companies WHERE archived_at IS NULL AND customer_type IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'category', v, count(DISTINCT id)::int FROM (SELECT id, unnest(array_remove(array_cat(ARRAY[main_category], categories), NULL)) AS v
-                 FROM perfume.contact_companies WHERE archived_at IS NULL) x GROUP BY 2
-     UNION ALL SELECT 'segment', segment, count(*)::int FROM perfume.contact_companies WHERE archived_at IS NULL AND segment IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'industry', v, count(DISTINCT id)::int FROM (SELECT id, unnest(categories) AS v FROM perfume.contact_companies WHERE archived_at IS NULL) x GROUP BY 2
-     UNION ALL SELECT 'review_tag', v, count(DISTINCT id)::int FROM (SELECT id, unnest(array_cat(review_tags, CASE WHEN main_category IS NOT NULL THEN ARRAY[main_category] ELSE '{}'::text[] END) || categories) AS v
-                 FROM perfume.contact_companies WHERE archived_at IS NULL) x GROUP BY 2
-     UNION ALL SELECT 'origin_country', origin_country, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND origin_country IS NOT NULL GROUP BY 2
+    `WITH items AS MATERIALIZED (
+       SELECT product_type, category, coalesce(conc, '') AS conc, size_ml, origin_country, brand
+         FROM perfume.items WHERE merged_into_id IS NULL),
+     companies AS MATERIALIZED (
+       SELECT id, vendor_type, customer_type, main_category, categories, segment, review_tags, source_kind
+         FROM perfume.contact_companies WHERE archived_at IS NULL),
+     origins AS MATERIALIZED (
+       SELECT o.company_id, o.source_kind FROM perfume.contact_origins o JOIN companies co ON co.id = o.company_id)
+     SELECT 'vendor_type' AS kind, vendor_type AS value, count(*)::int AS n FROM companies WHERE vendor_type IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'customer_type', customer_type, count(*)::int FROM companies WHERE customer_type IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'category', v, count(DISTINCT id)::int FROM (SELECT id, unnest(array_remove(array_cat(ARRAY[main_category], categories), NULL)) AS v FROM companies) x GROUP BY 2
+     UNION ALL SELECT 'segment', segment, count(*)::int FROM companies WHERE segment IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'industry', v, count(DISTINCT id)::int FROM (SELECT id, unnest(categories) AS v FROM companies) x GROUP BY 2
+     UNION ALL SELECT 'review_tag', v, count(DISTINCT id)::int FROM (SELECT id, unnest(array_cat(review_tags, CASE WHEN main_category IS NOT NULL THEN ARRAY[main_category] ELSE '{}'::text[] END) || categories) AS v FROM companies) x GROUP BY 2
+     UNION ALL SELECT 'origin_country', origin_country, count(*)::int FROM items WHERE origin_country IS NOT NULL GROUP BY 2
      UNION ALL SELECT 'source_kind', k, count(DISTINCT company_id)::int FROM (
-                 SELECT o.company_id, o.source_kind AS k FROM perfume.contact_origins o JOIN perfume.contact_companies co ON co.id = o.company_id AND co.archived_at IS NULL
-                 UNION ALL SELECT id, source_kind FROM perfume.contact_companies WHERE archived_at IS NULL) y WHERE k IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'product_type', product_type, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND product_type IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'item_category', category, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND category IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'concentration', conc, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND coalesce(conc, '') <> '' GROUP BY 2
-     UNION ALL SELECT 'size', trim(trailing '.' FROM trim(trailing '0' FROM size_ml::text)), count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND size_ml > 0 GROUP BY 2
+                 SELECT company_id, source_kind AS k FROM origins
+                 UNION ALL SELECT id, source_kind FROM companies WHERE source_kind IS NOT NULL) y WHERE k IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'product_type', product_type, count(*)::int FROM items WHERE product_type IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'item_category', category, count(*)::int FROM items WHERE category IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'concentration', conc, count(*)::int FROM items WHERE conc <> '' GROUP BY 2
+     UNION ALL SELECT 'size', trim(trailing '.' FROM trim(trailing '0' FROM size_ml::text)), count(*)::int FROM items WHERE size_ml > 0 GROUP BY 2
      UNION ALL SELECT 'olfactory_family', olfactory_family, count(*)::int FROM perfume.item_families WHERE archived_at IS NULL AND olfactory_family IS NOT NULL GROUP BY 2
-     UNION ALL SELECT 'brand', brand, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND brand IS NOT NULL AND brand <> '' GROUP BY 2`)).rows;
+     UNION ALL SELECT 'brand', brand, count(*)::int FROM items WHERE brand IS NOT NULL AND brand <> '' GROUP BY 2`)).rows;
   const count = new Map(used.map((u) => [`${u.kind}\u0000${u.value.trim().toLowerCase()}`, u.n]));
   type Row = { id: string; value: string; sort: number; contacts: number; sales_tax_exempt: boolean };
   const out = Object.fromEntries(CATALOG_KINDS.map((k) => [k, [] as Row[]])) as Record<CatalogKind, Row[]>;
