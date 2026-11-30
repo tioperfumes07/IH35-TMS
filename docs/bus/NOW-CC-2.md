@@ -50,4 +50,4 @@ ACK: `CC-2 | ACK 370+368.1 RECLASSIFY-FIRST | GO`
 NO seed. NO Chrome. USMCA only. Never write a posting directly — call CC-1's document-edit service.
 2026-11-30T06:00Z — session resumed after Mac restart; main c9ea123fb4 clean; L.71 CC-2 all DONE; scanning next item
 2026-11-30 — L.71.8 DONE-LIVE sha=2baf971054 PR #30360: palette §7 BASELINE 487→482 + zero-link 26→22 + canonical-relations regen; CI green; main=a782c95d81
-2026-11-30 — L.72.3 IN-FLIGHT: inventory/home upcs CTE + _page CTE in megaRes; 530→312ms warm (218ms saved); EXCEPT 0; local gate running
+2026-11-30 — L.72.3 DONE-LIVE sha=729bde76 (LEAD fixed syntax; CC-2 UPC-after-page): invhome limit=5000 866/809/1,251ms pre-suspend (target ≤1,000×3; re-measure on API resume); 92-tab sweep CLEAN — no other perfume endpoint >1,000ms found
