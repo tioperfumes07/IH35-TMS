@@ -145,4 +145,24 @@ describeIntegration("ScentsX item books (real Postgres, rolled back)", () => {
     expect(paged.rows).toHaveLength(0);
     void b; // used in the fixture above
   });
+  it("pages are cut before the decorating joins: equal names never repeat or vanish across pages; product + accounts still ride along", async () => {
+    // Three items with the SAME display name: paging on display_name alone could show one twice and drop another; the id tiebreak cannot.
+    const mk = async (n: number) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, identity_key, loose_key, display_name)
+       VALUES ('ZZPAGE', $1, 50, 'EDT', 'U', $2, 'x', 'ZZPAGE · Same') RETURNING id::text`, [`ZZPAGE-${n}`, `ZZPAGE|${n}`])).rows[0]!.id;
+    const ids = [await mk(1), await mk(2), await mk(3)];
+    await makeScentsxItems(db, TEST_OWNER_USER_ID, makeItemsSchema.parse({ item_ids: [ids[1]!] }));
+    const p1 = await itemBooks(db, itemBooksQuery.parse({ q: "zzpage", limit: 2, offset: 0 }));
+    const p2 = await itemBooks(db, itemBooksQuery.parse({ q: "zzpage", limit: 2, offset: 2 }));
+    const seen = [...p1.rows, ...p2.rows].map((r) => r.id);
+    expect(seen).toHaveLength(3);
+    expect(new Set(seen)).toEqual(new Set(ids));
+    expect(seen).toEqual([...ids].sort());
+    const linkedRow = [...p1.rows, ...p2.rows].find((r) => r.id === ids[1])!;
+    expect(linkedRow.catalog_item_id).toBeTruthy();
+    expect(linkedRow.inventory_account).toBeTruthy();
+    const unlinked = await itemBooks(db, itemBooksQuery.parse({ q: "zzpage", linked: "no" }));
+    expect(unlinked.rows.map((r) => r.id)).toEqual([ids[0], ids[2]].sort());
+    expect(unlinked.total).toBe(2);
+  });
 });
