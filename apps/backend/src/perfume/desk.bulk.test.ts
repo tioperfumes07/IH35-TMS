@@ -25,6 +25,17 @@ describeIntegration("perfume bulk review (real Postgres, rolled back)", () => {
     await db?.end().catch(() => {});
   });
 
+  // 2026-11-30 12:30 CT live: #30323 stepped 2000 but sliced 500 — the HAZ list (878 rows) stored 500 and was refused. Every row of a
+  // list longer than one batch is stored.
+  it("a list longer than one insert batch stores every row (2,345 rows)", async () => {
+    const v = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('BATCH SUP', 'buy') RETURNING id`)).rows[0].id;
+    const rows = Array.from({ length: 2345 }, (_, k) => ({ row_no: k + 1, brand: "ZZBATCH", description: `ZZBATCH SCENT ${k + 1} EDP SP 3.4oz`, price: "10.00" }));
+    const { list_id } = await importList(db as never, TEST_OWNER_USER_ID, {
+      vendor_id: v, list_date: "2026-11-30", file_name: "big.xlsx", source_kind: "xlsx", rows_read: 2345, file_price_total_cents: 2345 * 1000, rows,
+    });
+    expect((await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.price_list_rows WHERE list_id = $1`, [list_id])).rows[0].n).toBe(2345);
+   }, 120_000);
+
   it("set_gender re-matches a line that only lacked its gender; the vendor text is never edited", async () => {
     const sup = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('BULK SUP', 'buy') RETURNING id`)).rows[0].id;
     const comp = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('BULK COMP', 'sell') RETURNING id`)).rows[0].id;
