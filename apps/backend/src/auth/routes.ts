@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { generateState, generateCodeVerifier, OAuth2RequestError } from "arctic";
 import { getGoogleOAuthClient } from "./lucia.js";
@@ -57,7 +58,7 @@ export async function startGoogleGrant(reply: FastifyReply, opts: { purpose: str
   url.searchParams.set("prompt", "consent select_account");
   if (opts.loginHint) url.searchParams.set("login_hint", opts.loginHint);
   const pkce = oauthPkceCookieOptions(COOKIE_MAX_AGE);
-  reply.setCookie(STATE_COOKIE, state, pkce);
+  reply.setCookie(STATE_COOKIE, packedState, pkce);
   reply.setCookie(VERIFIER_COOKIE, codeVerifier, pkce);
   return reply.redirect(url.toString());
 }
@@ -92,6 +93,73 @@ function decodeOAuthState(encoded: string): PackedState | null {
   }
 }
 
+/**
+ * THE OAuth callback check (RFC 6749 §10.12 CSRF defence + PKCE), LEAD 2026-11-30. The state cookie holds the WHOLE packed
+ * state this server sent to Google (random state + returnTo + purpose), HttpOnly. The callback is accepted only when the
+ * `state` Google echoed back is byte-identical to that cookie (constant-time compare). Everything the callback then acts on —
+ * where to send the person (returnTo) and whether this is a sign-in or a purpose grant (purpose) — is read from the
+ * VERIFIED cookie value, never from the query: before this, only the random part was compared and returnTo / purpose were
+ * taken from the query string unchecked. Throws OAuthCallbackRefused on any failure; the caller answers 400.
+ */
+export class OAuthCallbackRefused extends Error {}
+export type VerifiedOAuthCallback = { code: string; codeVerifier: string; returnTo: string; purpose: string | null };
+function sameSecret(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a, "utf8").digest();
+  const hb = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(ha, hb);
+}
+export function verifyOAuthCallback(query: Record<string, unknown>, cookies: Record<string, string | undefined>): VerifiedOAuthCallback {
+  const code = query["code"], echoed = query["state"];
+  const stored = cookies[STATE_COOKIE], codeVerifier = cookies[VERIFIER_COOKIE];
+  if (typeof code !== "string" || code.length === 0) throw new OAuthCallbackRefused("missing code");
+  if (typeof echoed !== "string" || typeof stored !== "string" || stored.length === 0) throw new OAuthCallbackRefused("missing state");
+  if (typeof codeVerifier !== "string" || codeVerifier.length === 0) throw new OAuthCallbackRefused("missing verifier");
+  if (!sameSecret(echoed, stored)) throw new OAuthCallbackRefused("state mismatch");
+  const packed = decodeOAuthState(stored);
+  if (!packed) throw new OAuthCallbackRefused("unreadable state");
+  return { code, codeVerifier, returnTo: validateReturnTo(packed.returnTo), purpose: packed.purpose ?? null };
+}
+
+/** Exchange the verified code for Google tokens (PKCE). Only ever called with a VerifiedOAuthCallback. */
+async function exchangeVerifiedCode(google: NonNullable<ReturnType<typeof getGoogleOAuthClient>>, cb: VerifiedOAuthCallback) {
+  return google.validateAuthorizationCode(cb.code, cb.codeVerifier);
+}
+
+/** The sign-in tail: Google userinfo → the user → a new session cookie → home. */
+async function finishGoogleSignIn(reply: FastifyReply, tokens: Awaited<ReturnType<typeof exchangeVerifiedCode>>, returnTo: string) {
+  const userInfoResp = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: "Bearer " + tokens.accessToken() },
+  });
+  if (!userInfoResp.ok) {
+    return reply.code(401).send({ error: "google_userinfo_failed" });
+  }
+  const userInfo = await userInfoResp.json() as Record<string, unknown>;
+  const googleUserId = String(userInfo["sub"] || "");
+  const email = String(userInfo["email"] || "").toLowerCase();
+  if (!googleUserId || !email) {
+    return reply.code(400).send({ error: "missing_userinfo_fields" });
+  }
+  const userUuid = await findOrCreateUser(email, googleUserId);
+  const session = await createSessionWithLastLogin(userUuid, {});
+  setLuciaSessionCookie(reply, createSessionCookie(session.id));
+  reply.clearCookie(STATE_COOKIE, { path: "/" });
+  reply.clearCookie(VERIFIER_COOKIE, { path: "/" });
+  return reply.redirect(`${returnTo}/home`);
+}
+
+/** A purpose-scoped grant (startGoogleGrant): never a sign-in. Unknown purpose → refused, nothing kept. */
+async function finishGoogleGrant(req: FastifyRequest, reply: FastifyReply, tokens: Awaited<ReturnType<typeof exchangeVerifiedCode>>, cb: VerifiedOAuthCallback) {
+  const handler = grantHandlers.get(cb.purpose ?? "");
+  reply.clearCookie(STATE_COOKIE, { path: "/" });
+  reply.clearCookie(VERIFIER_COOKIE, { path: "/" });
+  if (!handler) return reply.code(400).send({ error: "unknown_grant_purpose" });
+  return handler(req, reply, { tokens: {
+    accessToken: tokens.accessToken(),
+    refreshToken: tokens.hasRefreshToken() ? tokens.refreshToken() : null,
+    scopes: tokens.hasScopes() ? tokens.scopes() : [],
+  }, returnTo: cb.returnTo });
+}
+
 export async function registerAuthRoutes(app: FastifyInstance) {
   app.get("/api/v1/auth/google/login", async (req, reply) => {
     try {
@@ -106,7 +174,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       const codeVerifier = generateCodeVerifier();
       const url = await google.createAuthorizationURL(packedState, codeVerifier, ["openid", "email", "profile"]);
       const pkce = oauthPkceCookieOptions(COOKIE_MAX_AGE);
-      reply.setCookie(STATE_COOKIE, state, pkce);
+      reply.setCookie(STATE_COOKIE, packedState, pkce);
       reply.setCookie(VERIFIER_COOKIE, codeVerifier, pkce);
       return reply.redirect(url.toString());
     } catch (err) {
@@ -128,58 +196,17 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       if (!google) {
         return reply.code(503).send({ error: "google_oauth_not_configured" });
       }
-      const query = req.query as Record<string, string | undefined>;
-      const code = query["code"];
-      const packedState = query["state"];
-      const parsedState = packedState ? decodeOAuthState(packedState) : null;
-      const storedState = req.cookies[STATE_COOKIE];
-      const codeVerifier = req.cookies[VERIFIER_COOKIE];
-      // CodeQL js/user-controlled-bypass fires here because a user-provided value (`state`, echoed back
-      // by Google in the query string) takes part in a condition that guards a sensitive action. That is
-      // the RFC 6749 §10.12 CSRF defence working as designed, not a bypass: the whole point is to compare
-      // the returned `state` against the one WE generated and stored in an HttpOnly cookie. The attacker
-      // controls `parsedState.state`; they do not control `storedState`, so the comparison can only pass
-      // when both sides came from this browser's own authorization request. Removing or loosening this
-      // condition is what would create a vulnerability. Suppressed with justification rather than
-      // rewritten — see CI-F03b. The suppression is reported (not hidden) by ci-codeql-enforce-sarif.
-      // codeql[js/user-controlled-bypass]
-      if (!code || !parsedState || !storedState || !codeVerifier || parsedState.state !== storedState) {
-        return reply.code(400).send({ error: "invalid_oauth_state" });
-      }
-      const returnTo = validateReturnTo(parsedState.returnTo);
+      let cb: VerifiedOAuthCallback;
       try {
-        const tokens = await google.validateAuthorizationCode(code, codeVerifier);
-        if (parsedState.purpose) {
-          // A purpose-scoped grant (startGoogleGrant): never a sign-in. Unknown purpose → refused, nothing kept.
-          const handler = grantHandlers.get(parsedState.purpose);
-          reply.clearCookie(STATE_COOKIE, { path: "/" });
-          reply.clearCookie(VERIFIER_COOKIE, { path: "/" });
-          if (!handler) return reply.code(400).send({ error: "unknown_grant_purpose" });
-          return handler(req, reply, { tokens: {
-            accessToken: tokens.accessToken(),
-            refreshToken: tokens.hasRefreshToken() ? tokens.refreshToken() : null,
-            scopes: tokens.hasScopes() ? tokens.scopes() : [],
-          }, returnTo });
-        }
-        const userInfoResp = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-          headers: { Authorization: "Bearer " + tokens.accessToken() },
-        });
-        if (!userInfoResp.ok) {
-          return reply.code(401).send({ error: "google_userinfo_failed" });
-        }
-        const userInfo = await userInfoResp.json() as Record<string, unknown>;
-        const googleUserId = String(userInfo["sub"] || "");
-        const email = String(userInfo["email"] || "").toLowerCase();
-        if (!googleUserId || !email) {
-          return reply.code(400).send({ error: "missing_userinfo_fields" });
-        }
-        const userUuid = await findOrCreateUser(email, googleUserId);
-        const session = await createSessionWithLastLogin(userUuid, {});
-        const sessionCookie = createSessionCookie(session.id);
-        setLuciaSessionCookie(reply, sessionCookie);
-        reply.clearCookie(STATE_COOKIE, { path: "/" });
-        reply.clearCookie(VERIFIER_COOKIE, { path: "/" });
-        return reply.redirect(`${returnTo}/home`);
+        cb = verifyOAuthCallback(req.query as Record<string, unknown>, req.cookies);
+      } catch (refused) {
+        if (refused instanceof OAuthCallbackRefused) return reply.code(400).send({ error: "invalid_oauth_state" });
+        throw refused;
+      }
+      try {
+        const tokens = await exchangeVerifiedCode(google, cb);
+        const finish = cb.purpose === null ? () => finishGoogleSignIn(reply, tokens, cb.returnTo) : () => finishGoogleGrant(req, reply, tokens, cb);
+        return await finish();
       } catch (err) {
         if (err instanceof OAuth2RequestError) {
           return reply.code(400).send({ error: "oauth_validation_failed" });

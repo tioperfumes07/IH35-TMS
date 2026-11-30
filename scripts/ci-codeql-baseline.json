@@ -9,7 +9,7 @@
   "baseline": {
     "js/user-controlled-bypass": {
       "count": 0,
-      "note": "UNSUPPRESSED count \u2014 0 real bypasses remain. Reviewed false positives carry in-source // codeql[js/user-controlled-bypass] comments and are no longer counted by the ratchet (CI-F03b-2026-11-29): (a) auth/routes.ts OAuth CSRF check \u2014 intentional RFC 6749 \u00a710.12 defense; (b) plaid/webhook-core.ts \u2014 webhook body is JWT-verified before dispatch. 6 real bypasses in owner-data-repair.routes.ts (dry_run gating assertOwnerAuthorizationOpen) fixed in CODEQL-F02 (#30280). 3 false positives in posting-engine.service.ts restructured to call verifyCreditAccountBelongsToCompany unconditionally."
+      "note": "0 allowed. LEAD 2026-11-30: the 5 findings main still reported (the in-source // codeql comments never produced SARIF suppressions) are fixed AT SOURCE, not suppressed: (a) auth/routes.ts \u2014 the state cookie now holds the WHOLE packed state; verifyOAuthCallback accepts only a byte-identical echoed state (constant-time) and reads returnTo/purpose from the verified cookie (before, only the random part was compared and returnTo/purpose came from the query unchecked); the code exchange and sign-in run in helpers called only with a verified callback. (b) plaid webhook-core \u2014 handlePlaidItemLoginRequiredWebhook renamed markPlaidItemNeedsRelink (it flags accounts needs_reauth and notifies Owners; it authenticates no one). Earlier: 6 owner-data-repair dry_run bypasses fixed by the /preview split (#30319); 3 posting-engine false positives restructured."
     },
     "js/unnecessary-use-of-cat": {
       "count": 0,
