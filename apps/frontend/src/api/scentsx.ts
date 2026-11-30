@@ -444,10 +444,10 @@ export type ScentsxBillDetail = {
   journal: Array<{ id: string; entry_date: string; memo: string | null; status: string; kind: "bill" | "payment";
     lines: Array<{ journal_entry_id: string; line_sequence: number; account_id: string | null; account_number: string | null; account_name: string | null; debit_cents: number; credit_cents: number; description: string | null }> }>;
 };
-export const listScentsxBills = (f: { status?: ScentsxBillStatusFilter; vendor_id?: string; from?: string; to?: string; search?: string }) => {
+export const listScentsxBills = (f: { status?: ScentsxBillStatusFilter; vendor_ids?: string[]; from?: string; to?: string; search?: string }) => {
   const q = new URLSearchParams();
   if (f.status) q.set("status", f.status);
-  if (f.vendor_id) q.set("vendor_id", f.vendor_id);
+  if (f.vendor_ids?.length) q.set("vendor_ids", f.vendor_ids.join(","));
   if (f.from) q.set("from", f.from);
   if (f.to) q.set("to", f.to);
   if (f.search?.trim()) q.set("search", f.search.trim());

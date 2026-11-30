@@ -60,18 +60,23 @@ describeIntegration("ScentsX bills read model (real Postgres, rolled back)", () 
     const billed = await billPurchaseOrder(db as never, u, po.id, { vendor_invoice_number: "BIL-INV-9", bill_date: today,
       lines: [{ po_line_id: poLine, qty: 4, unit_price_cents: 2500 }], charges: [] });
 
-    let list = await listScentsxBills(db as never, { status: "open", vendor_id: mv });
+    let list = await listScentsxBills(db as never, { status: "open", vendor_id: mv, vendor_ids: [] });
     expect(list.rows).toHaveLength(1);
     expect(list.rows[0]).toMatchObject({ id: billed.bill_id, bill_number: "BIL-INV-9", vendor_id: mv, vendor: expect.stringMatching(/bills test supplier/i),
       perfume_vendor_id: pv, amount_cents: 10000, paid_cents: 0, open_cents: 10000, status: "open", purchase_order_id: po.id, po_number: po.number });
 
     await payBillInClientTx(db as never, { operatingCompanyId: co, billId: billed.bill_id, paymentDate: today, amountCents: 6000, paymentMethod: "check",
       fromBankAccountId: bank, checkNumber: "7001" }, u);
-    list = await listScentsxBills(db as never, { status: "all", vendor_id: mv });
+    list = await listScentsxBills(db as never, { status: "all", vendor_id: mv, vendor_ids: [] });
     expect(list.rows[0]).toMatchObject({ paid_cents: 6000, open_cents: 4000, status: "partial" });
     expect(list.counts).toMatchObject({ all: 1, open: 1, paid: 0, voided: 0 });
-    expect((await listScentsxBills(db as never, { status: "paid", vendor_id: mv })).rows).toHaveLength(0);
-    expect((await listScentsxBills(db as never, { status: "all", search: "BIL-INV-9" })).rows.map((r) => r.id)).toContain(billed.bill_id);
+    expect((await listScentsxBills(db as never, { status: "paid", vendor_id: mv, vendor_ids: [] })).rows).toHaveLength(0);
+    expect((await listScentsxBills(db as never, { status: "all", search: "BIL-INV-9", vendor_ids: [] })).rows.map((r) => r.id)).toContain(billed.bill_id);
+    // Several vendors at once (the list's multi-select): this vendor + another → still found; another vendor only → not.
+    const other = (await db.query<{ id: string }>(`INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type, is_sample_data)
+      VALUES ($1::uuid, 'Bills Other Vendor', 'Other', false) RETURNING id::text`, [co])).rows[0]!.id;
+    expect((await listScentsxBills(db as never, { status: "all", vendor_ids: [other, mv] })).rows.map((r) => r.id)).toContain(billed.bill_id);
+    expect((await listScentsxBills(db as never, { status: "all", vendor_ids: [other] })).rows).toHaveLength(0);
 
     const d = await getScentsxBill(db as never, billed.bill_id);
     expect(d.bill).toMatchObject({ purchase_order_id: po.id, po_number: po.number, amount_cents: 10000, open_cents: 4000 });

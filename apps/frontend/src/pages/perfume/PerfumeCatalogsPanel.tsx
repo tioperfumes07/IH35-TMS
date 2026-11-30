@@ -512,7 +512,7 @@ function PaymentMethodsCatalogSection() {
             ))}
           </ul>
           <div className="flex gap-2">
-            <input className={`${ctl} min-w-0 flex-1`} placeholder="Add a payment method" value={adding} onChange={(e) => setAdding(e.target.value)} data-testid="perfume-pm-add-input" />
+            <input className={`${ctl} min-w-0 flex-1`} aria-label="New payment method" placeholder="Add a payment method" value={adding} onChange={(e) => setAdding(e.target.value)} data-testid="perfume-pm-add-input" />
             <Button type="button" className="h-[30px] px-3 text-xs" disabled={!adding.trim()}
               onClick={() => void run(async () => { await addPerfumePaymentMethod({ name: adding.trim() }); setAdding(""); }, `${adding.trim()} added`)}
               data-testid="perfume-pm-add-btn">Add</Button>
