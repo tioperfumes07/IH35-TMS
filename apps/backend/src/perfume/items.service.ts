@@ -728,18 +728,30 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
   // Owner 2026-11-27 07:50 CT: "Skincare and cosmetics are their own category" — they are not perfumes waiting for a vendor match.
   if (f.perfumes_only) where.push(`i.size_ml IS NOT NULL AND NOT ('VARIOUS' = ANY(coalesce(i.flags, '{}'))) AND coalesce(i.category, '') NOT IN ${NOT_PERFUME}`);
   if (f.q) { args.push(`%${f.q.toLowerCase()}%`); where.push(`lower(i.display_name) LIKE $${args.length}`); }
-  const total = (await c.query<{ n: number }>(`${UNLINKED_MINE} SELECT count(*)::int AS n FROM perfume.items i WHERE ${where.join(" AND ")}`, args)).rows[0]!.n;
-  const linked = (await c.query<{ mine: number; linked: number }>(`${UNLINKED_MINE}
-    SELECT (SELECT count(*) FROM mine)::int AS mine, (SELECT count(*) FROM mine WHERE item_id IN (SELECT item_id FROM vend))::int AS linked`)).rows[0]!;
+  // One counts query instead of two: total unlinked + mine + linked in a single UNLINKED_MINE scan.
+  const { total, mine: mineCount, linked: linkedCount } = (await c.query<{ total: number; mine: number; linked: number }>(
+    `${UNLINKED_MINE}
+     SELECT (SELECT count(*)::int FROM perfume.items i WHERE ${where.join(" AND ")}) AS total,
+            (SELECT count(*)::int FROM mine) AS mine,
+            (SELECT count(*)::int FROM mine WHERE item_id IN (SELECT item_id FROM vend)) AS linked`,
+    args
+  )).rows[0]!;
   args.push(f.limit, f.offset);
+  // Page: replace 2 per-row correlated subqueries (hk + my_desc) with one LATERAL scan.
   const page = (await c.query<{ id: string; display_name: string; upcs: string[] | null; hk: string | null; my_desc: string | null }>(`${UNLINKED_MINE}
     SELECT i.id, i.display_name, (SELECT array_agg(u.upc) FROM perfume.item_upcs u WHERE u.item_id = i.id) AS upcs,
-           (SELECT min(r.sku) FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL JOIN perfume.vendors v ON v.id = l.vendor_id
-             WHERE r.item_id = i.id AND v.kind IN ${MINE_KINDS}) AS hk,
-           (SELECT min(r.description) FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL JOIN perfume.vendors v ON v.id = l.vendor_id
-             WHERE r.item_id = i.id AND v.kind IN ${MINE_KINDS}) AS my_desc
-      FROM perfume.items i WHERE ${where.join(" AND ")} ORDER BY i.display_name, i.id LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
+           md.hk, md.my_desc
+      FROM perfume.items i
+      LEFT JOIN LATERAL (
+        SELECT min(r.sku) AS hk, min(r.description) AS my_desc
+          FROM perfume.price_list_rows r
+          JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+          JOIN perfume.vendors v ON v.id = l.vendor_id
+         WHERE r.item_id = i.id AND v.kind IN ${MINE_KINDS}
+      ) md ON true
+     WHERE ${where.join(" AND ")} ORDER BY i.display_name, i.id LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
   const ids = page.map((p) => p.id);
+  // Candidates: replace 4 per-row correlated subqueries (lists, best_cents, upcs, sample) with 2 aggregate CTEs.
   const cands = ids.length ? (await c.query<{ mine_id: string; id: string; display_name: string; score: number; same_brand: boolean; lists: number; best_cents: number | null;
     upcs: string[] | null; sample: string | null; exact: boolean }>(`${UNLINKED_MINE},
       v AS (SELECT i.* FROM perfume.items i WHERE i.id IN (SELECT item_id FROM vend) AND i.merged_into_id IS NULL),
@@ -747,17 +759,33 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
                    ${TOKENS("m")} = ${TOKENS("v")} AS exact,
                    row_number() OVER (PARTITION BY m.id ORDER BY (${TOKENS("m")} = ${TOKENS("v")}) DESC, (m.brand = v.brand AND m.brand <> '') DESC, similarity(m.name, v.name) DESC) AS rk
               FROM perfume.items m JOIN v ON ${SAME_BOTTLE} AND (similarity(m.name, v.name) >= 0.25 OR ${TOKENS("m")} = ${TOKENS("v")})
-             WHERE m.id = ANY($1::uuid[]))
+             WHERE m.id = ANY($1::uuid[])),
+      cand_agg AS (
+        SELECT r.item_id,
+               count(DISTINCT l.vendor_id)::int AS lists,
+               min(r.price_cents) FILTER (WHERE vv.kind = 'buy' AND r.price_cents > 0)::int AS best_cents,
+               min(r.description) AS sample
+          FROM perfume.price_list_rows r
+          JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+          LEFT JOIN perfume.vendors vv ON vv.id = l.vendor_id
+         WHERE r.item_id IN (SELECT id FROM c)
+         GROUP BY r.item_id
+      ),
+      upcs_agg AS (
+        SELECT u.item_id, array_agg(u.upc) AS upcs
+          FROM perfume.item_upcs u
+         WHERE u.item_id IN (SELECT id FROM c)
+         GROUP BY u.item_id
+      )
     SELECT c.mine_id, c.id, c.display_name, round(c.score::numeric, 2)::float8 AS score, c.same_brand, c.exact,
-           (SELECT count(DISTINCT l.vendor_id)::int FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL WHERE r.item_id = c.id) AS lists,
-           (SELECT min(r.price_cents)::int FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL JOIN perfume.vendors vv ON vv.id = l.vendor_id
-             WHERE r.item_id = c.id AND vv.kind = 'buy' AND r.price_cents > 0) AS best_cents,
-           (SELECT array_agg(u.upc) FROM perfume.item_upcs u WHERE u.item_id = c.id) AS upcs,
-           (SELECT min(r.description) FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL WHERE r.item_id = c.id) AS sample
-      FROM c WHERE c.rk <= 5 ORDER BY c.mine_id, c.rk`, [ids])).rows : [];
+           coalesce(ca.lists, 0) AS lists, ca.best_cents, ua.upcs, ca.sample
+      FROM c
+      LEFT JOIN cand_agg ca ON ca.item_id = c.id
+      LEFT JOIN upcs_agg ua ON ua.item_id = c.id
+     WHERE c.rk <= 5 ORDER BY c.mine_id, c.rk`, [ids])).rows : [];
   const by = new Map<string, typeof cands>();
   for (const x of cands) { const a = by.get(x.mine_id) ?? []; a.push(x); by.set(x.mine_id, a); }
-  return { total, mine: linked.mine, linked: linked.linked, rows: page.map((p) => ({ ...p, candidates: by.get(p.id) ?? [] })) };
+  return { total, mine: mineCount, linked: linkedCount, rows: page.map((p) => ({ ...p, candidates: by.get(p.id) ?? [] })) };
 }
 
 /** Link OUR item to the vendors' item: every line of it moves (remembered by HK code and words for the next import), its UPCs,

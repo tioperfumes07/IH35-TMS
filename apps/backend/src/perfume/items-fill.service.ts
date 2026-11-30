@@ -73,11 +73,33 @@ function aggregateByItem(field: FieldId, rows: LineRow[]): Map<string, { display
 }
 
 export async function preview(c: pg.PoolClient): Promise<{ fields: FillFieldPreview[] }> {
+  // One combined query instead of 4 sequential ones — covers all 4 missing-field checks in a single
+  // scan of items × matched price_list_rows; UPC existence uses a pre-aggregated join (not NOT EXISTS).
+  type CombinedRow = LineRow & { needs_size: boolean; needs_conc: boolean; needs_gender: boolean; needs_upc: boolean };
+  const allRows = (await c.query<CombinedRow>(
+    `SELECT i.id::text AS item_id, i.display_name, i.brand AS item_brand, r.description, r.brand AS line_brand, r.upc,
+            (i.size_ml IS NULL)                              AS needs_size,
+            (btrim(coalesce(i.conc, '')) = '')               AS needs_conc,
+            (btrim(coalesce(i.gender, '')) = '')             AS needs_gender,
+            (upc_e.item_id IS NULL)                          AS needs_upc
+       FROM perfume.items i
+       LEFT JOIN perfume.price_list_rows r
+         ON r.item_id = i.id AND r.match_status = 'matched'
+         AND r.list_id IN (SELECT l.id FROM perfume.price_lists l WHERE l.is_current AND l.voided_at IS NULL)
+       LEFT JOIN (SELECT DISTINCT item_id FROM perfume.item_upcs) upc_e ON upc_e.item_id = i.id
+      WHERE i.merged_into_id IS NULL
+        AND (i.size_ml IS NULL OR btrim(coalesce(i.conc, '')) = '' OR btrim(coalesce(i.gender, '')) = '' OR upc_e.item_id IS NULL)
+      ORDER BY i.display_name, r.id`
+  )).rows;
+
   const fields: FieldId[] = ["size_ml", "conc", "gender", "upc"];
+  const needsKey: Record<FieldId, keyof CombinedRow> = {
+    size_ml: "needs_size", conc: "needs_conc", gender: "needs_gender", upc: "needs_upc",
+  };
   const result: FillFieldPreview[] = [];
   for (const field of fields) {
-    const rows = await queryLines(c, field);
-    const byItem = aggregateByItem(field, rows);
+    const fieldRows = allRows.filter((r) => r[needsKey[field]]) as unknown as LineRow[];
+    const byItem = aggregateByItem(field, fieldRows);
     const proposed: FillProposedRow[] = [];
     const conflicts: FillConflictRow[] = [];
     for (const [item_id, { display_name, values, from_lines }] of byItem) {

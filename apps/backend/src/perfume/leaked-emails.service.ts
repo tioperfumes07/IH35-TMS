@@ -47,16 +47,20 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
             string_agg(DISTINCT o.source, ' · ') FILTER (WHERE o.source_kind = ANY($1::text[])) AS lists,
             string_agg(DISTINCT o.sender_email, ' · ') FILTER (WHERE o.source_kind = ANY($1::text[])) AS senders,
             (min(o.occurred_on) FILTER (WHERE o.source_kind = ANY($1::text[])))::text AS first_leak_on,
-            (SELECT e.id::text FROM perfume.lead_events e
-               JOIN perfume.contact_companies fc ON fc.id = (e.detail->>'from_company')::uuid
-                                                 AND fc.archived_at IS NULL AND fc.name LIKE '%@%'
-              WHERE e.entity_id = p.id AND e.action = 'person_moved_in'
-              ORDER BY e.created_at DESC LIMIT 1) AS undo_event_id
+            undo_ev.id AS undo_event_id
        FROM perfume.contact_people p
        JOIN perfume.contact_companies co ON co.id = p.company_id AND co.merged_into_id IS NULL
        LEFT JOIN perfume.contact_origins o ON o.company_id = co.id AND (o.person_id IS NULL OR o.person_id = p.id)
+       LEFT JOIN LATERAL (
+         SELECT e.id::text
+           FROM perfume.lead_events e
+           JOIN perfume.contact_companies fc ON fc.id = (e.detail->>'from_company')::uuid
+                                             AND fc.archived_at IS NULL AND fc.name LIKE '%@%'
+          WHERE e.entity_id = p.id AND e.action = 'person_moved_in'
+          ORDER BY e.created_at DESC LIMIT 1
+       ) undo_ev ON true
       ${only === "leaked" ? "WHERE EXISTS (SELECT 1 FROM perfume.contact_origins l WHERE l.company_id = co.id AND (l.person_id IS NULL OR l.person_id = p.id) AND l.source_kind = ANY($1::text[]))" : "WHERE p.archived_at IS NULL AND co.archived_at IS NULL"}
-      GROUP BY p.id, co.id`, [LEAK_KINDS as unknown as string[]])).rows;
+      GROUP BY p.id, co.id, undo_ev.id`, [LEAK_KINDS as unknown as string[]])).rows;
   const cards = only === "leaked" ? [] : (await c.query<ContactViewRow>(
     `SELECT 'phone_card' AS kind, pc.id::text, coalesce(nullif(pc.name, ''), pc.company_text) AS name, pc.emails[1] AS email, pc.phones,
             NULL::text AS company_id, nullif(pc.company_text, '') AS company, NULL::text AS company_domain, NULL::text AS role, 'pending' AS status, ARRAY['Phone'] AS sources,
