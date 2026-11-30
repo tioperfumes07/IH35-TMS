@@ -258,3 +258,7 @@ ROUND 8.23 17:00Z · CC-2 DONE-ENGINE: ENG-17 factoring collection engine — re
 ## ROUND 8.28 — 2026-11-14 00:00Z — CC-2 checkpoint
 
 ROUND 8.28 00:00Z · CC-2 DONE-PERF: ROW 124b stop_fence_keys LATERAL — PR #29339 · merge sha 1270725f87dc · before (plain JOIN): 794·744·677·881·807 ms avg 781 ms · after (LATERAL): 332·348·354·342·332 ms avg 342 ms · target <500 ms ✓ · guard step 20035 selftest 9/9 PASS
+
+## SESSION RESUME — 2026-11-30T06:00Z — CC-2 boot after Mac restart
+
+STATUS 2026-11-30T06:00Z · branch=main c9ea123fb4 · WIP=0 · all L.71 CC-2 items DONE-LIVE (L.71.2 AUTO-ADJUST #30318, L.71.7 SPEED #30345) · verify:static running · scanning GUARD-WORKORDERS + PENDING-REGISTER for next CC-2 item
