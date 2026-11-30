@@ -29,6 +29,7 @@ import {
 import { PaymentEntry } from "./PerfumeReceivablesPanel";
 import { ctl, DASH, DocLink, money, usDate, useOpenDoc } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
+import { PerfumeDirectInvoice } from "./PerfumeDirectInvoice";
 
 const DEFAULT_AGING_DAYS = { d1: 30, d2: 60, d3: 90 } as const;
 
@@ -61,6 +62,7 @@ function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const [showReceive, setShowReceive] = useState(false);
+  const [creating, setCreating] = useState(false);
   const customers = useQuery({ queryKey: ["scentsx", "invoice-customers"], queryFn: listScentsxInvoiceCustomers, staleTime: 60_000 });
   const invoices = useQuery({ queryKey: ["scentsx", "invoices", status, customerIds, from, to, search], queryFn: () => listScentsxInvoices({ status, customer_ids: customerIds.length ? customerIds : undefined, from: from || undefined, to: to || undefined, search }) });
   const co = useScentsxCompanyId();
@@ -70,8 +72,10 @@ function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.inv.title", "Invoices")}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="text-card-title mr-2">{tr("perfume.inv.title", "Invoices")}</div>
-        <Button type="button" className="h-[32px] px-3 text-xs" onClick={() => setShowReceive((v) => !v)} data-testid="perfume-invoices-receive-run">{tr("perfume.inv.receive_run", "Receive payments")}</Button>
+        <Button type="button" className="h-[32px] px-3 text-xs" onClick={() => setCreating(true)} disabled={!co.id} data-testid="perfume-invoices-new">{tr("perfume.inv.new", "+ Invoice")}</Button>
+        <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={() => setShowReceive((v) => !v)} data-testid="perfume-invoices-receive-run">{tr("perfume.inv.receive_run", "Receive payments")}</Button>
       </div>
+      {creating && co.id ? <PerfumeDirectInvoice companyId={co.id} onClose={() => setCreating(false)} onSaved={(id) => { setCreating(false); void invoices.refetch(); onOpen(id); }} /> : null}
       {showReceive && co.id ? (
         <ReceivePaymentsRun companyId={co.id} customers={customers.data?.customers ?? []}
           onDone={() => { setShowReceive(false); void invoices.refetch(); }} onCancel={() => setShowReceive(false)} />

@@ -12,6 +12,7 @@ import { ScentsxLinkInvalid, ScentsxNotSetUp } from "./links.service.js";
 import { createStoreSale, StoreSaleError, storeSaleSchema, storeSalePrice, storeSaleTax } from "./store-sale.service.js";
 import { z } from "zod";
 import { ScentsxTaxRefused } from "./sales-tax.service.js";
+import { saleChainRefusal } from "./invoices.routes.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -54,6 +55,8 @@ export function registerStoreSaleRoutes(app: FastifyInstance) {
       if (e instanceof ScentsxTaxRefused) return reply.code(409).send({ error: "tax_refused", message: e.message });
       if (e instanceof ScentsxNotSetUp) return reply.code(409).send({ error: "scentsx_not_set_up", message: (e as Error).message });
       if (e instanceof ScentsxLinkInvalid) return reply.code(400).send({ error: "invalid", message: (e as Error).message });
+      // Not enough stock at the store, a price under the minimum, a bad pick — the reason, never a 500.
+      const refused = saleChainRefusal(reply, e); if (refused) return refused;
       throw e;
     }
   });

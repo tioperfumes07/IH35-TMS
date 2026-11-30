@@ -107,15 +107,15 @@ export function NumberCell({ value, money: isMoney, min = 0, label, testId, onSa
 }
 
 /** Find a desk item by name, brand or barcode (each with its best supplier cost). */
-export function ItemFinder({ testId, onPick }: { testId: string; onPick: (itemId: string, qty: number) => void }) {
+export function ItemFinder({ testId, onPick }: { testId: string; onPick: (itemId: string, qty: number, name?: string) => void }) {
   const { pushToast } = useToast();
   const [find, setFind] = useState("");
   const [qty, setQty] = useState("1");
   const items = useQuery({ queryKey: ["perfume", "doc-items", find], queryFn: () => searchPerfumeQuoteItems(find), enabled: find.trim().length >= 2 });
-  const pick = (id: string) => {
+  const pick = (id: string, name?: string) => {
     const n = Number(qty);
     if (!Number.isInteger(n) || n < 1) { pushToast("Quantity must be a whole number", "error"); return; }
-    setFind(""); onPick(id, n);
+    setFind(""); onPick(id, n, name);
   };
   return (
     <div className="relative flex flex-wrap items-center gap-2">
@@ -131,7 +131,7 @@ export function ItemFinder({ testId, onPick }: { testId: string; onPick: (itemId
         <div className="absolute top-[38px] z-20 max-h-72 w-full max-w-[460px] overflow-y-auto border border-gray-300 bg-white shadow-lg" role="listbox">
           {items.data!.items.map((it) => (
             <button key={it.id} type="button" role="option" aria-selected={false} className="block w-full px-2 py-1 text-left text-xs hover:bg-gray-100"
-              onClick={() => pick(it.id)} data-testid={`${testId}-${it.id}`}>
+              onClick={() => pick(it.id, it.display_name)} data-testid={`${testId}-${it.id}`}>
               <span className="font-semibold">{it.display_name}</span>
               <span className="ml-1 text-[#64748B]">{[it.upc, it.best ? `best cost ${money(it.best.cents)} · ${it.best.vendor}` : "no supplier cost"].filter(Boolean).join(" · ")}</span>
             </button>

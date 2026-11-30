@@ -420,6 +420,13 @@ export interface StoreSaleTax { taxable: boolean; reason: string; rate_bps: numb
 export const getStoreSaleTax = (locationCode: string, companyId?: string | null, forExport?: boolean | null) =>
   apiRequest<{ tax: StoreSaleTax }>(
     `/api/v1/scentsx/store-sale/tax?location_code=${encodeURIComponent(locationCode)}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}${forExport == null ? "" : `&for_export=${forExport}`}`);
+/** Direct invoice (owner 2026-11-30 11:11 CT): no sales order on screen — the server runs order → ship (stock out + COGS) → invoice →
+ *  post in one transaction, the invoice left open on A/R. */
+export type DirectInvoiceInput = { contact_company_id: string; location_code: string; channel: "wholesale" | "retail"; for_export?: boolean | null;
+  payment_terms_id?: string | null; memo?: string | null; lines: Array<{ item_id: string; qty: number; unit_price_cents: number; price_override_reason?: string }> };
+export type DirectInvoiceResult = { invoice_id: string; invoice_display_id: string | null; order_id: string; order_number: string; total_cents: number; tax_cents: number; tax_reason: string };
+export const createScentsxDirectInvoice = (b: DirectInvoiceInput) =>
+  apiRequest<{ invoice: DirectInvoiceResult }>("/api/v1/scentsx/invoices/direct", { method: "POST", body: b });
 /** L.64.1 — type aliases so StoreSalePanel can reference the LEAD-defined shapes. */
 export type StoreSalePriceResult = { price: { cents: number; level: string; tax_exempt: boolean } | null };
 export type StoreSaleTaxResult = StoreSaleTax;
