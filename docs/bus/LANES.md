@@ -14,6 +14,8 @@ scripts/verify-*.baseline.json
 scripts/verify-*.non-fk-columns.json
 scripts/verify-step-number-historical-collisions.json
 scripts/entity-link-adoption-baseline.json
+scripts/.nested-box-baseline.json
+scripts/go26-consolidation-baseline.json
 scripts/verify-steps/**
 scripts/.guard-exempt.json
 scripts/money-pr-local-gate.mjs
@@ -42,6 +44,7 @@ apps/backend/src/maintenance/pm-auto-engine.cron.ts
 apps/backend/src/maintenance/__tests__/pm-auto-engine-e14.test.ts
 apps/backend/src/system/engine-status.catalog.ts
 apps/backend/src/system/transaction-health.service.ts
+apps/backend/src/scentsx/**
 scripts/db-migrate.mjs
 scripts/audit-creator-settlement.mjs
 scripts/backfill-company-settlement-orphans.mjs

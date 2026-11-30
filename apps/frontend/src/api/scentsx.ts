@@ -409,3 +409,6 @@ export interface StoreSaleTax { taxable: boolean; reason: string; rate_bps: numb
 export const getStoreSaleTax = (locationCode: string, companyId?: string | null, forExport?: boolean | null) =>
   apiRequest<{ tax: StoreSaleTax }>(
     `/api/v1/scentsx/store-sale/tax?location_code=${encodeURIComponent(locationCode)}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}${forExport == null ? "" : `&for_export=${forExport}`}`);
+/** L.64.1 — type aliases so StoreSalePanel can reference the LEAD-defined shapes. */
+export type StoreSalePriceResult = { price: { cents: number; level: string } | null };
+export type StoreSaleTaxResult = StoreSaleTax;

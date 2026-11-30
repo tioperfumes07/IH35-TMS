@@ -9,3 +9,4 @@
 **ACTIVE:** Settlements-Open|Closed exact columns; Fuel Home = Fuel.dc.html; 6 guards re-pointed; OWNER-REMOVE + additive-baseline regen. CC-1 review on PR.
 
 **EXTERNAL:** load 13700 CC-1 E4. Neon 202616501200. Codex LIVE. No match/Dreamline.
+2026-11-30T00:02:34Z — session heartbeat
