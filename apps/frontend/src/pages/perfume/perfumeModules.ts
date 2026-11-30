@@ -26,7 +26,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   // Owner 2026-11-27 17:25 CT ("WE CANNOT HAVE DATA IN MULTIPLE PLACES … LETS GO"): ONE company record (Contacts) with a role,
   // shown as a Vendors center and a Customers center like QuickBooks. A vendor's price lists, payables and its profile live under
   // Vendors; a customer's accounts, ranking and receivables under Customers. Leads keeps every company not converted yet.
-  { id: "vendors", label: "Vendors", Icon: Store, tabs: ["vendorshome", "vendors", "suppliers", "payables", "vendorranking"] },
+  { id: "vendors", label: "Vendors", Icon: Store, tabs: ["vendorshome", "vendors", "bills", "payables", "suppliers", "vendorranking"] },
   { id: "customers", label: "Customers", Icon: UserRound, tabs: ["customershome", "customers", "accounts", "ranking", "salespeople", "receivables", "salesbymonth", "salesbyyear"] },
   { id: "campaigns", label: "Campaigns", Icon: Send, tabs: ["campaignshome", "campaign", "sendlist"] },
   { id: "traders", label: "Traders", Icon: Handshake, tabs: ["tradershome", "traders"] },

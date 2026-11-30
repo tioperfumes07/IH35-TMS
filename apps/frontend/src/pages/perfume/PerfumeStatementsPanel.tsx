@@ -9,6 +9,7 @@
  */
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -43,7 +44,12 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
   const [from, setFrom] = useState(yearStart());
   const [to, setTo] = useState(todayCT());
   const [basis, setBasis] = useState<AccountingBasis>("accrual");
-  const [acct, setAcct] = useState<{ id: string; label: string } | null>(null);
+  // A link from anywhere in the perfume app (a bill line, a journal line) opens this account's register: ?tab=gl&account_id=…&account=…
+  const [params] = useSearchParams();
+  const [acct, setAcct] = useState<{ id: string; label: string } | null>(() => {
+    const id = params.get("account_id");
+    return id ? { id, label: params.get("account") ?? "Account" } : null;
+  });
   const [sectionFilter, setSectionFilter] = useState<string>("");
   const tableRef = useRef<HTMLDivElement>(null);
   const on = Boolean(id);
