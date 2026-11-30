@@ -373,6 +373,8 @@ async function ensureFreshDbTrgmInPublic(client, file) {
 // a local fresh cluster. Both are applied in production and cannot be edited. This adds the bare column early — exactly
 // 350500's own `ADD COLUMN IF NOT EXISTS load_id uuid`; 350500 still adds the FK, index and resolver when it runs.
 // Non-prod only; a no-op once the column exists; production is never touched by this path.
+const FRESH_DB_CATALOG_KINDS_EARLY = "202617600700_perfume_items_pack_unit_company_payment_method.sql";
+const FRESH_DB_CATALOG_KINDS_LATE = "202617600100_perfume_catalog_kinds_brand_packaging_direct_brand_domain.sql";
 const FRESH_DB_POSTING_LOAD_ID_NEEDED_BY = "202615330931_load_born_rows_refuse_a_null_load.sql";
 let freshDbPostingLoadIdBootstrapped = false;
 async function ensureFreshDbPostingLoadId(client, file) {
@@ -1050,6 +1052,23 @@ try {
       );
     }
 
+    // ── FRESH-DB: replay production's ORDER for the perfume catalog-kinds pair (LEAD, 2026-11-30) ──────────────────────
+    // 202617600700 (re-creates perfume.catalog_values_kind_check with 17 kinds) and 202617600100 (the same CHECK with 18 —
+    // + 'direct_brand_domain' — and seeds 20 rows of that kind) merged two minutes apart. Production applied 0700 FIRST
+    // (15:53:41Z) and 0100 after it (15:57:01Z), so production ends on the 18-kind CHECK. A database built from source
+    // runs 0100 first; 0700 then re-adds the 17-kind CHECK over 20 'direct_brand_domain' rows and dies (23514). Both are
+    // applied in production and cannot be edited. This applies 0700 immediately before 0100 — production's measured order
+    // — and ledgers it, so the later loop step SKIPs it. Non-prod only; a no-op once 0700 is in the ledger.
+    if (!TARGET_IS_PROD && file === FRESH_DB_CATALOG_KINDS_LATE && !ledgerByFile.has(FRESH_DB_CATALOG_KINDS_EARLY)
+        && diskMigrations.includes(FRESH_DB_CATALOG_KINDS_EARLY)) {
+      const earlySql = fs.readFileSync(path.join(MIGRATIONS_DIR, FRESH_DB_CATALOG_KINDS_EARLY), "utf8");
+      const earlySum = sha256(earlySql);
+      console.log(`[db:migrate] fresh-DB production order: APPLY ${FRESH_DB_CATALOG_KINDS_EARLY} before ${file} (non-prod target only; production applied it first)`);
+      await applyMigration(client, FRESH_DB_CATALOG_KINDS_EARLY, earlySql, earlySum);
+      if (!ledgerFilesByChecksum.has(earlySum)) ledgerFilesByChecksum.set(earlySum, []);
+      ledgerFilesByChecksum.get(earlySum).push(FRESH_DB_CATALOG_KINDS_EARLY);
+      ledgerByFile.set(FRESH_DB_CATALOG_KINDS_EARLY, { filename: FRESH_DB_CATALOG_KINDS_EARLY, checksum: earlySum });
+    }
     await ensureFreshDbProductionIdentity(client, file);
     await ensureFreshDbProductionSchema(client, file);
     await ensureFreshDbOdometerLedger(client, file);
