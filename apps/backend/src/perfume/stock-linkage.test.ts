@@ -83,6 +83,16 @@ describeIntegration("stock linkage (real Postgres, rolled back)", () => {
     const vq = (await stockLinkQueue(db as never, { q: "zzs · vert", perfumes_only: false, limit: 50, offset: 0 })).rows.find((r) => r.id === noSize)!;
     expect(vq.candidates.map((cd) => cd.id)).toEqual([noSizeV]);
 
+    // The brand test is joined as three cases (same brand · ours has none · theirs has none) — each still finds its candidate.
+    const noBrandMine = await item("", "ZZS AZUL", 100, "M"); const azulV = await item("ZZS", "AZUL", 100, "M");
+    await line(invL, 7, noBrandMine, "Z700007", null, "ZZS AZUL EDP 100ML", 1000); await line(supL, 8, azulV, "S-8", null, "ZZS AZUL EDP 3.4 M", 900);
+    const nb = (await stockLinkQueue(db as never, { q: "zzs azul", perfumes_only: true, limit: 50, offset: 0 })).rows.find((r) => r.id === noBrandMine)!;
+    expect(nb.candidates.map((cd) => cd.id)).toContain(azulV);
+    const verdeMine = await item("ZZS", "VERDE", 100, "M"); const verdeV = await item("", "ZZS VERDE", 100, "M");
+    await line(invL, 8, verdeMine, "Z700008", null, "ZZS VERDE EDP 100ML", 1000); await line(supL, 9, verdeV, "S-9", null, "ZZS VERDE EDP 3.4 M", 900);
+    const vb = (await stockLinkQueue(db as never, { q: "zzs · verde", perfumes_only: true, limit: 50, offset: 0 })).rows.find((r) => r.id === verdeMine)!;
+    expect(vb.candidates.map((cd) => cd.id)).toContain(verdeV);
+
     // Skincare / cosmetics / hair care are their own category (owner 07:50 CT): never in the perfume queue.
     const cream = await item("ZZS", "NOIR NIGHT CREAM", 50, null);
     await line(invL, 9, cream, "Z700009", null, "ZZS NOIR NIGHT CREAM 50ML", 2000);

@@ -756,14 +756,25 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
     upcs: string[] | null; sample: string | null; exact: boolean }>(`${UNLINKED_MINE},
       -- Only vendors' items of a size on this page can pass the same-bottle rule (size must match, NULL with NULL): reading just those
       -- skips ~25,000 items the join would throw away (prod copy: 1,017 → 442 ms). v.id breaks exact ties so a page never reshuffles.
-      v AS (SELECT i.* FROM perfume.items i WHERE i.id IN (SELECT item_id FROM vend) AND i.merged_into_id IS NULL
+      -- sz / kind: the same-bottle rule's size + product-kind tests as plain columns, worked out once per item, so the join below
+      -- HASHES on them. Keyed on the kind array alone (most items have none) prod probed 186,625 pairs and threw 171,016 away.
+      v AS MATERIALIZED (SELECT i.*, coalesce(i.size_ml::text, '') AS sz, ${KIND_SQL("i")} AS kind
+              FROM perfume.items i WHERE i.id IN (SELECT item_id FROM vend) AND i.merged_into_id IS NULL
               AND (i.size_ml IN (SELECT pm.size_ml FROM perfume.items pm WHERE pm.id = ANY($1::uuid[]))
                    OR (i.size_ml IS NULL AND EXISTS (SELECT 1 FROM perfume.items pm WHERE pm.id = ANY($1::uuid[]) AND pm.size_ml IS NULL)))),
+      m AS MATERIALIZED (SELECT i.*, coalesce(i.size_ml::text, '') AS sz, ${KIND_SQL("i")} AS kind FROM perfume.items i WHERE i.id = ANY($1::uuid[])),
+      -- The same-bottle rule's brand test (same brand, or either side has none) split into its three disjoint cases so each is a hash
+      -- join on (size, kind, brand) instead of comparing every same-size item (prod: 186,625 pairs probed, 171,016 thrown away).
+      p AS (SELECT m.id AS mid, v.id AS vid FROM m JOIN v ON v.sz = m.sz AND v.kind = m.kind AND coalesce(v.brand, '') = coalesce(m.brand, '')
+            UNION ALL
+            SELECT m.id, v.id FROM m JOIN v ON v.sz = m.sz AND v.kind = m.kind AND coalesce(m.brand, '') <> '' AND coalesce(v.brand, '') = ''
+            UNION ALL
+            SELECT m.id, v.id FROM m JOIN v ON v.sz = m.sz AND v.kind = m.kind AND coalesce(m.brand, '') = '' AND coalesce(v.brand, '') <> ''),
       c AS (SELECT m.id AS mine_id, v.id, v.display_name, similarity(m.name, v.name)::float8 AS score, (m.brand = v.brand AND m.brand <> '') AS same_brand,
                    ${TOKENS("m")} = ${TOKENS("v")} AS exact,
                    row_number() OVER (PARTITION BY m.id ORDER BY (${TOKENS("m")} = ${TOKENS("v")}) DESC, (m.brand = v.brand AND m.brand <> '') DESC, similarity(m.name, v.name) DESC, v.id) AS rk
-              FROM perfume.items m JOIN v ON ${SAME_BOTTLE} AND (similarity(m.name, v.name) >= 0.25 OR ${TOKENS("m")} = ${TOKENS("v")})
-             WHERE m.id = ANY($1::uuid[])),
+              FROM p JOIN m ON m.id = p.mid JOIN v ON v.id = p.vid
+             WHERE ${SAME_BOTTLE} AND (similarity(m.name, v.name) >= 0.25 OR ${TOKENS("m")} = ${TOKENS("v")})),
       cand_agg AS (
         SELECT r.item_id,
                count(DISTINCT l.vendor_id)::int AS lists,
