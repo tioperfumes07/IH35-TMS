@@ -56,14 +56,29 @@ export type GmailMessage = {
 };
 export type Attachment = { fileName: string; attachmentId: string | null; inlineData: string | null; size: number; mimeType: string };
 
-export class Gmail {
-  constructor(private readonly token: string, private readonly doFetch: FetchLike = fetch as unknown as FetchLike) {}
+/** Google's per-user, per-minute quota answer (429, or 403 "Quota exceeded" / rateLimitExceeded / userRateLimitExceeded). */
+export function isGmailRateLimit(status: number, body: string): boolean {
+  return status === 429 || (status === 403 && /rateLimitExceeded|userRateLimitExceeded|Quota exceeded/i.test(body));
+}
+/** Waits before retry n (0-based): 2 s, 4 s, 8 s, 16 s, 32 s — 62 s in all, past Google's one-minute quota window. */
+export const GMAIL_RATE_LIMIT_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 32_000] as const;
 
+export class Gmail {
+  constructor(private readonly token: string, private readonly doFetch: FetchLike = fetch as unknown as FetchLike,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))) {}
+
+  // Owner 2026-11-30 (Mail lists, 9:30 AM scheduled check): "135 emails · 9 failed", each "gmail /messages/<id> 403: Quota exceeded for
+  // quota metric 'Total Query Cost' and limit 'Units per minute per user'". The quota is per minute: the read waits and tries again
+  // (Google's documented exponential backoff) instead of dropping the message from the check.
   private async get<T>(path: string): Promise<T> {
-    const res = await this.doFetch(`${API}${path}`, { headers: { Authorization: `Bearer ${this.token}` } });
-    if (res.status === 401) throw new MailReconnectError("Google refused the mailbox access (401) — sign in to this mailbox again on the desk.");
-    if (!res.ok) throw new GmailApiError(res.status, `gmail ${path.split("?")[0]} ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-    return (await res.json()) as T;
+    for (let attempt = 0; ; attempt++) {
+      const res = await this.doFetch(`${API}${path}`, { headers: { Authorization: `Bearer ${this.token}` } });
+      if (res.status === 401) throw new MailReconnectError("Google refused the mailbox access (401) — sign in to this mailbox again on the desk.");
+      if (res.ok) return (await res.json()) as T;
+      const body = await res.text().catch(() => "");
+      if (isGmailRateLimit(res.status, body) && attempt < GMAIL_RATE_LIMIT_WAITS_MS.length) { await this.sleep(GMAIL_RATE_LIMIT_WAITS_MS[attempt]!); continue; }
+      throw new GmailApiError(res.status, `gmail ${path.split("?")[0]} ${res.status}: ${body.slice(0, 200)}`);
+    }
   }
 
   /** Message ids matching a Gmail search, newest first, up to `max`. */
