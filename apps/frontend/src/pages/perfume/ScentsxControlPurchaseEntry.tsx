@@ -146,7 +146,7 @@ export function ScentsxControlPurchaseEntry() {
         <div className="space-y-3 p-4">
           <div className="text-xs font-semibold text-[#16A34A]" data-testid="po-entry-success">{tr("scentsx.po.saved", "Purchase order saved")}</div>
           {done.needs_approval ? (
-            <div className="rounded border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E]" data-testid="po-entry-needs-approval">
+            <div className="border-l-4 border-[#F59E0B] bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E]" data-testid="po-entry-needs-approval">
               {tr("scentsx.po.needs_approval", "This PO exceeds the approval limit — it needs owner approval before it can be received.")}
             </div>
           ) : null}
