@@ -83,7 +83,7 @@ export function ScentsxShipperExportPanel() {
         <HeaderBar />
         <div className="space-y-3 p-4">
           <div className="text-xs font-semibold text-[#16A34A]" data-testid="shipper-export-success">{tr("scentsx.shipper.posted", "Shipper export posted")}</div>
-          <div className="rounded-[3px] border border-[#D1FAE5] bg-[#ECFDF5] p-3 text-xs" data-testid="shipper-export-summary">
+          <div className="bg-[#ECFDF5] p-3 text-xs" data-testid="shipper-export-summary">
             <div className="grid grid-cols-2 gap-1">
               <span className="text-[#5B6B82]">{done.applied_to_invoice ? tr("scentsx.shipper.tax_credited", "Tax credited to the open invoice") : tr("scentsx.shipper.tax_refunded", "Tax refunded")}</span>
               <span className="font-mono font-semibold text-[#16A34A]" data-testid="shipper-export-tax-amount">{money(done.tax_refunded_cents)}</span>
@@ -154,7 +154,7 @@ export function ScentsxShipperExportPanel() {
 
         {/* Invoice summary (after selection) */}
         {selected ? (
-          <div className="rounded-[3px] border border-[#E5E7EB] bg-[#F7F8FA] p-3" data-testid="shipper-export-inv-summary">
+          <div className="border-t border-[#E5E7EB] pt-3" data-testid="shipper-export-inv-summary">
             <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs md:grid-cols-4">
               <div><dt className="text-[#5B6B82]">{tr("scentsx.shipper.invoice_label", "Invoice")}</dt><dd className="font-mono font-semibold">{selected.number ?? DASH}</dd></div>
               <div><dt className="text-[#5B6B82]">{tr("scentsx.shipper.customer_label", "Customer")}</dt><dd className="font-semibold">{selected.customer ?? "Walk-in"}</dd></div>
@@ -219,7 +219,7 @@ export function ScentsxShipperExportPanel() {
 
         {/* Totals box */}
         {selected && selected.tax_cents > 0 ? (
-          <div className="border border-[#E5E7EB] rounded-[3px] bg-[#F7F8FA] p-3 text-xs" data-testid="shipper-export-totals">
+          <div className="border-t border-[#E5E7EB] pt-3 text-xs" data-testid="shipper-export-totals">
             <div className="grid grid-cols-2 gap-1 text-right max-w-[220px] ml-auto">
               <span className="text-left text-[#5B6B82]">{tr("scentsx.ctrl.returns.subtotal", "Sub-Total")}</span><span className="font-mono">{money(selected.total_cents - selected.tax_cents)}</span>
               <span className="text-left text-[#5B6B82]">{tr("scentsx.shipper.tax_row", "Tax")}</span><span className="font-mono">{money(selected.tax_cents)}</span>

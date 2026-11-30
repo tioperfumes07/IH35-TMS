@@ -13,6 +13,7 @@ import { lookupScentsxInvoice, getScentsxReturnable, createScentsxReturn, type S
 import { money, usDate, DASH, ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 import { tr } from "./perfumeI18n";
+import { ParityTable, type ParityColumn } from "../../components/parity/ParityTable";
 
 const REASONS: Array<{ value: ScentsxReturnReason; label: string }> = [
   { value: "damaged", label: "Damaged" },
@@ -166,67 +167,58 @@ export function ScentsxControlReturnsEntry({ onDone }: { onDone?: () => void }) 
         {/* Item lines (CONTROL: Item Code, Desc, Unit Price, Qty, Qty Return, New Qty, Reposition) */}
         {selectedInvoiceId && returnable.isLoading ? <div className="text-xs text-[#5B6B82]">{tr("scentsx.ctrl.returns.loading_lines", "Loading invoice lines…")}</div> : null}
         {returnable.isError ? <div className="text-xs text-[#B91C1C]">{tr("scentsx.ctrl.returns.lines_error", "Could not load lines:")} {(returnable.error as Error)?.message}</div> : null}
-        {returnableLines.length > 0 ? (
-          <div className="border-t border-[#E5E7EB] pt-3" data-testid="ctrl-returns-lines">
-            <div className="text-xs font-medium text-[#1F2A44] mb-2 uppercase tracking-wide">{tr("scentsx.ctrl.returns.lines_header", "Lines")}</div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-xs" data-testid="ctrl-returns-line-table">
-                <thead>
-                  <tr className="border-b border-[#E5E7EB]">
-                    <th className="pb-1 text-left text-section-header font-semibold text-[#4B5563] uppercase pr-4">{tr("scentsx.ctrl.returns.th_desc", "Description")}</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_unit_price", "Unit Price")}</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_billed", "Billed")}</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_returned", "Returned")}</th>
-                    <th className="pb-1 text-center text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_qty_return", "Qty Return")}</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_new_qty", "New Qty")}</th>
-                    <th className="pb-1 text-right text-section-header font-semibold text-[#4B5563] uppercase pr-3">{tr("scentsx.ctrl.returns.th_tot_return", "Tot. Return")}</th>
-                    <th className="pb-1 text-center text-section-header font-semibold text-[#4B5563] uppercase">{tr("scentsx.ctrl.returns.th_reposition", "Reposition")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {returnableLines.map((l) => {
-                    const qr = lines[l.so_line_id]?.qty_return ?? 0;
-                    const restock = lines[l.so_line_id]?.restock ?? true;
-                    const newQty = l.billed - l.returned - qr;
-                    const totReturn = qr * l.unit_price_cents;
-                    return (
-                      <tr key={l.so_line_id} className="border-b border-[#F3F4F6]" data-testid={`ctrl-returns-line-${l.line_no}`}>
-                        <td className="py-1 pr-4 text-left">{l.description}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{money(l.unit_price_cents)}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{l.billed}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums text-[#5B6B82]">{l.returned}</td>
-                        <td className="py-1 pr-3 text-center">
-                          {l.can_return > 0 ? (
-                            <input
-                              type="number" min="0" max={l.can_return} step="1"
-                              aria-label={tr("scentsx.ctrl.returns.qty_return_aria", "Qty to return")}
-                              className="w-14 rounded-sm border border-[#C6D1DC] px-1 py-0.5 text-right tabular-nums text-xs focus:border-[#1B2333] focus:outline-none"
-                              value={qr === 0 ? "" : qr}
-                              onChange={(e) => { const v = Math.min(l.can_return, Math.max(0, Number(e.target.value) || 0)); setQty(l.so_line_id, v); }}
-                              data-testid={`ctrl-returns-qty-${l.line_no}`}
-                            />
-                          ) : <span className="text-[#9CA3AF]">0</span>}
-                        </td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{newQty >= 0 ? newQty : DASH}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums font-semibold">{qr > 0 ? money(totReturn) : DASH}</td>
-                        <td className="py-1 text-center">
-                          {l.item_id ? (
-                            <input type="checkbox" checked={restock} onChange={(e) => setRestock(l.so_line_id, e.target.checked)} data-testid={`ctrl-returns-restock-${l.line_no}`} className="rounded" />
-                          ) : <span className="text-[#9CA3AF]">—</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+        {returnableLines.length > 0 ? (() => {
+          type RL = NonNullable<typeof returnableLines>[number];
+          const cols: ParityColumn<RL>[] = [
+            { key: "description", label: tr("scentsx.ctrl.returns.th_desc", "Description"), sortable: false, allowWrap: true, render: (r) => r.description },
+            { key: "unit_price_cents", label: tr("scentsx.ctrl.returns.th_unit_price", "Unit Price"), sortable: false, cellClass: "text-right tabular-nums", render: (r) => money(r.unit_price_cents) },
+            { key: "billed", label: tr("scentsx.ctrl.returns.th_billed", "Billed"), sortable: false, cellClass: "text-right tabular-nums", render: (r) => r.billed },
+            { key: "returned", label: tr("scentsx.ctrl.returns.th_returned", "Returned"), sortable: false, cellClass: "text-right tabular-nums text-[#5B6B82]", render: (r) => r.returned },
+            { key: "qty_return", label: tr("scentsx.ctrl.returns.th_qty_return", "Qty Return"), sortable: false, cellClass: "text-center", overflowVisible: true, render: (r) => {
+              const qr = lines[r.so_line_id]?.qty_return ?? 0;
+              return r.can_return > 0 ? (
+                <input type="number" min="0" max={r.can_return} step="1"
+                  aria-label={tr("scentsx.ctrl.returns.qty_return_aria", "Qty to return")}
+                  className="w-14 rounded-sm border border-[#C6D1DC] px-1 py-0.5 text-right tabular-nums text-xs focus:border-[#1B2333] focus:outline-none"
+                  value={qr === 0 ? "" : qr}
+                  onChange={(e) => { const v = Math.min(r.can_return, Math.max(0, Number(e.target.value) || 0)); setQty(r.so_line_id, v); }}
+                  data-testid={`ctrl-returns-qty-${r.line_no}`}
+                />
+              ) : <span className="text-[#9CA3AF]">0</span>;
+            }},
+            { key: "new_qty", label: tr("scentsx.ctrl.returns.th_new_qty", "New Qty"), sortable: false, cellClass: "text-right tabular-nums", render: (r) => {
+              const qr = lines[r.so_line_id]?.qty_return ?? 0;
+              const newQty = r.billed - r.returned - qr;
+              return newQty >= 0 ? newQty : DASH;
+            }},
+            { key: "tot_return", label: tr("scentsx.ctrl.returns.th_tot_return", "Tot. Return"), sortable: false, cellClass: "text-right tabular-nums font-semibold", render: (r) => {
+              const qr = lines[r.so_line_id]?.qty_return ?? 0;
+              return qr > 0 ? money(qr * r.unit_price_cents) : DASH;
+            }},
+            { key: "reposition", label: tr("scentsx.ctrl.returns.th_reposition", "Reposition"), sortable: false, cellClass: "text-center", render: (r) => r.item_id ? (
+              <input type="checkbox" checked={lines[r.so_line_id]?.restock ?? true}
+                onChange={(e) => setRestock(r.so_line_id, e.target.checked)}
+                data-testid={`ctrl-returns-restock-${r.line_no}`} className="rounded" />
+            ) : <span className="text-[#9CA3AF]">—</span> },
+          ];
+          return (
+            <div className="border-t border-[#E5E7EB] pt-3" data-testid="ctrl-returns-lines">
+              <ParityTable<RL> selectable
+                rows={returnableLines}
+                rowKey={(r) => r.so_line_id}
+                columns={cols}
+                storageKey="ctrl-returns-lines-v1"
+                emptyText={tr("scentsx.ctrl.returns.no_lines", "No returnable lines.")}
+                data-testid="ctrl-returns-line-table"
+              />
             </div>
-          </div>
-        ) : null}
+          );
+        })() : null}
 
-        {/* Totals box (CONTROL: Sub-Total, Tax Return, Total) */}
+        {/* Totals (CONTROL: Sub-Total, Tax Return, Total) */}
         {anyReturn ? (
-          <div className="border border-[#E5E7EB] rounded-[3px] bg-[#F7F8FA] p-3 text-xs" data-testid="ctrl-returns-totals">
-            <div className="grid grid-cols-2 gap-1 text-right">
+          <div className="border-t border-[#E5E7EB] pt-3 text-xs" data-testid="ctrl-returns-totals">
+            <div className="grid grid-cols-2 gap-1 text-right max-w-[220px] ml-auto">
               <span className="text-left text-[#5B6B82]">{tr("scentsx.ctrl.returns.merch", "Merchandise")}</span><span className="font-mono font-semibold">{money(totalMerch)}</span>
               <span className="text-left text-[#5B6B82]">{tr("scentsx.ctrl.returns.subtotal", "Sub-Total")}</span><span className="font-mono">{money(totalMerch)}</span>
             </div>
