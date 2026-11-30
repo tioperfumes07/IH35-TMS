@@ -133,7 +133,7 @@ function VendorAccount({ vendorId, asOf, onChanged }: { vendorId: string; asOf: 
         emptyText="Nothing owed to this vendor."
         onSelectionChange={setSelectedBillKeys}
         columns={[
-          { className: "text-left", key: "display_id", label: "Bill", render: (r) => <Link className="underline" to={`/accounting/bills/${encodeURIComponent(r.id)}`}>{r.display_id ?? r.id.slice(0, 8)}</Link>, exportValue: (r) => r.display_id ?? "" },
+          { className: "text-left", key: "display_id", label: "Bill", render: (r) => <DocLink tab="bills" id={r.id}>{r.display_id ?? "Bill"}</DocLink>, exportValue: (r) => r.display_id ?? "" },
           { className: "text-left", key: "bill_number", sortable: true, label: "Vendor invoice", render: (r) => r.bill_number ?? DASH, exportValue: (r) => r.bill_number ?? "" },
           { className: "text-left", key: "po_number", label: "PO", render: (r) => (r.purchase_order_id ? <DocLink tab="purchases" id={r.purchase_order_id}>{r.po_number ?? "PO"}</DocLink> : DASH), exportValue: (r) => r.po_number ?? "" },
           { key: "bill_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.bill_date), exportValue: (r) => r.bill_date },
@@ -171,7 +171,7 @@ function VendorAccount({ vendorId, asOf, onChanged }: { vendorId: string; asOf: 
         emptyText="No payments to this vendor."
         columns={[
           { key: "date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.date), exportValue: (r) => r.date },
-          { className: "text-left", key: "bill", label: "Bill", render: (r) => <Link className="underline" to={`/accounting/bills/${encodeURIComponent(r.bill_id)}`}>{r.bill ?? DASH}</Link>, exportValue: (r) => r.bill ?? "" },
+          { className: "text-left", key: "bill", label: "Bill", render: (r) => (r.bill ? <DocLink tab="bills" id={r.bill_id}>{r.bill}</DocLink> : DASH), exportValue: (r) => r.bill ?? "" },
           { className: "text-left", key: "method", sortable: true, label: "Method", render: (r) => r.method, exportValue: (r) => r.method },
           { className: "text-left", key: "check_number", sortable: true, label: "Check / ref.", render: (r) => r.check_number ?? r.reference_number ?? DASH, exportValue: (r) => r.check_number ?? r.reference_number ?? "" },
           { className: "text-left", key: "paid_from", sortable: true, label: "Paid from", render: (r) => r.paid_from ?? DASH, exportValue: (r) => r.paid_from ?? "" },
@@ -182,7 +182,7 @@ function VendorAccount({ vendorId, asOf, onChanged }: { vendorId: string; asOf: 
       <ParityTable<ScentsxApBill> selectable
         cardTitle title={tr("perfume.ap.bills", "Every bill")} rows={a.bills} rowKey={(r) => r.id} storageKey="perfume-ap-bills-v1" exportFilename={`TIO bills ${a.vendor.name}`} exportExcel emptyText="No bills."
         columns={[
-          { className: "text-left", key: "display_id", label: "Bill", render: (r) => <Link className="underline" to={`/accounting/bills/${encodeURIComponent(r.id)}`}>{r.display_id ?? r.id.slice(0, 8)}</Link>, exportValue: (r) => r.display_id ?? "" },
+          { className: "text-left", key: "display_id", label: "Bill", render: (r) => <DocLink tab="bills" id={r.id}>{r.display_id ?? "Bill"}</DocLink>, exportValue: (r) => r.display_id ?? "" },
           { className: "text-left", key: "bill_number", sortable: true, label: "Vendor invoice", render: (r) => r.bill_number ?? DASH, exportValue: (r) => r.bill_number ?? "" },
           { className: "text-left", key: "po_number", label: "PO", render: (r) => (r.purchase_order_id ? <DocLink tab="purchases" id={r.purchase_order_id}>{r.po_number ?? "PO"}</DocLink> : DASH), exportValue: (r) => r.po_number ?? "" },
           { key: "bill_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.bill_date), exportValue: (r) => r.bill_date },

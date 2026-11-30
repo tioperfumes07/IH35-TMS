@@ -286,7 +286,8 @@ export type EntityKind =
   | "relay_topup"
   | "company_settlement"
   /** Perfume desk supplier / store (perfume.vendors) — its own table, never mdata.vendors. */
-  | "perfume_vendor";
+  | "perfume_vendor"
+  | "perfume_account";
 
 export interface EntityLinkProps {
   kind: EntityKind;
@@ -415,6 +416,9 @@ export function resolveEntityRoute(kind: EntityKind, id: string): string | null 
       return `/driver-finance/cash-advance-requests?request_id=${id}`;
     case "finance_loan":
       return `/finance/amortization?loan_id=${id}`;
+    case "perfume_account":
+      // ScentsX GL account → its register inside the perfume workspace (PerfumeStatementsPanel opens the Register drawer from account_id).
+      return `/perfume?tab=gl&account_id=${encodeURIComponent(id)}`;
     case "perfume_vendor":
       // Perfume vendors live in perfume.vendors (NOT mdata.vendors, so never /vendors/:id). The Lists tab opens
       // that vendor's card for edit when vendor_id is on the URL (PerfumeListsPanel VendorsCard).

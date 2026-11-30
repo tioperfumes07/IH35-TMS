@@ -36,7 +36,8 @@ function scentsxSourceRoute(type: string | null, id: string | null, jeId: string
   const t = (type ?? "").toLowerCase();
   if (t === "invoice" && id) return `/accounting/invoices/${id}`;
   if (t === "customer_payment" && id) return `/accounting/payments/${id}`;
-  if (t === "bill" && id) return `/accounting/bills/${id}`;
+  // Owner 2026-11-29 22:52 CT: a ScentsX bill opens in the perfume Bills page (lines, PO, payments, transaction journal).
+  if (t === "bill" && id) return `/perfume?tab=bills&open=${encodeURIComponent(id)}`;
   if (t === "bill_payment" && id) return `/accounting/bill-payments/${id}`;
   if (t === "credit_memo" && id) return `/accounting/credit-memos?credit_memo_id=${id}`;
   if (t === "bank_deposit" && id) return `/banking/deposits/${id}`;

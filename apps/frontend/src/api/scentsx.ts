@@ -423,3 +423,37 @@ export const getStoreSaleTax = (locationCode: string, companyId?: string | null,
 /** L.64.1 — type aliases so StoreSalePanel can reference the LEAD-defined shapes. */
 export type StoreSalePriceResult = { price: { cents: number; level: string; tax_exempt: boolean } | null };
 export type StoreSaleTaxResult = StoreSaleTax;
+
+/* ---------------------------------------------------------------- Bills (owner 2026-11-29 22:52 CT) — scentsx/bills.service.ts */
+export type ScentsxBillStatusFilter = "all" | "open" | "overdue" | "paid" | "voided";
+export type ScentsxBillRow = {
+  id: string; display_id: string | null; bill_number: string | null; vendor_id: string | null; vendor: string | null; perfume_vendor_id: string | null;
+  bill_date: string; due_date: string; days_past_due: number; amount_cents: number; paid_cents: number; open_cents: number;
+  status: "open" | "partial" | "paid" | "voided"; overdue: boolean; purchase_order_id: string | null; po_number: string | null; memo: string | null;
+};
+export type ScentsxBillList = { rows: ScentsxBillRow[]; truncated: boolean;
+  counts: { all: number; open: number; overdue: number; paid: number; voided: number };
+  totals: { amount_cents: number; open_cents: number; overdue_cents: number } };
+export type ScentsxBillDetail = {
+  bill: ScentsxBillRow & { voided_reason: string | null };
+  lines: Array<{ id: string; line_sequence: number; description: string | null; account_id: string | null; account_number: string | null; account_name: string | null;
+    amount_cents: number; quantity: number | null; rate_cents: number | null; item_id: string | null }>;
+  payments: Array<{ id: string; date: string; method: string | null; check_number: string | null; reference_number: string | null; amount_cents: number;
+    bank_account_id: string | null; paid_from: string | null; voided: boolean; void_reason: string | null }>;
+  credits: Array<{ id: string; vendor_credit_id: string; display_id: string | null; applied_cents: number; applied_at: string }>;
+  journal: Array<{ id: string; entry_date: string; memo: string | null; status: string; kind: "bill" | "payment";
+    lines: Array<{ journal_entry_id: string; line_sequence: number; account_id: string | null; account_number: string | null; account_name: string | null; debit_cents: number; credit_cents: number; description: string | null }> }>;
+};
+export const listScentsxBills = (f: { status?: ScentsxBillStatusFilter; vendor_id?: string; from?: string; to?: string; search?: string }) => {
+  const q = new URLSearchParams();
+  if (f.status) q.set("status", f.status);
+  if (f.vendor_id) q.set("vendor_id", f.vendor_id);
+  if (f.from) q.set("from", f.from);
+  if (f.to) q.set("to", f.to);
+  if (f.search?.trim()) q.set("search", f.search.trim());
+  return apiRequest<ScentsxBillList>(`/api/v1/scentsx/bills?${q.toString()}`);
+};
+export const getScentsxBill = (id: string) => apiRequest<ScentsxBillDetail>(`/api/v1/scentsx/bills/${encodeURIComponent(id)}`);
+export const listScentsxBillVendors = () => apiRequest<{ vendors: Array<{ id: string; name: string; perfume_vendor_id: string | null }> }>("/api/v1/scentsx/bill-vendors");
+export const listScentsxBillAccounts = () =>
+  apiRequest<{ accounts: Array<{ id: string; account_number: string | null; account_name: string; account_type: string | null }> }>("/api/v1/scentsx/bill-accounts");

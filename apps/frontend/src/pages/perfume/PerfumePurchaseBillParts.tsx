@@ -8,7 +8,6 @@
 import { accountsThatHaveNumbers } from "../../lib/show-account-numbers";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -18,7 +17,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { billScentsxPurchaseOrder, creditScentsxVendorReturn, getScentsxPoBillable, listScentsxAccounts, type ScentsxBillablePoLine, type ScentsxPoBill } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { MoneyInput } from "../../components/forms/MoneyInput";
-import { ctl, DASH, money, usDate } from "./perfumeDocParts";
+import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -160,7 +159,7 @@ export function PurchaseBillForm({ poId, poNumber, onDone }: { poId: string; poN
       <ParityTable<ScentsxPoBill> selectable
         rows={q.data.bills} rowKey={(b) => b.id} storageKey="perfume-po-bill-list-v1" exportFilename={`${poNumber} bills`} exportExcel emptyText="No vendor bills on this PO yet."
         columns={[
-          { className: "text-left", key: "display_id", label: "Bill", render: (b) => <Link className="underline" to={`/accounting/bills/${encodeURIComponent(b.id)}`}>{b.display_id ?? b.id.slice(0, 8)}</Link>, exportValue: (b) => b.display_id ?? "" },
+          { className: "text-left", key: "display_id", label: "Bill", render: (b) => <DocLink tab="bills" id={b.id}>{b.display_id ?? "Bill"}</DocLink>, exportValue: (b) => b.display_id ?? "" },
           { className: "text-left", key: "bill_number", sortable: true, label: "Vendor invoice", render: (b) => b.bill_number ?? DASH, exportValue: (b) => b.bill_number ?? "" },
           { key: "bill_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (b) => usDate(b.bill_date), exportValue: (b) => b.bill_date },
           { key: "due_date", sortable: true, label: "Due", cellClass: "text-right tabular-nums", render: (b) => (b.due_date ? usDate(b.due_date) : DASH), exportValue: (b) => b.due_date ?? "" },
