@@ -1,8 +1,11 @@
 /**
- * CONTROL-format Purchase Order Entry — L.66.6 (CC-2 2026-11-29).
+ * CONTROL-format Purchase Order Entry — L.66.6 (CC-2 2026-11-29), L.67.1 fixes (CC-2 2026-11-30).
  * Header · vendor selector · keyboard-first item grid · money column · Save.
- * Creates a PO with lines (createPurchaseOrder + addPurchaseLine).
- * Receiving stays in Inventory; billing stays in Payables (owner 17:14).
+ * L.67.1a: cost prefilled from inventory last cost → vendor list price (labeled).
+ * L.67.1b: single atomic POST creates header + all lines in one transaction.
+ * L.67.1c: mounted in Purchasing module via perfumeModules.ts (kept in Reports hub too).
+ * L.67.1d: PO number is a DocLink that opens that PO in Purchasing › Purchase orders.
+ * L.67.1e: shows "needs approval" banner when total ≥ backend approval threshold.
  */
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -12,15 +15,15 @@ import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { formatUsdCents } from "../../lib/money";
 import { ListErrorState } from "../../components/ListErrorState";
-import { createPerfumePurchaseOrder, addPerfumePurchaseLine } from "../../api/scentsx";
+import { createPerfumePurchaseOrder, getPerfumePOLineCost } from "../../api/scentsx";
 import { listPerfumeVendors, listPerfumeLocations, searchPerfumeItems, type PerfumeItemHit } from "../../api/perfume";
 import { SelectCombobox } from "../../components/Combobox";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { ParityTable, type ParityColumn } from "../../components/parity/ParityTable";
-import { ctl, money, DASH } from "./perfumeDocParts";
+import { ctl, money, DASH, DocLink } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
 
-interface DraftLine { key: number; item: PerfumeItemHit; qty: number; unit_cost_cents: number }
+interface DraftLine { key: number; item: PerfumeItemHit; qty: number; unit_cost_cents: number; cost_source: string | null }
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const timeCT = () => new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit" });
@@ -94,34 +97,40 @@ export function ScentsxControlPurchaseEntry() {
   const [locationCode, setLocationCode] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ po_id: string; po_number: string; lines: number; total_cost_cents: number } | null>(null);
+  const [done, setDone] = useState<{ po_id: string; po_number: string; lines: number; total_cost_cents: number; needs_approval: boolean } | null>(null);
 
   const totalUnits = lines.reduce((s, l) => s + l.qty, 0);
   const totalCostCents = lines.reduce((s, l) => s + l.qty * l.unit_cost_cents, 0);
 
-  const handleAddLine = useCallback((item: PerfumeItemHit) => {
+  const handleAddLine = useCallback(async (item: PerfumeItemHit) => {
+    const k = nextKey();
     setLines((prev) => {
       const existing = prev.find((l) => l.item.id === item.id);
       if (existing) return prev.map((l) => l.item.id === item.id ? { ...l, qty: l.qty + 1 } : l);
-      return [...prev, { key: nextKey(), item, qty: 1, unit_cost_cents: 0 }];
+      return [...prev, { key: k, item, qty: 1, unit_cost_cents: 0, cost_source: null }];
     });
-  }, []);
+    if (!vendorId) return;
+    try {
+      const hint = await getPerfumePOLineCost(item.id, vendorId);
+      setLines((prev) => prev.map((l) => l.key === k
+        ? { ...l, unit_cost_cents: hint.unit_cost_cents ?? 0, cost_source: hint.source }
+        : l));
+    } catch {}
+  }, [vendorId]);
 
   const save = async () => {
     if (!vendorId) { pushToast(tr("scentsx.po.err_vendor", "Select a vendor"), "error"); return; }
     if (!lines.length) { pushToast(tr("scentsx.po.err_lines", "Add at least one line"), "error"); return; }
     setBusy(true);
     try {
-      const po = await createPerfumePurchaseOrder({
+      const r = await createPerfumePurchaseOrder({
         vendor_id: vendorId,
         location_code: locationCode || null,
         order_date: orderDate,
         expected_by: expectedBy || null,
+        lines: lines.map((l) => ({ item_id: l.item.id, qty: l.qty, unit_cost_cents: l.unit_cost_cents })),
       });
-      for (const l of lines) {
-        await addPerfumePurchaseLine(po.id, { item_id: l.item.id, qty: l.qty, unit_cost_cents: l.unit_cost_cents });
-      }
-      setDone({ po_id: po.id, po_number: po.number, lines: lines.length, total_cost_cents: totalCostCents });
+      setDone({ po_id: r.id, po_number: r.number, lines: lines.length, total_cost_cents: totalCostCents, needs_approval: r.needs_approval });
       setLines([]);
     } catch (e) {
       pushToast(userFacingApiError(e, "PO not saved"), "error");
@@ -136,10 +145,17 @@ export function ScentsxControlPurchaseEntry() {
         <HeaderBar />
         <div className="space-y-3 p-4">
           <div className="text-xs font-semibold text-[#16A34A]" data-testid="po-entry-success">{tr("scentsx.po.saved", "Purchase order saved")}</div>
+          {done.needs_approval ? (
+            <div className="rounded border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E]" data-testid="po-entry-needs-approval">
+              {tr("scentsx.po.needs_approval", "This PO exceeds the approval limit — it needs owner approval before it can be received.")}
+            </div>
+          ) : null}
           <div className="border-t border-[#E5E7EB] pt-3 text-xs" data-testid="po-entry-summary">
             <div className="grid max-w-[220px] grid-cols-2 gap-1">
               <span className="text-[#5B6B82]">{tr("scentsx.po.po_number", "PO Number")}</span>
-              <span className="font-mono font-semibold" data-testid="po-entry-po-number">{done.po_number}</span>
+              <span className="font-mono font-semibold" data-testid="po-entry-po-number">
+                <DocLink tab="purchases" id={done.po_id} testId="po-entry-po-link">{done.po_number}</DocLink>
+              </span>
               <span className="text-[#5B6B82]">{tr("scentsx.po.lines", "Lines")}</span>
               <span className="font-mono">{done.lines}</span>
               <span className="text-[#5B6B82]">{tr("scentsx.po.total_cost", "Total cost")}</span>
@@ -167,8 +183,14 @@ export function ScentsxControlPurchaseEntry() {
         data-testid={`po-entry-qty-${r.i}`} />
     ) },
     { key: "cost", label: tr("scentsx.po.th_cost", "Unit Cost"), sortable: false, cellClass: "text-right", overflowVisible: true, render: (r) => (
-      <span onClick={(e) => e.stopPropagation()}>
-        <MoneyInput className="w-24 text-right" ariaLabel={`Unit cost line ${r.i + 1}`} valueCents={r.unit_cost_cents} onChangeCents={(v) => setLines((prev) => prev.map((x) => x.key === r.key ? { ...x, unit_cost_cents: v ?? 0 } : x))} />
+      <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <MoneyInput className="w-24 text-right" ariaLabel={`Unit cost line ${r.i + 1}`} valueCents={r.unit_cost_cents}
+          onChangeCents={(v) => setLines((prev) => prev.map((x) => x.key === r.key ? { ...x, unit_cost_cents: v ?? 0, cost_source: "manual" } : x))} />
+        {r.cost_source === null ? (
+          <span className="whitespace-nowrap text-xs text-[#B45309]" data-testid={`po-entry-cost-hint-${r.i}`}>{tr("scentsx.po.no_cost_on_file", "no cost on file — type it")}</span>
+        ) : r.cost_source !== "manual" ? (
+          <span className="whitespace-nowrap text-xs text-[#6B7280]" data-testid={`po-entry-cost-hint-${r.i}`}>{r.cost_source}</span>
+        ) : null}
       </span>
     ) },
     { key: "ext", label: tr("scentsx.po.th_ext", "Extension"), sortable: false, cellClass: "text-right font-semibold", render: (r) => r.unit_cost_cents > 0 ? formatUsdCents(r.qty * r.unit_cost_cents) : DASH },
@@ -187,7 +209,7 @@ export function ScentsxControlPurchaseEntry() {
           <div className="space-y-1">
             <label className="block text-xs font-medium text-[#1F2A44]">{tr("scentsx.po.vendor_label", "Vendor")}</label>
             <SelectCombobox className={`${ctl} w-[220px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} data-testid="po-entry-vendor">
-              <option value="">{tr("scentsx.po.vendor_placeholder", "— select vendor —")}</option>
+              <option value="">{tr("sctsx.po.vendor_placeholder", "— select vendor —")}</option>
               {(vendors.data?.vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </SelectCombobox>
           </div>
@@ -211,7 +233,7 @@ export function ScentsxControlPurchaseEntry() {
         {/* Item search */}
         <div className="border-t border-[#E5E7EB] pt-3">
           <div className="mb-1 text-xs font-medium text-[#1F2A44]">{tr("scentsx.po.add_item", "Add item")}</div>
-          <ItemSearch onAdd={handleAddLine} />
+          <ItemSearch onAdd={(item) => void handleAddLine(item)} />
         </div>
 
         {/* Line grid */}
@@ -221,7 +243,7 @@ export function ScentsxControlPurchaseEntry() {
             rowKey={(r) => String(r.key)}
             storageKey="scentsx-po-entry-lines-v1"
             columns={cols}
-            emptyText={tr("scentsx.po.no_lines", "No lines yet.")}
+            emptyText={tr("sctsx.po.no_lines", "No lines yet.")}
             tableTestId="po-entry-lines"
           />
         ) : null}

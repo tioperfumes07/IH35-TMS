@@ -9,8 +9,8 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addPurchaseLine, archivePurchaseOrder, createPurchaseOrder, getPurchaseOrder, listPurchaseOrders, listReceiving, receivingXlsx, PO_STATUSES, PoInvalid, poLinePatchSchema, poLineSchema,
-  PoNotFound, poSchema, purchaseOrderPdf, purchaseOrdersFromOrder, purchaseOrdersListXlsx, purchaseOrdersOfItem, purchaseOrdersOfOrder, purchaseOrdersOfVendor,
+  addPurchaseLine, archivePurchaseOrder, createPurchaseOrder, createPurchaseOrderWithLines, getPurchaseOrder, listPurchaseOrders, listReceiving, receivingXlsx, PO_STATUSES, PoInvalid, poLineCostHint, poLinePatchSchema, poLineSchema,
+  PoNotFound, poSchema, poWithLinesSchema, purchaseOrderPdf, purchaseOrdersFromOrder, purchaseOrdersListXlsx, purchaseOrdersOfItem, purchaseOrdersOfOrder, purchaseOrdersOfVendor,
   purchaseOrderXlsx, receivePurchase, receiveSchema, removePurchaseLine, setPurchaseOrderStatus, updatePurchaseLine, updatePurchaseOrder,
   approvePurchase, poApprovalOverCents, setPoApprovalOverCents,
 } from "./purchases.service.js";
@@ -76,9 +76,15 @@ export async function registerPerfumePurchaseRoutes(app: FastifyInstance) {
   });
   app.post("/api/v1/perfume/purchase-orders", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    const p = poSchema.safeParse(req.body ?? {});
+    const p = poWithLinesSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", details: p.error.flatten() });
-    try { return await withCurrentUser(uid, (c) => createPurchaseOrder(c, uid, p.data)); } catch (e) { return fail(reply, e); }
+    try { return await withCurrentUser(uid, (c) => createPurchaseOrderWithLines(c, uid, p.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/perfume/purchase-orders/line-cost", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = z.object({ item_id: z.string().uuid(), vendor_id: z.string().uuid() }).safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    return withCurrentUser(uid, (c) => poLineCostHint(c, q.data.item_id, q.data.vendor_id));
   });
   app.get("/api/v1/perfume/purchase-orders/:id", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

@@ -39,6 +39,9 @@ export const poLineSchema = z.object({
   qty: z.number().int().min(1).max(1_000_000), unit_cost_cents: cents.optional(),
 });
 export const poLinePatchSchema = z.object({ qty: z.number().int().min(1).max(1_000_000).optional(), unit_cost_cents: cents.optional(), qty_received: z.number().int().min(0).max(1_000_000).optional() });
+export const poWithLinesSchema = poSchema.extend({
+  lines: z.array(poLineSchema).min(1).optional(),
+});
 
 export class PoNotFound extends Error { constructor() { super("purchase_order_not_found"); } }
 export class PoInvalid extends Error {}
@@ -195,6 +198,29 @@ export async function createPurchaseOrder(c: pg.PoolClient, uid: string, x: z.in
   return r.rows[0]!;
 }
 
+/** Returns the best available cost for a line before the PO is saved. Priority: inventory last cost → vendor list price. */
+export async function poLineCostHint(c: pg.PoolClient, itemId: string, vendorId: string): Promise<{ unit_cost_cents: number | null; source: string | null }> {
+  const ic = (await c.query<{ v: string | null }>(`SELECT last_cost_cents::bigint AS v FROM perfume.item_costs WHERE item_id = $1 ORDER BY updated_at DESC LIMIT 1`, [itemId])).rows[0]?.v ?? null;
+  if (ic != null && Number(ic) > 0) return { unit_cost_cents: Number(ic), source: "last cost" };
+  const vl = await vendorLineOf(c, vendorId, itemId);
+  if (vl?.cents != null) return { unit_cost_cents: vl.cents, source: "vendor list" };
+  return { unit_cost_cents: null, source: null };
+}
+
+/** Atomic create: header + lines in one already-open transaction (withCurrentUser owns BEGIN/COMMIT). */
+export async function createPurchaseOrderWithLines(c: pg.PoolClient, uid: string, x: z.infer<typeof poWithLinesSchema>) {
+  const po = await createPurchaseOrder(c, uid, x);
+  if (x.lines?.length) {
+    for (const l of x.lines) {
+      await addPurchaseLine(c, uid, po.id, l);
+    }
+  }
+  const over = await poApprovalOverCents(c);
+  const total_cents = x.lines?.reduce((s, l) => s + l.qty * (l.unit_cost_cents ?? 0), 0) ?? 0;
+  const needs_approval = over != null && total_cents >= over;
+  return { ...po, needs_approval };
+}
+
 /** What each sales-order line still needs bought: ordered minus already on a live PO (never bought twice). */
 async function stillToBuy(c: pg.PoolClient, orderId: string) {
   return (await c.query<{ id: string; line_no: number; item_id: string | null; description: string; upc: string | null; need: number; cost_vendor_id: string | null; cost_cents: string | null }>(
@@ -302,7 +328,10 @@ export async function addPurchaseLine(c: pg.PoolClient, uid: string, poId: strin
     const vl = await vendorLineOf(c, po.vendor_id, x.item_id);
     rowId = vl?.row_id ?? null;
     description = description ?? vl?.description ?? it.display_name; upc = upc ?? vl?.upc ?? it.upc; sku = sku ?? vl?.sku ?? null;
-    unit = unit ?? vl?.cents ?? undefined;
+    if (unit === undefined) {
+      const ic = (await c.query<{ v: string | null }>(`SELECT last_cost_cents::bigint AS v FROM perfume.item_costs WHERE item_id = $1 ORDER BY updated_at DESC LIMIT 1`, [x.item_id])).rows[0]?.v ?? null;
+      unit = (ic != null && Number(ic) > 0) ? Number(ic) : vl?.cents ?? undefined;
+    }
   }
   if (!description) throw new PoInvalid("A line needs an item or a description.");
   if (unit === undefined) throw new PoInvalid("This vendor has no current price for it — type the cost.");

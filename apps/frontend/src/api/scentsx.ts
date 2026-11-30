@@ -381,13 +381,17 @@ export const receiveScentsxVendorInvoice = (b: {
 }) => apiRequest<{ purchase_order_id: string; purchase_number: string; units: number; lines: number; bill: { bill_id: string; display_id: string | null; amount_cents: number } }>(
   "/api/v1/scentsx/receive-vendor-invoice", { method: "POST", body: b });
 
-/** L.66.6 — create a purchase order (header only; add lines separately). */
-export const createPerfumePurchaseOrder = (b: { vendor_id: string; location_code?: string | null; order_date: string; expected_by?: string | null; notes?: string | null }) =>
-  apiRequest<{ id: string; number: string }>("/api/v1/perfume/purchase-orders", { method: "POST", body: b });
+/** L.67.1 — create a purchase order with lines atomically. Backend resolves costs; returns needs_approval when total ≥ approval threshold. */
+export const createPerfumePurchaseOrder = (b: { vendor_id: string; location_code?: string | null; order_date: string; expected_by?: string | null; notes?: string | null; lines?: Array<{ item_id: string; qty: number; unit_cost_cents: number }> }) =>
+  apiRequest<{ id: string; number: string; needs_approval: boolean }>("/api/v1/perfume/purchase-orders", { method: "POST", body: b });
 
 /** L.66.6 — add one line to an existing PO. */
 export const addPerfumePurchaseLine = (poId: string, b: { item_id: string; qty: number; unit_cost_cents: number }) =>
   apiRequest<{ id: string }>(`/api/v1/perfume/purchase-orders/${encodeURIComponent(poId)}/lines`, { method: "POST", body: b });
+
+/** L.67.1 — prefill cost for a PO line before saving. Priority: inventory last cost → vendor list price. */
+export const getPerfumePOLineCost = (item_id: string, vendor_id: string) =>
+  apiRequest<{ unit_cost_cents: number | null; source: string | null }>(`/api/v1/perfume/purchase-orders/line-cost?item_id=${encodeURIComponent(item_id)}&vendor_id=${encodeURIComponent(vendor_id)}`);
 
 /** L.62.1 — POS store sale line. */
 export interface StoreSaleLine { item_id: string; qty: number; unit_price_cents: number; price_override_reason?: string }
