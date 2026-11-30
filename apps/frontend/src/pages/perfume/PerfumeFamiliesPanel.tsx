@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
-import { scrollToList } from "./perfumeKpiDrill";
+import { KpiDrillBar, scrollToList, useKpiDrill } from "./perfumeKpiDrill";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -281,6 +281,8 @@ export function PerfumeReorderPanel() {
   const [busy, setBusy] = useState(false);
   const rep = useQuery({ queryKey: ["perfume", "reorder", site], queryFn: () => getPerfumeReorder(site || undefined) });
   useEffect(() => { setPicked([]); }, [site]);
+  // L.61 drill: "No supplier carries it" counts a subset — it opens only those rows (the other tiles count the whole list).
+  const drill = useKpiDrill<"nosupplier">("perfume-reorder-table");
   if (rep.isError) return <ListErrorState title={tr("perfume.reorder.error", "Couldn't load the reorder report")} status={0} message={(rep.error as Error)?.message} onRetry={() => void rep.refetch()} />;
   const rows = rep.data?.rows ?? [];
   const sites = [...new Map(rows.map((r) => [r.location_code, r.location_name])).entries()];
@@ -302,13 +304,14 @@ export function PerfumeReorderPanel() {
     } catch (e) { fail(pushToast, "Purchase orders not made")(e); } finally { setBusy(false); }
   };
   const total = rows.filter((r) => picked.includes(key(r))).reduce((t, r) => t + (r.line_cost_cents ?? 0), 0);
+  const shown = drill.on === "nosupplier" ? rows.filter((r) => !r.vendor_id) : rows;
   return (
     <div className="space-y-3" data-testid="perfume-reorder-panel">
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
         <KpiCard label={tr("perfume.reorder.kpi_short", "Items to reorder")} number={rows.length.toLocaleString("en-US")} onClick={() => scrollToList("perfume-reorder-table")} />
         <KpiCard label={tr("perfume.reorder.kpi_units", "Units to buy")} number={rows.reduce((t, r) => t + r.to_buy, 0).toLocaleString("en-US")} onClick={() => scrollToList("perfume-reorder-table")} />
         <KpiCard label={tr("perfume.reorder.kpi_cost", "Cost at best price")} number={money(rows.reduce((t, r) => t + (r.line_cost_cents ?? 0), 0))} onClick={() => scrollToList("perfume-reorder-table")} />
-        <KpiCard label={tr("perfume.reorder.kpi_nosupplier", "No supplier carries it")} number={rows.filter((r) => !r.vendor_id).length.toLocaleString("en-US")} onClick={() => scrollToList("perfume-reorder-table")} />
+        <KpiCard label={tr("perfume.reorder.kpi_nosupplier", "No supplier carries it")} number={rows.filter((r) => !r.vendor_id).length.toLocaleString("en-US")} accent={drill.accent("nosupplier")} onClick={() => drill.open("nosupplier")} />
       </div>
       <section id="perfume-reorder-table" className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3">
         <div className="flex flex-wrap items-end gap-2 text-xs">
@@ -322,7 +325,8 @@ export function PerfumeReorderPanel() {
             {picked.length ? `${tr("perfume.reorder.make", "Make purchase orders")} (${picked.length} · ${money(total)})` : tr("perfume.reorder.make", "Make purchase orders")}</Button>
           <span className="text-[#64748B]">{tr("perfume.reorder.hint", "Set min / max / reorder qty per site on each item's profile. On order = open purchase orders to that site.")}</span>
         </div>
-        <ParityTable<PerfumeReorderRow> rows={rows} rowKey={key} loading={rep.isLoading} storageKey="perfume-reorder-v1" exportFilename="TIO reorder report" exportExcel
+        <KpiDrillBar label={drill.on ? tr("perfume.reorder.kpi_nosupplier", "No supplier carries it") : null} count={drill.on ? shown.length : undefined} onClear={drill.clear} />
+        <ParityTable<PerfumeReorderRow> rows={shown} rowKey={key} loading={rep.isLoading} storageKey="perfume-reorder-v1" exportFilename="TIO reorder report" exportExcel
           selectable selectedKeys={picked} onSelectionChange={setPicked} emptyText="Nothing at or below its minimum."
           columns={[
             { className: "text-left", key: "display_name", label: "Item", render: (r) => <DocLink tab="items" id={r.item_id}>{r.display_name}</DocLink>, exportValue: (r) => r.display_name },

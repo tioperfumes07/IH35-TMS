@@ -29,7 +29,9 @@ describe("BackButton", () => {
     expect(btn.getAttribute("aria-label")).toBeTruthy();
   });
 
-  it("navigates -1 when history.state.idx > 0 (in-app history)", () => {
+  // #30267 (verify-back-arrow-stays-in-module): the back arrow never leaves the module — even after in-app history it opens the
+  // module's first tab, never navigate(-1) (which can land in another module).
+  it("opens the module's first tab even with in-app history (never navigate -1)", () => {
     // Simulate React Router having navigated before (idx > 0)
     Object.defineProperty(window, "history", {
       value: { ...window.history, state: { idx: 2, key: "abc123" } },
@@ -37,7 +39,8 @@ describe("BackButton", () => {
     });
     wrap("buy");
     fireEvent.click(screen.getByTestId("perfume-back-btn"));
-    expect(mockNavigate).toHaveBeenCalledWith(-1);
+    expect(mockNavigate).toHaveBeenCalledWith("/perfume?tab=buy");
+    expect(mockNavigate).not.toHaveBeenCalledWith(-1);
     mockNavigate.mockClear();
   });
 
