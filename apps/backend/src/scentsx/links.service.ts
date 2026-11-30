@@ -247,7 +247,7 @@ export async function scentsxChart(c: Q) {
     roles: string[]; debit_cents: string; credit_cents: string; parent_account_id: string | null;
   }>(
     `SELECT a.id::text, a.account_number, a.account_name, a.account_type, a.account_subtype, a.parent_account_id::text AS parent_account_id,
-            coalesce(r.roles, '{}') AS roles,
+            coalesce(ar.roles, '{}') AS roles,
             coalesce(d.debit_cents, 0)::text AS debit_cents,
             coalesce(d.credit_cents, 0)::text AS credit_cents
        FROM catalogs.accounts a
@@ -256,7 +256,7 @@ export async function scentsxChart(c: Q) {
            FROM accounting.chart_of_accounts_roles r
           WHERE r.operating_company_id = $1::uuid AND r.is_active
           GROUP BY r.account_id
-       ) r ON r.account_id = a.id
+       ) ar ON ar.account_id = a.id
        LEFT JOIN (
          SELECT p.account_id,
                 sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'debit') AS debit_cents,
