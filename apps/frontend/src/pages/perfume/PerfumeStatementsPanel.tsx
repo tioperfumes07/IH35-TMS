@@ -23,7 +23,7 @@ import {
   exportBalanceSheetReport, exportCashFlowStatementReport, exportProfitLossReport, exportTrialBalanceReport, getBalanceSheetReport,
   getCashFlowStatementReport, getProfitLossReport, getTrialBalanceReport, type AccountingBasis,
 } from "../../api/reports";
-import { getScentsxAccountRegister, getScentsxCompany, getScentsxGeneralLedger, type ScentsxRegisterLine } from "../../api/scentsx";
+import { getScentsxAccountRegister, getScentsxCompany, getScentsxGeneralLedger, listScentsxAccounts, type ScentsxRegisterLine } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { DASH, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
@@ -48,7 +48,8 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
   const [params] = useSearchParams();
   const [acct, setAcct] = useState<{ id: string; label: string } | null>(() => {
     const id = params.get("account_id");
-    return id ? { id, label: params.get("account") ?? "Account" } : null;
+    // No name in the link (EntityLink passes only the id) → the register resolves it from ScentsX's chart of accounts.
+    return id ? { id, label: params.get("account") ?? "" } : null;
   });
   const [sectionFilter, setSectionFilter] = useState<string>("");
   const tableRef = useRef<HTMLDivElement>(null);
@@ -173,8 +174,11 @@ export function PerfumeStatementsPanel({ initialReport = "pl" }: { initialReport
 }
 
 /** One account's posted lines, each from its document (the books' register). */
-function Register({ id, label, onClose }: { id: string; label: string; onClose: () => void }) {
+function Register({ id, label: given, onClose }: { id: string; label: string; onClose: () => void }) {
   const r = useQuery({ queryKey: ["scentsx", "register", id], queryFn: () => getScentsxAccountRegister(id) });
+  const coa = useQuery({ queryKey: ["scentsx", "accounts"], queryFn: listScentsxAccounts, enabled: !given, staleTime: 300_000 });
+  const found = (coa.data?.accounts ?? []).find((a) => a.id === id);
+  const label = given || (found ? formatAccountDisplayLabel({ account_number: found.account_number, account_name: found.account_name }) : tr("scentsx.st.account", "Account"));
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="scentsx-st-register" aria-label={label}>
       <div className="flex items-center justify-between gap-2">
