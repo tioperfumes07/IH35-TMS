@@ -40,25 +40,15 @@ export async function importPhoneContacts(c: Q, uid: string, rows: z.infer<typeo
      ON CONFLICT (import_key) DO UPDATE SET company_text = EXCLUDED.company_text, country = EXCLUDED.country, section = EXCLUDED.section,
        why = EXCLUDED.why, books = EXCLUDED.books, imported_by = EXCLUDED.imported_by, imported_at = now()
      RETURNING (xmax = 0) AS inserted`, [JSON.stringify(data), uid]);
-  // A phone number already on a person in the app is that person: stamp it assigned so the pick list never offers it twice.
-  const linked = await linkKnownPhoneContacts(c);
+  // Owner 2026-11-29 17:53 CT ("un assign what you automatically assigned i told you, i need to confirm"): an import never assigns a
+  // phone contact to anyone — the 274 the old auto-link stamped were wrong (a person assigned to himself, not to his company). The
+  // owner assigns each one (Assign Tel Contact, or "Assign to company ID" in the Excel); the Recommended company only suggests.
+  const linked = 0;
   // The same person twice in his phones is one phone contact (owner 2026-11-28 19:48 CT) — every import folds them.
   const duplicates = await mergeDuplicatePhoneContacts(c, uid);
   return { rows: res.rowCount ?? 0, inserted: res.rows.filter((x) => x.inserted).length, updated: res.rows.filter((x) => !x.inserted).length, linked, duplicates_merged: duplicates.removed };
 }
 
-export async function linkKnownPhoneContacts(c: Q) {
-  const r = await c.query(
-    `UPDATE perfume.phone_contacts pc SET assigned_person_id = m.person_id, assigned_company_id = m.company_id, assigned_at = now()
-       FROM (SELECT DISTINCT ON (pc2.id) pc2.id, p.id AS person_id, p.company_id
-               FROM perfume.phone_contacts pc2
-               JOIN perfume.contact_people p ON p.phone_keys && pc2.phone_keys AND p.archived_at IS NULL
-               JOIN perfume.contact_companies co ON co.id = p.company_id AND co.archived_at IS NULL
-              WHERE pc2.assigned_person_id IS NULL AND cardinality(pc2.phone_keys) > 0
-              ORDER BY pc2.id, p.email_count DESC NULLS LAST, p.created_at) m
-      WHERE pc.id = m.id`);
-  return r.rowCount ?? 0;
-}
 
 export async function contactPicker(c: Q, q: z.infer<typeof pickerQuery>) {
   const limit = q.limit ?? 30;

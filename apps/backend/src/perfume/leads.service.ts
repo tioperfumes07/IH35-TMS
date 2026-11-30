@@ -16,6 +16,7 @@
  */
 import type pg from "pg";
 import ExcelJS from "exceljs";
+import { addReviewSheets, applyReview, personRecommendations, planReview, type ReviewPlan, type ReviewRow } from "./contacts-review.service.js";
 import { z } from "zod";
 import { withCurrentUser } from "../auth/db.js";
 import { emptyTally, findCompany, FREE_MAIL, importRecords, importRecordSchema, type ImportRecord } from "./contacts.import.js";
@@ -190,6 +191,13 @@ export const EXPORT_COLUMNS: Array<{ key: string; header: string; width: number;
   { key: "first_contact", header: "First contact", width: 12 },
   { key: "last_email", header: "Last email", width: 12 },
   { key: "notes", header: "Notes", width: 30, edit: true },
+  // Owner 2026-11-29 17:53 CT: organize by domain and the recommended company, then upload — a person moves only to the company ID
+  // the owner writes in "Move to company ID" (copy the Recommended company ID to accept it). Nothing moves on its own.
+  { key: "domain", header: "Domain", width: 20 },
+  { key: "rec_company", header: "Recommended company", width: 28 },
+  { key: "rec_company_id", header: "Recommended company ID", width: 14 },
+  { key: "rec_match", header: "Match %", width: 9 },
+  { key: "move_to_company_id", header: "Move to company ID", width: 16, edit: true },
 ];
 
 type ExportRow = Record<string, string | null>;
@@ -209,7 +217,8 @@ export async function exportRows(c: pg.PoolClient, q: ContactListQuery): Promise
             p.name AS person, p.title, p.email, array_to_string(p.phones, '; ') AS phones,
             co.country, co.state, co.city, co.region, co.address, coalesce(co.website, co.domain) AS website,
             to_char(coalesce(p.first_contact_on, co.first_contact_on), 'YYYY-MM-DD') AS first_contact,
-            to_char(coalesce(p.last_email_on, co.last_email_on), 'YYYY-MM-DD') AS last_email, co.notes
+            to_char(coalesce(p.last_email_on, co.last_email_on), 'YYYY-MM-DD') AS last_email, co.notes,
+            coalesce(nullif(split_part(lower(coalesce(p.email, '')), '@', 2), ''), co.domain) AS domain
        FROM perfume.contact_companies co
        LEFT JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
       WHERE ${where.join(" AND ")}
@@ -221,23 +230,37 @@ export async function exportRows(c: pg.PoolClient, q: ContactListQuery): Promise
 }
 
 export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
-  const rows = await exportRows(c, q);
+  const recs = await personRecommendations(c);
+  const rows = (await exportRows(c, q)).map((r): ExportRow => {
+    const rec = r.person_id ? recs.get(r.person_id) : undefined;
+    return { ...r, rec_company: rec?.rec_company ?? null, rec_company_id: rec?.rec_company_id ?? null, rec_match: rec ? String(rec.rec_match) : null, move_to_company_id: null };
+  });
   const cats = await listCatalogs(c);
   const wb = new ExcelJS.Workbook();
   wb.creator = "TIO Perfumes";
-  const ws = wb.addWorksheet("Leads", { views: [{ state: "frozen", xSplit: 4, ySplit: 1 }] });
-  ws.columns = EXPORT_COLUMNS.map((col) => ({ header: col.header, key: col.key, width: col.width }));
-  for (const r of rows) ws.addRow(r);
-  const head = ws.getRow(1);
-  head.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF14314F" } };
-  head.height = 20;
-  // Read-only columns are grey so the owner sees at a glance what an upload changes.
-  EXPORT_COLUMNS.forEach((col, i) => {
-    if (!col.edit) ws.getColumn(i + 1).font = { color: { argb: "FF6B7280" } };
+  // Owner 2026-11-29 17:53 CT: one tab for my email contacts, one for leaked emails (each row on ONE tab, so an edit is never read twice);
+  // contacts with no email (research, phone-made companies) on their own tab.
+  const leaked = rows.filter((r) => r.leaked_from || /Leaked email|Shared list/.test(r.source_kinds ?? ""));
+  const leakedIds = new Set(leaked);
+  const emails = rows.filter((r) => !leakedIds.has(r) && r.email);
+  const other = rows.filter((r) => !leakedIds.has(r) && !r.email);
+  const tabs = [["Email contacts", emails], ["Leaked emails", leaked], ["Other leads (no email)", other]] as const;
+  const leadSheets = tabs.map(([name, list]) => {
+    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", xSplit: 4, ySplit: 1 }] });
+    ws.columns = EXPORT_COLUMNS.map((col) => ({ header: col.header, key: col.key, width: col.width }));
+    for (const r of list) ws.addRow(r);
+    const head = ws.getRow(1);
+    head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF14314F" } };
+    head.height = 20;
+    // Read-only columns are grey so the owner sees at a glance what an upload changes.
+    EXPORT_COLUMNS.forEach((col, i) => {
+      if (!col.edit) ws.getColumn(i + 1).font = { color: { argb: "FF6B7280" } };
+    });
+    head.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: EXPORT_COLUMNS.length } };
+    return { ws, n: list.length };
   });
-  head.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: EXPORT_COLUMNS.length } };
+  const review = await addReviewSheets(c, wb);
 
   // The drop-down lists live on their own sheet; every list column of Leads points at its column there.
   const lists = wb.addWorksheet("Lists");
@@ -254,23 +277,27 @@ export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
     l.values.forEach((v, j) => { lists.getCell(j + 2, col).value = v; });
     lists.getColumn(col).width = 26;
   });
-  const last = Math.max(rows.length + 1, 2) + 2000; // room for rows the owner adds
-  EXPORT_COLUMNS.forEach((col, i) => {
-    if (!col.list) return;
-    const li = listCols.findIndex((l) => l.name === col.list);
-    if (li < 0) return;
-    const letter = lists.getColumn(li + 1).letter;
-    const n = Math.max(listCols[li]!.values.length, 1);
-    const colLetter = ws.getColumn(i + 1).letter;
-    // Lists are offered, not forced: a new type typed by hand is shown in the upload preview and added to the catalog on Apply.
-    (ws as unknown as { dataValidations: { add: (range: string, v: unknown) => void } }).dataValidations.add(`${colLetter}2:${colLetter}${last}`, {
-      type: "list", allowBlank: true, showErrorMessage: false, formulae: [`Lists!$${letter}$2:$${letter}$${n + 1}`],
+  for (const { ws, n: count } of leadSheets) {
+    const last = Math.max(count + 1, 2) + 2000; // room for rows the owner adds
+    EXPORT_COLUMNS.forEach((col, i) => {
+      if (!col.list) return;
+      const li = listCols.findIndex((l) => l.name === col.list);
+      if (li < 0) return;
+      const letter = lists.getColumn(li + 1).letter;
+      const n = Math.max(listCols[li]!.values.length, 1);
+      const colLetter = ws.getColumn(i + 1).letter;
+      // Lists are offered, not forced: a new type typed by hand is shown in the upload preview and added to the catalog on Apply.
+      (ws as unknown as { dataValidations: { add: (range: string, v: unknown) => void } }).dataValidations.add(`${colLetter}2:${colLetter}${last}`, {
+        type: "list", allowBlank: true, showErrorMessage: false, formulae: [`Lists!$${letter}$2:$${letter}$${n + 1}`],
+      });
     });
-  });
+  }
 
   const help = wb.addWorksheet("How to use");
   [
-    "1. Filter and sort the Leads sheet as you like. Change any white column; grey columns are for reading.",
+    "1. Tabs: Email contacts · Leaked emails · Other leads (no email) · Phone contacts · Removed from phone · Removed from emails. Filter and sort any tab by name, email, phone, domain or recommended company. Change any white column; grey columns are for reading.",
+    "1a. Nothing is assigned on its own. To accept a recommendation copy its Recommended company ID into Move to company ID (people) or Assign to company ID (phone contacts). Any company ID from the file works.",
+    "1b. Phone contacts: Action Delete removes one (it goes to Removed from phone). Removed from phone / Removed from emails: Action Put back brings one back.",
     "2. Action: Keep (default), Remove company (the whole company and its people), Remove person (only that person).",
     "3. Role / types / category / status offer drop-downs from the app's Catalogs. A new value you type is shown before it is saved.",
     "4. New leads: add rows at the bottom with no Company ID — or upload a research / leaked-list / phone file as its own sheet.",
@@ -280,7 +307,7 @@ export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
   help.getColumn(1).width = 120;
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   const stamp = new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "2-digit", day: "2-digit", year: "numeric" }).replace(/\//g, "-");
-  return { buf, fileName: `${stamp}-TIO-Perfumes-Leads.xlsx`, rows: rows.length };
+  return { buf, fileName: `${stamp}-TIO-Perfumes-Contacts-Review.xlsx`, rows: rows.length + review.phones + review.removed_phones + review.removed_companies };
 }
 
 /* ------------------------------------------------------------------ upload → preview */
@@ -298,6 +325,7 @@ const norm = (h: unknown) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]+/g
 /** Header names this reads, from the app's own download and from the organized contacts files (Emails / Leaked emails / Phone contacts). */
 const ALIASES: Record<string, string[]> = {
   company_id: ["companyid"], person_id: ["personid"], action: ["action"],
+  phone_contact_id: ["phonecontactid"], deleted_company_id: ["deletedcompanyid"], assign_to_company_id: ["assigntocompanyid"], move_to_company_id: ["movetocompanyid"],
   company: ["company", "companyname", "companyyourrecords"],
   role: ["role"], vendor_type: ["vendortype"], customer_type: ["customertype"], category: ["category"], other_categories: ["othercategories"],
   segment: ["businesstype", "segment"], status: ["status"],
@@ -315,9 +343,12 @@ const ALIASES: Record<string, string[]> = {
 const HEADER_LOOKUP = new Map<string, string>();
 for (const [field, names] of Object.entries(ALIASES)) for (const n of names) if (!HEADER_LOOKUP.has(n)) HEADER_LOOKUP.set(n, field);
 
-export type SheetKind = "export" | "email" | "leaked" | "phone" | "research" | "removed" | "other";
+export type SheetKind = "export" | "email" | "leaked" | "phone" | "research" | "removed" | "other" | "phone_review" | "deleted_review";
 export function sheetKind(name: string, fields: Set<string>): SheetKind {
   const n = name.toLowerCase();
+  // The review tabs of the download (owner 2026-11-29 17:53 CT): read by their ID column, never as new leads.
+  if (fields.has("phone_contact_id")) return "phone_review";
+  if (fields.has("deleted_company_id")) return "deleted_review";
   if (fields.has("company_id")) return "export";
   if (fields.has("why_removed") || /^removed/.test(n)) return "removed";
   if (fields.has("leak_sender") || /leak/.test(n)) return "leaked";
@@ -354,7 +385,7 @@ export function parseSheets(input: UploadInput) {
     sh.rows.slice(best + 1).forEach((r: Cell[], j) => {
       const f: Record<string, string> = {};
       for (const [k, i] of colOf) { const v = r[i]; if (v != null && String(v).trim() !== "") f[k] = String(v).trim(); }
-      if (!f.company && !f.person && !f.email && !f.phones && !f.company_id) return;
+      if (!f.company && !f.person && !f.email && !f.phones && !f.company_id && !f.phone_contact_id && !f.deleted_company_id) return;
       // Section rows ("USA  -  1702 phone rows") carry only the first column.
       if (kind === "phone" && !f.phones && !f.email) return;
       // A phone the file marks as not a real number (the extra +1 / +52 copy of a number saved without a code) never comes in.
@@ -416,6 +447,8 @@ export type Plan = {
   unknown: Partial<Record<CatalogKind, string[]>>;
   /** Contacts on file that the upload's Removed-Check sheet lists (by email or phone) — archived on Apply unless left out. */
   removed_check?: { people: string[]; companies: string[] };
+  /** The review tabs: phone contacts assigned / deleted / put back, people moved, deleted companies put back (owner 2026-11-29 17:53 CT). */
+  review?: ReviewPlan;
 };
 
 function currentCompanyValue(co: CompanyRow, k: typeof COMPANY_EDIT[number]): string | null {
@@ -469,7 +502,7 @@ function companyNameFor(r: ParsedRow): string {
 
 const SOURCE_OF: Record<SheetKind, string> = {
   export: "Excel upload", other: "Excel upload", email: "Mailbox (organized contacts file)", leaked: "Leaked vendor lists", phone: "Phone contacts (organized file)",
-  research: "Research (final contacts file)", removed: "Removed",
+  research: "Research (final contacts file)", removed: "Removed", phone_review: "Phone contacts review", deleted_review: "Removed from emails",
 };
 
 export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
@@ -503,7 +536,11 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
   const sheetCols = new Map(sheets.map((x) => [x.name, x.columns]));
 
   const removedEmails = new Set<string>(); const removedPhones = new Set<string>();
+  const reviewPhone: ReviewRow[] = []; const reviewDeleted: ReviewRow[] = [];
+  const personMoves: Array<{ sheet: string; row: number; person_id: string; to: string }> = [];
   for (const r of rows) {
+    if (r.kind === "phone_review") { reviewPhone.push(r); continue; }
+    if (r.kind === "deleted_review") { reviewDeleted.push(r); continue; }
     if (r.kind === "removed") {
       for (const e of splitList(r.f.email)) if (/@/.test(e)) removedEmails.add(e.toLowerCase());
       for (const ph of splitList(r.f.phones)) { const k = phone10(ph); if (k) removedPhones.add(k); }
@@ -538,6 +575,8 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     if (pid) {
       const pe = people.get(pid);
       if (!pe) { notFound.push({ sheet: r.sheet, row: r.row, id: pid }); continue; }
+      const to = blank(r.f.move_to_company_id)?.toLowerCase();
+      if (to && to !== pe.company_id) personMoves.push({ sheet: r.sheet, row: r.row, person_id: pid, to });
       const set: Record<string, unknown> = {};
       if (cols.includes("person") && (blank(r.f.person) ?? null) !== (pe.name ?? null)) set.name = blank(r.f.person);
       if (cols.includes("title") && (blank(r.f.title) ?? null) !== (pe.title ?? null)) set.title = blank(r.f.title);
@@ -689,6 +728,10 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
       leaked_from: r.rec.origins?.find((o) => o.how === "Copied on vendor email")?.source.slice(10) ?? null, match: id ? companies.get(id)?.name ?? "on file" : null });
   });
   plan.unknown = Object.fromEntries(Object.entries(unknown).map(([k, v]) => [k, [...v!].sort()])) as Plan["unknown"];
+  const review = await planReview(c, { phone: reviewPhone, removedCompanies: reviewDeleted, personMoves });
+  plan.review = review.plan;
+  // A person moved is named in the preview (the plan keeps the id).
+  for (const x of review.summary.list) if (x.what === "Move person") { const pe = people.get(x.who); if (pe) x.who = `${pe.name ?? pe.email ?? x.who} (${companies.get(pe.company_id)?.name ?? ""})`; }
 
   const summary = {
     file_name: input.file_name, sheets,
@@ -702,6 +745,7 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     new: { records: plan.records.length, would_match: wouldMatch, would_insert: plan.records.length - wouldMatch,
       people: plan.records.reduce((t, r) => t + r.rec.people.length, 0), by_kind: byKind, by_category: byCategory, samples: newSamples },
     unknown: plan.unknown,
+    review: review.summary,
     removed_check: {
       companies: plan.removed_check?.companies.length ?? 0, people: plan.removed_check?.people.length ?? 0,
       list: [
@@ -813,7 +857,7 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
     for (const g of gone.rows) events.push({ entity: "person", entity_id: g.id, company_id: g.company_id, action: "archived_in_excel", upload_id: uploadId });
   }
   const skipCats = new Set(opt.skip_categories);
-  const keep = plan.records.filter((r) => !opt.skip_kinds.includes(r.kind) && !(r.categories.length && r.categories.every((x) => skipCats.has(x))) && !(skipCats.has("(no category)") && !r.categories.length));
+  const keep = plan.records.filter((r) => !opt.skip_kinds.includes(r.kind as typeof opt.skip_kinds[number]) && !(r.categories.length && r.categories.every((x) => skipCats.has(x))) && !(skipCats.has("(no category)") && !r.categories.length));
   result.skipped = plan.records.length - keep.length;
   for (let i = 0; i < keep.length; i += 500) {
     const t = await importRecords(c, keep.slice(i, i + 500).map((r) => r.rec), uid, emptyTally(), (cid, inserted, rec) => {
@@ -838,8 +882,9 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
       }
     }
   }
+  const review = plan.review ? await applyReview(c, uid, plan.review, result.errors) : null;
   await logEvents(c, uid, events);
-  return result;
+  return { ...result, review };
 }
 
 const applying = new Set<string>();

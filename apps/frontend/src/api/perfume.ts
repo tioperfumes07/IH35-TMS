@@ -574,7 +574,7 @@ export async function downloadPerfumeContactsExcel(): Promise<number> {
   return Number(res.headers.get("X-Rows") ?? 0);
 }
 
-export type PerfumeUploadKind = "export" | "email" | "leaked" | "phone" | "research" | "removed" | "other";
+export type PerfumeUploadKind = "export" | "email" | "leaked" | "phone" | "research" | "removed" | "other" | "phone_review" | "deleted_review";
 export type PerfumeUploadSummary = {
   file_name: string;
   sheets: Array<{ name: string; kind: PerfumeUploadKind | "skipped"; header_row: number | null; rows: number; used: number; columns: string[] }>;
@@ -589,9 +589,12 @@ export type PerfumeUploadSummary = {
     samples: Array<{ name: string; kind: PerfumeUploadKind; category: string | null; email: string | null; phone: string | null; country: string | null; leaked_from: string | null; match: string | null }> };
   unknown: Partial<Record<PerfumeCatalogKind, string[]>>;
   removed_check?: { companies: number; people: number; list: Array<{ scope: "company" | "person"; company: string; person: string | null }> };
+  review?: { phone_assign: number; phone_delete: number; phone_restore: number; person_moves: number; company_restore: number;
+    list: Array<{ what: string; who: string; to: string | null }>; problems: Array<{ sheet: string; row: number; problem: string }>; problems_total: number };
 };
 export type PerfumeUploadResult = { companies_changed: number; people_changed: number; companies_removed: number; people_removed: number; records: number; inserted: number;
-  matched: number; people_inserted: number; origins: number; skipped: number; catalog_added: number; errors: string[] };
+  matched: number; people_inserted: number; origins: number; skipped: number; catalog_added: number; errors: string[];
+  review?: { phone_assigned: number; phone_deleted: number; phone_restored: number; people_moved: number; companies_restored: number } | null };
 export type PerfumeUpload = { id: string; file_name: string; status: "previewed" | "applying" | "applied" | "failed" | "discarded"; summary: PerfumeUploadSummary;
   options: PerfumeApplyOptions | null; result: PerfumeUploadResult | null; error: string | null; created_at: string; applied_at: string | null };
 export type PerfumeApplyOptions = { skip_categories: string[]; skip_kinds: PerfumeUploadKind[]; add_unknown: boolean; apply_removed_check?: boolean };
