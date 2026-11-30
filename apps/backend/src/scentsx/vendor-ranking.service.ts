@@ -25,10 +25,18 @@ export async function vendorRanking(c: Q) {
   const rows = (await c.query<{ vendor_id: string; vendor: string; company_id: string | null; billed: string; billed12: string; bills: number;
     ordered: string; received: string; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
     brands_carried: number; cheapest_at_count: number; last_list_date: string | null }>(
+    // L.71.7: pre-aggregate per vendor to eliminate correlated subqueries (each ran once per vendor per bill/list row scan)
     `WITH bl AS (
        SELECT l.perfume_vendor_id, b.amount_cents, b.bill_date
          FROM accounting.bills b JOIN scentsx.vendor_links l ON l.vendor_id = ${VENDOR_OF("b")} AND l.voided_at IS NULL
         WHERE ${ON_BOOKS("b")}),
+     vbl AS (
+       SELECT perfume_vendor_id,
+              coalesce(sum(amount_cents), 0)                                                     AS billed,
+              coalesce(sum(amount_cents) FILTER (WHERE bill_date > ($2::date - interval '12 months')::date), 0) AS billed12,
+              count(*)::int                                                                       AS bills,
+              max(bill_date)::text                                                                AS last_bill_date
+         FROM bl GROUP BY perfume_vendor_id),
      po AS (
        SELECT p.vendor_id, count(DISTINCT p.id)::int AS pos, max(p.order_date) AS last_po_date,
               coalesce(sum(pl.qty::bigint * coalesce(pl.unit_cost_cents, 0)), 0) AS ordered,
@@ -37,29 +45,40 @@ export async function vendorRanking(c: Q) {
         WHERE p.archived_at IS NULL AND p.status <> 'cancelled' GROUP BY p.vendor_id),
      pr AS (
        SELECT DISTINCT ON (l.vendor_id) l.vendor_id, l.rows_saved FROM perfume.price_lists l WHERE l.voided_at IS NULL
-        ORDER BY l.vendor_id, l.is_current DESC, l.list_date DESC NULLS LAST, l.imported_at DESC)
+        ORDER BY l.vendor_id, l.is_current DESC, l.list_date DESC NULLS LAST, l.imported_at DESC),
+     item_min AS (
+       SELECT r.item_id, min(r.price_cents) AS min_price
+         FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
+        WHERE l.is_current AND l.voided_at IS NULL AND r.price_cents > 0 AND v.kind IN ('buy','both') AND v.archived_at IS NULL
+        GROUP BY r.item_id),
+     vpr AS (
+       SELECT l3.vendor_id,
+              count(DISTINCT CASE WHEN r2.brand IS NOT NULL AND r2.brand <> '' THEN r2.brand END)::int AS brands_carried,
+              max(l3.list_date)::text AS last_list_date
+         FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
+        WHERE l3.is_current AND l3.voided_at IS NULL GROUP BY l3.vendor_id),
+     vcheap AS (
+       SELECT l3.vendor_id, count(DISTINCT r2.item_id)::int AS cheapest_at_count
+         FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
+              JOIN item_min im ON im.item_id = r2.item_id
+        WHERE l3.is_current AND l3.voided_at IS NULL AND r2.price_cents > 0 AND r2.price_cents <= im.min_price
+        GROUP BY l3.vendor_id)
      SELECT v.id::text AS vendor_id, v.name AS vendor, v.company_id::text,
-            coalesce((SELECT sum(amount_cents) FROM bl WHERE bl.perfume_vendor_id = v.id), 0)::text AS billed,
-            coalesce((SELECT sum(amount_cents) FROM bl WHERE bl.perfume_vendor_id = v.id AND bl.bill_date > ($2::date - interval '12 months')::date), 0)::text AS billed12,
-            (SELECT count(*)::int FROM bl WHERE bl.perfume_vendor_id = v.id) AS bills,
-            (SELECT max(bill_date)::text FROM bl WHERE bl.perfume_vendor_id = v.id) AS last_bill_date,
+            coalesce(vbl.billed, 0)::text AS billed,
+            coalesce(vbl.billed12, 0)::text AS billed12,
+            coalesce(vbl.bills, 0) AS bills,
+            vbl.last_bill_date,
             coalesce(po.ordered, 0)::text AS ordered, coalesce(po.received, 0)::text AS received, coalesce(po.pos, 0) AS pos, po.last_po_date::text,
             coalesce(pr.rows_saved, 0)::int AS price_rows,
-            (SELECT count(DISTINCT r2.brand)::int
-               FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
-              WHERE l3.vendor_id = v.id AND l3.is_current AND l3.voided_at IS NULL
-                AND r2.brand IS NOT NULL AND r2.brand <> '') AS brands_carried,
-            (SELECT count(*)::int
-               FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
-              WHERE l3.vendor_id = v.id AND l3.is_current AND l3.voided_at IS NULL AND r2.price_cents > 0
-                AND NOT EXISTS (
-                  SELECT 1 FROM perfume.price_list_rows r3 JOIN perfume.price_lists l4 ON l4.id = r3.list_id
-                   WHERE r3.item_id = r2.item_id AND l4.vendor_id <> v.id
-                     AND l4.is_current AND l4.voided_at IS NULL
-                     AND r3.price_cents > 0 AND r3.price_cents < r2.price_cents)) AS cheapest_at_count,
-            (SELECT max(l3.list_date)::text FROM perfume.price_lists l3
-              WHERE l3.vendor_id = v.id AND l3.voided_at IS NULL) AS last_list_date
-       FROM perfume.vendors v LEFT JOIN po ON po.vendor_id = v.id LEFT JOIN pr ON pr.vendor_id = v.id
+            coalesce(vpr.brands_carried, 0) AS brands_carried,
+            coalesce(vcheap.cheapest_at_count, 0) AS cheapest_at_count,
+            coalesce(vpr.last_list_date, (SELECT max(l3.list_date)::text FROM perfume.price_lists l3 WHERE l3.vendor_id = v.id AND l3.voided_at IS NULL)) AS last_list_date
+       FROM perfume.vendors v
+            LEFT JOIN vbl    ON vbl.perfume_vendor_id = v.id
+            LEFT JOIN po     ON po.vendor_id          = v.id
+            LEFT JOIN pr     ON pr.vendor_id          = v.id
+            LEFT JOIN vpr    ON vpr.vendor_id         = v.id
+            LEFT JOIN vcheap ON vcheap.vendor_id      = v.id
       WHERE v.archived_at IS NULL AND v.kind = 'buy'`, [co, today])).rows;
   rows.sort((a, b) => Number(b.billed) - Number(a.billed) || Number(b.ordered) - Number(a.ordered) || b.price_rows - a.price_rows || a.vendor.localeCompare(b.vendor));
   const bought = rows.filter((r) => Number(r.billed) > 0);
