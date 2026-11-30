@@ -73,12 +73,15 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
     const openBy = new Map(v.open_bills.map((b) => [b.id, b.open_cents]));
     for (const b of v.bills as Array<Record<string, unknown>>) txns.push({ key: `b-${b.id}`, type: "Bill", side: "vendor", id: String(b.id), number: s(b.display_id ?? b.bill_number),
       date: s(b.bill_date), due_date: s(b.due_date), status: b.voided ? "voided" : s(b.status), amount_cents: n(b.amount_cents), open_cents: openBy.get(String(b.id)) ?? 0,
-      tab: null, path: `/accounting/bills/${b.id}` });
+      tab: "bills", path: null });
     for (const p of v.payments as Array<Record<string, unknown>>) txns.push({ key: `bp-${p.id}`, type: "Bill payment", side: "vendor", id: String(p.id), number: s(p.check_number ?? p.reference_number),
-      date: s(p.date), due_date: null, status: p.voided ? "voided" : "paid", amount_cents: n(p.amount_cents), open_cents: null, tab: null, path: `/accounting/bill-payments/${p.id}` });
+      date: s(p.date), due_date: null, status: p.voided ? "voided" : "paid", amount_cents: n(p.amount_cents), open_cents: null, tab: null,
+      // A bill payment opens its bill's page in the perfume workspace (the page lists every payment with bank, method and check).
+      path: p.bill_id ? `/perfume?tab=bills&open=${encodeURIComponent(String(p.bill_id))}` : null });
     for (const vc of v.credits as Array<Record<string, unknown>>) txns.push({ key: `vc-${vc.id}`, type: "Vendor credit", side: "vendor", id: String(vc.id), number: s(vc.display_id),
       date: s(vc.issue_date), due_date: null, status: s(vc.status), amount_cents: n(vc.amount_cents), open_cents: n(vc.unapplied_cents), tab: null,
-      path: `/accounting/vendor-credits?id=${vc.id}` });
+      // A vendor credit is applied from the vendor's Payables account in the perfume workspace.
+      path: `/perfume?tab=payables&open=${encodeURIComponent(id)}` });
   }
   txns.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.type.localeCompare(b.type));
   const history_rows = await companyPurchaseHistory(c, companyId);

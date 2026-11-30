@@ -9,6 +9,7 @@ import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "../perfume/desk.routes.js";
 import { ScentsxLinkInvalid, ScentsxLinkNotFound, ScentsxNotSetUp } from "./links.service.js";
 import { billsQuery, getScentsxBill, listScentsxBillAccounts, listScentsxBills, listScentsxBookVendors } from "./bills.service.js";
+import { getScentsxJournalEntry } from "./journal-entries.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -35,6 +36,12 @@ export async function registerScentsxBillRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => getScentsxBill(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  // One ScentsX journal entry: lines (account → register), void / reversal state, source documents → their perfume pages.
+  app.get("/api/v1/scentsx/journal-entries/:id", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => getScentsxJournalEntry(c, id.data)); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/scentsx/bill-vendors", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

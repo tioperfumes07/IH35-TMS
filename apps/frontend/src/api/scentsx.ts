@@ -469,3 +469,13 @@ export const archivePerfumePaymentMethod = (id: string) =>
   apiRequest<{ ok: true }>(`/api/v1/perfume/payment-methods/${id}/archive`, { method: "POST" });
 export const reorderPerfumePaymentMethods = (items: Array<{ id: string; sort_order: number }>) =>
   apiRequest<{ ok: true }>("/api/v1/perfume/payment-methods/reorder", { method: "PATCH", body: { items } });
+
+/** One ScentsX journal entry (scentsx/journal-entries.service.ts): lines, void / reversal state, source documents → perfume pages. */
+export type ScentsxJournalEntryPage = {
+  entry: { id: string; entry_date: string; memo: string | null; status: string; source: string | null; created_at: string; created_by: string | null;
+    voided: boolean; void_reason: string | null; reversed_by_je_id: string | null; reverses_je_id: string | null; debit_cents: number; credit_cents: number; balanced: boolean };
+  lines: Array<{ line_sequence: number; account_id: string | null; account_number: string | null; account_name: string | null; debit_cents: number; credit_cents: number;
+    description: string | null; source_transaction_type: string | null; source_transaction_id: string | null }>;
+  sources: Array<{ type: string; id: string; label: string; path: string | null }>;
+};
+export const getScentsxJournalEntry = (id: string) => apiRequest<ScentsxJournalEntryPage>(`/api/v1/scentsx/journal-entries/${encodeURIComponent(id)}`);

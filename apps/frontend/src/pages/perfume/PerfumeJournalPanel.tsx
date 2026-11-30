@@ -25,7 +25,8 @@ import { createJournalEntry, listJournalEntries, type JournalEntry } from "../..
 import { getScentsxCompany, listScentsxAccounts, type ScentsxAccount } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { LoanApplicationWizard, type LoanApplicationPrefill } from "../accounting/loans/LoanApplicationWizard";
-import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { ctl, DASH, usDate, useOpenDoc } from "./perfumeDocParts";
+import { PerfumeJournalEntryPage } from "./PerfumeJournalEntryPage";
 import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -39,6 +40,13 @@ const TEMPLATES: Array<{ key: string; label: string; memo: string; debit: string
 ];
 
 export function PerfumeJournalPanel() {
+  const { openId, open: openDoc } = useOpenDoc();
+  // A JE link anywhere in the perfume app (Books register, stock moves, bills) opens the entry here — never /accounting/journal-entries.
+  if (openId) return <PerfumeJournalEntryPage key={openId} id={openId} onBack={() => openDoc("journal", "")} />;
+  return <JournalList onOpen={(id) => openDoc("journal", id)} />;
+}
+
+function JournalList({ onOpen }: { onOpen: (id: string) => void }) {
   const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
   const id = co.data?.company.id ?? "";
   const accts = useQuery({ queryKey: ["scentsx", "accounts"], queryFn: listScentsxAccounts });
@@ -64,7 +72,7 @@ export function PerfumeJournalPanel() {
       {list.isError ? <ListErrorState title={tr("scentsx.je.error", "Couldn't load the journal entries")} status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} /> : (
         <ParityTable<JournalEntry> selectable
           rows={list.data?.journal_entries ?? []} rowKey={(j) => j.id} loading={list.isLoading || co.isLoading} storageKey="scentsx-je-v1" exportFilename="ScentsX journal entries" exportExcel
-          emptyText="No manual journal entries yet — ScentsX opened at $0."
+          emptyText="No manual journal entries yet — ScentsX opened at $0." onRowClick={(j) => onOpen(j.id)}
           columns={[
             { key: "entry_date", label: "Date", sortable: true, cellClass: "text-right tabular-nums", render: (j) => usDate(String(j.entry_date).slice(0, 10)), exportValue: (j) => String(j.entry_date) },
             { className: "text-left", cellClass: "text-left", key: "memo", sortable: true, label: "Memo", render: (j) => j.memo ?? DASH, exportValue: (j) => j.memo ?? "" },
