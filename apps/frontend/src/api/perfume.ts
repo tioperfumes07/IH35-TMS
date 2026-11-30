@@ -687,7 +687,8 @@ export const updatePerfumeOrder = (id: string, b: Partial<Pick<PerfumeOrderRow, 
 export const setPerfumeOrderStatus = (id: string, status: "open" | "cancelled") => apiRequest<{ ok: true }>(`/api/v1/perfume/orders/${id}/status`, { method: "POST", body: { status } });
 export const shipAllPerfumeOrder = (id: string, location_code?: string) => apiRequest<{ lines: number; cost_cents: number }>(`/api/v1/perfume/orders/${id}/ship-all`, { method: "POST", body: location_code ? { location_code } : {} });
 export const perfumePackingSlipPdfUrl = (id: string) => resolveApiUrl(`/api/v1/perfume/orders/${id}/packing-slip.pdf`);
-export type PerfumeShipmentRow = { order_id: string; order_number: string; ship_date: string; customer_name: string | null; lines: number; units: number; location_code: string | null };
+export type PerfumeShipmentRow = { order_id: string; order_number: string; ship_date: string; customer_name: string | null; company_id: string | null; order_status: "open" | "shipped" | "cancelled";
+  shipping_method: string | null; ship_to: string | null; moves: number; lines: number; units: number; location_code: string | null };
 export const listPerfumeShipments = () => apiRequest<{ shipments: PerfumeShipmentRow[]; as_of: string }>("/api/v1/perfume/shipments");
 export const archivePerfumeOrder = (id: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/orders/${id}/archive`, { method: "POST", body: {} });
 export const addPerfumeOrderLine = (id: string, b: { item_id?: string | null; description?: string | null; qty: number; unit_price_cents?: number; price_override_reason?: string }) =>

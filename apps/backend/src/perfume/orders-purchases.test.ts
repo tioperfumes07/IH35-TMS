@@ -9,7 +9,7 @@ import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { addLine, createQuote, getQuote } from "./quotes.service.js";
-import { addOrderLine, createOrder, getOrder, orderFromQuote, OrderInvalid, ordersOfCompany, ordersOfItem, shipAll, updateOrderLine } from "./orders.service.js";
+import { addOrderLine, createOrder, getOrder, listShipments, orderFromQuote, OrderInvalid, ordersOfCompany, ordersOfItem, shipAll, updateOrderLine } from "./orders.service.js";
 import {
   addPurchaseLine, getPurchaseOrder, PoInvalid, purchaseOrdersFromOrder, purchaseOrdersOfItem, purchaseOrdersOfOrder, purchaseOrdersOfVendor, purchaseOrderXlsx,
   receiveAll, setPurchaseOrderStatus, updatePurchaseLine,
@@ -108,6 +108,10 @@ describeIntegration("sales orders, purchase orders, profiles (real Postgres, rol
     const shipped = await getOrder(db as never, o.id);
     expect([shipped.status, shipped["purchase_orders"]]).toEqual(["shipped", 2]);
     expect(shipped.events.map((e) => e["kind"]).filter((k) => k === "purchased")).toHaveLength(2);
+    // Shipments list: the order is on it with its customer link and the business (Central) date of the shipment.
+    const sh = (await listShipments(db as never)).find((r) => r.order_id === o.id)!;
+    const ct = (await db.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text AS d`)).rows[0]!.d;
+    expect([sh.order_number, sh.company_id, sh.order_status, sh.ship_date, sh.units > 0, sh.moves >= sh.lines]).toEqual([o.number, co, "shipped", ct, true, true]);
 
     // Reverse links.
     expect((await ordersOfCompany(db as never, co)).map((x) => x["number"])).toEqual([o.number]);

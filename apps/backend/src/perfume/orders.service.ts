@@ -448,3 +448,30 @@ export async function ordersListXlsx(c: pg.PoolClient, f: Parameters<typeof list
   ws.getRow(1).font = { bold: true, name: "Arial" };
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: "Sales orders.xlsx" };
 }
+
+/** L.58.3 shipments list: every sales order with at least one shipment move, newest first. Ship date = business date (America/Chicago). */
+export async function listShipments(c: pg.PoolClient) {
+  const { rows } = await c.query<{
+      order_id: string; order_number: string; ship_date: string; company_id: string | null; order_status: string;
+      shipping_method: string | null; ship_to: string | null; moves: number;
+      customer_name: string | null; lines: number; units: number; location_code: string | null;
+    }>(`
+      SELECT
+        sm.sales_order_id::text AS order_id,
+        so.number AS order_number,
+        -- business date (America/Chicago), never the UTC date: a 7 pm CT shipment is that day's shipment
+        (max(sm.moved_at) AT TIME ZONE 'America/Chicago')::date::text AS ship_date,
+        so.customer_name, so.company_id::text AS company_id, so.status AS order_status,
+        so.shipping_method, so.ship_to, count(*)::int AS moves,
+        count(DISTINCT sm.so_line_id)::int AS lines,
+        sum(-sm.qty)::int AS units,
+        so.location_code
+      FROM perfume.stock_moves sm
+      JOIN perfume.sales_orders so ON so.id = sm.sales_order_id
+      WHERE sm.kind = 'shipment' AND sm.sales_order_id IS NOT NULL
+      GROUP BY sm.sales_order_id, so.number, so.customer_name, so.location_code, so.company_id, so.status, so.shipping_method, so.ship_to
+      ORDER BY max(sm.moved_at) DESC
+      LIMIT 500
+    `);
+  return rows;
+}
