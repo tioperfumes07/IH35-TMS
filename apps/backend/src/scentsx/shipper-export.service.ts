@@ -60,6 +60,32 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
 
   const date = (await c.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text d`)).rows[0]!.d;
 
+  // §3.323(e) wait: enforce minimum wait from export date when crossed_on is provided.
+  // Border-Mexico stores (Webb/Hidalgo/El Paso TX + San Diego/Imperial CA counties) → 24 h (1 day).
+  // All other stores → 7 days.
+  if (x.crossed_on) {
+    const BORDER_LOCATION_CODES = new Set(["011", "008", "005", "012", "018", "019", "229"]);
+    const soRow = inv.so_id
+      ? (await c.query<{ loc: string | null }>(
+          `SELECT location_code AS loc FROM perfume.sales_orders WHERE id = $1::uuid`,
+          [inv.so_id])).rows[0]
+      : null;
+    const locationCode = soRow?.loc ?? null;
+    const isBorder = locationCode ? BORDER_LOCATION_CODES.has(locationCode) : false;
+    const minWaitDays = isBorder ? 1 : 7;
+
+    const exportMs = new Date(x.crossed_on + "T00:00:00Z").getTime();
+    const todayMs = new Date(date + "T00:00:00Z").getTime();
+    const daysSince = Math.floor((todayMs - exportMs) / 86_400_000);
+    if (daysSince < minWaitDays) {
+      const waitLabel = isBorder ? "24 hours" : "7 days";
+      const earliest = new Date(exportMs + minWaitDays * 86_400_000).toISOString().slice(0, 10);
+      throw new ScentsxLinkInvalid(
+        `§3.323(e): refund not yet allowed — ${waitLabel} must elapse after export date ${x.crossed_on}. Earliest: ${earliest}.`
+      );
+    }
+  }
+
   // Tax account: use the invoice's own tax account (2100 by default)
   const taxAccountId = inv.tax_account_id ?? (await c.query<{ id: string }>(
     `SELECT id::text FROM catalogs.accounts WHERE operating_company_id = $1::uuid AND account_number = '2100' AND deactivated_at IS NULL AND coalesce(is_postable, true) LIMIT 1`,

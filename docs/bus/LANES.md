@@ -143,6 +143,13 @@ scripts/verify-no-session-scoped-rls-bypass.baseline.json
 # CI via step 18565 (shrinks the unwired-guards count); this is the CI registration artifact
 # for the new guard. Owner may move it.
 scripts/verify-steps/18565-verify-unwired-guards-shrink-only.mjs
+#
+# **`apps/backend/src/scentsx/**` added to CC-2 (L.62.2, 2026-11-29).**
+# CC-2 authored the entire scentsx backend (shipper-export, links, control-returns, cash-compliance)
+# in L.62.2 (PR #30247, squash dd3da4db9e00). The directory was UNASSIGNED post-merge because no
+# LANES.md glob covered it. L.64.2 adds §3.323(e) border-county wait enforcement to this same
+# service layer. Owner may move it; until then it is CC-2's.
+apps/backend/src/scentsx/**
 
 ## CC-3 — settlements and fuel
 apps/backend/src/settlements/**

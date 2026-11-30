@@ -207,4 +207,86 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
       shipperExport(db, u, inv.invoice_id, { bank_account_id: bank, method: "cash", reference: null })
     ).rejects.toThrow(/already been processed/i);
   });
+
+  it("§3.323(e) border-county wait: same-day crossed_on rejected; prior-day accepted", async () => {
+    /* ── location: Laredo '011' (Webb Co., TX — border Mexico → 24h wait) ── */
+    await db.query(
+      `INSERT INTO perfume.locations (code, name, sort_order, active, kind, own)
+       VALUES ('011', 'Laredo Store', 11, true, 'store', true)
+       ON CONFLICT (code) DO UPDATE SET active = true`);
+
+    const item2 = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key)
+       VALUES ('SHP-BORD', 'B Brand', 'Border EDP', 'Border EDP 100ml', 'proof-shp-bord', 'proof-shp-bord')
+       RETURNING id::text`)).rows[0]!.id;
+
+    /* ── buy chain: stock item2 into '011' ── */
+    const pVendorB = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.vendors (name, kind) VALUES ('BORD Supplier', 'buy') RETURNING id::text`)).rows[0]!.id;
+    const mVendorB = (await db.query<{ id: string }>(
+      `INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type, is_sample_data)
+       VALUES ($1::uuid, 'BORD Supplier', 'Other', false) RETURNING id::text`, [co])).rows[0]!.id;
+    await createLink(db, u, "vendor", pVendorB, mVendorB);
+    await loadSanctionsList(db, u, fixtureFetcher);
+    await screenParty(db, u, { kind: "vendor", id: mVendorB });
+    const poBord = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_orders (vendor_id, location_code, terms)
+       VALUES ($1::uuid, '011', 'Net 30') RETURNING id::text`, [pVendorB])).rows[0]!;
+    const poBordLine = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents)
+       VALUES ($1::uuid, 1, $2::uuid, 'Border EDP 100ml', 5, 1000) RETURNING id::text`, [poBord.id, item2])).rows[0]!.id;
+    await receivePurchase(db as never, u, poBord.id, {});
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+    await billPurchaseOrder(db as never, u, poBord.id, {
+      vendor_invoice_number: "BORD-INV-001", bill_date: TODAY,
+      lines: [{ po_line_id: poBordLine, qty: 5, unit_price_cents: 1000 }], charges: [],
+    });
+
+    /* ── sell: quote → SO → ship from '011' → invoice ── */
+    const pCompanyB = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source) VALUES ('Border Buyer', 'test') RETURNING id::text`)).rows[0]!.id;
+    const mCustomerB = (await db.query<{ id: string }>(
+      `INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data)
+       VALUES ('Border Buyer', $1::uuid, false) RETURNING id::text`, [co])).rows[0]!.id;
+    await createLink(db, u, "customer", pCompanyB, mCustomerB);
+    await screenParty(db, u, { kind: "customer", id: mCustomerB });
+
+    const quoteB = await createQuote(db as pg.PoolClient, u, {
+      company_id: pCompanyB, customer_name: "Border Buyer", customer_email: null, customer_phone: null,
+    });
+    await addLine(db as pg.PoolClient, u, quoteB.id, {
+      item_id: item2, description: "Border EDP 100ml", upc: "", qty: 1, unit_price_cents: 2000,
+    });
+    const soB = await orderFromQuote(db as pg.PoolClient, u, quoteB.id);
+    await shipOrder(db as pg.PoolClient, u, soB.id, { location_code: "011" });
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+    const invB = await invoiceSalesOrder(db, u, soB.id);
+    await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now() WHERE id = $1::uuid`, [invB.invoice_id]);
+    const taxAcctB = await acct("2100");
+    await db.query(
+      `INSERT INTO accounting.invoice_lines
+         (operating_company_id, invoice_id, line_type, description, quantity, unit_amount_cents, line_total_cents, account_id, display_order)
+       VALUES ($1::uuid, $2::uuid, 'tax', 'TX Sales Tax 8.25%', 1, 300, 300, $3::uuid, 99)`,
+      [co, invB.invoice_id, taxAcctB]);
+    await db.query(`UPDATE accounting.invoices SET tax_cents = 300, total_cents = total_cents + 300 WHERE id = $1::uuid`, [invB.invoice_id]);
+
+    /* ── bank (re-query — `bank` is scoped to the first it) ── */
+    const bankB = (await db.query<{ id: string }>(
+      `SELECT b.id::text FROM banking.bank_accounts b
+         JOIN catalogs.accounts a ON a.id = b.ledger_account_id
+        WHERE b.operating_company_id = $1::uuid AND a.account_number = '1000' AND b.deactivated_at IS NULL LIMIT 1`, [co])).rows[0]!.id;
+
+    /* ── wait enforcement ── */
+    // Same-day crossed_on = TODAY → border county → REJECTED (< 24h elapsed)
+    await expect(
+      shipperExport(db, u, invB.invoice_id, { bank_account_id: bankB, method: "cash", reference: null, crossed_on: TODAY })
+    ).rejects.toThrow(/§3\.323\(e\)/);
+
+    // Prior-day crossed_on → 1 full day elapsed → border county ALLOWS (≥ 24h)
+    const yesterday = new Date(new Date(TODAY + "T12:00:00Z").getTime() - 86_400_000).toISOString().slice(0, 10);
+    const resultB = await shipperExport(db, u, invB.invoice_id, {
+      bank_account_id: bankB, method: "cash", reference: null, crossed_on: yesterday,
+    });
+    expect(resultB.tax_refunded_cents).toBe(300);
+  });
 });
