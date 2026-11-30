@@ -39,8 +39,8 @@ beforeEach(() => {
     if (path === "/api/v1/perfume/prospects/google-plan") return plan;
     if (path.startsWith("/api/v1/perfume/phone-contacts?")) return { total: 0, rows: [], counts: { unassigned: 908, assigned: 276, deleted: 0 }, sections: [] };
     if (path === "/api/v1/perfume/contacts/duplicate-recommendations") return { open: 232, found: 232, scanned: true, rows: [] };
-    if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 211, rows: [] };
-    if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 0, rows: [] };
+    if (path === "/api/v1/perfume/contacts/no-company-name?recs=0") return { total: 211, rows: [] };
+    if (path === "/api/v1/perfume/contacts/no-company-name?recs=0") return { total: 0, rows: [] };
     if (opts?.method === "POST" && path === "/api/v1/perfume/contacts/import") {
       posts.push([path, opts.body]);
       const n = (opts.body as { records: unknown[] }).records.length;

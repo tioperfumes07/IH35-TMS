@@ -14,17 +14,19 @@ vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOrig
 const row = { id: "n1", name: "sonali@gmail.com", role: "customer", approved: true, first_contact_on: null, last_email_on: "2026-11-01", city: null, country: null,
   person: null, email: "sonali@gmail.com", phones: ["+1 (908) 538-6464"], found_in: null, how_started: "Email" };
 const calls: Array<[string, string | undefined, unknown]> = [];
+let merged = false;
 beforeEach(() => {
-  calls.length = 0;
+  calls.length = 0; merged = false;
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     calls.push([path, opts?.method, opts?.body]);
-    if (path === "/api/v1/perfume/contacts/no-company-name") return { total: 1, rows: [row] };
+    if (path === "/api/v1/perfume/contacts/no-company-name?recs=0") return merged ? { total: 0, rows: [] } : { total: 1, rows: [row] };
+    if (path === "/api/v1/perfume/contacts/no-company-name/recommendations") return { rows: [{ id: "n1", person_id: null, rec_company_id: "c9", rec_company: "Haz International Inc.", rec_score: 0.82 }] };
     if (path.startsWith("/api/v1/perfume/contacts?")) {
       const q = new URLSearchParams(path.split("?")[1]).get("q") ?? "";
       return { total: 2, limit: 25, offset: 0, counts: {}, rows: q.toLowerCase().startsWith("haz")
         ? [{ id: "c9", name: "Haz International Inc.", role: "vendor", city: "South Plainfield", state: "NJ", country: "US" }, { id: "x", name: "haz@x.com", role: null }] : [] };
     }
-    if (path === "/api/v1/perfume/contacts/duplicates/merge-one") return { merged: 1 };
+    if (path === "/api/v1/perfume/contacts/duplicates/merge-one") { merged = true; return { merged: 1 }; }
     if (path.endsWith("/name")) return { changed: true, name: (opts!.body as { name: string }).name };
     if (path.endsWith("/role")) return { changed: true, role: "vendor", vendor_type: null, customer_type: null };
     throw new Error(`unexpected ${path}`);
@@ -58,5 +60,17 @@ describe("Leads › No company name", () => {
     await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/companies/n1/role")?.[2]).toEqual({ role: "vendor" }));
     // Owner 19:19 CT: creating it is confirming it — approved as the role picked, so it shows under Vendors (not left in Leads).
     await waitFor(() => expect(calls.find(([p]) => p === "/api/v1/perfume/contacts/approve")?.[2]).toEqual({ ids: ["n1"], role: "vendor" }));
+  });
+  // Owner 2026-11-30 09:49 CT: "it took about a minute, i need speed" — the recommendation comes from its own read; Add merges and the
+  // email leaves Pending at once (the 11 s look-up is not re-run).
+  it("Add on the recommended company merges the email into it and the row leaves the list at once", async () => {
+    mount();
+    const add = await screen.findByTestId("perfume-noname-rec-n1");
+    expect(add.textContent).toBe("Add to Haz International Inc.");
+    fireEvent.click(add);
+    await waitFor(() => expect(calls.some(([p, m, b]) => p === "/api/v1/perfume/contacts/duplicates/merge-one" && m === "POST"
+      && JSON.stringify(b) === JSON.stringify({ keep: "c9", ids: ["n1"] }))).toBe(true));
+    await waitFor(() => expect(screen.queryByText("sonali@gmail.com")).toBeNull());
+    expect(calls.filter(([p]) => p === "/api/v1/perfume/contacts/no-company-name/recommendations")).toHaveLength(1);
   });
 });

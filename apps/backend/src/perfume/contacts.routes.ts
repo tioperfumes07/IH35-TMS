@@ -23,7 +23,7 @@ import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./con
 import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
-import { fillFromMail, listNoCompanyName, mailFillSchema } from "./mail-fill.service.js";
+import { fillFromMail, listNoCompanyName, listNoCompanyNameRecommendations, mailFillSchema } from "./mail-fill.service.js";
 import { removedLog } from "./removed-log.service.js";
 import { assignPeopleSchema, assignPeopleToCompany, listContactsView } from "./leaked-emails.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
@@ -241,7 +241,13 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   });
   app.get("/api/v1/perfume/contacts/no-company-name", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    return withCurrentUser(uid, (c) => listNoCompanyName(c));
+    const recs = (req.query as { recs?: string }).recs !== "0";
+    return withCurrentUser(uid, (c) => listNoCompanyName(c, { recs }));
+  });
+  // Owner 2026-11-30 09:49 CT: the recommendations load on their own (slow look-up), so the list itself reloads at once after an Add.
+  app.get("/api/v1/perfume/contacts/no-company-name/recommendations", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listNoCompanyNameRecommendations(c));
   });
 
   app.get("/api/v1/perfume/contacts/unassigned-suggest", RL_READ, async (req, reply) => {

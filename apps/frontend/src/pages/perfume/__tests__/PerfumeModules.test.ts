@@ -5,7 +5,7 @@ import { PERFUME_MODULES, perfumeModuleOf } from "../perfumeModules";
 describe("perfume modules — Vendors and Customers centers on the one company record", () => {
   it("Vendors holds the vendor list, its price lists and payables; Customers holds customers, accounts, ranking, receivables", () => {
     expect(PERFUME_MODULES.find((m) => m.id === "vendors")?.tabs).toEqual(["vendorshome", "vendors", "bills", "payables", "suppliers", "vendorranking"]);
-    expect(PERFUME_MODULES.find((m) => m.id === "customers")?.tabs).toEqual(["customershome", "customers", "accounts", "ranking", "salespeople", "receivables", "salesbymonth", "salesbyyear"]);
+    expect(PERFUME_MODULES.find((m) => m.id === "customers")?.tabs).toEqual(["customershome", "customers", "accounts", "ranking", "salespeople", "receivables", "invoices", "salesbymonth", "salesbyyear"]);
     expect(PERFUME_MODULES.find((m) => m.id === "leads")?.tabs).toEqual(["leadshome", "approval", "assigntel", "assignemail", "leakedemails", "research", "contacts", "excel"]);
     expect(perfumeModuleOf("suppliers").id).toBe("vendors");
     expect(perfumeModuleOf("receivables").id).toBe("customers");

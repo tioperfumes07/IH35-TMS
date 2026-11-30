@@ -17,7 +17,7 @@ import { createPlacedCompany, PerfumeBulkPlace } from "./PerfumeBulkPlace";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { approvePerfumeContacts, createPerfumeCompany, getPerfumeNoCompanyName, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson, renamePerfumeCompany, setPerfumeCompanyRole,
+import { approvePerfumeContacts, createPerfumeCompany, getPerfumeNoCompanyName, getPerfumeNoCompanyNameRecs, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson, renamePerfumeCompany, setPerfumeCompanyRole,
   type PerfumeNoNameRow } from "../../api/perfume";
 
 const DASH = "—";
@@ -68,10 +68,12 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
     finally { setBusy(false); }
   };
   return (
-    <div className="flex min-w-[360px] flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()} data-testid={`perfume-noname-cell-${row.id}`}>
+    // Owner 2026-11-30 09:49 CT ("the add to company button is not visible ... i asked for autoadjust"): the box takes the first line and the
+    // buttons wrap under it, so the whole cell fits its column at any window width — nothing is cut off, nothing needs a zoom-out.
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()} data-testid={`perfume-noname-cell-${row.id}`}>
       {newName == null ? (
         <>
-          <div className="min-w-[220px] flex-1">
+          <div className="w-full min-w-0">
             <Combobox ariaLabel={`Company for ${row.email ?? row.name}`} dataTestId={`perfume-noname-company-${row.id}`} value={pick} onChange={setPick}
               onSearch={setText} options={options} loading={found.isFetching} placeholder="Type a company on file…" allowClear clearCommittedOnEdit
               allowAddNew={{ label: "Create company", onAdd: (qtext) => setNewName(qtext || text) }} />
@@ -83,7 +85,7 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
         </>
       ) : (
         <>
-          <input className={`${ctl} min-w-[200px] flex-1`} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Company name" aria-label="New company name"
+          <input className={`${ctl} w-full min-w-0`} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Company name" aria-label="New company name"
             data-testid={`perfume-noname-newname-${row.id}`} autoFocus />
           <SelectCombobox className={ctl} value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role" data-testid={`perfume-noname-role-${row.id}`}>
             <option value="vendor">Vendor</option><option value="customer">Customer</option><option value="both">Vendor + customer</option>
@@ -97,10 +99,10 @@ function CompanyCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => voi
 }
 
 /** The recommendation for a row — the owner presses it to confirm; nothing is assigned without that click. */
-function RecommendedCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () => void }) {
+function RecommendedCell({ row, onDone, loading }: { row: PerfumeNoNameRow; onDone: () => void; loading?: boolean }) {
   const { pushToast } = useToast();
   const [busy, setBusy] = useState(false);
-  if (!row.rec_company_id || !row.rec_company) return <span className="text-[#64748B]">{DASH}</span>;
+  if (!row.rec_company_id || !row.rec_company) return <span className="text-[#64748B]">{loading ? "Finding…" : DASH}</span>;
   const go = async () => {
     setBusy(true);
     try {
@@ -110,7 +112,7 @@ function RecommendedCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () =>
     } catch (e) { pushToast(userFacingApiError(e, "Could not add to the company"), "error"); } finally { setBusy(false); }
   };
   return (
-    <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" onClick={(e) => e.stopPropagation()}>
       <Link to={`/perfume?tab=contacts&open=${row.rec_company_id}`} className="font-semibold text-[#14314F] underline hover:text-[#16A34A]"
         title={`Open ${row.rec_company}'s profile`} onClick={(e) => e.stopPropagation()} data-testid={`perfume-noname-rec-open-${row.person_id ?? row.id}`}>{row.rec_company}</Link>
       <span className="tabular-nums text-[#64748B]">{Math.round((row.rec_score ?? 0) * 100)}% match</span>
@@ -122,12 +124,22 @@ function RecommendedCell({ row, onDone }: { row: PerfumeNoNameRow; onDone: () =>
 export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName });
+  // Owner 2026-11-30 09:49 CT ("it took about a minute, i need speed"): the recommendations are their own read, loaded once — placing one
+  // email does not recompute the others' recommendations; the pending list reloads alone.
+  const recs = useQuery({ queryKey: ["perfume", "no-company-name-recs"], queryFn: getPerfumeNoCompanyNameRecs, staleTime: 10 * 60_000 });
   const [q, setQ] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const { pushToast } = useToast();
-  const done = () => { setChecked([]); void qc.invalidateQueries({ queryKey: ["perfume", "no-company-name"] }); onChanged(); };
-  const keyOf = (r: PerfumeNoNameRow) => `${r.id}-${r.person_id ?? ""}`;
+  const keyOf = (r: { id: string; person_id: string | null }) => `${r.id}-${r.person_id ?? ""}`;
+  // The rows just placed leave Pending at once (the server already moved them); the list then reloads in the background to confirm.
+  const done = (placed: string[] = []) => {
+    if (placed.length) {
+      qc.setQueryData<{ total: number; rows: PerfumeNoNameRow[] }>(["perfume", "no-company-name"], (old) => old
+        ? { total: Math.max(0, old.total - placed.length), rows: old.rows.filter((r) => !placed.includes(keyOf(r))) } : old);
+    }
+    setChecked([]); void qc.invalidateQueries({ queryKey: ["perfume", "no-company-name"], exact: true }); onChanged();
+  };
   // A provider-named company never moves whole: only the row's person goes (same rule as the row's own Add).
   const attachAll = async (companyId: string) => {
     const picked = (list.data?.rows ?? []).filter((r) => checked.includes(keyOf(r)));
@@ -137,11 +149,14 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
   };
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
-    try { pushToast(await fn(), "success"); done(); } catch (e) { pushToast(userFacingApiError(e, "Not done"), "error"); } finally { setBusy(false); }
+    const placed = [...checked];
+    try { pushToast(await fn(), "success"); done(placed); } catch (e) { pushToast(userFacingApiError(e, "Not done"), "error"); } finally { setBusy(false); }
   };
   if (list.error) return <ListErrorState title="Couldn't load the emails without a company name" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
   const ql = q.trim().toLowerCase();
-  const rows = (list.data?.rows ?? []).filter((r) => !ql || [r.email, r.person, r.name, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)));
+  const recBy = new Map((recs.data?.rows ?? []).map((r) => [keyOf(r), r]));
+  const rows = (list.data?.rows ?? []).map((r) => { const x = recBy.get(keyOf(r)); return x ? { ...r, rec_company_id: x.rec_company_id, rec_company: x.rec_company, rec_score: x.rec_score } : r; })
+    .filter((r) => !ql || [r.email, r.person, r.name, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)));
   return (
     <div className="space-y-2" data-testid="perfume-noname">
       <p className="text-xs text-[#475569]">
@@ -160,7 +175,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
         rows={rows}
         rowKey={keyOf}
         loading={list.isLoading}
-        storageKey="perfume-noname-v1"
+        storageKey="perfume-noname-v2"
         exportFilename="TIO emails without a company name"
         exportExcel
         emptyText={ql ? "No email matches." : "Every email has a company name."}
@@ -174,8 +189,8 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
           { key: "role", label: "Role now", sortable: true, render: (r) => r.role ?? DASH },
           { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
           { key: "last_email_on", label: "Last email date", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.last_email_on) },
-          { key: "rec_company", label: "Recommended", sortable: true, render: (r) => <RecommendedCell row={r} onDone={done} />, exportValue: (r) => r.rec_company ?? "" },
-          { key: "company", label: "Company", sortable: false, render: (r) => <CompanyCell row={r} onDone={done} />, exportValue: () => "" },
+          { key: "rec_company", label: "Recommended", sortable: true, minWidth: 200, cellClass: "whitespace-normal", render: (r) => <RecommendedCell row={r} loading={recs.isLoading} onDone={() => done([keyOf(r)])} />, exportValue: (r) => r.rec_company ?? "" },
+          { key: "company", label: "Company", sortable: false, minWidth: 250, cellClass: "whitespace-normal", render: (r) => <CompanyCell row={r} onDone={() => done([keyOf(r)])} />, exportValue: () => "" },
         ]}
       />
     </div>

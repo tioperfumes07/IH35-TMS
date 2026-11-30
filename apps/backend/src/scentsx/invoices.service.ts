@@ -53,12 +53,12 @@ export async function listScentsxInvoices(c: Q, f: z.infer<typeof invoicesQuery>
               ${VOIDED("i")} AS voided,
               (SELECT dl.sales_order_id::text FROM scentsx.document_links dl WHERE dl.invoice_id = i.id LIMIT 1) AS so_id,
               (SELECT o.number FROM perfume.sales_orders o JOIN scentsx.document_links dl ON dl.sales_order_id = o.id WHERE dl.invoice_id = i.id LIMIT 1) AS so_number,
-              i.memo
+              i.customer_notes AS memo
          FROM accounting.invoices i LEFT JOIN mdata.customers cu ON cu.id = i.customer_id
         WHERE i.operating_company_id = $1::uuid AND i.is_sample_data = false AND i.status NOT IN ('draft', 'proforma')
           AND ($2::uuid[] IS NULL OR i.customer_id = ANY($2::uuid[]))
           AND ($3::date IS NULL OR i.issue_date >= $3::date) AND ($4::date IS NULL OR i.issue_date <= $4::date)
-          AND ($5::text IS NULL OR i.display_id ILIKE $5 OR cu.customer_name ILIKE $5 OR i.memo ILIKE $5)) il
+          AND ($5::text IS NULL OR i.display_id ILIKE $5 OR cu.customer_name ILIKE $5 OR i.customer_notes ILIKE $5)) il
       ORDER BY il.issue_date DESC, il.display_id DESC NULLS LAST
       LIMIT 2000`,
     [co, customerIdsParam, f.from ?? null, f.to ?? null, f.search ? `%${f.search.replace(/[%_\\]/g, "\\$&")}%` : null]);
@@ -98,7 +98,7 @@ export async function getScentsxInvoice(c: Q, id: string) {
             ${VOIDED("i")} AS voided, i.void_reason,
             (SELECT dl.sales_order_id::text FROM scentsx.document_links dl WHERE dl.invoice_id = i.id LIMIT 1) AS so_id,
             (SELECT o.number FROM perfume.sales_orders o JOIN scentsx.document_links dl ON dl.sales_order_id = o.id WHERE dl.invoice_id = i.id LIMIT 1) AS so_number,
-            i.memo, i.status
+            i.customer_notes AS memo, i.status
        FROM accounting.invoices i LEFT JOIN mdata.customers cu ON cu.id = i.customer_id
       WHERE i.id = $1::uuid AND i.operating_company_id = $2::uuid`, [id, co]);
   const h = hRows.rows[0];
@@ -112,21 +112,21 @@ export async function getScentsxInvoice(c: Q, id: string) {
     income_account_number: string | null; income_account_name: string | null; amount_cents: string; quantity: string | null; unit_amount_cents: string | null; item_id: string | null }>(
     `SELECT il.id::text, il.display_order, il.description, il.account_id::text,
             a.account_number AS income_account_number, a.account_name AS income_account_name,
-            coalesce(il.amount_cents, 0)::text AS amount_cents, il.quantity::text, il.unit_amount_cents::text, il.item_id::text
+            coalesce(il.line_total_cents, 0)::text AS amount_cents, il.quantity::text, il.unit_amount_cents::text, il.item_id::text
        FROM accounting.invoice_lines il LEFT JOIN catalogs.accounts a ON a.id = il.account_id AND a.operating_company_id = $2::uuid
-      WHERE il.invoice_id = $1::uuid
+      WHERE il.invoice_id = $1::uuid AND il.soft_deleted_at IS NULL
       ORDER BY il.display_order ASC, il.created_at ASC`, [id, co])).rows
     .map((l) => ({ ...l, amount_cents: Number(l.amount_cents), quantity: l.quantity == null ? null : Number(l.quantity), unit_amount_cents: l.unit_amount_cents == null ? null : Number(l.unit_amount_cents) }));
   const payments = (await c.query<{ id: string; payment_display_id: string | null; payment_date: string | null; method: string | null;
     reference: string | null; amount_cents: string; deposited_to_account_name: string | null; voided: boolean }>(
     `SELECT pa.id::text, p.display_id AS payment_display_id, p.payment_date::text, p.payment_method AS method,
-            p.reference_number AS reference, pa.amount_cents::text,
+            p.reference AS reference, pa.amount_cents::text,
             dep.account_name AS deposited_to_account_name,
             (p.voided_at IS NOT NULL) AS voided
        FROM accounting.payment_applications pa
        JOIN accounting.payments p ON p.id = pa.payment_id AND p.operating_company_id = $2::uuid
        LEFT JOIN catalogs.accounts dep ON dep.id::text = p.deposited_to_account_id AND dep.operating_company_id = p.operating_company_id
-      WHERE pa.invoice_id = $1::uuid AND p.voided_at IS NULL
+      WHERE pa.invoice_id = $1::uuid AND p.voided_at IS NULL AND pa.unapplied_at IS NULL
       ORDER BY p.payment_date DESC, pa.applied_at DESC
       LIMIT 100`, [id, co])).rows
     .map((p) => ({ ...p, amount_cents: Number(p.amount_cents) }));
