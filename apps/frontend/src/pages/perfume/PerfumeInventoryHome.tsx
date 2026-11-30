@@ -250,7 +250,7 @@ export function PerfumeInventoryHome() {
         {sites.length ? <p className="text-xs text-[#5B6B7A]" data-testid="perfume-invhome-site-chips">{tr("perfume.invhome.sites_on", "Sites")}: {sites.join(", ")}</p> : null}
         <ParityTable<PerfumeInvHomeRow> selectable
           title={`${tr("perfume.invhome.items_title", "Items")} · ${d.total.toLocaleString("en-US")}${filtered ? ` ${tr("perfume.invhome.match", "match")}` : ""}`}
-          rows={d.rows} rowKey={(r) => r.item_number} loading={home.isFetching && !home.data} storageKey="perfume-invhome-items-v1" exportFilename="TIO inventory home" exportExcel
+          rows={d.rows} rowKey={(r) => r.item_number} loading={home.isFetching && !home.data} storageKey="perfume-invhome-items-v2" exportFilename="TIO inventory home" exportExcel
           initialPageSize={50} emptyText={filtered ? "Nothing matches these filters." : "The report has no lines."}
           columns={[
             { key: "name", label: "Item", sortable: true, minWidth: 260, render: (r) => (r.item_id ? <DocLink tab="items" id={r.item_id}>{r.name}</DocLink> : <span title="Not linked to an item profile yet">{r.name}</span>), exportValue: (r) => r.name },
@@ -268,10 +268,10 @@ export function PerfumeInventoryHome() {
             { key: "sold_qty", label: "Sold", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sold_qty) ? n0(r.sold_qty) : DASH), exportValue: (r) => Number(r.sold_qty ?? 0) },
             { key: "sales_cents", label: "Sales", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.sales_cents) ? money(r.sales_cents) : DASH), exportValue: (r) => Number(r.sales_cents ?? 0) / 100 },
             { key: "margin_pct", label: "Margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.margin_pct), exportValue: (r) => r.margin_pct ?? "" },
-            { key: "wh_qty", label: "Sold wholesale", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.wh_qty) ? n0(r.wh_qty) : DASH), exportValue: (r) => Number(r.wh_qty ?? 0) },
-            { key: "wh_margin_pct", label: "Wholesale margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.wh_margin_pct), exportValue: (r) => r.wh_margin_pct ?? "" },
-            { key: "store_qty", label: "Sold in stores", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.store_qty) ? n0(r.store_qty) : DASH), exportValue: (r) => Number(r.store_qty ?? 0) },
-            { key: "store_margin_pct", label: "Store margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.store_margin_pct), exportValue: (r) => r.store_margin_pct ?? "" },
+            { defaultHidden: true, key: "wh_qty", label: "Sold wholesale", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.wh_qty) ? n0(r.wh_qty) : DASH), exportValue: (r) => Number(r.wh_qty ?? 0) },
+            { defaultHidden: true, key: "wh_margin_pct", label: "Wholesale margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.wh_margin_pct), exportValue: (r) => r.wh_margin_pct ?? "" },
+            { defaultHidden: true, key: "store_qty", label: "Sold in stores", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (Number(r.store_qty) ? n0(r.store_qty) : DASH), exportValue: (r) => Number(r.store_qty ?? 0) },
+            { defaultHidden: true, key: "store_margin_pct", label: "Store margin", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => pct(r.store_margin_pct), exportValue: (r) => r.store_margin_pct ?? "" },
             { key: "days_of_supply", label: "Days of supply", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.days_of_supply == null ? DASH : n0(r.days_of_supply)), exportValue: (r) => r.days_of_supply ?? "" },
           ]}
         />

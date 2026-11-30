@@ -114,7 +114,7 @@ export function PerfumeTradeShowsPanel() {
           rows={rows}
           rowKey={(s) => s.id}
           loading={shows.isLoading}
-          storageKey="perfume-trade-shows-v1"
+          storageKey="perfume-trade-shows-v2"
           exportFilename="TIO trade shows"
           exportExcel
           emptyText={anyFilter ? "No show matches these filters." : "No shows yet — add one, or load the 2027 calendar."}
@@ -134,12 +134,12 @@ export function PerfumeTradeShowsPanel() {
             { key: "ends_on", label: "Ends", sortable: true, cellClass: "text-right tabular-nums", render: (s) => usDate(s.ends_on) },
             { key: "city", label: "City", sortable: true, render: (s) => s.city ?? DASH },
             { key: "kind", label: "Type", sortable: true, render: (s) => s.kind ?? DASH },
-            { key: "dates_status", label: "Dates", sortable: true, render: (s) => s.dates_status ?? DASH },
+            { defaultHidden: true, key: "dates_status", label: "Dates", sortable: true, render: (s) => s.dates_status ?? DASH },
             { key: "contacts", label: "Contacts", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (s) => s.contacts.toLocaleString() },
-            { key: "meetings", label: "Meetings", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (s) => s.meetings.toLocaleString() },
-            { key: "venue", label: "Venue", sortable: true, render: (s) => s.venue ?? DASH },
-            { key: "notes", sortable: true, label: "Notes", render: (s) => s.notes ?? DASH },
-            { key: "source", label: "Source", sortable: true, render: (s) => s.source ?? DASH },
+            { defaultHidden: true, key: "meetings", label: "Meetings", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (s) => s.meetings.toLocaleString() },
+            { defaultHidden: true, key: "venue", label: "Venue", sortable: true, render: (s) => s.venue ?? DASH },
+            { defaultHidden: true, key: "notes", sortable: true, label: "Notes", render: (s) => s.notes ?? DASH },
+            { defaultHidden: true, key: "source", label: "Source", sortable: true, render: (s) => s.source ?? DASH },
           ]}
         />
       </section>
