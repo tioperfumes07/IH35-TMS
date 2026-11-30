@@ -3,7 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
+import { MemoryRouter } from "react-router-dom";
 import { PerfumeContactsView } from "../PerfumeContactsView";
+import { PerfumeLeadsSplit } from "../PerfumeLeadsSplit";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -57,5 +59,24 @@ describe("Leads › All contacts A–Z", () => {
       expect([...(b?.ids ?? []), ...(b?.phone_card_ids ?? [])].sort()).toEqual(["k1", "p1", "p2"]);
       expect(b?.phone_card_ids).toEqual(["k1"]);
     });
+  });
+});
+
+// Owner 2026-11-30 08:13 CT: each Leads source tab splits Pending / Assigned; what is placed on a company never shows in Pending.
+describe("Leads › Leaked emails › Pending / Assigned", () => {
+  const mountSplit = () => render(<MemoryRouter initialEntries={["/perfume?tab=leakedemails&sub=pending"]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <ToastProvider><PerfumeLeadsSplit tab="leakedemails" /></ToastProvider></QueryClientProvider></MemoryRouter>);
+  it("Pending = on no company (counts live); Assigned = on a company; switching moves between them", async () => {
+    mountSplit();
+    expect(await screen.findByText("Ana Leak")).toBeTruthy();
+    expect(screen.getByText("Carla Card")).toBeTruthy();
+    expect(screen.queryByText("Bob Vendor")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("perfume-split-leakedemails-pending-count").textContent).toBe("2"));
+    expect(screen.getByTestId("perfume-split-leakedemails-assigned-count").textContent).toBe("1");
+    expect(screen.queryByTestId("perfume-cview-status-pending")).toBeNull();
+    fireEvent.click(screen.getByTestId("perfume-split-leakedemails-assigned"));
+    expect(await screen.findByText("Bob Vendor")).toBeTruthy();
+    expect(screen.queryByText("Ana Leak")).toBeNull();
+    expect(screen.queryByText("Carla Card")).toBeNull();
   });
 });

@@ -17,11 +17,16 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "mail", label: "Mail lists", Icon: Mail, tabs: ["mailhome", "mail"] },
   // Owner 2026-11-28 21:35 CT: each job its own top tab — Cust-Vendor Approval, Leaked Emails, Assign Tel Contact, Assign Email — and
   // inside each the sub tabs (hover), "this way we assign correctly".
-  { id: "leads", label: "Leads", Icon: Users, tabs: ["leadshome", "contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"],
+  // Owner 2026-11-30 08:13 CT: Approve · Telephone contacts · Emails · Leaked emails · Research — each with Pending and Assigned (Approved);
+  // an assigned / approved row leaves Pending by itself (PerfumeLeadsSplit.tsx).
+  { id: "leads", label: "Leads", Icon: Users, tabs: ["leadshome", "approval", "assigntel", "assignemail", "leakedemails", "research", "contacts", "excel"],
     subtabs: {
       contacts: [["allcontacts", "All contacts A–Z"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"], ["all", "All leads"], ["similar", "Similar names"], ["assigned", "Assigned"], ["tools", "Import & research tools"], ["deleted", "Deleted"]],
-      approval: [["all", "All leads"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"]],
-      leakedemails: [["leakedemails", "Leaked emails (one row per email)"], ["leaked", "Leaked companies"]],
+      approval: [["pending", "Pending"], ["approved", "Approved"]],
+      assigntel: [["pending", "Pending to assign"], ["assigned", "Assigned"]],
+      assignemail: [["pending", "Pending"], ["assigned", "Assigned"]],
+      leakedemails: [["pending", "Pending"], ["assigned", "Assigned"]],
+      research: [["pending", "Pending"], ["approved", "Approved"]],
     } },
   // Owner 2026-11-27 17:25 CT ("WE CANNOT HAVE DATA IN MULTIPLE PLACES … LETS GO"): ONE company record (Contacts) with a role,
   // shown as a Vendors center and a Customers center like QuickBooks. A vendor's price lists, payables and its profile live under

@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { useOpenDoc } from "./perfumeDocParts";
 import { useSearchParams } from "react-router-dom";
 import { PerfumeCompanyProfile } from "./PerfumeCompanyProfile";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { ParityTable } from "../../components/parity/ParityTable";
@@ -88,7 +88,9 @@ const domainOf = (r: { domain: string | null; main_email?: string | null }) => {
 /** "Needs email" = the company has no person with an email: phone only, or nothing (REACH_SQL in contacts.service.ts). */
 const NEEDS_EMAIL_REACH = ["Phone only", "No email or phone"];
 
-export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSection }: { initialRole?: PerfumeContactRole | "none" | "all"; sections?: readonly LeadSection[]; defaultSection?: LeadSection } = {}) {
+/** `approvedView` (owner 2026-11-30 08:13 CT, Leads › Approve › Approved / Research › Approved): the same Leads list over APPROVED
+ *  companies — Send back to leads instead of Approve. */
+export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSection, approvedView = false }: { initialRole?: PerfumeContactRole | "none" | "all"; sections?: readonly LeadSection[]; defaultSection?: LeadSection; approvedView?: boolean } = {}) {
   const [role, setRole] = useState<PerfumeContactRole | "none" | "all">(initialRole);
   const isLeads = initialRole === "all" || initialRole === "none";
   const [source, setSource] = useState<string>("");
@@ -128,7 +130,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   const setSection = (k: LeadSection) => setParams((prev) => { const n = new URLSearchParams(prev); n.set("sub", k); n.delete("open"); return n; });
   // ?stage=all (the "All companies" KPI): every company on file — leads and approved — in one list.
   const stageAll = isLeads && section === "all" && urlParams.get("stage") === "all";
-  const stage: "lead" | "approved" | "deleted" | "all" = stageAll ? "all" : !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
+  const stage: "lead" | "approved" | "deleted" | "all" = approvedView ? "approved" : stageAll ? "all" : !isLeads ? "approved" : section === "deleted" ? "deleted" : "lead";
   const origin = isLeads && (section === "phone" || section === "email" || section === "leaked" || section === "research") ? section : undefined;
   const isDeleted = stage === "deleted";
   const noName = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName, enabled: isLeads });
@@ -138,6 +140,15 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   // Owner 2026-11-28 19:49 CT "the back buttons take forever": going back / switching a tab shows the last list at once while it refreshes.
   const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }), placeholderData: keepPreviousData });
   const kycDesk = useQuery({ queryKey: ["scentsx", "kyc-desk"], queryFn: getScentsxKycDesk, staleTime: 60_000 });
+  // Owner 2026-11-30 08:13 CT: whatever this list changes (approve, assign, merge, delete) moves the row between Pending and Assigned —
+  // every reload refreshes the Pending / Assigned counts and the Assigned lists (PerfumeLeadsSplit).
+  const splitQc = useQueryClient();
+  useEffect(() => {
+    if (!list.dataUpdatedAt) return;
+    void splitQc.invalidateQueries({ queryKey: ["perfume", "contacts", "split-count"] });
+    void splitQc.invalidateQueries({ queryKey: ["perfume", "assigned"] });
+    void splitQc.invalidateQueries({ queryKey: ["perfume", "contacts-view"] });
+  }, [list.dataUpdatedAt, splitQc]);
   const kycByContactId = new Map((kycDesk.data?.parties ?? []).map((p) => [p.party_id, p] as const));
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
@@ -302,7 +313,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
             ))}
           </div>
         ) : null}
-        {isLeads ? <p className="text-left text-xs text-[#475569]" data-testid="perfume-leads-rule">Leads are companies you have not approved yet. Approve one and it moves to Vendors or Customers — it does not stay here. Nothing is ever lost: Delete goes to Deleted (Put back), Merge keeps every person, phone and note on the company that stays.</p> : null}
+        {isLeads && !approvedView ? <p className="text-left text-xs text-[#475569]" data-testid="perfume-leads-rule">Leads are companies you have not approved yet. Approve one and it moves to Vendors or Customers — it does not stay here. Nothing is ever lost: Delete goes to Deleted (Put back), Merge keeps every person, phone and note on the company that stays.</p> : null}
         {isLeads && (section === "allcontacts" || section === "leakedemails") ? (
           <PerfumeContactsView key={section} mode={section === "leakedemails" ? "leaked" : "all"} onOpenCompany={(id) => setSelected(id)} onChanged={() => void list.refetch()} />
         ) : isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} />
@@ -375,7 +386,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
             onClick={() => { setKeepId(checked[0] ?? null); setAskMerge(true); }} data-testid="perfume-contacts-merge">
             {`Merge ${checked.length >= 2 ? checked.length.toLocaleString("en-US") + " " : ""}selected`}
           </Button>
-          {isLeads ? (["customer", "vendor", "both"] as const).map((r) => (
+          {isLeads && !approvedView ? (["customer", "vendor", "both"] as const).map((r) => (
             <Button key={r} type="button" variant="primary" className="h-[34px] px-3 text-xs" disabled={!checked.length || busy} onClick={() => setAskApprove(r)} data-testid={`perfume-contacts-approve-${r}`}>
               {`Approve as ${r === "both" ? "vendor + customer" : r}${checked.length ? ` (${checked.length.toLocaleString("en-US")})` : ""}`}
             </Button>

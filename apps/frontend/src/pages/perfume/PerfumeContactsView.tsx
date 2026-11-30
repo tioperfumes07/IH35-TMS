@@ -27,7 +27,9 @@ const keyOf = (r: PerfumeContactViewRow) => `${r.kind}:${r.id}`;
 const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|me|mac|prodigy|protonmail)\./i;
 const emailDomain = (e: string | null) => { const x = (e ?? "").trim().toLowerCase(); return x.includes("@") ? x.split("@")[1]! : null; };
 
-export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: "all" | "leaked"; onOpenCompany: (id: string) => void; onChanged: () => void }) {
+/** `lock` (owner 2026-11-30 08:13 CT, Leaked emails › Pending / Assigned): "pending" = on no company yet; "placed" = already on a
+ *  company (lead or customer / vendor). The status chips give way to the Pending / Assigned tabs. */
+export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { mode: "all" | "leaked"; onOpenCompany: (id: string) => void; onChanged: () => void; lock?: "pending" | "placed" }) {
   const qc = useQueryClient();
   const { pushToast } = useToast();
   const list = useQuery({ queryKey: ["perfume", "contacts-view", mode], queryFn: () => getPerfumeContactsView(mode === "leaked" ? "leaked" : undefined) });
@@ -38,9 +40,10 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
   const [busy, setBusy] = useState(false);
   const ql = q.trim().toLowerCase();
   const rows = useMemo(() => (list.data?.rows ?? []).filter((r) =>
-    (status === "all" ? r.status !== "removed" : r.status === status)
+    (lock === "pending" ? r.status === "pending" : lock === "placed" ? (r.status === "lead" || r.status === "approved")
+      : status === "all" ? r.status !== "removed" : r.status === status)
     && (!source || r.sources.includes(source))
-    && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql]);
+    && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql, lock]);
   if (list.error) return <ListErrorState title="Couldn't load the contacts" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
   const counts = list.data?.counts;
   const assign = async (companyId: string, companyName: string, as: AssignAs) => {
@@ -70,8 +73,8 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged }: { mode: 
           : "Every contact in one list, A–Z: each email on any company and each phone contact not on a company yet, with where it came from. Select one or several and assign them to a company."}
       </p>
       <div className="flex flex-wrap items-center gap-1">
-        {chip("all", "All", counts?.all)}{chip("pending", STATUS_LABEL.pending, counts?.pending)}{chip("lead", STATUS_LABEL.lead, counts?.lead)}
-        {chip("approved", STATUS_LABEL.approved, counts?.approved)}{mode === "leaked" ? chip("removed", STATUS_LABEL.removed, counts?.removed) : null}
+        {lock ? null : <>{chip("all", "All", counts?.all)}{chip("pending", STATUS_LABEL.pending, counts?.pending)}{chip("lead", STATUS_LABEL.lead, counts?.lead)}
+        {chip("approved", STATUS_LABEL.approved, counts?.approved)}{mode === "leaked" ? chip("removed", STATUS_LABEL.removed, counts?.removed) : null}</>}
         {mode === "all" ? (
           <SelectCombobox className={ctl} value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source" data-testid="perfume-cview-source">
             <option value="">Every source</option>
