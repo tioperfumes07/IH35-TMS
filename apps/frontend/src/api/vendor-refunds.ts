@@ -6,7 +6,7 @@ import { apiRequest } from "./client";
 import type { RefundMethod } from "./customer-refunds";
 
 export type VendorRefund = {
-  id: string; display_id: string; vendor_id: string | null; vendor_credit_id: string; vendor_credit_display_id: string | null;
+  id: string; display_id: string; vendor_id: string | null; vendor_credit_id: string; vendor_credit_display_id: string | null; vendor_credit_journal_entry_id?: string | null; bank_ledger_account_id?: string | null;
   refund_date: string; amount_cents: number; method: RefundMethod; reference: string | null; bank_account_id: string;
   bank_account_name: string | null; memo: string | null; journal_entry_id: string | null; created_at: string;
   voided_at: string | null; void_reason: string | null;

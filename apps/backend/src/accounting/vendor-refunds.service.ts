@@ -32,7 +32,7 @@ export const voidVendorRefundBodySchema = z.object({ reason: z.string().trim().m
 type Client = { query: (sql: string, values?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Refusal = { code: 404 | 409 | 422; error: string; detail?: string };
 
-const COLUMNS = `r.id::text, r.display_id, r.vendor_id, r.vendor_credit_id::text, vc.display_id AS vendor_credit_display_id,
+const COLUMNS = `r.id::text, r.display_id, r.vendor_id, r.vendor_credit_id::text, vc.display_id AS vendor_credit_display_id, vc.journal_entry_id::text AS vendor_credit_journal_entry_id,
   r.refund_date::text, r.amount_cents::bigint AS amount_cents, r.method, r.reference, r.bank_account_id::text,
   COALESCE(ba.display_name, ba.account_name) AS bank_account_name, r.bank_ledger_account_id::text, r.memo, r.journal_entry_id::text,
   r.created_at::text, r.voided_at::text, r.void_reason`;

@@ -65,6 +65,8 @@ export type CreditMemo = {
   /** ACCT-F11101 — the SENT invoice this credit memo corrects ("Create credit memo" on the invoice). */
   related_invoice_id?: string | null;
   related_invoice_display_id?: string | null;
+  /** The credit memo's own posting (Dr the account it names / Cr A/R). */
+  journal_entry_id?: string | null;
 };
 
 export type CreditMemoApplication = {

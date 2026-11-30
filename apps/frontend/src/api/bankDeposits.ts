@@ -21,6 +21,8 @@ export type BankDepositSummary = {
   journal_entry_id: string | null;
   memo: string | null;
   bank_account_name?: string | null;
+  /** The bank's GL account the deposit debited (its register). */
+  bank_ledger_account_id?: string | null;
 };
 
 export type BankDepositDetail = BankDepositSummary & {

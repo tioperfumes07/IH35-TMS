@@ -103,7 +103,8 @@ export async function registerCreditMemosRoutes(app: FastifyInstance) {
            cm.void_reason,
            cm.voided_by_user_id,
            cm.related_invoice_id,
-           ri.display_id AS related_invoice_display_id
+           ri.display_id AS related_invoice_display_id,
+           cm.journal_entry_id
          FROM accounting.credit_memos cm
          LEFT JOIN accounting.invoices ri
            ON ri.id = cm.related_invoice_id
@@ -183,7 +184,8 @@ export async function registerCreditMemosRoutes(app: FastifyInstance) {
            cm.void_reason,
            cm.voided_by_user_id,
            cm.related_invoice_id,
-           ri.display_id AS related_invoice_display_id
+           ri.display_id AS related_invoice_display_id,
+           cm.journal_entry_id
          FROM accounting.credit_memos cm
          LEFT JOIN accounting.invoices ri
            ON ri.id = cm.related_invoice_id

@@ -17,7 +17,8 @@ beforeEach(() => {
     if (opts?.method === "POST") { posts.push([path, opts.body]); return { deposit: { id: "d1", display_id: "DEP-1", journal_entry_id: "j1", total_receipts_cents: 15000, cash_back_cents: 0, amount_deposited_cents: 15000 } }; }
     if (path === "/api/v1/scentsx/company") return { company: { id: "sx1", code: "SCENTSX", legal_name: "ScentsX LLC" } };
     if (path.startsWith("/api/v1/accounting/bank-deposits/undeposited")) return { rows: [{ kind: "customer_payment", id: "p1", display_id: "PMT-1", amount_cents: 15000, receipt_date: "2026-11-27", payee_name: "Perfumes El Sol" }], count: 1 };
-    if (path.startsWith("/api/v1/accounting/bank-deposits?")) return { rows: [], count: 0 };
+    if (path.startsWith("/api/v1/accounting/bank-deposits?")) return { rows: [{ id: "dep1", display_id: "DEP-2026-0001", deposit_date: "2026-11-28", total_receipts_cents: 15000,
+      cash_back_cents: 0, amount_deposited_cents: 15000, voided_at: null, journal_entry_id: "jeD1", memo: null, bank_account_name: "Operating Checking", bank_ledger_account_id: "l1000" }], count: 1 };
     if (path.startsWith("/api/v1/banking/accounts/all?operating_company_id=sx1")) return { accounts: [
       { id: "bank-1000", account_name: "Operating Checking", account_type: "checking", ledger_account_id: "l1000" },
       { id: "bank-1010", account_name: "Store Cash Registers", account_type: "cash_on_hand", ledger_account_id: "l1010" },
@@ -31,6 +32,14 @@ beforeEach(() => {
 });
 
 describe("ScentsX bank deposits", () => {
+  it("each deposit links: its number → its journal entry, its bank → that bank's register", async () => {
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ScentsxDepositsPanel /></ToastProvider></QueryClientProvider></MemoryRouter>);
+    expect((await screen.findByTestId("scentsx-dep-je-dep1")).textContent).toBe("DEP-2026-0001");
+    const bank = screen.getByTestId("scentsx-dep-bank-dep1");
+    expect(bank.textContent).toBe("Operating Checking");
+    expect(bank.getAttribute("href")).toContain("/perfume?tab=gl&account_id=l1000");
+  });
+
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
   it.skip("deposits the ticked receipt into Operating Checking by its bank-account id; cash registers / card are not deposit targets", async () => {
     render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ScentsxDepositsPanel /></ToastProvider></QueryClientProvider></MemoryRouter>);

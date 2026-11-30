@@ -302,7 +302,7 @@ export type ScentsxVendorAccount = { as_of: string; operating_company_id: string
   buckets: ScentsxApBuckets; open_bills: ScentsxApOpenBill[]; bills: ScentsxApBill[]; payments: ScentsxApPayment[]; credits: ScentsxApCredit[]; bank_accounts: ScentsxBank[];
   /** ROUND L.31 M6 — supplier deposits on 1310 for this vendor: paid, used on bills, still available. */
   deposits?: { account_id: string | null; paid_cents: number; used_cents: number; available_cents: number } };
-export type ScentsxApCredit = { id: string; display_id: string; issue_date: string; status: string; notes: string | null; amount_cents: number; applied_cents: number; unapplied_cents: number };
+export type ScentsxApCredit = { id: string; display_id: string; issue_date: string; status: string; notes: string | null; amount_cents: number; applied_cents: number; unapplied_cents: number; journal_entry_id?: string | null };
 export const getScentsxPayablesAging = (asOf: string) =>
   apiRequest<{ as_of: string; operating_company_id: string; totals: ScentsxApBuckets; vendors: ScentsxApAgingRow[] }>(`/api/v1/scentsx/payables/aging?as_of=${encodeURIComponent(asOf)}`);
 export const getScentsxVendorAccount = (vendorId: string, asOf: string) =>

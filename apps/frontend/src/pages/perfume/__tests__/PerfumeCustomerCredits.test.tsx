@@ -17,9 +17,10 @@ beforeEach(() => {
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (opts?.method === "POST") { posts.push([path, opts.body]); return { id: "cmN", display_id: "CM-2026-0002", applicationIds: ["a1"] }; }
     if (path.startsWith("/api/v1/accounting/credit-memos?")) return { credit_memos: [{ id: "cm1", customer_id: "cu1", display_id: "CM-2026-0001", status: "issued", reason: "damage",
-      issue_date: "2026-11-20", amount_cents: 5000, amount_applied_cents: 0, amount_unapplied_cents: 5000, notes: "2 broken testers", created_at: "2026-11-20", created_by_user_id: null }] };
+      issue_date: "2026-11-20", amount_cents: 5000, amount_applied_cents: 0, amount_unapplied_cents: 5000, notes: "2 broken testers", created_at: "2026-11-20", created_by_user_id: null,
+      journal_entry_id: "jeCM1", related_invoice_id: "i1", related_invoice_display_id: "INV-1001" }] };
     if (path.startsWith("/api/v1/accounting/customer-refunds?")) return { refunds: [{ id: "rf1", display_id: "RF-2026-00001", customer_id: "cu1", credit_memo_id: "cm0",
-      credit_memo_display_id: "CM-2026-0000", refund_date: "2026-11-21", amount_cents: 1500, method: "check", reference: "1040", bank_account_id: "b1",
+      credit_memo_display_id: "CM-2026-0000", credit_memo_journal_entry_id: "jeCM0", bank_ledger_account_id: "a1000", refund_date: "2026-11-21", amount_cents: 1500, method: "check", reference: "1040", bank_account_id: "b1",
       bank_account_name: "Operating Checking", memo: null, journal_entry_id: "je1", created_at: "2026-11-21", voided_at: null, void_reason: null }] };
     if (path.startsWith("/api/v1/banking/accounts/all?")) return { accounts: [
       { id: "b1", account_name: "Operating Checking", account_type: "checking", ledger_account_id: "l1000" },
@@ -35,6 +36,18 @@ const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryC
 </ToastProvider></QueryClientProvider></MemoryRouter>);
 
 describe("customer credits & write-offs", () => {
+  it("every record name links: memo + refund → their journal entry, memo → its invoice, refund → its credit memo's entry and the bank register", async () => {
+    mount();
+    const memo = await screen.findByTestId("perfume-cm-je-cm1");
+    expect(memo.textContent).toBe("CM-2026-0001");
+    expect(screen.getByTestId("perfume-cm-inv-cm1").textContent).toBe("INV-1001");
+    expect((await screen.findByTestId("perfume-refund-je-rf1")).textContent).toBe("RF-2026-00001");
+    expect(screen.getByTestId("perfume-refund-cm-rf1").textContent).toBe("CM-2026-0000");
+    const bank = screen.getByTestId("perfume-refund-bank-rf1");
+    expect(bank.textContent).toBe("Operating Checking");
+    expect(bank.getAttribute("href")).toContain("/perfume?tab=gl&account_id=a1000");
+  });
+
   it("bad-debt write-off = credit memo for the open balance on 6700, applied to that invoice, reason required", async () => {
     mount();
     await screen.findByText("CM-2026-0001");
