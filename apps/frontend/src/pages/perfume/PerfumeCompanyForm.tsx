@@ -14,7 +14,7 @@ import { ctl } from "./perfumeDocParts";
 
 export type CompanyFormValues = {
   phone: string; website: string; address: string; city: string; state: string; zip: string; country: string; notes: string;
-  relationships: string[]; business_types: string[]; categories: string[]; review_tags: string[];
+  categories: string[]; review_tags: string[];
 } & Record<SocialKey, string>;
 
 /** Owner 2026-11-28 19:28 CT: "in customer and vendor profiles we need to have for facebook profiles, linkedin profiles etc."
@@ -45,7 +45,7 @@ export function socialHref(key: SocialKey, raw: string): string {
   }
 }
 export const EMPTY_COMPANY_FORM: CompanyFormValues = { phone: "", website: "", address: "", city: "", state: "", zip: "", country: "", notes: "",
-  relationships: [], business_types: [], categories: [], review_tags: [], ...EMPTY_SOCIAL };
+  categories: [], review_tags: [], ...EMPTY_SOCIAL };
 
 export type ContactRow = { name: string; title: string; email: string; phone: string };
 export const EMPTY_CONTACT: ContactRow = { name: "", title: "", email: "", phone: "" };
@@ -58,10 +58,11 @@ function Field({ label, span, children }: { label: string; span: string; childre
   return <label className={`block text-xs ${span}`}><span className="text-[#334155]">{label}</span><div className="mt-0.5">{children}</div></label>;
 }
 
-/** The catalog lists come from the Catalogs tab (perfume.catalog_values): category = Relationship, segment = Business type. */
+/** The catalog lists come from the Catalogs tab (perfume.catalog_values). Relationship and Business type are retired (owner 2026-11-29
+ *  18:59 CT): the role (customer / vendor / both) and the Customer / Vendor type say the same thing. */
 export function CompanyFields({ v, set, lists, showTags = true, testPrefix }: {
   v: CompanyFormValues; set: (next: CompanyFormValues) => void;
-  lists: { category: string[]; segment: string[]; industry: string[]; review_tag: string[] }; showTags?: boolean; testPrefix: string;
+  lists: { industry: string[]; review_tag: string[] }; showTags?: boolean; testPrefix: string;
 }) {
   const text = (k: "phone" | "website" | "address" | "city" | "state" | "zip" | "country", maxLength: number, extra?: { autoComplete?: string; inputMode?: "tel" | "url" | "text" }) => (
     <input className={`${ctl} w-full`} value={v[k]} maxLength={maxLength} onChange={(e) => set({ ...v, [k]: e.target.value })}
@@ -70,14 +71,6 @@ export function CompanyFields({ v, set, lists, showTags = true, testPrefix }: {
   return (
     <div className="space-y-3" data-testid={`${testPrefix}-company-fields`}>
       <div className="grid grid-cols-12 gap-2">
-        <Field label="Relationship (several)" span="col-span-12 md:col-span-6">
-          <MultiSelectDropdown className="w-full" triggerClassName={MS_TRIGGER} label="Relationship" allLabel="None" options={opts(lists.category, v.relationships)} selected={v.relationships}
-            onChange={(x) => set({ ...v, relationships: x })} data-testid={`${testPrefix}-relationships`} />
-        </Field>
-        <Field label="Business type (several)" span="col-span-12 md:col-span-6">
-          <MultiSelectDropdown className="w-full" triggerClassName={MS_TRIGGER} label="Business type" allLabel="None" options={opts(lists.segment, v.business_types)} selected={v.business_types}
-            onChange={(x) => set({ ...v, business_types: x })} data-testid={`${testPrefix}-business-types`} />
-        </Field>
         <Field label="Industry" span={showTags ? "col-span-12 md:col-span-6" : "col-span-12"}>
           <MultiSelectDropdown className="w-full" triggerClassName={MS_TRIGGER} label="Industry" allLabel="None" options={opts(lists.industry, v.categories)} selected={v.categories}
             onChange={(x) => set({ ...v, categories: x })} data-testid={`${testPrefix}-industry`} />

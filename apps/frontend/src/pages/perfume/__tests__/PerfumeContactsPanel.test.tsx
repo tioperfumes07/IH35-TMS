@@ -104,7 +104,9 @@ describe("Contacts", () => {
     await waitFor(() => expect(gets.length).toBeGreaterThan(0));
     await screen.findAllByText("Perfume Center");
     const box = await screen.findByTestId("perfume-contacts-filter-city");
-    for (const f of ["country", "state", "relationship", "industry", "tag", "source", "how"]) expect(screen.getByTestId(`perfume-contacts-filter-${f}`)).toBeTruthy();
+    for (const f of ["country", "state", "industry", "tag", "source", "how"]) expect(screen.getByTestId(`perfume-contacts-filter-${f}`)).toBeTruthy();
+    // Owner 2026-11-29 18:59 CT: Relationship and Business type are retired — no filter box for them.
+    for (const f of ["relationship", "segment"]) expect(screen.queryByTestId(`perfume-contacts-filter-${f}`)).toBeNull();
     fireEvent.click(within(box).getByRole("button", { name: /All cities/ }));
     fireEvent.change(screen.getByTestId("perfume-contacts-filter-city-search"), { target: { value: "nuevo" } });
     await waitFor(() => expect(screen.getByText("Nuevo Laredo (1)")).toBeTruthy());

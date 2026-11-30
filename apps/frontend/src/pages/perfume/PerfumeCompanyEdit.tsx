@@ -48,12 +48,10 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
   const { pushToast } = useToast();
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs });
   const values = (kind: string) => (cats.data?.kinds?.find((k) => k.kind === kind)?.values ?? []).map((x) => x.value);
-  const lists = { category: values("category"), segment: values("segment"), industry: values("industry"), review_tag: values("review_tag") };
-  const first = (list: unknown, single: unknown) => (arr(list).length ? arr(list) : s(single) ? [s(single)] : []);
+  const lists = { industry: values("industry"), review_tag: values("review_tag") };
   const [v, setV] = useState<CompanyFormValues>({
     phone: s(co["phone"]), website: s(co["website"]), address: s(co["address"]), city: s(co["city"]), state: s(co["state"]), zip: s(co["zip"]),
     country: s(co["country"]), notes: s(co["notes"]),
-    relationships: first(co["relationships"], co["main_category"]), business_types: first(co["business_types"], co["segment"]),
     categories: arr(co["categories"]), review_tags: arr(co["review_tags"]),
     ...(Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, s(co[f.key])])) as Record<SocialKey, string>),
   });
@@ -92,7 +90,7 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
     try {
       const t = (x: string) => x.trim() || null;
       const r = await updatePerfumeCompanyDetails(id, { phone: t(v.phone), website: t(v.website), address: t(v.address), city: t(v.city), state: t(v.state), zip: t(v.zip),
-        country: t(v.country), notes: t(v.notes), relationships: v.relationships, business_types: v.business_types, categories: v.categories, review_tags: v.review_tags,
+        country: t(v.country), notes: t(v.notes), categories: v.categories, review_tags: v.review_tags,
         ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, t(v[f.key])])) });
       const problems = await saveContacts();
       if (problems.length) { pushToast(`Saved, but ${problems.length} contact(s) not: ${problems.slice(0, 2).join(" · ")}`, "error"); onSaved(); return; }

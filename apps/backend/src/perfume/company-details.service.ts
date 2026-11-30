@@ -14,15 +14,12 @@ import { logEvent } from "./leads.events.js";
 const txt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v === undefined ? undefined : v == null || v === "" ? null : v));
 export const companyDetailsSchema = z.object({
   phone: txt(60), website: txt(300), domain: txt(200), address: txt(300), city: txt(120), state: txt(120), zip: txt(20), country: txt(60),
-  notes: txt(5000), segment: txt(200), main_category: txt(200),
+  notes: txt(5000),
   // Owner 2026-11-28 19:28 CT: Facebook, LinkedIn … on the customer / vendor profile (migration 202617380100).
   linkedin: txt(300), facebook: txt(300), instagram: txt(300), tiktok: txt(300), x_handle: txt(300), whatsapp: txt(60), youtube: txt(300),
   categories: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   review_tags: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
-  // Owner 2026-11-28 14:58 CT (migration 202617330100): Relationship and Business type take several values; the first is the primary
-  // (main_category / segment, kept in step by trigger).
-  relationships: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
-  business_types: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  // Relationship and Business type are retired (owner 2026-11-29 18:59 CT, migration 202617550100) — the role and Customer type say it.
 }).strict();
 export type CompanyDetails = z.infer<typeof companyDetailsSchema>;
 
@@ -30,7 +27,7 @@ export class CompanyDetailsError extends Error {
   constructor(public readonly code: string, message: string) { super(message); }
 }
 
-const LIST_KIND: Record<string, string> = { segment: "segment", main_category: "category", categories: "industry", review_tags: "review_tag", relationships: "category", business_types: "segment" };
+const LIST_KIND: Record<string, string> = { categories: "industry", review_tags: "review_tag" };
 
 export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: string, x: CompanyDetails) {
   const cur = (await c.query<Record<string, unknown>>(
@@ -47,7 +44,7 @@ export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: st
     const ok = (await c.query<{ value: string }>(
       `SELECT value FROM perfume.catalog_values WHERE kind = $1 AND archived_at IS NULL AND value = ANY($2::text[])`, [kind, vals])).rows.map((r) => r.value);
     const bad = vals.filter((s) => !ok.includes(s));
-    if (bad.length) throw new CompanyDetailsError("not_in_list", `"${bad[0]}" is not in the ${kind === "category" ? "Relationship" : kind === "industry" ? "Industry" : kind === "review_tag" ? "Review tags" : "Business types"} list — add it on Catalogs first.`);
+    if (bad.length) throw new CompanyDetailsError("not_in_list", `"${bad[0]}" is not in the ${kind === "industry" ? "Industry" : "Review tags"} list — add it on Catalogs first.`);
   }
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   const sets: string[] = []; const args: unknown[] = [id];

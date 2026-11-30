@@ -30,6 +30,14 @@ export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "indus
 /** Lists whose values are carried by ITEMS (perfume.items), not contacts — counted and renamed on items (owner 2026-11-27 07:51 CT). */
 export const ITEM_CATALOG_COLUMN: Partial<Record<string, "product_type" | "category" | "origin_country" | "conc" | "size_ml">> = { product_type: "product_type", item_category: "category", origin_country: "origin_country", concentration: "conc", size: "size_ml" };
 export type CatalogKind = typeof CATALOG_KINDS[number];
+/** Owner 2026-11-29 18:59 CT ("Yes remove … I follow recommendations"): Relationship (category) duplicates the customer / vendor role and
+ *  Business type (segment) duplicates Customer type — both retired (migration 202617550100 folded / moved their data and archived their
+ *  values). Their columns stay as history; no screen offers them. */
+export const RETIRED_CATALOG_KINDS: ReadonlySet<string> = new Set(["category", "segment"]);
+/** The fold of migration 202617560100, for older files that still carry a Business type column. */
+export const BUSINESS_TYPE_TO_CUSTOMER_TYPE: Record<string, string> = {
+  "beauty supply / cosmetics": "Beauty & cosmetics supply", cosmeticos: "Beauty & cosmetics supply", "perfume (retail/brand)": "Perfume retail",
+  perfumerias: "Perfume retail", perfumes: "Perfume retail", "perfume wholesale": "Wholesale" };
 export const CATALOG_LABELS: Record<CatalogKind, string> = {
   vendor_type: "Vendor types", customer_type: "Customer types", category: "Relationship", industry: "Industry", segment: "Business types",
   source_kind: "Lead source kinds", review_tag: "Review tags", product_type: "Item product types", gender: "Genders", item_category: "Item categories",
@@ -70,7 +78,7 @@ export async function listCatalogs(c: pg.PoolClient) {
   const out = Object.fromEntries(CATALOG_KINDS.map((k) => [k, [] as Row[]])) as Record<CatalogKind, Row[]>;
   for (const r of rows) out[r.kind].push({ id: r.id, value: r.value, sort: r.sort, contacts: count.get(`${r.kind}\u0000${r.value.trim().toLowerCase()}`) ?? 0,
     sales_tax_exempt: r.sales_tax_exempt });
-  return { kinds: CATALOG_KINDS.map((k) => ({ kind: k, label: CATALOG_LABELS[k], used_by: k === "olfactory_family" ? "families" as const : ITEM_CATALOG_COLUMN[k] ? "items" as const : "contacts" as const, values: out[k] })) };
+  return { kinds: CATALOG_KINDS.filter((k) => !RETIRED_CATALOG_KINDS.has(k)).map((k) => ({ kind: k, label: CATALOG_LABELS[k], used_by: k === "olfactory_family" ? "families" as const : ITEM_CATALOG_COLUMN[k] ? "items" as const : "contacts" as const, values: out[k] })) };
 }
 
 export async function addCatalogValue(c: pg.PoolClient, uid: string, v: z.infer<typeof catalogValueSchema>) {
@@ -180,9 +188,7 @@ export const EXPORT_COLUMNS: Array<{ key: string; header: string; width: number;
   { key: "role", header: "Role", width: 18, edit: true, list: "role" },
   { key: "vendor_type", header: "Vendor type", width: 18, edit: true, list: "vendor_type" },
   { key: "customer_type", header: "Customer type", width: 20, edit: true, list: "customer_type" },
-  { key: "category", header: "Category", width: 22, edit: true, list: "category" },
-  { key: "other_categories", header: "Other categories", width: 26, edit: true },
-  { key: "segment", header: "Business type", width: 22, edit: true, list: "segment" },
+  { key: "other_categories", header: "Industry", width: 26, edit: true },
   { key: "status", header: "Status", width: 14, edit: true, list: "status" },
   { key: "source_kinds", header: "Source kinds", width: 30 },
   { key: "source", header: "Source", width: 22 },
@@ -217,7 +223,7 @@ export async function exportRows(c: pg.PoolClient, q: ContactListQuery): Promise
   const { where, args } = contactWhere(q);
   const r = await c.query(
     `SELECT co.id AS company_id, p.id AS person_id, co.name AS company, co.role, co.vendor_type, co.customer_type, co.main_category AS category,
-            array_to_string(array_remove(co.categories, co.main_category), '; ') AS other_categories, co.segment, co.status,
+            array_to_string(co.categories, '; ') AS other_categories, co.segment, co.status,
             (SELECT string_agg(k, '; ' ORDER BY k) FROM (SELECT o.source_kind AS k FROM perfume.contact_origins o WHERE o.company_id = co.id
                                    UNION SELECT co.source_kind) z WHERE k IS NOT NULL) AS source_kinds,
             co.source,
@@ -343,7 +349,7 @@ const ALIASES: Record<string, string[]> = {
   phone_contact_id: ["phonecontactid"], deleted_company_id: ["deletedcompanyid"], assign_to_company_id: ["assigntocompanyid"], move_to_company_id: ["movetocompanyid"],
   assign_to_company: ["assigntocompany"], assign_to_person: ["orassigntoperson", "assigntoperson"], move_to_company: ["movetocompany"],
   company: ["company", "companyname", "companyyourrecords"],
-  role: ["role"], vendor_type: ["vendortype"], customer_type: ["customertype"], category: ["category"], other_categories: ["othercategories"],
+  role: ["role"], vendor_type: ["vendortype"], customer_type: ["customertype"], category: ["category"], other_categories: ["othercategories", "industry", "industries"],
   segment: ["businesstype", "segment"], status: ["status"],
   person: ["person", "fullname", "contactname", "nameintheemail", "contactnameyourrecords", "name"], title: ["title"],
   email: ["email", "emails", "exposedemailtocc"], phones: ["phones", "phone", "phoneyourrecords"],
@@ -451,7 +457,7 @@ type CompanyRow = { id: string; name: string; role: string | null; vendor_type: 
   address: string | null; website: string | null; notes: string | null };
 type PersonRow = { id: string; company_id: string; name: string | null; title: string | null; email: string | null; phones: string[] };
 
-const COMPANY_EDIT = ["company", "role", "vendor_type", "customer_type", "category", "other_categories", "segment", "status", "country", "state", "city", "region", "address", "website", "notes"] as const;
+const COMPANY_EDIT = ["company", "role", "vendor_type", "customer_type", "other_categories", "status", "country", "state", "city", "region", "address", "website", "notes"] as const;
 const PERSON_EDIT = ["person", "title", "email", "phones"] as const;
 
 export type Plan = {
@@ -471,8 +477,7 @@ function currentCompanyValue(co: CompanyRow, k: typeof COMPANY_EDIT[number]): st
   switch (k) {
     case "company": return co.name;
     case "role": return co.role;
-    case "category": return co.main_category;
-    case "other_categories": return co.categories.filter((x) => x !== co.main_category).join("; ") || null;
+    case "other_categories": return co.categories.join("; ") || null;
     default: return (co as unknown as Record<string, string | null>)[k] ?? null;
   }
 }
@@ -535,7 +540,7 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
   }
   const unknown: Partial<Record<CatalogKind, Set<string>>> = {};
   const checkCatalog = (kind: CatalogKind, v: string | null | undefined) => {
-    for (const x of kind === "category" ? splitList(v) : [blank(v)]) {
+    for (const x of kind === "industry" ? splitList(v) : [blank(v)]) {
       if (!x || catalog.get(kind)?.has(x.toLowerCase())) continue;
       (unknown[kind] ??= new Set()).add(x);
     }
@@ -585,9 +590,7 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     }
     if (r.f.vendor_type) checkCatalog("vendor_type", r.f.vendor_type);
     if (r.f.customer_type) checkCatalog("customer_type", r.f.customer_type);
-    if (r.f.category) checkCatalog("category", r.f.category);
-    if (r.f.other_categories) checkCatalog("category", r.f.other_categories);
-    if (r.f.segment) checkCatalog("segment", r.f.segment);
+    if (r.f.other_categories) checkCatalog("industry", r.f.other_categories);
     if (pid) {
       const pe = people.get(pid);
       if (!pe) { notFound.push({ sheet: r.sheet, row: r.row, id: pid }); continue; }
@@ -668,7 +671,9 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
         if (/vendor|supplier|brand|maker|exporter/i.test(t)) role = merge(role, "vendor"); else if (/customer|importer|buyer/i.test(t)) role = merge(role, "customer");
         if (t) cats.add(t);
       }
-      for (const k of ["vendor_type", "customer_type", "segment", "state", "city", "zip", "region", "address", "website", "notes"] as const) if (blank(f[k]) && co[k] == null) co[k] = blank(f[k]);
+      for (const k of ["vendor_type", "customer_type", "state", "city", "zip", "region", "address", "website", "notes"] as const) if (blank(f[k]) && co[k] == null) co[k] = blank(f[k]);
+      // An older file's Business type fills an empty Customer type (Business type folded into Customer type — owner 2026-11-29 18:59 CT).
+      if (blank(f.segment) && co.customer_type == null) co.customer_type = BUSINESS_TYPE_TO_CUSTOMER_TYPE[blank(f.segment)!.toLowerCase()] ?? blank(f.segment);
       const country = blank(f.country);
       if (country && !COUNTRY_UNKNOWN.test(country) && co.country == null) co.country = country;
       for (const x of splitList(f.other_categories)) cats.add(x);
@@ -716,12 +721,11 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     }
     const dedupOrigins = [...new Map(origins.map((o) => [`${o.how}|${o.source}|${o.person_index}|${o.occurred_on}`, o])).values()].slice(0, 200);
     const cat = [...cats];
-    for (const x of cat) checkCatalog("category", x);
+    for (const x of cat) checkCatalog("industry", x);
     if (co.vendor_type) checkCatalog("vendor_type", co.vendor_type as string);
     if (co.customer_type) checkCatalog("customer_type", co.customer_type as string);
-    if (co.segment) checkCatalog("segment", co.segment as string);
     const parsed = importRecordSchema.safeParse({
-      company: { ...co, role, main_category: cat[0] ?? null, categories: cat.slice(0, 50) },
+      company: { ...co, role, categories: cat.slice(0, 50) },
       people: [...peopleBy.values()], origins: dedupOrigins,
     });
     if (parsed.success) plan.records.push({ rec: parsed.data, categories: cat, kind: first.kind });
@@ -812,7 +816,7 @@ export const applySchema = z.object({
 export type ApplyOptions = z.infer<typeof applySchema>;
 
 const COMPANY_SET_SQL: Record<string, string> = {
-  company: "name", role: "role", vendor_type: "vendor_type", customer_type: "customer_type", segment: "segment", status: "status",
+  company: "name", role: "role", vendor_type: "vendor_type", customer_type: "customer_type", status: "status",
   country: "country", state: "state", city: "city", region: "region", address: "address", website: "website", notes: "notes",
 };
 
@@ -824,8 +828,7 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
   for (const u of plan.company_updates) {
     const sets: string[] = []; const args: unknown[] = [u.id];
     for (const [k, v] of Object.entries(u.set)) {
-      if (k === "category") { args.push(v); sets.push(`main_category = $${args.length}`); args.push(v); sets.push(`categories = CASE WHEN $${args.length}::text IS NULL OR $${args.length}::text = ANY(categories) THEN categories ELSE array_append(categories, $${args.length}::text) END`); continue; }
-      if (k === "other_categories") { args.push(v); sets.push(`categories = array_remove(ARRAY(SELECT DISTINCT unnest(ARRAY[main_category] || $${args.length}::text[])), NULL)`); continue; }
+      if (k === "other_categories") { args.push(v); sets.push(`categories = array_remove(ARRAY(SELECT DISTINCT unnest($${args.length}::text[])), NULL)`); continue; }
       const col = COMPANY_SET_SQL[k]; if (!col) continue;
       args.push(v); sets.push(`${col} = $${args.length}`);
     }
@@ -886,10 +889,10 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
   }
   if (opt.add_unknown) {
     // Only the types still used after the skips go to the catalogs.
-    const used = new Set(keep.flatMap((r) => [...r.categories.map((x) => `category\u0000${x.toLowerCase()}`),
-      ...(["vendor_type", "customer_type", "segment"] as const).map((k) => `${k}\u0000${String(r.rec.company[k] ?? "").toLowerCase()}`)]));
+    const used = new Set(keep.flatMap((r) => [...r.categories.map((x) => `industry\u0000${x.toLowerCase()}`),
+      ...(["vendor_type", "customer_type"] as const).map((k) => `${k}\u0000${String(r.rec.company[k] ?? "").toLowerCase()}`)]));
     const fromEdits = new Set(plan.company_updates.flatMap((u) => Object.entries(u.set).flatMap(([k, v]) =>
-      k === "other_categories" ? (v as string[]).map((x) => `category\u0000${x.toLowerCase()}`) : [`${k === "category" ? "category" : k}\u0000${String(v ?? "").toLowerCase()}`])));
+      k === "other_categories" ? (v as string[]).map((x) => `industry\u0000${x.toLowerCase()}`) : [`${k}\u0000${String(v ?? "").toLowerCase()}`])));
     for (const [kind, vals] of Object.entries(plan.unknown) as Array<[CatalogKind, string[]]>) {
       for (const v of vals) {
         const key = `${kind}\u0000${v.toLowerCase()}`;

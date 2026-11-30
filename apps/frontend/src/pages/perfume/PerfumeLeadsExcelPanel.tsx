@@ -28,7 +28,7 @@ export const KIND_TEXT: Record<PerfumeUploadKind | "skipped", string> = {
   phone_review: "Phone contacts (assign / delete / put back)", deleted_review: "Removed from emails (put back)",
 };
 const FIELD_TEXT: Record<string, string> = { company: "Company", role: "Role", vendor_type: "Vendor type", customer_type: "Customer type", category: "Category",
-  other_categories: "Other categories", segment: "Business type", status: "Status", country: "Country", state: "State", city: "City", region: "Region",
+  other_categories: "Industry", status: "Status", country: "Country", state: "State", city: "City", region: "Region",
   address: "Address", website: "Website", notes: "Notes", person: "Person", title: "Title", email: "Email", phones: "Phones" };
 /** File categories that are not perfume leads yet — skipped by default, one click to include. */
 const DEFAULT_SKIP = ["Unclassified - review", "Other contact - review", "Local 956 / 210 / 867 - likely personal (review)", "Trucking / transport (IH / IH35 etc.)"];
