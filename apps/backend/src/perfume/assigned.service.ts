@@ -26,6 +26,7 @@ type Q = Pick<pg.PoolClient, "query">;
 export type AssignedRow = {
   key: string; kind: "phone" | "email" | "person"; phone_contact_id: string | null; who: string | null; phones: string | null; emails: string | null;
   company_id: string | null; company: string | null; company_role: string | null; assigned_at: string | null; assigned_by: string | null; how: string;
+  has_people: boolean;
 };
 
 export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts: { phone: number; email: number; person: number } }> {
@@ -36,7 +37,8 @@ export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts:
             to_char(pc.assigned_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD HH24:MI') AS assigned_at,
             coalesce(u.email, CASE WHEN ev.action = 'phone_contact_assigned_certain' THEN 'certain match (owner rule 18:26 CT)' END) AS assigned_by,
             CASE WHEN ev.action = 'phone_contact_assigned_certain' THEN 'Same phone, email and name as the person'
-                 WHEN pc.assigned_by IS NOT NULL THEN 'You assigned it' ELSE 'Linked' END AS how
+                 WHEN pc.assigned_by IS NOT NULL THEN 'You assigned it' ELSE 'Linked' END AS how,
+            false AS has_people
        FROM perfume.phone_contacts pc
        JOIN perfume.contact_companies co ON co.id = pc.assigned_company_id
        LEFT JOIN identity.users u ON u.id = pc.assigned_by
@@ -46,7 +48,8 @@ export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts:
      UNION ALL
      SELECT 'e:' || e.id::text, 'email', NULL, ec.name, NULL, ec.name,
             co.id::text, co.name, co.role, to_char(e.created_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD HH24:MI'), u.email,
-            'Email added to the company'
+            'Email added to the company',
+            jsonb_array_length(coalesce(e.detail->'people', '[]'::jsonb)) > 0 AS has_people
        FROM perfume.lead_events e
        JOIN perfume.contact_companies ec ON ec.id = e.entity_id::uuid AND ec.name LIKE '%@%'
        JOIN perfume.contact_companies co ON co.id::text = e.detail->>'into' AND co.archived_at IS NULL
@@ -55,7 +58,7 @@ export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts:
      UNION ALL
      SELECT 'm:' || e.id::text, 'person', NULL, e.detail->>'name', NULL, NULL,
             co.id::text, co.name, co.role, to_char(e.created_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD HH24:MI'), u.email,
-            'Moved to this company'
+            'Moved to this company', false AS has_people
        FROM perfume.lead_events e
        JOIN perfume.contact_companies co ON co.id = e.company_id AND co.archived_at IS NULL
        LEFT JOIN identity.users u ON u.id = e.created_by
@@ -68,6 +71,43 @@ export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts:
 
 export const unassignSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) });
 export const unassignPersonSchema = z.object({ event_ids: z.array(z.string().uuid()).min(1).max(500) });
+export const unassignEmailSchema = z.object({ event_ids: z.array(z.string().uuid()).min(1).max(500) });
+
+/** Undo email-company placements: for each merged_into event ID whose detail.people is populated, un-archive the email company
+ *  and move exactly those people back to it. Refuses when detail.people is missing (older placement — not stored yet). */
+export async function unassignEmailPlacements(c: pg.PoolClient, uid: string, eventIds: string[]) {
+  const events = (await c.query<{ event_id: string; email_company_id: string; into_company_id: string; people: string[] }>(
+    `SELECT e.id::text AS event_id, e.entity_id::text AS email_company_id, (e.detail->>'into') AS into_company_id,
+            ARRAY(SELECT jsonb_array_elements_text(e.detail->'people')) AS people
+       FROM perfume.lead_events e
+      WHERE e.id = ANY($1::uuid[]) AND e.action = 'merged_into'
+        AND jsonb_array_length(coalesce(e.detail->'people', '[]'::jsonb)) > 0`, [eventIds])).rows;
+  let undone = 0, refused = 0;
+  const refusedNoData = eventIds.length - events.length;
+  refused += refusedNoData;
+  for (const ev of events) {
+    // Check all people are still on the into_company before we reverse
+    const stillThere = (await c.query(
+      `SELECT count(*)::int AS n FROM perfume.contact_people WHERE id = ANY($1::uuid[]) AND company_id = $2::uuid AND archived_at IS NULL`,
+      [ev.people, ev.into_company_id])).rows[0]!.n;
+    if (stillThere !== ev.people.length) { refused += 1; continue; }
+    // Un-archive the email company
+    await c.query(
+      `UPDATE perfume.contact_companies SET archived_at = NULL, merged_into_id = NULL, merged_at = NULL, updated_at = now() WHERE id = $1::uuid`,
+      [ev.email_company_id]);
+    // Move each person back
+    for (const personId of ev.people) {
+      await movePerson(c, uid, personId, ev.email_company_id);
+    }
+    // Write history row on the email company
+    await c.query(
+      `INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by)
+         VALUES ('company', $1::uuid, $1::uuid, 'unmerged', jsonb_build_object('from_company', $2, 'people', $3::uuid[], 'how', 'owner pressed Undo on Leads › Assigned'), $4::uuid)`,
+      [ev.email_company_id, ev.into_company_id, ev.people, uid]);
+    undone += 1;
+  }
+  return { undone, refused, refused_no_data: refusedNoData };
+}
 
 /** Undo person-placement events: for each person_moved_in event ID, move the person back to their from_company. Refuses if the
  *  person's current company no longer matches the event's to-company (they moved again) or the from_company was archived. */

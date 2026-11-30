@@ -915,12 +915,15 @@ export const deletePerfumePhoneContacts = (ids: string[], reason?: string) =>
   apiRequest<{ deleted: number }>("/api/v1/perfume/phone-contacts/delete", { method: "POST", body: { ids, reason } });
 /** Leads › Assigned (owner 2026-11-29 17:19 CT): every phone contact, email and person already placed on a company; Undo for a phone contact. */
 export type PerfumeAssignedRow = { key: string; kind: "phone" | "email" | "person"; phone_contact_id: string | null; who: string | null; phones: string | null; emails: string | null;
-  company_id: string | null; company: string | null; company_role: PerfumeContactRole | null; assigned_at: string | null; assigned_by: string | null; how: string };
+  company_id: string | null; company: string | null; company_role: PerfumeContactRole | null; assigned_at: string | null; assigned_by: string | null; how: string;
+  has_people: boolean };
 export const getPerfumeAssigned = () => apiRequest<{ rows: PerfumeAssignedRow[]; counts: { phone: number; email: number; person: number } }>("/api/v1/perfume/assigned");
 export const unassignPerfumePhoneContacts = (ids: string[]) =>
   apiRequest<{ unassigned: number; people_removed: number }>("/api/v1/perfume/phone-contacts/unassign", { method: "POST", body: { ids } });
 export const undoPerfumePeoplePlacements = (eventIds: string[]) =>
   apiRequest<{ undone: number; refused: number }>("/api/v1/perfume/contacts/assigned/undo-people", { method: "POST", body: { event_ids: eventIds } });
+export const undoPerfumeEmailPlacements = (eventIds: string[]) =>
+  apiRequest<{ undone: number; refused: number; refused_no_data: number }>("/api/v1/perfume/contacts/assigned/undo-email", { method: "POST", body: { event_ids: eventIds } });
 export const restorePerfumePhoneContacts = (ids: string[]) =>
   apiRequest<{ restored: number }>("/api/v1/perfume/phone-contacts/restore", { method: "POST", body: { ids } });
 export const assignPerfumePhoneContacts = (ids: string[], companyId: string, as?: { title_id: string | null; division: string | null }) =>

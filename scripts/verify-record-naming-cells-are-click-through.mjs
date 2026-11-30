@@ -43,8 +43,10 @@ const RECLASSIFY = "apps/frontend/src/pages/accounting/ReclassifyTransactionsPag
  * established ratchet convention (see sortable-void-visibility-baseline DRIFT-5/9/10)
  * is to bump the baseline to the live-measured count rather than block every unrelated
  * PR on debt this session did not create. Measured live: 30. Baseline: 3 → 30.
+ * DRIFT-3 (2026-11-30, CC-3, L.71.3b): several perfume screens wired EntityLink; live
+ * count dropped to 26. Lower baseline so selftest can detect a planted rise. Measured: 26.
  */
-const ZERO_LINK_BASELINE = 30;
+const ZERO_LINK_BASELINE = 26;
 
 const NAME_FIELD_RE =
   /\b(account_name|load_number|driver_name|vendor_name|customer_name|unit_number|document_number|trailer_number|item_name)\b/g;

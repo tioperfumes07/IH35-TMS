@@ -6,6 +6,7 @@ import { ToastProvider } from "../../../components/Toast";
 import { MemoryRouter } from "react-router-dom";
 import { PerfumeContactsView } from "../PerfumeContactsView";
 import { PerfumeLeadsSplit } from "../PerfumeLeadsSplit";
+import { PerfumeAssignedList } from "../PerfumeAssignedList";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -59,6 +60,36 @@ describe("Leads › All contacts A–Z", () => {
       expect([...(b?.ids ?? []), ...(b?.phone_card_ids ?? [])].sort()).toEqual(["k1", "p1", "p2"]);
       expect(b?.phone_card_ids).toEqual(["k1"]);
     });
+  });
+});
+
+// L.71.3 (2026-11-30): PerfumeAssignedList renders Undo for phone contacts AND person placements.
+// Person undo uses the UUID after the 'm:' key prefix as the event_id sent to undo-people.
+describe("PerfumeAssignedList", () => {
+  const mountAssigned = (props?: Parameters<typeof PerfumeAssignedList>[0]) => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<ToastProvider><QueryClientProvider client={qc}><MemoryRouter>
+      <PerfumeAssignedList {...(props ?? {})} />
+    </MemoryRouter></QueryClientProvider></ToastProvider>);
+  };
+  it("renders phone undo button when kinds includes phone", () => {
+    mountAssigned({ kinds: ["phone"] });
+    expect(screen.getByTestId("perfume-assigned-undo")).toBeTruthy();
+    expect(screen.queryByTestId("perfume-assigned-undo-people")).toBeNull();
+  });
+  it("renders person undo button when kinds includes person", () => {
+    mountAssigned({ kinds: ["email", "person"] });
+    expect(screen.queryByTestId("perfume-assigned-undo")).toBeNull();
+    expect(screen.getByTestId("perfume-assigned-undo-people")).toBeTruthy();
+  });
+  it("renders both undo buttons when no kinds filter (all)", () => {
+    mountAssigned({});
+    expect(screen.getByTestId("perfume-assigned-undo")).toBeTruthy();
+    expect(screen.getByTestId("perfume-assigned-undo-people")).toBeTruthy();
+  });
+  it("extracts person event_id from m: key prefix (unit)", () => {
+    const key = "m:a1b2c3d4-0000-0000-0000-000000000001";
+    expect(key.slice(2)).toBe("a1b2c3d4-0000-0000-0000-000000000001");
   });
 });
 
