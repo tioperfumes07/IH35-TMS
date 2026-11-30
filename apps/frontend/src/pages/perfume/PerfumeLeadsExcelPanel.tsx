@@ -25,6 +25,7 @@ const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleSt
 export const KIND_TEXT: Record<PerfumeUploadKind | "skipped", string> = {
   export: "Leads download (with IDs)", email: "Emails", leaked: "Leaked emails", phone: "Phone contacts", research: "Research prospects (INEGI never read)",
   removed: "Removed-Check list", other: "Other sheet (new leads)", skipped: "Not read",
+  phone_review: "Phone contacts (assign / delete / put back)", deleted_review: "Removed from emails (put back)",
 };
 const FIELD_TEXT: Record<string, string> = { company: "Company", role: "Role", vendor_type: "Vendor type", customer_type: "Customer type", category: "Category",
   other_categories: "Other categories", segment: "Business type", status: "Status", country: "Country", state: "State", city: "City", region: "Region",
@@ -78,7 +79,7 @@ export function PerfumeLeadsExcelPanel() {
         </ol>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy !== null} onClick={() => void download()} data-testid="perfume-leadsx-download">
-            {busy === "download" ? tr("perfume.leadsx.downloading", "Preparing…") : tr("perfume.leadsx.download", "Download all contacts (Excel)")}
+            {busy === "download" ? tr("perfume.leadsx.downloading", "Preparing…") : tr("perfume.leadsx.download", "Download contacts review (Excel) — email, phone, leaked, removed")}
           </Button>
           <label className={`inline-flex h-[34px] cursor-pointer items-center rounded-sm border border-[#14314F] px-3 text-xs font-semibold text-[#14314F] ${busy ? "pointer-events-none opacity-50" : ""}`}>
             {busy === "upload" ? tr("perfume.leadsx.reading", "Reading the file…") : tr("perfume.leadsx.upload", "Upload Excel to review")}
@@ -300,6 +301,31 @@ function UploadReview({ id, onClose, onChanged }: { id: string; onClose: () => v
             <input type="checkbox" checked={applyRemoved} disabled={!editable} onChange={(e) => setApplyRemoved(e.target.checked)} data-testid="perfume-leadsx-apply-removed" />
             {tr("perfume.leadsx.rc_apply", "Archive these too on Apply (off until you check the list)")}
           </label>
+        </div>
+      ) : null}
+
+      {/* Owner 2026-11-29 17:53 CT: the review tabs — assignments, deletes and put-backs he wrote in the file, shown before Apply. */}
+      {s.review && (s.review.phone_assign || s.review.phone_delete || s.review.phone_restore || s.review.person_moves || s.review.company_restore || s.review.problems_total) ? (
+        <div className="space-y-2" data-testid="perfume-leadsx-review">
+          <ParityTable selectable
+            cardTitle title={`${tr("perfume.leadsx.rv_title", "Your assignments in the file")} (${n(s.review.phone_assign)} phone contacts assigned · ${n(s.review.person_moves)} people moved · ${n(s.review.phone_delete)} phone contacts deleted · ${n(s.review.phone_restore + s.review.company_restore)} put back)`}
+            rows={s.review.list.map((x, i) => ({ ...x, i }))}
+            rowKey={(x) => String(x.i)}
+            storageKey="perfume-upload-review-v1"
+            exportFilename="TIO upload assignments"
+            exportExcel
+            emptyText="None."
+            columns={[
+              { key: "what", label: "What", sortable: true, render: (x) => x.what },
+              { key: "who", label: "Contact", sortable: true, render: (x) => <span className="font-semibold">{x.who}</span> },
+              { key: "to", label: "To company", sortable: true, render: (x) => x.to ?? DASH },
+            ]}
+          />
+          {s.review.problems_total ? (
+            <div className="text-xs text-[#B91C1C]" data-testid="perfume-leadsx-review-problems">
+              {`${n(s.review.problems_total)} rows not used: `}{s.review.problems.slice(0, 20).map((p) => `${p.sheet} row ${p.row}: ${p.problem}`).join(" · ")}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

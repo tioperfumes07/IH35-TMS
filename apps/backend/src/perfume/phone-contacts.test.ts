@@ -26,7 +26,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("phone contacts + lead se
   const mk = async (name: string, source: string) => (await db.query<{ id: string }>(
     `INSERT INTO perfume.contact_companies (name, source) VALUES ($1, $2) RETURNING id::text`, [name, source])).rows[0]!.id;
 
-  it("import is idempotent, a number already on a person is linked, picking stamps the phone contact, move changes company", async () => {
+  it("import is idempotent, a number already on a person is NOT assigned (owner 2026-11-29 17:53 CT: he confirms), picking stamps the phone contact, move changes company", async () => {
     const known = await mk("ZZ Phone Known Co", "Master Database");
     await db.query(`INSERT INTO perfume.contact_people (company_id, name, phones) VALUES ($1::uuid, 'ZZ Known Person', ARRAY['(956) 555-0101'])`, [known]);
     const rows = [
@@ -35,12 +35,12 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("phone contacts + lead se
     ];
     const first = await importPhoneContacts(db as never, TEST_OWNER_USER_ID, rows);
     expect(first).toMatchObject({ rows: 2, inserted: 2, updated: 0 });
-    expect(first.linked).toBeGreaterThanOrEqual(1);
+    expect(first.linked).toBe(0);
     const again = await importPhoneContacts(db as never, TEST_OWNER_USER_ID, [...rows, rows[1]!]); // a repeated group in one batch
     expect(again).toMatchObject({ rows: 2, inserted: 0, updated: 2 });
     expect((await db.query(`SELECT count(*)::int n FROM perfume.phone_contacts WHERE name LIKE 'ZZ Phone %'`)).rows[0].n).toBe(2);
     const linked = (await db.query(`SELECT assigned_company_id::text c FROM perfume.phone_contacts WHERE name = 'ZZ Phone Known'`)).rows[0];
-    expect(linked.c).toBe(known);
+    expect(linked.c).toBeNull();
 
     const pick = await contactPicker(db as never, { q: "5555 0202", source: "phone" });
     const pc = pick.phone.find((x: { name: string }) => x.name === "ZZ Phone New");
