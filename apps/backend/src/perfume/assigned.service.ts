@@ -6,14 +6,20 @@
  *
  * One list of everything already placed on a company:
  *   · phone contacts assigned (perfume.phone_contacts.assigned_*), with how (owner assigned / 100% certain match) and Undo;
- *   · emails added to a company from "Emails without a company" (the email-named company merged into the company: lead_events merged_into);
+ *   · emails added to a company from "Emails without a company" (the email-named company merged into the company: lead_events merged_into
+ *     where entity_id company name is an email — previously the query used detail->>'name' which is the TARGET company name, so it matched
+ *     nothing; fixed 2026-11-30 L.71.3);
  *   · people moved to another company (lead_events person_moved_in).
  * Undo of a phone contact clears its assignment and removes the person the assignment created on the company (only that person — a phone
  * contact linked to a person already on file leaves the person where it is). Every undo writes one lead_events row.
+ * Undo of a person placement reverses the last person_moved_in event (refuses if the person moved again since).
+ *
+ * L.71.3 FINDING (2026-11-30): merged_into event did NOT store person IDs moved from the email-company → email placement not reversible
+ * from stored data. Fixed going forward: mergeCompanies now stores detail.people. Email-kind undo is blocked until events have people stored.
  */
 import type pg from "pg";
 import { z } from "zod";
-import { removePerson } from "./company-people.service.js";
+import { removePerson, movePerson } from "./company-people.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -38,13 +44,14 @@ export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts:
                            WHERE e.detail->>'phone_contact_id' = pc.id::text ORDER BY e.created_at DESC LIMIT 1) ev ON true
       WHERE pc.archived_at IS NULL AND pc.assigned_person_id IS NOT NULL
      UNION ALL
-     SELECT 'e:' || e.id::text, 'email', NULL, e.detail->>'name', NULL, e.detail->>'name',
+     SELECT 'e:' || e.id::text, 'email', NULL, ec.name, NULL, ec.name,
             co.id::text, co.name, co.role, to_char(e.created_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD HH24:MI'), u.email,
             'Email added to the company'
        FROM perfume.lead_events e
+       JOIN perfume.contact_companies ec ON ec.id = e.entity_id::uuid AND ec.name LIKE '%@%'
        JOIN perfume.contact_companies co ON co.id::text = e.detail->>'into' AND co.archived_at IS NULL
        LEFT JOIN identity.users u ON u.id = e.created_by
-      WHERE e.action = 'merged_into' AND e.detail->>'name' LIKE '%@%'
+      WHERE e.action = 'merged_into'
      UNION ALL
      SELECT 'm:' || e.id::text, 'person', NULL, e.detail->>'name', NULL, NULL,
             co.id::text, co.name, co.role, to_char(e.created_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD HH24:MI'), u.email,
@@ -60,6 +67,28 @@ export async function listAssigned(c: Q): Promise<{ rows: AssignedRow[]; counts:
 }
 
 export const unassignSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) });
+export const unassignPersonSchema = z.object({ event_ids: z.array(z.string().uuid()).min(1).max(500) });
+
+/** Undo person-placement events: for each person_moved_in event ID, move the person back to their from_company. Refuses if the
+ *  person's current company no longer matches the event's to-company (they moved again) or the from_company was archived. */
+export async function unassignPersonPlacements(c: pg.PoolClient, uid: string, eventIds: string[]) {
+  const events = (await c.query<{ event_id: string; person_id: string; to_company: string; from_company: string }>(
+    `SELECT e.id::text AS event_id, e.entity_id::text AS person_id, e.company_id::text AS to_company,
+            e.detail->>'from_company' AS from_company
+       FROM perfume.lead_events e
+      WHERE e.id = ANY($1::uuid[]) AND e.action = 'person_moved_in' AND (e.detail->>'from_company') IS NOT NULL`, [eventIds])).rows;
+  let undone = 0, refused = 0;
+  for (const ev of events) {
+    const cur = (await c.query<{ company_id: string }>(
+      `SELECT company_id::text FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [ev.person_id])).rows[0];
+    if (!cur || cur.company_id !== ev.to_company) { refused += 1; continue; }
+    const fromLive = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`, [ev.from_company])).rowCount;
+    if (!fromLive) { refused += 1; continue; }
+    const r = await movePerson(c, uid, ev.person_id, ev.from_company);
+    if (r.moved) undone += 1; else refused += 1;
+  }
+  return { undone, refused };
+}
 
 /** Undo phone-contact assignments: back to "to assign"; the person the assignment created is removed (archived) from the company. */
 export async function unassignPhoneContacts(c: pg.PoolClient, uid: string, ids: string[]) {

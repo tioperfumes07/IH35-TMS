@@ -78,6 +78,11 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
   const keepName = k.name;
   const dupIds2 = dups.map((d) => d.id);
     await c.query(`SELECT id FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) FOR UPDATE`, [[keep, ...dupIds2]]);
+    // Capture which people are on each dup company BEFORE they move, so the merged_into event stores them for future undo.
+    const dupPeopleRows = (await c.query<{ company_id: string; person_id: string }>(
+      `SELECT company_id::text, id::text AS person_id FROM perfume.contact_people WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [dupIds2])).rows;
+    const peopleByCompany = new Map<string, string[]>();
+    for (const r of dupPeopleRows) { const list = peopleByCompany.get(r.company_id) ?? []; list.push(r.person_id); peopleByCompany.set(r.company_id, list); }
     for (const [t, col] of MOVE) {
       await c.query(`UPDATE ${t} SET ${col} = $1::uuid WHERE ${col} = ANY($2::uuid[])`, [keep, dupIds2]);
     }
@@ -184,7 +189,8 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
     await mergeSamePeople(c, uid, keep);
     await c.query(`UPDATE perfume.contact_companies SET archived_at = now(), merged_into_id = $1::uuid, merged_at = now(), updated_at = now() WHERE id = ANY($2::uuid[])`, [keep, dupIds2]);
     await logEvents(c, uid, [
-      ...dups.map((m) => ({ entity: "company" as const, entity_id: m.id, company_id: keep, action: "merged_into", detail: { into: keep, name: keepName, city: m.city, ...(reason ? { reason } : {}) } })),
+      ...dups.map((m) => ({ entity: "company" as const, entity_id: m.id, company_id: keep, action: "merged_into",
+        detail: { into: keep, name: keepName, city: m.city, people: peopleByCompany.get(m.id) ?? [], ...(reason ? { reason } : {}) } })),
       { entity: "company" as const, entity_id: keep, company_id: keep, action: "merged_from", detail: { companies: dupIds2.length, ids: dupIds2,
         ...(movedPlace ? { google_place_id: { from_company: place.from_id, value: movedPlace } } : {}) } },
     ]);

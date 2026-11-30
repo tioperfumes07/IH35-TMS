@@ -919,6 +919,8 @@ export type PerfumeAssignedRow = { key: string; kind: "phone" | "email" | "perso
 export const getPerfumeAssigned = () => apiRequest<{ rows: PerfumeAssignedRow[]; counts: { phone: number; email: number; person: number } }>("/api/v1/perfume/assigned");
 export const unassignPerfumePhoneContacts = (ids: string[]) =>
   apiRequest<{ unassigned: number; people_removed: number }>("/api/v1/perfume/phone-contacts/unassign", { method: "POST", body: { ids } });
+export const undoPerfumePeoplePlacements = (eventIds: string[]) =>
+  apiRequest<{ undone: number; refused: number }>("/api/v1/perfume/contacts/assigned/undo-people", { method: "POST", body: { event_ids: eventIds } });
 export const restorePerfumePhoneContacts = (ids: string[]) =>
   apiRequest<{ restored: number }>("/api/v1/perfume/phone-contacts/restore", { method: "POST", body: { ids } });
 export const assignPerfumePhoneContacts = (ids: string[], companyId: string, as?: { title_id: string | null; division: string | null }) =>
@@ -1442,6 +1444,7 @@ export type PerfumeContactViewStatus = "pending" | "lead" | "approved" | "remove
 export type PerfumeContactViewRow = {
   kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null; company_domain: string | null;
   role: string | null; status: PerfumeContactViewStatus; sources: string[]; lists: string | null; senders: string | null; first_leak_on: string | null;
+  undo_event_id: string | null;
 };
 export const getPerfumeContactsView = (only?: "leaked") =>
   apiRequest<{ counts: Record<"all" | PerfumeContactViewStatus, number>; rows: PerfumeContactViewRow[] }>(`/api/v1/perfume/contacts/view${only ? "?only=leaked" : ""}`);

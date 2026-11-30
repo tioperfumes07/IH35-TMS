@@ -12,7 +12,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { getPerfumeAssigned, unassignPerfumePhoneContacts, type PerfumeAssignedRow } from "../../api/perfume";
+import { getPerfumeAssigned, undoPerfumePeoplePlacements, unassignPerfumePhoneContacts, type PerfumeAssignedRow } from "../../api/perfume";
 import { DASH } from "./perfumeDocParts";
 
 type Kind = "all" | PerfumeAssignedRow["kind"];
@@ -34,6 +34,8 @@ export function PerfumeAssignedList({ onChanged, kinds }: { onChanged?: () => vo
   const rows = kind === "all" ? all : all.filter((r) => r.kind === kind);
   const c = list.data?.counts;
   const phoneIds = all.filter((r) => checked.includes(r.key) && r.kind === "phone" && r.phone_contact_id).map((r) => r.phone_contact_id!);
+  // 'm:' || event_id rows; extract the UUID part after the prefix for undo-people
+  const personEventIds = all.filter((r) => checked.includes(r.key) && r.kind === "person").map((r) => r.key.slice(2));
   const undo = async () => {
     setBusy(true);
     try {
@@ -42,6 +44,16 @@ export function PerfumeAssignedList({ onChanged, kinds }: { onChanged?: () => vo
       setChecked([]);
       await list.refetch();
       void qc.invalidateQueries({ queryKey: ["perfume", "phone-review"] });
+      onChanged?.();
+    } catch (e) { pushToast(userFacingApiError(e, "Not undone"), "error"); } finally { setBusy(false); }
+  };
+  const undoPeople = async () => {
+    setBusy(true);
+    try {
+      const r = await undoPerfumePeoplePlacements(personEventIds);
+      pushToast(`${r.undone.toLocaleString("en-US")} moved back${r.refused ? ` · ${r.refused} refused (already moved)` : ""}`, r.refused && !r.undone ? "error" : "success");
+      setChecked([]);
+      await list.refetch();
       onChanged?.();
     } catch (e) { pushToast(userFacingApiError(e, "Not undone"), "error"); } finally { setBusy(false); }
   };
@@ -61,6 +73,9 @@ export function PerfumeAssignedList({ onChanged, kinds }: { onChanged?: () => vo
         {!kinds || kinds.includes("person") ? chip("person", "People moved", c?.person) : null}
         {kinds && !kinds.includes("phone") ? null : <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!phoneIds.length || busy} onClick={() => void undo()} data-testid="perfume-assigned-undo">
           {`Undo ${phoneIds.length ? phoneIds.length.toLocaleString("en-US") + " " : ""}phone contact${phoneIds.length === 1 ? "" : "s"}`}
+        </Button>}
+        {kinds && !kinds.includes("person") ? null : <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!personEventIds.length || busy} onClick={() => void undoPeople()} data-testid="perfume-assigned-undo-people">
+          {`Undo ${personEventIds.length ? personEventIds.length.toLocaleString("en-US") + " " : ""}person placement${personEventIds.length === 1 ? "" : "s"}`}
         </Button>}
       </div>
       <ParityTable<PerfumeAssignedRow> selectable selectedKeys={checked} onSelectionChange={setChecked}

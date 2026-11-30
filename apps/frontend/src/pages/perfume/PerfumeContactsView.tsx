@@ -10,11 +10,12 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { assignPerfumeContactsToCompany, getPerfumeContactsView, type PerfumeContactViewRow, type PerfumeContactViewStatus } from "../../api/perfume";
+import { assignPerfumeContactsToCompany, getPerfumeContactsView, undoPerfumePeoplePlacements, type PerfumeContactViewRow, type PerfumeContactViewStatus } from "../../api/perfume";
 import { AssignCompanyPicker, type AssignAs } from "./PerfumeAssignCompany";
 import { ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
@@ -46,6 +47,17 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
     && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql, lock]);
   if (list.error) return <ListErrorState title="Couldn't load the contacts" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
   const counts = list.data?.counts;
+  const undoEventIds = rows.filter((r) => checked.includes(keyOf(r)) && r.undo_event_id).map((r) => r.undo_event_id!);
+  const undoPeople = async () => {
+    setBusy(true);
+    try {
+      const r = await undoPerfumePeoplePlacements(undoEventIds);
+      pushToast(`${r.undone.toLocaleString("en-US")} moved back${r.refused ? ` · ${r.refused} refused` : ""}`, r.refused && !r.undone ? "error" : "success");
+      setChecked([]);
+      void qc.invalidateQueries({ queryKey: ["perfume", "contacts-view"] }); onChanged();
+    } catch (e) { pushToast(userFacingApiError(e, "Not undone"), "error"); }
+    finally { setBusy(false); }
+  };
   const assign = async (companyId: string, companyName: string, as: AssignAs) => {
     const pick = rows.filter((r) => checked.includes(keyOf(r)));
     setBusy(true);
@@ -84,7 +96,10 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
         <input type="search" className={`${ctl} min-w-[240px] flex-1`} placeholder="Search name, email, phone, company" aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)}
           data-testid="perfume-cview-search" />
       </div>
-      <AssignCompanyPicker count={checked.length} busy={busy} withTitle onAssign={(id, name, as) => void assign(id, name, as)} testId="perfume-cview-assign" />
+      {lock === "placed" ? null : <AssignCompanyPicker count={checked.length} busy={busy} withTitle onAssign={(id, name, as) => void assign(id, name, as)} testId="perfume-cview-assign" />}
+      {lock !== "placed" ? null : <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!undoEventIds.length || busy} onClick={() => void undoPeople()} data-testid="perfume-cview-undo">
+        {`Undo ${undoEventIds.length ? undoEventIds.length.toLocaleString("en-US") + " " : ""}placement${undoEventIds.length === 1 ? "" : "s"}`}
+      </Button>}
       <ParityTable<PerfumeContactViewRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
         rows={rows} rowKey={keyOf} loading={list.isLoading} storageKey={`perfume-cview-${mode}-v1`}
         exportFilename={mode === "leaked" ? "TIO leaked emails" : "TIO all contacts"} exportExcel

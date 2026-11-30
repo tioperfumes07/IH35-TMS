@@ -8,7 +8,7 @@ import { completeTask, createTask, createTaskSchema, listCompanyTasks, myOpenTas
 import { linkCompanyDocument, listCompanyDocs } from "./company-docs.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { leadsHome } from "./leads-home.service.js";
-import { listAssigned, unassignPhoneContacts, unassignSchema } from "./assigned.service.js";
+import { listAssigned, unassignPhoneContacts, unassignPersonPlacements, unassignPersonSchema, unassignSchema } from "./assigned.service.js";
 import { deskHome } from "./desk-home.service.js";
 import { purchasingHome } from "./purchasing-home.service.js";
 import { itemsHome } from "./items-home.service.js";
@@ -232,6 +232,11 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = unassignSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     return withCurrentUser(uid, (c) => unassignPhoneContacts(c, uid, b.data.ids));
+  });
+  app.post("/api/v1/perfume/contacts/assigned/undo-people", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = unassignPersonSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => unassignPersonPlacements(c, uid, b.data.event_ids));
   });
   app.post("/api/v1/perfume/phone-contacts/restore", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
