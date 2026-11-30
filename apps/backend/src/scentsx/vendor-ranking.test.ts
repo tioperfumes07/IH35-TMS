@@ -90,19 +90,28 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("vendor ranking (real Pos
     await addRow(lA, iZ, 10000);
     await addRow(lB, iZ, 10000);
 
+    // 2026-11-30 (P1): the count is per price-list ROW (the per-row original): a second, still-cheaper row for X counts, and a row with
+    // no item counts (nobody can be cheaper); the last list date reads every non-voided list, not only the current one.
+    await addRow(lA, iX, 12000);
+    rowNo++;
+    await db.query(`INSERT INTO perfume.price_list_rows (list_id, row_no, item_id, brand, description, raw, identity_key, loose_key, match_status, suggestions, price_cents)
+      VALUES ($1::uuid, $2, NULL, 'CA Brand', 'no item', '{"d":"x"}'::jsonb, $3, $4, 'review', '[]'::jsonb, 5000)`, [lA, rowNo, `ca-ident-${rowNo}`, `ca-loose-${rowNo}`]);
+    await db.query(`INSERT INTO perfume.price_lists (vendor_id, label, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current, imported_at)
+      VALUES ($1::uuid, $2, '2026-11-20', $2, 'manual', 0, 0, 0, 0, 0, false, now())`, [vA, `CA-List-A-old${suffix}`]);
+
     const r = await vendorRanking(db);
     const by = Object.fromEntries(r.rows.map((x) => [x.vendor_id, x]));
     expect(by[vA]).toBeDefined();
     expect(by[vB]).toBeDefined();
-    // A is cheapest on X (100 < 200) and Z (tied at 100 == 100, neither other is cheaper)
-    expect(by[vA]!.cheapest_at_count).toBe(2);
+    // A rows: X $100, X $120 (both < B's 200), Z (tied), and the no-item row → 4; Y $300 is not.
+    expect(by[vA]!.cheapest_at_count).toBe(4);
     // B is cheapest on Y (150 < 300) and Z (tied)
     expect(by[vB]!.cheapest_at_count).toBe(2);
     // brands_carried: both have "CA Brand"
     expect(by[vA]!.brands_carried).toBeGreaterThanOrEqual(1);
     expect(by[vB]!.brands_carried).toBeGreaterThanOrEqual(1);
     // last_list_date populated
-    expect(by[vA]!.last_list_date).toBe("2026-11-01");
+    expect(by[vA]!.last_list_date).toBe("2026-11-20");
     expect(by[vB]!.last_list_date).toBe("2026-11-01");
   });
 

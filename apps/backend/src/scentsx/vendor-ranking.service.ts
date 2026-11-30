@@ -46,23 +46,33 @@ export async function vendorRanking(c: Q) {
      pr AS (
        SELECT DISTINCT ON (l.vendor_id) l.vendor_id, l.rows_saved FROM perfume.price_lists l WHERE l.voided_at IS NULL
         ORDER BY l.vendor_id, l.is_current DESC, l.list_date DESC NULLS LAST, l.imported_at DESC),
-     item_min AS (
-       SELECT r.item_id, min(r.price_cents) AS min_price
-         FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-        WHERE l.is_current AND l.voided_at IS NULL AND r.price_cents > 0 AND v.kind IN ('buy','both') AND v.archived_at IS NULL
-        GROUP BY r.item_id),
+     -- Owner-visible numbers must not change (P1 2026-11-30 15:03 CT): #30345 counted DISTINCT items against buy-side vendors only and
+     -- read the last list date from current lists only (cheapest_at 1,903 → 1,944 on one vendor). Restored exactly: a price-list row
+     -- counts when no OTHER vendor's current list has that item cheaper (rows with no item always count); last list date over every
+     -- non-voided list. Set-based: each item's cheapest vendor and the runner-up price, so "other vendors' min" is one lookup.
+     -- Prod 15:03 CT: 42 vendors, 0 differences against the per-row original, 2.2 s → 0.18 s.
+     vmin AS (
+       SELECT r.item_id, l.vendor_id, min(r.price_cents) AS p
+         FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+        WHERE l.is_current AND l.voided_at IS NULL AND r.price_cents > 0 AND r.item_id IS NOT NULL GROUP BY 1, 2),
+     vrank AS (SELECT item_id, vendor_id, p, row_number() OVER (PARTITION BY item_id ORDER BY p, vendor_id) AS rn FROM vmin),
+     top2 AS (
+       SELECT item_id, max(vendor_id::text) FILTER (WHERE rn = 1) AS v1, min(p) FILTER (WHERE rn = 1) AS p1, min(p) FILTER (WHERE rn = 2) AS p2
+         FROM vrank WHERE rn <= 2 GROUP BY item_id),
      vpr AS (
        SELECT l3.vendor_id,
-              count(DISTINCT CASE WHEN r2.brand IS NOT NULL AND r2.brand <> '' THEN r2.brand END)::int AS brands_carried,
-              max(l3.list_date)::text AS last_list_date
+              count(DISTINCT CASE WHEN r2.brand IS NOT NULL AND r2.brand <> '' THEN r2.brand END)::int AS brands_carried
          FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
         WHERE l3.is_current AND l3.voided_at IS NULL GROUP BY l3.vendor_id),
      vcheap AS (
-       SELECT l3.vendor_id, count(DISTINCT r2.item_id)::int AS cheapest_at_count
+       SELECT l3.vendor_id, count(*)::int AS cheapest_at_count
          FROM perfume.price_list_rows r2 JOIN perfume.price_lists l3 ON l3.id = r2.list_id
-              JOIN item_min im ON im.item_id = r2.item_id
-        WHERE l3.is_current AND l3.voided_at IS NULL AND r2.price_cents > 0 AND r2.price_cents <= im.min_price
-        GROUP BY l3.vendor_id)
+              LEFT JOIN top2 t ON t.item_id = r2.item_id
+        WHERE l3.is_current AND l3.voided_at IS NULL AND r2.price_cents > 0
+          AND (r2.item_id IS NULL OR (CASE WHEN t.v1 = l3.vendor_id::text THEN t.p2 ELSE t.p1 END) IS NULL
+               OR r2.price_cents <= (CASE WHEN t.v1 = l3.vendor_id::text THEN t.p2 ELSE t.p1 END))
+        GROUP BY l3.vendor_id),
+     lastl AS (SELECT vendor_id, max(list_date)::text AS last_list_date FROM perfume.price_lists WHERE voided_at IS NULL GROUP BY vendor_id)
      SELECT v.id::text AS vendor_id, v.name AS vendor, v.company_id::text,
             coalesce(vbl.billed, 0)::text AS billed,
             coalesce(vbl.billed12, 0)::text AS billed12,
@@ -72,13 +82,14 @@ export async function vendorRanking(c: Q) {
             coalesce(pr.rows_saved, 0)::int AS price_rows,
             coalesce(vpr.brands_carried, 0) AS brands_carried,
             coalesce(vcheap.cheapest_at_count, 0) AS cheapest_at_count,
-            coalesce(vpr.last_list_date, (SELECT max(l3.list_date)::text FROM perfume.price_lists l3 WHERE l3.vendor_id = v.id AND l3.voided_at IS NULL)) AS last_list_date
+            lastl.last_list_date
        FROM perfume.vendors v
             LEFT JOIN vbl    ON vbl.perfume_vendor_id = v.id
             LEFT JOIN po     ON po.vendor_id          = v.id
             LEFT JOIN pr     ON pr.vendor_id          = v.id
             LEFT JOIN vpr    ON vpr.vendor_id         = v.id
             LEFT JOIN vcheap ON vcheap.vendor_id      = v.id
+            LEFT JOIN lastl  ON lastl.vendor_id       = v.id
       WHERE v.archived_at IS NULL AND v.kind = 'buy'`, [co, today])).rows;
   rows.sort((a, b) => Number(b.billed) - Number(a.billed) || Number(b.ordered) - Number(a.ordered) || b.price_rows - a.price_rows || a.vendor.localeCompare(b.vendor));
   const bought = rows.filter((r) => Number(r.billed) > 0);
