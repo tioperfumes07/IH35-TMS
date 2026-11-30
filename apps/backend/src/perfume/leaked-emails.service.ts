@@ -51,14 +51,16 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
        FROM perfume.contact_people p
        JOIN perfume.contact_companies co ON co.id = p.company_id AND co.merged_into_id IS NULL
        LEFT JOIN perfume.contact_origins o ON o.company_id = co.id AND (o.person_id IS NULL OR o.person_id = p.id)
-       LEFT JOIN LATERAL (
-         SELECT e.id::text
+       -- The latest undo-able "moved in" event per person, read ONCE as a set (the LATERAL ran once per person × origin row:
+       -- 10,320 loops, 1,160 of the 1,260 ms on prod).
+       LEFT JOIN (
+         SELECT DISTINCT ON (e.entity_id) e.entity_id, e.id::text AS id
            FROM perfume.lead_events e
            JOIN perfume.contact_companies fc ON fc.id = (e.detail->>'from_company')::uuid
                                              AND fc.archived_at IS NULL AND fc.name LIKE '%@%'
-          WHERE e.entity_id = p.id AND e.action = 'person_moved_in'
-          ORDER BY e.created_at DESC LIMIT 1
-       ) undo_ev ON true
+          WHERE e.action = 'person_moved_in'
+          ORDER BY e.entity_id, e.created_at DESC
+       ) undo_ev ON undo_ev.entity_id = p.id
       ${only === "leaked" ? "WHERE EXISTS (SELECT 1 FROM perfume.contact_origins l WHERE l.company_id = co.id AND (l.person_id IS NULL OR l.person_id = p.id) AND l.source_kind = ANY($1::text[]))" : "WHERE p.archived_at IS NULL AND co.archived_at IS NULL"}
       GROUP BY p.id, co.id, undo_ev.id`, [LEAK_KINDS as unknown as string[]])).rows;
   const cards = only === "leaked" ? [] : (await c.query<ContactViewRow>(

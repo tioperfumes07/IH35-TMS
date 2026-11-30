@@ -31,6 +31,22 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("contacts view + assign (
     `INSERT INTO perfume.contact_origins (company_id, person_id, occurred_on, how, source, sender_email)
      VALUES ($1, $2, '2024-05-01', 'Copied on vendor email', $3, 'seller@zzleak.com')`, [company, person, list]);
 
+  // Live 2026-11-30 16:19 CT contacts/view 2,215–3,688 ms: the undo look-up ran once per person × origin row. Now read once as a set —
+  // still the LATEST person_moved_in whose from-company is a live email-only record, and nothing for any other move.
+  it("undo link = the person's latest move out of a live email-only record; none for other moves", async () => {
+    const from = await co("zz-undo@zzleak-mail.com"); const other = await co("ZZLeak Real Co"); const to = await co("ZZLeak Undo Target");
+    const pA = await person(to, "zz-a@zzleakundo.com", "A"); const pB = await person(to, "zz-b@zzleakundo.com", "B");
+    const ev = async (pid: string, fromCo: string, at: string) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by, created_at)
+       VALUES ('person', $1::uuid, $2::uuid, 'person_moved_in', jsonb_build_object('from_company', $3::text), $4::uuid, $5::timestamptz) RETURNING id::text`,
+      [pid, to, fromCo, TEST_OWNER_USER_ID, at])).rows[0]!.id;
+    await ev(pA, from, "2026-11-01T10:00:00Z"); const latest = await ev(pA, from, "2026-11-02T10:00:00Z");
+    await ev(pB, other, "2026-11-02T10:00:00Z");
+    const rows = (await listContactsView(db as never)).rows;
+    expect(rows.find((r) => r.id === pA)?.undo_event_id).toBe(latest);
+    expect(rows.find((r) => r.id === pB)?.undo_event_id ?? null).toBeNull();
+  });
+
   it("one row per leaked email with its status; All contacts adds unassigned phone cards; assign merges an email-only record and moves a person with its leak list", async () => {
     const target = await co("ZZLeak Target Perfumes");
     const solo = await co("zz-solo@zzleak-gmail.com"); const soloP = await person(solo, "zz-solo@zzleak-gmail.com"); await leak(solo, null, "ZZ list 1");
