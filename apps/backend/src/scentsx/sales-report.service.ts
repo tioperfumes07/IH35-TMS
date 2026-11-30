@@ -40,7 +40,7 @@ export async function salesReport(c: Q, by: SalesBy, from: string, to: string, c
          LEFT JOIN scentsx.sales_order_invoice_lines x ON x.invoice_line_id = l.id
          LEFT JOIN perfume.sales_order_lines sol ON sol.id = x.so_line_id
         WHERE i.operating_company_id = $1::uuid
-          AND i.status IN ('sent', 'partial', 'paid', 'factored') AND i.voided_at IS NULL
+          AND i.status IN ('sent', 'partial', 'paid', 'factored') AND i.voided_at IS NULL AND l.soft_deleted_at IS NULL
           AND coalesce(i.is_sample_data, false) = false
           AND i.issue_date BETWEEN $2::date AND $3::date${currencyClause}
      )
