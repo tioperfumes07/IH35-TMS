@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
@@ -28,6 +28,12 @@ beforeEach(() => {
       account: { account_id: "a2100", account_number: "2100", account_name: "Sales Tax Payable - Texas" },
       liability: { opening_cents: 0, collected_cents: 825, paid_cents: 0, closing_cents: 825, lines: [] },
       sales: { months: [{ month: "2026-11", invoices: 2, exempt_invoices: 1, taxable_sales_cents: 10000, exempt_sales_cents: 5000, tax_cents: 825 }], taxable_sales_cents: 10000, exempt_sales_cents: 5000, tax_on_invoices_cents: 825 } };
+    if (path.startsWith("/api/v1/scentsx/sales-tax/by-store?")) return { from: "2026-11-01", to: "2026-11-27", stores: [
+      { location_code: "011", store: "011 Laredo", state: "TX", jurisdiction: "City of Laredo, Webb County, TX", rate_pct: 8.25, duty_free: true,
+        invoices: 2, taxable_sales_cents: 10000, exempt_sales_cents: 5000, tax_cents: 825, export_refunds: 1, tax_refunded_cents: 825, net_tax_cents: 0 },
+      { location_code: "019", store: "019 San Isidro", state: "CA", jurisdiction: "San Ysidro — City of San Diego, CA", rate_pct: 7.75, duty_free: true,
+        invoices: 1, taxable_sales_cents: 2000, exempt_sales_cents: 0, tax_cents: 155, export_refunds: 0, tax_refunded_cents: 0, net_tax_cents: 155 }],
+      total: { invoices: 3, taxable_sales_cents: 12000, exempt_sales_cents: 5000, tax_cents: 980, export_refunds: 1, tax_refunded_cents: 825, net_tax_cents: 155 } };
     if (path.startsWith("/api/v1/accounting/sales-tax/agencies?")) return { agencies: withAgency ? [{ id: "ag1", operating_company_id: "sx1", name: "Texas Comptroller of Public Accounts", jurisdiction: "Texas", agency_vendor_id: "vTX", created_at: "" }] : [] };
     if (path.startsWith("/api/v1/accounting/sales-tax/returns?")) return { returns: [{ id: "r1", agency_id: "ag1", agency_name: "Texas Comptroller of Public Accounts", period_start: "2026-11-01", period_end: "2026-11-30",
       taxable_sales_cents: 10000, non_taxable_sales_cents: 5000, tax_collected_cents: 825, tax_owed_cents: 825, status: "filed", filed_at: "2026-12-05", paid_bill_id: null, paid_bill_number: null, created_at: "" }] };
@@ -54,6 +60,21 @@ describe("ScentsX sales tax", () => {
     expect(posts[0]![1]).toMatchObject({ vendor_id: "vTX", amount_cents: 825, lines: [{ account_id: "a2100", amount_cents: 825 }] });
     expect(posts[1]![1]).toMatchObject({ amount_cents: 825, payment_method: "ach", from_bank_account_id: "b1", reference_number: "WEBFILE-123" });
     expect(posts[2]![1]).toEqual({ operating_company_id: "sx1", paid_bill_id: "bill1" });
+  });
+  it("sales tax BY STORE: one row per store with its state, jurisdiction and rate; the Excel asks the server for the formula file", async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => { fetched.push(String(u)); return new Response(new Blob(["x"]), { status: 200, headers: { "Content-Disposition": 'attachment; filename="x.xlsx"' } }); }));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    mount();
+    const sec = await screen.findByTestId("scentsx-stx-by-store");
+    expect(await within(sec).findByText("011 Laredo")).toBeTruthy();
+    expect(within(sec).getByText("019 San Isidro")).toBeTruthy();
+    expect(within(sec).getByText("San Ysidro — City of San Diego, CA")).toBeTruthy();
+    expect(within(sec).getByText("7.75%")).toBeTruthy();
+    expect((await screen.findByTestId("scentsx-stx-by-store-total")).textContent).toMatch(/3 invoices .* due \$1\.55/);
+    fireEvent.click(screen.getByTestId("scentsx-stx-by-store-xlsx"));
+    await waitFor(() => expect(fetched.some((u) => /\/api\/v1\/scentsx\/sales-tax\/by-store\/export\.xlsx\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/.test(u))).toBe(true));
+    vi.unstubAllGlobals();
   });
   it("with no agency yet: sets up the Texas Comptroller as a ScentsX vendor + the agency", async () => {
     withAgency = false;

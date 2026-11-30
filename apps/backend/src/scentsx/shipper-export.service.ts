@@ -128,7 +128,11 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
     },
   });
   if ("error" in refundResult) throw new ScentsxLinkInvalid(`Refund refused: ${String((refundResult as { error: unknown }).error)}`);
-  refundId = String((refundResult.data as { id: string }).id);
+  // The refund engine answers { refund: { id, … } } (customer-refunds.service.ts). Reading .id off the envelope returned the
+  // text "undefined" as the refund id (found by the shipper-export register test 2026-11-29).
+  const refund = (refundResult.data as { refund?: { id?: string } }).refund;
+  if (!refund?.id) throw new ScentsxLinkInvalid("Refund posted without an id — not recorded");
+  refundId = refund.id;
   }
 
   // 3. Export proof (optional — walk-in with no file is allowed)

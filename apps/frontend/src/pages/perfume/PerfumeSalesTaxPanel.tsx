@@ -26,11 +26,13 @@ import { createVendorBill, payVendorBill, type BillPaymentMethod } from "../../a
 import { getAllAccounts } from "../../api/banking";
 import { createScentsxVendor, getScentsxCompany } from "../../api/scentsx";
 import {
-  createSalesTaxAgency, fileSalesTaxReturn, getScentsxSalesTaxLiability, listSalesTaxAgencies, listSalesTaxReturns, markSalesTaxReturnPaid, prepareSalesTaxReturn,
-  type SalesTaxAgency, type SalesTaxMonth, type SalesTaxReturn,
+  createSalesTaxAgency, fileSalesTaxReturn, getScentsxSalesTaxByStore, getScentsxSalesTaxLiability, listSalesTaxAgencies, listSalesTaxReturns, markSalesTaxReturnPaid,
+  prepareSalesTaxReturn, scentsxSalesTaxByStoreXlsxPath,
+  type SalesTaxAgency, type SalesTaxMonth, type SalesTaxReturn, type SalesTaxStoreRow,
 } from "../../api/sales-tax";
+import { downloadPerfumeFile } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
-import { ctl, DASH, usDate } from "./perfumeDocParts";
+import { ctl, DASH, usDate, useOpenDoc } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -44,14 +46,17 @@ export function PerfumeSalesTaxPanel() {
   const [from, setFrom] = useState(monthStart(todayCT()));
   const [to, setTo] = useState(todayCT());
   const liab = useQuery({ queryKey: ["scentsx", "sales-tax", from, to], queryFn: () => getScentsxSalesTaxLiability(from, to), enabled: Boolean(id) });
+  // Owner 2026-11-29 22:24 CT: sales tax per store — Texas files local tax by location, California by district.
+  const byStore = useQuery({ queryKey: ["scentsx", "sales-tax-by-store", from, to], queryFn: () => getScentsxSalesTaxByStore(from, to), enabled: Boolean(id) });
   const agencies = useQuery({ queryKey: ["scentsx", "sales-tax-agencies", id], queryFn: () => listSalesTaxAgencies(id), enabled: Boolean(id) });
   const returns = useQuery({ queryKey: ["scentsx", "sales-tax-returns", id], queryFn: () => listSalesTaxReturns(id), enabled: Boolean(id) });
   const [paying, setPaying] = useState<SalesTaxReturn | null>(null);
   const [busy, setBusy] = useState(false);
   const monthsTableRef = useRef<HTMLDivElement>(null);
   const { pushToast } = useToast();
+  const { open: openDoc } = useOpenDoc();
   const agency = agencies.data?.agencies[0] ?? null;
-  const refresh = async () => { await Promise.all([liab.refetch(), agencies.refetch(), returns.refetch()]); };
+  const refresh = async () => { await Promise.all([liab.refetch(), byStore.refetch(), agencies.refetch(), returns.refetch()]); };
   const setUpAgency = async () => {
     setBusy(true);
     try {
@@ -114,6 +119,37 @@ export function PerfumeSalesTaxPanel() {
             />
           </>
         )}
+      </section>
+      <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("scentsx.stx.by_store", "Sales tax by store")} data-testid="scentsx-stx-by-store">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="text-card-title mr-2">{tr("scentsx.stx.by_store", "Sales tax by store")} · {usDate(from)} – {usDate(to)}</div>
+          <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" data-testid="scentsx-stx-by-store-xlsx"
+            onClick={() => void downloadPerfumeFile(scentsxSalesTaxByStoreXlsxPath(from, to), `ScentsX sales tax by store ${from} to ${to}.xlsx`).catch((e) => pushToast(userFacingApiError(e, "Export failed"), "error"))}>
+            {tr("scentsx.stx.xlsx", "Excel (with formulas)")}
+          </Button>
+        </div>
+        {byStore.isError ? <ListErrorState title={tr("scentsx.stx.by_store_error", "Couldn't load sales tax by store")} status={0} message={(byStore.error as Error)?.message} onRetry={() => void byStore.refetch()} /> : (
+          /* TABLE_DATE_OMIT: one row per store for the chosen dates — the period is the header, not a dated event per row. */
+          <ParityTable<SalesTaxStoreRow> selectable
+            rows={byStore.data?.stores ?? []} rowKey={(r) => r.location_code ?? "none"} loading={byStore.isLoading || co.isLoading}
+            storageKey="scentsx-stx-by-store-v1" emptyText="No invoices in these dates — ScentsX opened at $0."
+            onRowClick={(r) => { if (r.location_code) openDoc("sites", r.location_code); }}
+            columns={[
+              { className: "text-left", cellClass: "text-left font-semibold", key: "store", sortable: true, label: "Store", render: (r) => r.store, exportValue: (r) => r.store },
+              { className: "text-left", cellClass: "text-left", key: "state", sortable: true, label: "State", render: (r) => r.state ?? DASH, exportValue: (r) => r.state ?? "" },
+              { className: "text-left", cellClass: "text-left", key: "jurisdiction", sortable: true, label: "Jurisdiction", render: (r) => r.jurisdiction ?? DASH, exportValue: (r) => r.jurisdiction ?? "" },
+              { key: "rate_pct", sortable: true, label: "Rate", kind: "number", cellClass: "text-right tabular-nums", render: (r) => (r.rate_pct == null ? DASH : `${r.rate_pct}%`), exportValue: (r) => r.rate_pct ?? "" },
+              { className: "text-left", cellClass: "text-left", key: "duty_free", sortable: true, label: "Duty free", render: (r) => (r.duty_free ? "Yes" : "No"), exportValue: (r) => (r.duty_free ? "Yes" : "No") },
+              { key: "invoices", sortable: true, label: "Invoices", kind: "number", cellClass: "text-right tabular-nums", render: (r) => String(r.invoices), exportValue: (r) => r.invoices },
+              { key: "taxable_sales_cents", sortable: true, label: "Taxable sales", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.taxable_sales_cents), exportValue: (r) => r.taxable_sales_cents / 100 },
+              { key: "exempt_sales_cents", sortable: true, label: "Exempt sales", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.exempt_sales_cents), exportValue: (r) => r.exempt_sales_cents / 100 },
+              { key: "tax_cents", sortable: true, label: "Tax on invoices", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.tax_cents), exportValue: (r) => r.tax_cents / 100 },
+              { key: "tax_refunded_cents", sortable: true, label: "Export refunds", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(r.tax_refunded_cents), exportValue: (r) => r.tax_refunded_cents / 100 },
+              { key: "net_tax_cents", sortable: true, label: "Tax due", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.net_tax_cents), exportValue: (r) => r.net_tax_cents / 100 },
+            ]}
+          />
+        )}
+        {byStore.data ? <div className="text-xs font-semibold" data-testid="scentsx-stx-by-store-total">{`${tr("scentsx.stx.total", "Total")}: ${byStore.data.total.invoices} invoices · taxable ${money(byStore.data.total.taxable_sales_cents)} · tax ${money(byStore.data.total.tax_cents)} · refunded ${money(byStore.data.total.tax_refunded_cents)} · due ${money(byStore.data.total.net_tax_cents)}`}</div> : null}
       </section>
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("scentsx.stx.returns", "Sales tax returns")}>
         <CappedListNotice shown={returns.data?.returns?.length ?? 0} total={returns.data?.total} limit={100} />
