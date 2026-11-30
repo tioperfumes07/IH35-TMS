@@ -7,6 +7,10 @@
  *   PREPAID_EXPENSES_POST_ENABLED          TRK + USMCA
  *   FINANCE_HUB_AMORTIZATION_POST_ENABLED  TRK + USMCA
  *   FIXED_ASSET_AUTOPOST_ENABLED           TRK only — TRANSP leases its equipment, it does not own it
+ * Owner ruling 2026-11-30 17:40 CT ("Add ScentsX, keep ON"): SCENTSX (ScentsX LLC, its own complete books, #29912) also posts
+ *   prepaid expenses and fixed-asset depreciation. Its control roles are pinned by account NUMBER in
+ *   202616830100_scentsx_chart_of_accounts_and_roles.sql (prepaid_asset_default 1300, depr_expense_default 6800,
+ *   accum_depr_default 1600) — prod-verified bound in accounting.chart_of_accounts_roles 2026-11-30.
  *
  * Three independent failure modes, so three independent checks.
  *
@@ -46,9 +50,9 @@ const SERVICE = path.join(ROOT, "apps/backend/src/lib/feature-flags/service.ts")
 
 /** flag -> entity codes allowed to have it armed. */
 export const HELD_FLAG_SCOPE = {
-  PREPAID_EXPENSES_POST_ENABLED: ["TRK", "USMCA"],
+  PREPAID_EXPENSES_POST_ENABLED: ["TRK", "USMCA", "SCENTSX"],
   FINANCE_HUB_AMORTIZATION_POST_ENABLED: ["TRK", "USMCA"],
-  FIXED_ASSET_AUTOPOST_ENABLED: ["TRK"],
+  FIXED_ASSET_AUTOPOST_ENABLED: ["TRK", "SCENTSX"],
 };
 
 const PUSH_FLAGS = ["QBO_JE_PUSH_ENABLED", "QBO_ENTITY_PUSH_ENABLED"];
@@ -358,6 +362,13 @@ function selftest() {
     fail("TRANSP prepaid enable not detected");
   }
   console.log("SELFTEST: widened prepaid allowlist detected");
+
+  // Plant 2b — the 2026-11-30 SCENTSX ruling covers prepaid + depreciation only; finance-hub amortization for SCENTSX is still refused.
+  const scentsxAmort = GOOD_MIGRATION.replace("IN ('TRK', 'USMCA')", "IN ('SCENTSX')").replace(/PREPAID_EXPENSES_POST_ENABLED/g, "FINANCE_HUB_AMORTIZATION_POST_ENABLED");
+  if (!scan(scentsxAmort).some((p) => /FINANCE_HUB_AMORTIZATION_POST_ENABLED for SCENTSX/.test(p))) {
+    fail("SCENTSX finance-hub amortization enable not detected");
+  }
+  console.log("SELFTEST: SCENTSX finance-hub amortization enable detected");
 
   // Plant 3 — an enable with no entity scope at all (global arm).
   const unscoped = `

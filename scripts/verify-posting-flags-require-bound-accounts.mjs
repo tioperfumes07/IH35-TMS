@@ -66,6 +66,12 @@ const GRANDFATHERED = new Set([
   // migrations. This file itself is immutable (applied) and can never be brought up to the
   // same-file naming standard retroactively — same class as the other GRANDFATHERED entries.
   "202608121800_usmca_posting_on_qbo_off.sql",
+  // 2026-11-30 (owner 17:40 CT "Add ScentsX, keep ON"): applied 2026-11-27, arms SCENTSX's generic money flags in one list and
+  // names no role in the same file. The roles it needs were bound BEFORE it, pinned by account number:
+  // 202616830100_scentsx_chart_of_accounts_and_roles.sql (prepaid_asset_default 1300, depr_expense_default 6800,
+  // accum_depr_default 1600) and 202616880100_scentsx_goods_posting_roles.sql (cash_clearing 1090). Prod-verified in
+  // accounting.chart_of_accounts_roles 2026-11-30 — all four bound and active for SCENTSX. Immutable (applied).
+  "202616950100_scentsx_complete_books.sql",
 ]);
 
 function stripComments(sql) {
