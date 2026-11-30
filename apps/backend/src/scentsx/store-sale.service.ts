@@ -112,9 +112,10 @@ export async function createStoreSale(
 
   // Resolve the contact company (walk-in or registered customer).
   const companyId = input.contact_company_id ?? await ensureWalkInCompany(c, uid);
-  // Walk-in: its ScentsX customer (the existing link engine — the walk-in company is pre-approved) is screened against the OFAC list once,
-  // through the existing screening engine, so the invoice engine's sanctions check passes for anonymous store sales.
-  if (!input.contact_company_id) {
+  // Every counter customer — the walk-in company or one registered at the counter a minute ago — gets its ScentsX customer link (existing
+  // link engine) and is screened against the OFAC list once (existing screening engine) before the sale; the invoice engine's sanctions
+  // check then passes. A match is never skipped: a possible match blocks the sale in invoiceSalesOrder until cleared.
+  {
     const customerId = await ensureScentsxCustomerLink(c, uid, companyId);
     const screened = (await c.query(`SELECT 1 FROM scentsx.sanctions_screenings WHERE customer_id = $1::uuid LIMIT 1`, [customerId])).rowCount;
     if (!screened) await screenParty(c, uid, { kind: "customer", id: customerId });
