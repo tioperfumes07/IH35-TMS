@@ -16,6 +16,7 @@ import { searchPerfumeQuoteItems, type PerfumeQuoteItem } from "../../api/perfum
 import { ctl, money, SitePicker } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
 import { SelectCombobox } from "../../components/Combobox";
+import { ParityTable } from "../../components/parity/ParityTable";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 
 type Method = "cash" | "card" | "zelle" | "check" | "other";
@@ -113,51 +114,32 @@ export function StoreSalePanel() {
       {/* Item entry + grid */}
       <ItemSearch onAdd={handleAddLine} />
       {lines.length > 0 && (
-        <div className="overflow-x-auto rounded border border-[#E5E7EB]">
-          <table className="w-full text-xs" data-testid="store-sale-lines">
-            <thead>
-              <tr className="bg-[#F7F8FA] text-center text-xs font-bold uppercase text-[#4B5563]">
-                <th className="px-2 py-1 text-left">Item</th>
-                <th className="w-16 px-2 py-1 text-right">Qty</th>
-                <th className="w-24 px-2 py-1 text-right">Unit price</th>
-                <th className="w-24 px-2 py-1 text-right">Total</th>
-                <th className="w-8" />
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l) => (
-                <tr key={l.key} className="border-t border-[#F3F4F6] hover:bg-[#F9FAFB]">
-                  <td className="px-2 py-1 font-medium">{l.item.display_name}{l.item.upc ? <span className="ml-1 text-[#9CA3AF]">{l.item.upc}</span> : null}{l.level ? <span className="ml-1 text-[#6B7280]">· {l.level}</span> : null}</td>
-                  <td className="px-2 py-1 text-right">
-                    <input
-                      type="number" min={1} max={10000}
-                      className={`${ctl} w-16 text-right`}
-                      value={l.qty}
-                      aria-label="Qty"
-                      onChange={(e) => {
-                        const v = Math.max(1, Math.min(10000, Number(e.target.value) || 1));
-                        setLines((prev) => prev.map((x) => x.key === l.key ? { ...x, qty: v } : x));
-                      }}
-                    />
-                  </td>
-                  <td className="px-2 py-1 text-right">
-                    <MoneyInput className="w-24 text-right" ariaLabel="Unit price" valueCents={l.unit_price_cents} onChangeCents={(v) => setLines((prev) => prev.map((x) => x.key === l.key ? { ...x, unit_price_cents: v ?? 0 } : x))} />
-                  </td>
-                  <td className="px-2 py-1 text-right font-semibold tabular-nums">{formatUsdCents(l.qty * l.unit_price_cents)}</td>
-                  <td className="px-2 py-1 text-center">
-                    <button type="button" aria-label="Remove line" className="text-[#9CA3AF] hover:text-[#B91C1C]"
-                      onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}>×</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ParityTable<DraftLine & { i: number }> selectable rows={lines.map((l, i) => ({ ...l, i }))} rowKey={(r) => String(r.key)} storageKey="scentsx-store-sale-lines-v1"
+          emptyText="Scan or search the first item."
+          columns={[
+            { key: "item", label: "Item", className: "text-left", cellClass: "text-left font-medium", render: (r) => <>{r.item.display_name}{r.item.upc ? <span className="ml-1 text-[#9CA3AF]">{r.item.upc}</span> : null}{r.level ? <span className="ml-1 text-[#6B7280]">· {r.level}</span> : null}</> },
+            { key: "qty", label: "Qty", kind: "number", cellClass: "text-right", render: (r) => (
+              <input type="number" min={1} max={10000} className={`${ctl} w-16 text-right`} value={r.qty} aria-label={`Qty line ${r.i + 1}`}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => {
+                  const v = Math.max(1, Math.min(10000, Number(e.target.value) || 1));
+                  setLines((prev) => prev.map((x) => x.key === r.key ? { ...x, qty: v } : x));
+                }} data-testid={`store-sale-qty-${r.i}`} />
+            ) },
+            { key: "price", label: "Unit price", kind: "number", cellClass: "text-right", render: (r) => (
+              <span onClick={(e) => e.stopPropagation()}>
+                <MoneyInput className="w-24 text-right" ariaLabel={`Unit price line ${r.i + 1}`} valueCents={r.unit_price_cents} onChangeCents={(v) => setLines((prev) => prev.map((x) => x.key === r.key ? { ...x, unit_price_cents: v ?? 0 } : x))} />
+              </span>
+            ) },
+            { key: "total", label: "Total", kind: "number", cellClass: "text-right font-semibold tabular-nums", render: (r) => formatUsdCents(r.qty * r.unit_price_cents) },
+            { key: "remove", label: "", render: (r) => <button type="button" aria-label={`Remove line ${r.i + 1}`} className="text-[#9CA3AF] hover:text-[#B91C1C]" onClick={(e) => { e.stopPropagation(); setLines((prev) => prev.filter((x) => x.key !== r.key)); }}>×</button> },
+          ]}
+        />
       )}
 
       {/* Money column + action */}
       <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-[220px] flex-1 space-y-1 rounded border border-[#E5E7EB] bg-[#F7F8FA] p-3 text-xs">
+        <div className="min-w-[220px] flex-1 space-y-1 border-t border-[#E5E7EB] pt-2 text-xs">
           <Row label="Subtotal" value={formatUsdCents(subtotalCents)} />
           <Row label={taxLabel} value={locationCode && tax.data ? formatUsdCents(taxCents) : "—"} muted={!tax.data} />
           {tax.data ? <div className="text-[#6B7280]" data-testid="store-sale-tax-reason">{tax.data.tax.reason}</div> : null}
@@ -256,7 +238,7 @@ function ItemSearch({ onAdd }: { onAdd: (item: PerfumeQuoteItem) => void | Promi
 
 function ReceiptBanner({ receipt, onClose }: { receipt: StoreSaleResult; onClose: () => void }) {
   return (
-    <div className="rounded border border-[#D1FAE5] bg-[#ECFDF5] p-3 text-xs" data-testid="store-sale-receipt">
+    <div className="border-t border-[#D1FAE5] bg-[#ECFDF5] px-3 py-2 text-xs" data-testid="store-sale-receipt">
       <div className="flex items-center justify-between">
         <span className="font-semibold text-[#065F46]">Sale posted — {receipt.order_number} / {receipt.invoice_display_id}</span>
         <button type="button" className="text-[#9CA3AF] hover:text-[#374151]" onClick={onClose} aria-label="Dismiss">×</button>
