@@ -139,7 +139,11 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
   if (f.brand) where.push(`i.brand ILIKE ${add(f.brand)}`);
   if (f.gender) where.push(`i.gender = ${add(f.gender)}`);
   if (f.product_type) where.push(`i.product_type = ${add(f.product_type)}`);
-  if (f.bucket) where.push(`it.aged_${f.bucket}_cents > 0`);
+  // Aging bucket → a fixed column name (constant SQL only; CodeQL js/sql-injection).
+  const BUCKET_COLUMN: Record<string, string> = { "0_30": "it.aged_0_30_cents", "31_60": "it.aged_31_60_cents", "61_90": "it.aged_61_90_cents",
+    "91_120": "it.aged_91_120_cents", "120": "it.aged_120_cents" };
+  const bucketColumn = f.bucket ? BUCKET_COLUMN[f.bucket] : undefined;
+  if (bucketColumn) where.push(`${bucketColumn} > 0`);
   if (f.movement === "selling") where.push(`it.sold_qty > 0`);
   if (f.movement === "no_sales") where.push(`coalesce(it.sold_qty, 0) = 0 AND it.qty > 0`);
   if (f.movement === "aged_no_sales") where.push(`coalesce(it.sold_qty, 0) = 0 AND it.aged_120_cents > 0`);
@@ -210,7 +214,8 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
     unit_cost: `CASE WHEN qty > 0 THEN value_cents / qty END`,
     margin: `CASE WHEN coalesce(sales_cents, 0) > 0 AND cost_cents IS NOT NULL THEN (sales_cents - cost_cents) / sales_cents END` }[f.sort];
   const total = (await c.query<{ n: number }>(`SELECT count(*)::int n FROM (${base}) t`, args)).rows[0]!.n;
-  const rows = (await c.query(`SELECT * FROM (${base}) t ORDER BY ${order} ${f.dir === "asc" ? "ASC" : "DESC"} NULLS LAST, name LIMIT ${f.limit} OFFSET ${f.offset}`, args)).rows
+  const pageArgs = [...args, f.limit, f.offset];
+  const rows = (await c.query(`SELECT * FROM (${base}) t ORDER BY ${order} ${f.dir === "asc" ? "ASC" : "DESC"} NULLS LAST, name LIMIT $${pageArgs.length - 1} OFFSET $${pageArgs.length}`, pageArgs)).rows
     .map((r) => ({ ...r, days_of_supply: days && Number(r.sold_qty) > 0 ? Math.round(Number(r.qty) / (Number(r.sold_qty) / days)) : null,
       margin_pct: margin(r.sales_cents, r.cost_cents), wh_margin_pct: margin(r.wh_sales_cents, r.wh_cost_cents), store_margin_pct: margin(r.store_sales_cents, r.store_cost_cents) }));
   const top = (o: string, w: string) => c.query(`SELECT item_number, name, brand, qty, value_cents, aged_120_cents, sold_qty, sales_cents, cost_cents,

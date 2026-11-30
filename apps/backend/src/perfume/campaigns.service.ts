@@ -21,6 +21,7 @@ import {
   createSendBatch, DAILY_SEND_CAP, MAX_ATTACHMENT_BYTES, MAX_RECIPIENTS_PER_SEND, parseRecipients, PERFUME_SENDER, runSend, SendError,
   type StartInput,
 } from "./mail/send.js";
+import { logSafe } from "../lib/log-safe.js";
 
 export const campaignFiltersSchema = z.object({
   role: z.enum(["vendor", "customer", "both", "none", "all"]).optional(),
@@ -357,7 +358,7 @@ export async function runCampaign(uid: string, campaignId: string, fetchImpl?: P
         if (batchCoIds.length) {
           await withCurrentUser(uid, async (c) => { for (const coId of batchCoIds) await logEvent(c, uid, { entity: "campaign", entity_id: campaignId, company_id: coId, action: "campaign_sent", detail: { campaign_name: cmp.name } }); }).catch((e) => {
             // The mail went out; a history row that fails to write is reported, never swallowed (no silent failure).
-            console.error(`[perfume campaign ${campaignId}] campaign_sent history not written for ${batchCoIds.length} companies: ${(e as Error).message}`);
+            console.error(`[perfume campaign ${logSafe(campaignId)}] campaign_sent history not written for ${batchCoIds.length} companies: ${logSafe(e)}`);
           });
         }
         const b = await withCurrentUser(uid, async (c) => (await c.query<{ status: string; error: string | null }>(`SELECT status, error FROM perfume.mail_send_batches WHERE id = $1`, [batchId])).rows[0]);

@@ -21,9 +21,12 @@ describe("Fleet Health route canonical PM population", () => {
     const reads = mocks.query.mock.calls.filter(([sql]) => sql.includes("WITH co"));
     expect(reads).toHaveLength(2);
     for (const [sql, values] of reads) {
-      expect(values).toEqual([company, 200, 0, "[]"]);
+      // the same canonical population ($1..$4); the per-unit read adds the state filter as bind parameter $5 (null = all)
+      expect((values as unknown[]).slice(0, 4)).toEqual([company, 200, 0, "[]"]);
       expect(sql).toContain("jsonb_to_recordset($4::jsonb)");
       expect(sql).not.toMatch(/COALESCE\((?:vlp|tele)\.odometer_mi,\s*pm\.last_service_odometer\)/);
     }
+    expect(reads[1]![1]).toEqual([company, 200, 0, "[]", null]);
+    expect(reads[1]![0]).toContain("AND ($5::text IS NULL OR _state.state = $5::text)");
   });
 });

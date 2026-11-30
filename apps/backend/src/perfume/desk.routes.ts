@@ -216,9 +216,10 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
   app.put("/api/v1/perfume/rules", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const p = rulesSchema.safeParse(req.body); if (!p.success) return bad(reply, p.error);
-    const result = await withCurrentUser(uid, (c) => putRules(c, uid, p.data));
+    // Answer with the rules as STORED (read back after the save), not an echo of the request body (CodeQL js/reflected-xss).
+    const result = await withCurrentUser(uid, async (c) => { await putRules(c, uid, p.data); return getRules(c); });
     dataChanged();
-    return result;
+    return reply.type("application/json; charset=utf-8").send(result);
   });
 
   app.get("/api/v1/perfume/vendors", RL_READ, async (req, reply) => {

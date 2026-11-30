@@ -12,6 +12,7 @@ import {
   type PositionFix,
   type StopWithMiles,
 } from "./stop-odometer-capture.service.js";
+import { logSafe } from "../lib/log-safe.js";
 
 export const STOP_EVENTS_DEFAULT_HOURS = 24;
 export const STOP_EVENTS_MAX_HOURS = 168;
@@ -104,7 +105,7 @@ async function stopsForUnit(
         await client.query("RELEASE SAVEPOINT stop_event_fence_lookup");
       } catch (fenceErr) {
         await client.query("ROLLBACK TO SAVEPOINT stop_event_fence_lookup");
-        console.warn(`[stop-events] fence lookup failed for unit ${unitId} (stop kept without a fence)`, fenceErr);
+        console.warn(`[stop-events] fence lookup failed for unit ${logSafe(unitId)} (stop kept without a fence): ${logSafe(fenceErr)}`);
       }
     }
 
