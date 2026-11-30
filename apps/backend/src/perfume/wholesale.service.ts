@@ -77,16 +77,51 @@ export async function wholesaleList(c: pg.PoolClient, f: z.infer<typeof wholesal
     price_set_on: string | null; is_tester: boolean; regular_item_id: string | null; regular_name: string | null;
     reg_breaks: Inputs["breaks"]; reg_avg_cost: string | null; reg_best_vendor: string | null;
   }>(
+    // L.71.7: pre-aggregate price inputs into CTEs to eliminate per-item correlated subqueries
     `WITH st AS (
        SELECT s.item_id, sum(s.qty)::int AS on_hand, (sum(s.qty * s.avg_cost_cents) FILTER (WHERE s.qty > 0) / nullif(sum(s.qty) FILTER (WHERE s.qty > 0), 0)) AS stock_avg
-         FROM perfume.item_stock s JOIN perfume.locations l ON l.code = s.location_code AND l.own GROUP BY s.item_id)
+         FROM perfume.item_stock s JOIN perfume.locations l ON l.code = s.location_code AND l.own GROUP BY s.item_id),
+     brk AS (
+       SELECT p.item_id, json_agg(json_build_object('min_qty', p.min_qty, 'price_cents', p.price_cents) ORDER BY p.min_qty) AS breaks,
+              max(p.updated_at)::date::text AS price_set_on
+         FROM perfume.price_level_items p WHERE p.level_id = $1 AND p.archived_at IS NULL GROUP BY p.item_id),
+     icost AS (
+       SELECT k.item_id, k.avg_cost_cents FROM perfume.item_costs k WHERE k.avg_cost_cents >= ${MIN_COST_CENTS}),
+     inv_avg AS (
+       SELECT r.item_id, avg(r.price_cents)::float8 AS avg_inv
+         FROM perfume.price_list_rows r JOIN perfume.price_lists l2 ON l2.id = r.list_id JOIN perfume.vendors v ON v.id = l2.vendor_id
+        WHERE v.kind = 'inventory' AND l2.is_current AND l2.voided_at IS NULL AND r.price_cents >= ${MIN_COST_CENTS} GROUP BY r.item_id),
+     bvend AS (
+       SELECT r.item_id, min(r.price_cents)::text AS best_vendor
+         FROM perfume.price_list_rows r JOIN perfume.price_lists l3 ON l3.id = r.list_id JOIN perfume.vendors v ON v.id = l3.vendor_id
+        WHERE l3.is_current AND l3.voided_at IS NULL AND r.price_cents >= ${MIN_COST_CENTS} AND v.kind IN ('buy','both') AND v.archived_at IS NULL GROUP BY r.item_id),
+     upc1 AS (
+       SELECT u.item_id, min(u.upc) AS upc FROM perfume.item_upcs u GROUP BY u.item_id)
      SELECT i.id AS item_id, i.internal_code AS tio_code, i.display_name, i.brand, f.name AS family, i.category, i.product_type, i.size_ml::float8 AS size_ml,
-            i.conc, i.gender, (SELECT u.upc FROM perfume.item_upcs u WHERE u.item_id = i.id ORDER BY u.upc LIMIT 1) AS upc, i.case_pack, i.min_order_qty,
+            i.conc, i.gender, upc1.upc, i.case_pack, i.min_order_qty,
             greatest(coalesce(st.on_hand, 0), 0) AS available, i.origin_country, i.hs_code,
-            (SELECT max(p.updated_at)::date::text FROM perfume.price_level_items p WHERE p.level_id = $1 AND p.item_id = i.id AND p.archived_at IS NULL) AS price_set_on,
-            ('TESTER' = ANY(coalesce(i.flags, '{}'))) AS is_tester, ri.id AS regular_item_id, ri.display_name AS regular_name,${priceInputs("i", "st", "")},${priceInputs("ri", "rst", "reg_")}
-       FROM perfume.items i LEFT JOIN st ON st.item_id = i.id LEFT JOIN perfume.item_families f ON f.id = i.family_id
-       LEFT JOIN perfume.items ri ON ri.id = i.regular_item_id AND ri.merged_into_id IS NULL LEFT JOIN st rst ON rst.item_id = ri.id
+            brk.price_set_on,
+            ('TESTER' = ANY(coalesce(i.flags, '{}'))) AS is_tester, ri.id AS regular_item_id, ri.display_name AS regular_name,
+            brk.breaks,
+            coalesce(CASE WHEN st.stock_avg >= ${MIN_COST_CENTS} THEN st.stock_avg END, icost.avg_cost_cents::float8, inv_avg.avg_inv)::text AS avg_cost,
+            bvend.best_vendor,
+            rbrk.breaks AS reg_breaks,
+            coalesce(CASE WHEN rst.stock_avg >= ${MIN_COST_CENTS} THEN rst.stock_avg END, ricost.avg_cost_cents::float8, rinv_avg.avg_inv)::text AS reg_avg_cost,
+            rbvend.best_vendor AS reg_best_vendor
+       FROM perfume.items i
+            LEFT JOIN st        ON st.item_id    = i.id
+            LEFT JOIN brk       ON brk.item_id   = i.id
+            LEFT JOIN icost     ON icost.item_id  = i.id
+            LEFT JOIN inv_avg   ON inv_avg.item_id = i.id
+            LEFT JOIN bvend     ON bvend.item_id  = i.id
+            LEFT JOIN upc1      ON upc1.item_id   = i.id
+            LEFT JOIN perfume.item_families f ON f.id = i.family_id
+            LEFT JOIN perfume.items ri ON ri.id = i.regular_item_id AND ri.merged_into_id IS NULL
+            LEFT JOIN st        rst      ON rst.item_id     = ri.id
+            LEFT JOIN brk       rbrk     ON rbrk.item_id    = ri.id
+            LEFT JOIN icost     ricost   ON ricost.item_id   = ri.id
+            LEFT JOIN inv_avg   rinv_avg ON rinv_avg.item_id = ri.id
+            LEFT JOIN bvend     rbvend   ON rbvend.item_id   = ri.id
       WHERE ${where.join(" AND ")}
       ORDER BY lower(i.brand), lower(i.display_name) LIMIT 10000`, args)).rows;
   const out: WholesaleRow[] = rows.map((r) => {
