@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { fillFromMail, listNoCompanyName, mailFillSchema } from "./mail-fill.service.js";
+import { fillFromMail, listNoCompanyName, listNoCompanyNameRecommendations, mailFillSchema } from "./mail-fill.service.js";
 
 describe("fill from mail — input", () => {
   it("needs an email, a known how and the evidence", () => {
@@ -80,5 +80,20 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("fill from mail (real Pos
     const row = r.rows.find((x: { id: string }) => x.id === id) as { rec_company_id: string; rec_score: number } | undefined;
     const want = (await db.query<{ s: number }>(`SELECT similarity(name_key, 'zzqvx fragrance house')::float8 AS s FROM perfume.contact_companies WHERE id = $1`, [target])).rows[0]!.s;
     expect(row).toMatchObject({ rec_company_id: target, rec_score: want });
+  });
+
+  // L.72.2 (2026-11-30 17:20 CT): pairs are now grouped on integer keys and pairs whose trigram counts differ more than 2× are dropped
+  // before grouping (they can never reach 0.5). Every pick must still be pg_trgm's best: the brute-force similarity() over all companies.
+  it("each recommendation equals the brute-force best similarity() at or above 0.5 (size pre-filter drops nothing that qualifies)", async () => {
+    const long = await co("Zzwyk Parfums International Distribution Group");
+    const short = await co("Zzwyk Parfums");
+    const id = await co("zzwyk.parfums@gmail.com");
+    await person(id, "zzwyk.parfums@gmail.com");
+    const rec = (await listNoCompanyNameRecommendations(db as never)).rows.find((x) => x.id === id);
+    const best = (await db.query<{ id: string; s: number }>(
+      `SELECT id::text, similarity(name_key, 'zzwyk parfums')::float8 AS s FROM perfume.contact_companies
+        WHERE archived_at IS NULL AND name NOT LIKE '%@%' AND id = ANY($1::uuid[]) ORDER BY s DESC LIMIT 1`, [[long, short]])).rows[0]!;
+    expect(best.id).toBe(short);
+    expect(rec).toMatchObject({ rec_company_id: best.id, rec_score: best.s });
   });
 });
