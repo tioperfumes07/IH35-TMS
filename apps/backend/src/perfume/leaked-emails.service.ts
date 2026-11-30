@@ -32,6 +32,7 @@ const SOURCE_OF = `CASE WHEN o.source_kind IN ('Leaked email', 'Shared list (Kum
 export type ContactViewRow = {
   kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null; company: string | null; company_domain: string | null;
   role: string | null; status: LeakedStatus; sources: string[]; lists: string | null; senders: string | null; first_leak_on: string | null;
+  undo_event_id: string | null;
 };
 
 /** Owner 20:04 / 20:05 CT: one row per contact — every person (email) on any company and every phone card not on a company yet — with
@@ -45,7 +46,12 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
             coalesce(array_remove(array_agg(DISTINCT ${SOURCE_OF}), NULL), '{}') AS sources,
             string_agg(DISTINCT o.source, ' · ') FILTER (WHERE o.source_kind = ANY($1::text[])) AS lists,
             string_agg(DISTINCT o.sender_email, ' · ') FILTER (WHERE o.source_kind = ANY($1::text[])) AS senders,
-            (min(o.occurred_on) FILTER (WHERE o.source_kind = ANY($1::text[])))::text AS first_leak_on
+            (min(o.occurred_on) FILTER (WHERE o.source_kind = ANY($1::text[])))::text AS first_leak_on,
+            (SELECT e.id::text FROM perfume.lead_events e
+               JOIN perfume.contact_companies fc ON fc.id = (e.detail->>'from_company')::uuid
+                                                 AND fc.archived_at IS NULL AND fc.name LIKE '%@%'
+              WHERE e.entity_id = p.id AND e.action = 'person_moved_in'
+              ORDER BY e.created_at DESC LIMIT 1) AS undo_event_id
        FROM perfume.contact_people p
        JOIN perfume.contact_companies co ON co.id = p.company_id AND co.merged_into_id IS NULL
        LEFT JOIN perfume.contact_origins o ON o.company_id = co.id AND (o.person_id IS NULL OR o.person_id = p.id)
@@ -54,7 +60,7 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
   const cards = only === "leaked" ? [] : (await c.query<ContactViewRow>(
     `SELECT 'phone_card' AS kind, pc.id::text, coalesce(nullif(pc.name, ''), pc.company_text) AS name, pc.emails[1] AS email, pc.phones,
             NULL::text AS company_id, nullif(pc.company_text, '') AS company, NULL::text AS company_domain, NULL::text AS role, 'pending' AS status, ARRAY['Phone'] AS sources,
-            NULL::text AS lists, NULL::text AS senders, NULL::text AS first_leak_on
+            NULL::text AS lists, NULL::text AS senders, NULL::text AS first_leak_on, NULL::text AS undo_event_id
        FROM perfume.phone_contacts pc WHERE pc.archived_at IS NULL AND pc.assigned_person_id IS NULL`)).rows;
   const rows = [...people, ...cards].sort((a, b) => (a.name ?? a.email ?? "").localeCompare(b.name ?? b.email ?? "", "en", { sensitivity: "base" }));
   const counts = { all: 0, pending: 0, lead: 0, approved: 0, removed: 0 } as Record<"all" | LeakedStatus, number>;
