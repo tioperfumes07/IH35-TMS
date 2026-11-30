@@ -27,7 +27,7 @@ import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
-import { companyActivity, itemCostHistory, itemProfile, ProfileInvalid, ProfileNotFound, vendorProfile } from "./profiles.service.js";
+import { companyActivity, itemCostHistory, itemProfile, ProfileInvalid, ProfileNotFound, rememberedQuerySchema, vendorProfile, vendorRemembered } from "./profiles.service.js";
 import { applyLinksSchema, applyVendorLinks, companyNameCheck, companyNameSchema, companyRoleSchema, confirmCompanyName, linkVendorCompany, renameCompany, setCompanyRole, vendorLinkPreview } from "./vendor-company.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -51,6 +51,13 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => vendorProfile(c, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  app.get("/api/v1/perfume/vendors/:id/remembered", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const p = rememberedQuerySchema.safeParse(req.query ?? {});
+    if (!p.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => vendorRemembered(c, id.data, p.data)); } catch (e) { return fail(reply, e); }
   });
   app.patch("/api/v1/perfume/vendors/:id/company", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
