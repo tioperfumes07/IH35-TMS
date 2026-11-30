@@ -1161,7 +1161,7 @@
     "202617590100",
     "202617600700",
     "202617600100",
-    "202617600200", "202617610100"
+    "202617600200", "202617610100", "202617610200"
   ],
   "202616330100": {
     "claimed_at": "2026-11-03",
@@ -1516,5 +1516,6 @@
   "202617400100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME phone_contacts index on assigned_person_id / assigned_company_id — contacts list counts 595 ms seq scans — owner 2026-11-28 19:49 CT speed"},
   "202617610100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "AUDIT set_scenario_status serialised per (scenario, entity) — prod: certifier duplicate-key every 5 min on 2 instances"},
   "202617620100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS: role check evaluated once per query (SELECT identity.current_user_role()) instead of once per row — Books item-books 4.2–5.7 s live"},
-  "202617630100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS role check once per query — redo of 202617620100, which was a no-op on prod (runner search_path includes identity, so pg_policies deparsed the call unqualified and the pattern matched nothing)"}
+  "202617630100": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS role check once per query — redo of 202617620100, which was a no-op on prod (runner search_path includes identity, so pg_policies deparsed the call unqualified and the pattern matched nothing)"},
+  "202617610200": {"claimed_at": "2026-11-30", "claimed_by": "claude", "purpose": "SCENTSX RLS policies evaluate identity functions once per query (SELECT-wrapped) — item-books 2.4-9 s"}
 }
