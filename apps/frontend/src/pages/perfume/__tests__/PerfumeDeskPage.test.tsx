@@ -153,6 +153,21 @@ describe("PERFUME-DESK page", () => {
     }
   });
 
+  // Owner 2026-11-30 14:20 CT "yes hide i follow your recommendation": Trading opens with the item, my costs and what I sell to each
+  // supplier at; the supplier's own list price and my margin are one tick away in the gear.
+  it("Trading opens fitting the screen: estimated cost shown, supplier list price and margin in the gear", async () => {
+    const base = vi.mocked(clientApi.apiRequest).getMockImplementation()!;
+    vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, ...rest: unknown[]) => (String(path).startsWith("/api/v1/perfume/grid")
+      ? { ...GRID, cols: [...GRID.cols, { key: "margin_group", label: "Margin group", group: "Mine", kind: "text" }, { key: "my_offer_price", label: "My list price", group: "Mine", kind: "money" }],
+          rows: [{ ...GRID.rows[0], margin_group: "B", my_offer_price: 7000 }] }
+      : (base as (p: string, ...r: unknown[]) => Promise<unknown>)(path, ...rest)));
+    renderPage("/perfume?tab=trade");
+    expect(await screen.findByText("$54.20")).toBeTruthy();
+    expect(screen.queryByText("$61.50")).toBeNull();
+    expect(screen.queryByText("$70.00")).toBeNull();
+    expect(screen.getAllByRole("columnheader").some((h) => h.textContent?.startsWith("Margin group"))).toBe(false);
+  });
+
   it("every tab renders without crashing", async () => {
     for (const tab of ["trade", "wholesale", "all", "lists", "review", "rules"]) {
       const { unmount } = renderPage(`/perfume?tab=${tab}`);
