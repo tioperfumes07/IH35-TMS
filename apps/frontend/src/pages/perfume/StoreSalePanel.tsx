@@ -1,6 +1,7 @@
 /**
  * ScentsX · Store sale — L.64.1 (owner 2026-11-29 17:14 CT).
- * One tab per own store (perfume.locations kind='store'). Store fixed by tab — no site picker.
+ * One tab per own selling site (perfume.locations kind store / border_duty_free / airport_duty_free — every HK Global store is a duty-free
+ * store, migration 202617550100). Store fixed by tab — no site picker.
  * Header: store name · ticket no · date/time · cashier · register.
  * Customer box: type customer NO or NAME → search → data fills. Blank = walk-in.
  * Lines grid: item code/UPC → desc, qty, unit price (from /price endpoint), line total.
@@ -19,7 +20,7 @@ import { EntityLink } from "../../components/shared/EntityLink";
 import { formatUsdCents } from "../../lib/money";
 import { getAllAccounts } from "../../api/banking";
 import { getScentsxCompany, postStoreSale, getStoreSalePrice, getStoreSaleTax, type StoreSaleLine, type StoreSaleResult } from "../../api/scentsx";
-import { listPerfumeSites, listPerfumeContacts, type PerfumeSite, type PerfumeContactRow } from "../../api/perfume";
+import { createPerfumeCompany, listPerfumeSites, listPerfumeContacts, type PerfumeSite, type PerfumeContactRow } from "../../api/perfume";
 import { searchPerfumeQuoteItems, type PerfumeQuoteItem } from "../../api/perfume";
 import { ctl, money } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
@@ -28,6 +29,8 @@ import { ExportChoice } from "./perfumeDutyFree";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 
 type Method = "cash" | "card" | "zelle" | "check" | "other";
+/** Sites that sell at the counter: plain stores and duty-free stores. */
+const SELLING_KINDS = new Set(["store", "border_duty_free", "airport_duty_free"]);
 interface DraftLine { key: number; item: PerfumeQuoteItem; qty: number; unit_price_cents: number; level: string | null; tax_exempt: boolean }
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -61,7 +64,7 @@ export function StoreSalePanel() {
     return <ListErrorState title={L.LOAD_ERR} status={0} message={(co.error ?? sites.error as Error)?.message} onRetry={() => { void co.refetch(); void sites.refetch(); }} />;
   }
 
-  const stores = (sites.data?.sites ?? []).filter((s) => s.kind === "store" && s.own && s.active);
+  const stores = (sites.data?.sites ?? []).filter((s) => SELLING_KINDS.has(String(s.kind)) && s.own && s.active);
 
   if (!co.data || !sites.data) return <div className="p-4 text-xs text-[#6B7280]">{tr("scentsx.sale.loading", "Loading…")}</div>;
 
@@ -126,7 +129,9 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
 
   const subtotalCents = lines.reduce((s, l) => s + l.qty * l.unit_price_cents, 0);
   const taxRate = taxQ.data?.tax.taxable ? taxQ.data.tax.rate_bps : 0;
-  const taxCents = Math.round(subtotalCents * taxRate / 10000);
+  // Same base as the invoice engine: liquor (a tax-exempt item category) carries no sales tax.
+  const exemptCents = lines.filter((l) => l.tax_exempt).reduce((s, l) => s + l.qty * l.unit_price_cents, 0);
+  const taxCents = Math.round((subtotalCents - exemptCents) * taxRate / 10000);
   const totalCents = subtotalCents + taxCents;
   const changeCents = tenderCents != null && tenderCents >= totalCents ? tenderCents - totalCents : 0;
 
@@ -134,15 +139,38 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
 
   const handleAddLine = useCallback(async (item: PerfumeQuoteItem) => {
     const key = Date.now();
-    setLines((prev) => [...prev, { key, item, qty: 1, unit_price_cents: item.best?.cents ?? 0, level: null, tax_exempt: false }]);
+    // The store price (customer level, else Retail) — never the supplier cost; 0 until it loads, the cashier types it if none.
+    setLines((prev) => [...prev, { key, item, qty: 1, unit_price_cents: 0, level: null, tax_exempt: false }]);
     try {
       const p = (await getStoreSalePrice(item.id, 1, contactId)).price;
-      setLines((prev) => prev.map((l) => l.key === key ? { ...l, unit_price_cents: p?.cents ?? 0, level: p?.level ?? null } : l));
-    } catch { /* keep retail price */ }
-  }, [contactId]);
+      setLines((prev) => prev.map((l) => l.key === key ? { ...l, unit_price_cents: p?.cents ?? 0, level: p?.level ?? null, tax_exempt: Boolean(p?.tax_exempt) } : l));
+    } catch (e) { pushToast(userFacingApiError(e, "Could not price this item — type the price"), "error"); }
+  }, [contactId, pushToast]);
 
-  const save = async () => {
+  // Owner 2026-11-29 14:59 CT: "Every sale in retail stores should ask to register customer so we can create database" — a sale with no
+  // customer asks first; Register creates the customer through the one company creator (approved customer), Skip rings it up as walk-in.
+  const [askRegister, setAskRegister] = useState(false);
+  const [reg, setReg] = useState({ name: "", phone: "", email: "", state: "", country: "" });
+  const registerAndRingUp = async () => {
+    if (!reg.name.trim()) { pushToast("Type the customer's name (or Skip)", "error"); return; }
+    if (reg.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(reg.email.trim())) { pushToast("That email is not valid", "error"); return; }
+    setBusy(true);
+    try {
+      const nul = (x: string) => x.trim() || null;
+      const r = await createPerfumeCompany({
+        company: { name: reg.name.trim(), role: "customer", source: "Store sale", phone: nul(reg.phone), state: nul(reg.state), country: nul(reg.country), status: "active" },
+        people: [{ name: reg.name.trim(), title: null, email: nul(reg.email.toLowerCase()), phones: reg.phone.trim() ? [reg.phone.trim()] : [], role: "customer" }],
+        origins: [{ how: "Store sale", source: `Store sale · ${store.name}` }],
+      });
+      if (!r.id) throw new Error("The customer was not created");
+      setAskRegister(false);
+      await save(r.id);
+    } catch (e) { pushToast(userFacingApiError(e, "Customer not registered"), "error"); setBusy(false); }
+  };
+
+  const save = async (registeredId?: string | null) => {
     if (!lines.length) { pushToast("Add at least one item", "error"); return; }
+    if (!contactId && registeredId === undefined && !askRegister) { setAskRegister(true); return; }
     if (dutyFreeStore && forExport === null) { pushToast("Choose For export or Stays in the USA before ringing up", "error"); return; }
     const bankAcctId = bankId ?? String(accts[0]?.id ?? "");
     if (!bankAcctId) { pushToast("Select a deposit account", "error"); return; }
@@ -151,7 +179,7 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
       const res = await postStoreSale({
         lines: lines.map((l): StoreSaleLine => ({ item_id: l.item.id, qty: l.qty, unit_price_cents: l.unit_price_cents })),
         location_code: store.code,
-        contact_company_id: contactId ?? null,
+        contact_company_id: registeredId || contactId || null,
         for_export: dutyFreeStore ? forExport : null,
         payment: { method, bank_account_id: bankAcctId, amount_cents: tenderCents ?? totalCents },
       });
@@ -160,6 +188,8 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
       setTenderCents(null);
       setContactId(null);
       setContactName(null);
+      setAskRegister(false);
+      setReg({ name: "", phone: "", email: "", state: "", country: "" });
     } catch (e) {
       pushToast(userFacingApiError(e, "Sale failed"), "error");
     } finally {
@@ -200,7 +230,7 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
         <ParityTable<DraftLine & { i: number }> selectable rows={lines.map((l, i) => ({ ...l, i }))} rowKey={(r) => String(r.key)} storageKey="scentsx-store-sale-lines-v1"
           emptyText="Scan or search the first item."
           columns={[
-            { key: "item", label: "Item", className: "text-left", cellClass: "text-left font-medium", render: (r) => <>{r.item.display_name}{r.item.upc ? <span className="ml-1 text-[#9CA3AF]">{r.item.upc}</span> : null}{r.level ? <span className="ml-1 text-[#6B7280]">· {r.level}</span> : null}</> },
+            { key: "item", label: "Item", className: "text-left", cellClass: "text-left font-medium", render: (r) => <>{r.item.display_name}{r.item.upc ? <span className="ml-1 text-[#9CA3AF]">{r.item.upc}</span> : null}{r.level ? <span className="ml-1 text-[#6B7280]">· {r.level}</span> : null}{r.tax_exempt ? <span className="ml-1 text-[#6B7280]">· no sales tax</span> : null}</> },
             { key: "qty", label: "Qty", kind: "number", cellClass: "text-right", render: (r) => (
               <input type="number" min={1} max={10000} className={`${ctl} w-16 text-right`} value={r.qty} aria-label={`Qty line ${r.i + 1}`}
                 onClick={(e) => e.stopPropagation()}
@@ -262,6 +292,25 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
         </div>
       </div>
 
+      {askRegister ? (
+        <div className="space-y-2 border-t border-[#E5E7EB] pt-2" data-testid="store-sale-register">
+          <div className="font-semibold">{tr("scentsx.sale.register_q", "Register this customer?")}</div>
+          <div className="grid max-w-[720px] grid-cols-[120px_1fr] items-center gap-x-3 gap-y-1">
+            {([["name", "Name"], ["phone", "Phone"], ["email", "Email"], ["state", "State"], ["country", "Country"]] as const).map(([k, label]) => (
+              <label key={k} className="contents">
+                <span className="text-left font-medium">{label}</span>
+                <input className={`${ctl} w-full`} value={reg[k]} onChange={(e) => setReg({ ...reg, [k]: e.target.value })} aria-label={label} data-testid={`store-sale-register-${k}`} />
+              </label>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" className="h-[30px] px-3 text-xs" disabled={busy} onClick={() => void registerAndRingUp()} data-testid="store-sale-register-save">
+              {tr("scentsx.sale.register_save", "Register and ring up")}</Button>
+            <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" disabled={busy} onClick={() => { setAskRegister(false); void save(null); }} data-testid="store-sale-register-skip">
+              {tr("scentsx.sale.register_skip", "Skip (walk-in)")}</Button>
+          </div>
+        </div>
+      ) : null}
       {receipt ? <ReceiptBanner receipt={receipt} onClose={() => setReceipt(null)} /> : null}
     </section>
   );

@@ -30,7 +30,6 @@ export function PerfumeSalesHome() {
         <KpiCard label="Open orders value" number={k?.open_orders_cents != null ? money(k.open_orders_cents) : "—"} to="/perfume?tab=orders" />
         <KpiCard label="Total quotes" number={n(k?.quotes_total)} to="/perfume?tab=quotes" />
         <KpiCard label="Total orders" number={n(k?.orders_total)} to="/perfume?tab=orders" />
-        <KpiCard label="Store sale" number={"Register"} to="/perfume?tab=storesale" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-[3px] border border-[#D8E0E8] bg-white p-3">
