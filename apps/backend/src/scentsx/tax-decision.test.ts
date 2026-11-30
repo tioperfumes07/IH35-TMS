@@ -33,8 +33,11 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("ScentsX sales tax per st
     // walk-in at Laredo: Laredo's 8.25 %; at Calexico: Calexico's 7.75 % — never one constant
     expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-LRD" })).toMatchObject({ taxable: true, rate_bps: 825 });
     expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-CA" })).toMatchObject({ taxable: true, rate_bps: 775 });
-    // duty-free store: nothing, whoever buys
-    expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-DF" })).toMatchObject({ taxable: false, rate_bps: 0 });
+    // duty-free store (owner 18:10 CT): the sale must name export / stays in the USA; for export → none
+    await expect(taxDecision(db as never, null, { exportProof: false, locationCode: "TD-DF" })).rejects.toThrow(/For export or Stays in the USA/);
+    expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-DF", forExport: true })).toMatchObject({ taxable: false, rate_bps: 0 });
+    // a regular store cannot sell "for export" at the counter
+    await expect(taxDecision(db as never, null, { exportProof: false, locationCode: "TD-LRD", forExport: true })).rejects.toThrow(/not a duty-free store/);
     // export proof
     expect((await taxDecision(db as never, await company("TX", "US"), { exportProof: true, locationCode: "TD-LRD" })).taxable).toBe(false);
     // out of country / out of state (relative to the STORE's state) / duty-free customer type
@@ -56,8 +59,9 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("ScentsX sales tax per st
     const d = await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-NORATE" });
     expect(d).toMatchObject({ taxable: true, rate_bps: 737.5 });
     expect(d.reason).toContain("7.375%");
-    // a duty-free kind needs no rate and charges none
-    await updateSite(db as never, TEST_OWNER_USER_ID, "TD-NORATE", { kind: "airport_duty_free" });
-    expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-NORATE" })).toMatchObject({ taxable: false, rate_bps: 0 });
+    // a duty-free store keeps its rate: for export → none, stays in the USA → its rate
+    await updateSite(db as never, TEST_OWNER_USER_ID, "TD-NORATE", { kind: "border_duty_free" });
+    expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-NORATE", forExport: true })).toMatchObject({ taxable: false, rate_bps: 0 });
+    expect(await taxDecision(db as never, null, { exportProof: false, locationCode: "TD-NORATE", forExport: false })).toMatchObject({ taxable: true, rate_bps: 737.5 });
   });
 });

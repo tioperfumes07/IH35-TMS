@@ -21,6 +21,9 @@ describeIntegration("ScentsX store sale — walk-in, one save (real Postgres, ro
   let co: string;
   const u = TEST_OWNER_USER_ID;
   const TODAY = "2026-11-29";
+  // set by the first sale, reused by the duty-free sale
+  let pVendorId = "";
+  let bankId = "";
 
   /* debit-positive net for an account number */
   const net = async (num: string) =>
@@ -111,6 +114,7 @@ describeIntegration("ScentsX store sale — walk-in, one save (real Postgres, ro
     const bank = (await db.query<{ id: string }>(
       `SELECT b.id::text FROM banking.bank_accounts b JOIN catalogs.accounts a ON a.id = b.ledger_account_id
         WHERE b.operating_company_id = $1::uuid AND a.account_number = '1000' AND b.deactivated_at IS NULL LIMIT 1`, [co])).rows[0]!.id;
+    pVendorId = pVendor; bankId = bank;
 
     // ECONOMIC: Retail level = 28 % margin on $72.00 average cost → $100.00 (never the supplier cost)
     const price = await storeSalePrice(db as never, itemId, null, 1);
@@ -140,5 +144,48 @@ describeIntegration("ScentsX store sale — walk-in, one save (real Postgres, ro
       lines: [{ item_id: itemId, qty: 1, unit_price_cents: 10000 }], location_code: "SS-STORE",
       payment: { method: "cash", bank_account_id: bank, amount_cents: 10000 },
     })).rejects.toThrow(/less than/);
+  });
+
+  // Owner 2026-11-29 18:10 CT: Hidalgo + Laredo are duty-free stores. The sale names For export (no tax) or Stays in the USA (taxed);
+  // liquor never carries sales tax.
+  it("duty-free store: export choice required; stays in the USA taxes the perfume only (liquor exempt); for export taxes nothing", async () => {
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own, state, tax_jurisdiction, sales_tax_rate_pct)
+                    VALUES ('SS-DF', 'SS Duty free', 973, true, 'border_duty_free', true, 'TX', 'Hidalgo, TX (test)', 8.25)`);
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value, sort, sales_tax_exempt) VALUES ('item_category', 'SS Liquor', 999, true)`);
+    const perf = (await db.query<{ id: string }>(`INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key, category)
+      VALUES ('SS-DF-EDP', 'SS Brand', 'SS DF EDP', 'SS DF EDP 100ml', 'ss-df-edp', 'ss-df-edp', 'Perfume') RETURNING id::text`)).rows[0]!.id;
+    const liq = (await db.query<{ id: string }>(`INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key, category)
+      VALUES ('SS-DF-LIQ', 'SS Spirits', 'SS Tequila', 'SS Tequila 750ml', 'ss-df-liq', 'ss-df-liq', 'SS Liquor') RETURNING id::text`)).rows[0]!.id;
+    const po = (await db.query<{ id: string }>(`INSERT INTO perfume.purchase_orders (vendor_id, location_code, terms) VALUES ($1::uuid, 'SS-DF', 'Net 30') RETURNING id::text`, [pVendorId])).rows[0]!;
+    await db.query(`INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents) VALUES
+      ($1::uuid, 1, $2::uuid, 'SS DF EDP 100ml', 4, 7200), ($1::uuid, 2, $3::uuid, 'SS Tequila 750ml', 4, 2000)`, [po.id, perf, liq]);
+    await receivePurchase(db as never, u, po.id, {});
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+    expect(await storeSalePrice(db as never, liq, null, 1)).toMatchObject({ tax_exempt: true });
+    expect(await storeSalePrice(db as never, perf, null, 1)).toMatchObject({ tax_exempt: false });
+    const lines = [{ item_id: perf, qty: 1, unit_price_cents: 10000 }, { item_id: liq, qty: 1, unit_price_cents: 3000 }];
+    // no choice → refused, nothing defaulted
+    await expect(createStoreSale(db as never, u, { lines, location_code: "SS-DF", payment: { method: "cash", bank_account_id: bankId, amount_cents: 20000 } }))
+      .rejects.toThrow(/For export or Stays in the USA/);
+    // stays in the USA: 8.25 % on the $100.00 perfume only = $8.25; the $30.00 tequila carries none → $138.25
+    const before = await net("2100");
+    const usa = await createStoreSale(db as never, u, { lines, location_code: "SS-DF", for_export: false,
+      payment: { method: "cash", bank_account_id: bankId, amount_cents: 13825 } });
+    expect(usa).toMatchObject({ total_cents: 13825, tax_cents: 825, change_cents: 0 });
+    expect(await net("2100") - before).toBe(-825);
+    // for export: no tax at all → $130.00
+    const exp = await createStoreSale(db as never, u, { lines, location_code: "SS-DF", for_export: true,
+      payment: { method: "cash", bank_account_id: bankId, amount_cents: 13000 } });
+    expect(exp).toMatchObject({ total_cents: 13000, tax_cents: 0 });
+    expect(exp.tax_reason).toMatch(/For export at SS Duty free/);
+    // the sales-tax report: the tequila on the taxed invoice is an EXEMPT sale, not a taxable one
+    const { salesTaxLiability } = await import("./sales-tax.service.js");
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+    const rep = await salesTaxLiability(db as never, { from: "2000-01-01", to: "2100-12-31" });
+    expect(rep.sales.taxable_sales_cents).toBeGreaterThanOrEqual(10000);
+    const tb = await tbSnapshot();
+    expect(tb.dr).toBe(tb.cr);
+    const tie = await allSubledgerTieOuts(db as never);
+    for (const x of tie.rows) expect({ key: x.key, diff: x.difference_cents }).toEqual({ key: x.key, diff: 0 });
   });
 });

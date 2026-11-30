@@ -248,7 +248,7 @@ export const listScentsxBankAccounts = () => apiRequest<{ banks: ScentsxBank[] }
 export const shipperExportInvoice = (invoiceId: string, b: {
   bank_account_id: string; method: "check" | "ach" | "wire" | "card" | "cash"; reference?: string | null;
   file_id?: string | null; proof_kind?: string; document_number?: string | null; crossed_on?: string | null; port?: string | null; notes?: string | null;
-}) => apiRequest<{ credit_memo_id: string; refund_id: string; export_proof_id: string | null; tax_refunded_cents: number }>(
+}) => apiRequest<{ credit_memo_id: string; refund_id: string | null; applied_to_invoice: boolean; export_proof_id: string | null; tax_refunded_cents: number }>(
   `/api/v1/scentsx/invoices/${encodeURIComponent(invoiceId)}/shipper-export`, { method: "POST", body: b });
 
 /** Purchase bills (migration 202617120100): a received perfume PO billed through the one bill writer + poster (GRNI -> A/P). */
@@ -392,6 +392,7 @@ export interface StoreSaleResult {
 export const postStoreSale = (b: {
   lines: StoreSaleLine[];
   location_code?: string | null;
+  for_export?: boolean | null;
   payment: { method: "cash" | "card" | "zelle" | "check" | "other"; bank_account_id: string; amount_cents: number; reference?: string | null };
   contact_company_id?: string | null;
   walk_in_name?: string | null;
@@ -399,10 +400,12 @@ export const postStoreSale = (b: {
 
 /** The store price of an item (customer's price level, else the Retail level — never the supplier cost). null = no cost on file. */
 export const getStoreSalePrice = (itemId: string, qty: number, companyId?: string | null) =>
-  apiRequest<{ price: { cents: number; level: string } | null }>(
+  apiRequest<{ price: { cents: number; level: string; tax_exempt: boolean } | null }>(
     `/api/v1/scentsx/store-sale/price?item_id=${encodeURIComponent(itemId)}&qty=${qty}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}`);
 /** The sales tax the invoice will charge at this store for this customer (the same taxDecision the invoice engine runs). */
-export interface StoreSaleTax { taxable: boolean; reason: string; rate_bps: number; jurisdiction: string | null; location_code: string | null }
-export const getStoreSaleTax = (locationCode: string, companyId?: string | null) =>
+export interface StoreSaleTax { taxable: boolean; reason: string; rate_bps: number; jurisdiction: string | null; location_code: string | null;
+  /** Duty-free store (Hidalgo, Laredo): the sale must name For export / Stays in the USA before it rings up. */
+  duty_free: boolean; needs_export_choice: boolean }
+export const getStoreSaleTax = (locationCode: string, companyId?: string | null, forExport?: boolean | null) =>
   apiRequest<{ tax: StoreSaleTax }>(
-    `/api/v1/scentsx/store-sale/tax?location_code=${encodeURIComponent(locationCode)}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}`);
+    `/api/v1/scentsx/store-sale/tax?location_code=${encodeURIComponent(locationCode)}${companyId ? `&company_id=${encodeURIComponent(companyId)}` : ""}${forExport == null ? "" : `&for_export=${forExport}`}`);

@@ -18,9 +18,10 @@ import { tr } from "./perfumeI18n";
 import { SelectCombobox } from "../../components/Combobox";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
+import { ExportChoice } from "./perfumeDutyFree";
 
 type Method = "cash" | "card" | "zelle" | "check" | "other";
-interface DraftLine { key: number; item: PerfumeQuoteItem; qty: number; unit_price_cents: number; level: string | null }
+interface DraftLine { key: number; item: PerfumeQuoteItem; qty: number; unit_price_cents: number; level: string | null; tax_exempt: boolean }
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const timeCT = () => new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit" });
@@ -34,6 +35,8 @@ export function StoreSalePanel() {
 
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [locationCode, setLocationCode] = useState<string | null>(null);
+  // Duty-free store (owner 18:10 CT): named at the time of sale — For export (no tax) / Stays in the USA (taxed). Never defaulted.
+  const [forExport, setForExport] = useState<boolean | null>(null);
   const [method, setMethod] = useState<Method>("cash");
   const [bankId, setBankId] = useState("");
   const [tenderCents, setTenderCents] = useState<number | null>(null);
@@ -45,12 +48,15 @@ export function StoreSalePanel() {
 
   const subtotalCents = lines.reduce((s, l) => s + l.qty * l.unit_price_cents, 0);
   // The store's sales tax for this sale — the same decision the invoice engine makes (rate per store, duty-free = none).
-  const tax = useQuery({ queryKey: ["scentsx", "store-sale-tax", locationCode], queryFn: () => getStoreSaleTax(locationCode!), enabled: Boolean(locationCode), retry: false });
+  const tax = useQuery({ queryKey: ["scentsx", "store-sale-tax", locationCode, forExport], queryFn: () => getStoreSaleTax(locationCode!, null, forExport), enabled: Boolean(locationCode), retry: false });
+  const dutyFree = Boolean(tax.data?.tax.duty_free);
+  const needsChoice = Boolean(tax.data?.tax.needs_export_choice);
   const taxRate = tax.data?.tax.taxable ? tax.data.tax.rate_bps : 0;
-  // Same rounding as the invoice engine: one tax line, round(subtotal × rate).
-  const taxCents = Math.round(subtotalCents * taxRate / 10000);
+  // Same base and rounding as the invoice engine: one tax line, round(taxable lines × rate); liquor lines carry no tax.
+  const exemptCents = lines.filter((l) => l.tax_exempt).reduce((s, l) => s + l.qty * l.unit_price_cents, 0);
+  const taxCents = Math.round((subtotalCents - exemptCents) * taxRate / 10000);
   const totalCents = subtotalCents + taxCents;
-  const taxLabel = !locationCode ? "Tax — pick the store" : tax.isError ? "Tax — store has no rate"
+  const taxLabel = !locationCode ? "Tax — pick the store" : tax.isError ? "Tax — store has no rate" : needsChoice ? "Tax — choose export or USA"
     : tax.data ? (tax.data.tax.taxable ? `Tax ${(taxRate / 100).toFixed(2)}% (${tax.data.tax.jurisdiction ?? "store"})` : "Tax — none") : "Tax…";
 
   // Price from the store's price level (Retail, or the customer's level) — never the supplier cost. No price on file → 0, the cashier types it.
@@ -61,12 +67,12 @@ export function StoreSalePanel() {
       const existing = prev.find((l) => l.item.id === item.id);
       if (existing) return prev.map((l) => l.item.id === item.id ? { ...l, qty: l.qty + 1 } : l);
       added = true;
-      return [...prev, { key, item, qty: 1, unit_price_cents: 0, level: null }];
+      return [...prev, { key, item, qty: 1, unit_price_cents: 0, level: null, tax_exempt: false }];
     });
     if (!added) return;
     try {
       const p = (await getStoreSalePrice(item.id, 1)).price;
-      setLines((prev) => prev.map((l) => l.key === key ? { ...l, unit_price_cents: p?.cents ?? 0, level: p?.level ?? "no price on file — type it" } : l));
+      setLines((prev) => prev.map((l) => l.key === key ? { ...l, unit_price_cents: p?.cents ?? 0, level: p?.level ?? "no price on file — type it", tax_exempt: Boolean(p?.tax_exempt) } : l));
     } catch (e) {
       pushToast(userFacingApiError(e, "Could not price this item"), "error");
     }
@@ -77,6 +83,7 @@ export function StoreSalePanel() {
     if (!acct) { pushToast("Pick a deposit account first", "error"); return; }
     if (!lines.length) { pushToast("Add at least one item", "error"); return; }
     if (!locationCode) { pushToast("Pick the store this sale is made at", "error"); return; }
+    if (dutyFree && forExport == null) { pushToast("Duty-free store — mark the sale For export or Stays in the USA", "error"); return; }
     if (lines.some((l) => l.unit_price_cents <= 0)) { pushToast("Every line needs a price", "error"); return; }
     const tender = tenderCents ?? totalCents;
     if (tender < totalCents) { pushToast(`Tender ${money(tender)} is short of the total ${money(totalCents)}`, "error"); return; }
@@ -85,12 +92,14 @@ export function StoreSalePanel() {
       const payload = {
         lines: lines.map((l): StoreSaleLine => ({ item_id: l.item.id, qty: l.qty, unit_price_cents: l.unit_price_cents })),
         location_code: locationCode,
+        for_export: dutyFree ? forExport : null,
         payment: { method, bank_account_id: String(acct), amount_cents: tender },
       };
       const r = await postStoreSale(payload);
       setReceipt(r.result);
       setLines([]);
       setTenderCents(null);
+      setForExport(null);
       pushToast(`Sale ${r.result.order_number} posted — ${money(r.result.total_cents)}`, "success");
     } catch (e) {
       pushToast(userFacingApiError(e, "Sale failed"), "error");
@@ -107,7 +116,8 @@ export function StoreSalePanel() {
         <span className="text-card-title font-semibold">· STORE SALE ·</span>
         <span>{todayCT()} {timeCT()}</span>
         <span className="ml-auto flex items-center gap-2">
-          <label>{tr("scentsx.sale.site", "Site")} <SitePicker value={locationCode} onChange={setLocationCode} label="Site" testId="store-sale-site" selling /></label>
+          <label>{tr("scentsx.sale.site", "Site")} <SitePicker value={locationCode} onChange={(v) => { setLocationCode(v); setForExport(null); }} label="Site" testId="store-sale-site" selling /></label>
+          {dutyFree ? <ExportChoice value={forExport} onChange={setForExport} testId="store-sale-export" /> : null}
         </span>
       </div>
 
@@ -173,7 +183,7 @@ export function StoreSalePanel() {
               {accounts.map((a) => <option key={String(a.id)} value={String(a.id)}>{formatAccountDisplayLabel({ account_name: String((a.account_name ?? a.name) ?? "") })}</option>)}
             </SelectCombobox>
           </label>
-          <Button type="button" className="mt-2 h-10 w-full text-xs font-semibold" disabled={busy || !lines.length || !locationCode || tax.isError} onClick={() => void save()} data-testid="store-sale-save">
+          <Button type="button" className="mt-2 h-10 w-full text-xs font-semibold" disabled={busy || !lines.length || !locationCode || tax.isError || needsChoice} onClick={() => void save()} data-testid="store-sale-save">
             {busy ? tr("scentsx.sale.saving", "Saving…") : tr("scentsx.sale.save", "Ring up sale")}
           </Button>
         </div>

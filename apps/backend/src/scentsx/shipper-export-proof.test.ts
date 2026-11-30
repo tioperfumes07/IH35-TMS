@@ -1,19 +1,11 @@
 /**
  * L.62.2 CC2 — Shipper export chain proof (real Postgres, rolled back).
  *
- * Full chain: sell → invoice (with tax) → shipper export (credit memo + refund)
- *
- * SELL:  quote → SO → ship → invoice (3 × $25 merch + $5 TX tax = $80 total)
- *   S4 invoice GL: Dr 1100 A/R $80 / Cr 4000 Revenue $75 / Cr 2100 Sales Tax Payable $5
- *
- * EXPORT (shipperExport):
- *   E1 credit memo for tax only: Dr 2100 $5 / Cr 1100 A/R $5 (applied_to_invoice = true)
- *   E2 customer refund: Dr 1100 A/R $5 / Cr 1000 Cash $5
- *
- * Final: 2100 = 0  (Cr 500 from invoice + Dr 500 from credit memo)
- *        1100 (A/R) = 7500  (merchandise still owed)
- *        1000 (Cash) = -500  (tax cash out)
- *        TB: Dr = Cr (always)
+ * Owner 2026-11-29 14:59 CT: a retail customer who exports gets the sales tax back at once.
+ *   A. PAID store sale ($100.00 + 8.25 % = $108.25 cash) → shipper export: credit memo Dr 2100 / Cr A/R $8.25, refunded in cash
+ *      Dr A/R / Cr 1000 $8.25. 2100 back to where it was; cash −$8.25; TB balanced; one export per invoice.
+ *   B. OPEN wholesale invoice (3 × $25 + 8.25 % = $81.19) → shipper export: the $6.19 credit is APPLIED to the invoice (it now owes
+ *      $75.00); no cash moves.
  */
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -32,6 +24,8 @@ import { receivePurchase } from "../perfume/purchases.service.js";
 import { billPurchaseOrder } from "./purchase-bill.service.js";
 import { payBillInClientTx } from "../accounting/bills.service.js";
 import { shipperExport } from "./shipper-export.service.js";
+import { createStoreSale } from "./store-sale.service.js";
+import { sendDraftInvoice } from "../accounting/invoice-send.service.js";
 
 const describeIntegration = describe.skipIf(process.env.GITHUB_ACTIONS !== "true");
 
@@ -40,9 +34,6 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
   let co: string;
   const u = TEST_OWNER_USER_ID;
   const TODAY = "2026-11-29";
-  const TAX_CENTS = 500;
-  const MERCH_CENTS = 7500;
-  const TOTAL_CENTS = MERCH_CENTS + TAX_CENTS;
 
   const net = async (num: string) =>
     Number((await db.query<{ n: string }>(
@@ -93,12 +84,14 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
     await db?.end().catch(() => {});
   });
 
-  it("shipper export: 2100 → 0, cash out = tax, TB balanced at every step", async () => {
+  it("shipper export: a paid store sale gets its tax back in cash; an open invoice takes it as a credit; 2100 nets out; TB balanced", async () => {
     /* ── location ─────────────────────────────────────────────────────── */
     await db.query(
       `INSERT INTO perfume.locations (code, name, sort_order, active, kind, own)
        VALUES ('SHP-STORE', 'Shipper Proof Store', 971, true, 'store', true)
        ON CONFLICT (code) DO UPDATE SET active = true`);
+    // The store's own sales tax (migration 202617520100): Texas, Laredo combined 8.25 %.
+    await db.query(`UPDATE perfume.locations SET state = 'TX', tax_jurisdiction = 'Laredo, TX (test)', sales_tax_rate_pct = 8.25 WHERE code = 'SHP-STORE'`);
 
     /* ── item ─────────────────────────────────────────────────────────── */
     const itemId = (await db.query<{ id: string }>(
@@ -145,67 +138,46 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
     });
     await payBillInClientTx(db as never, { operatingCompanyId: co, billId: b1.bill_id, paymentDate: TODAY, amountCents: 15000, paymentMethod: "check", fromBankAccountId: bank, checkNumber: "SHP-5001" }, u);
 
-    /* ── SELL CHAIN ───────────────────────────────────────────────────── */
-    // S1 — QUOTE (3 × $25.00)
+    /* ── A. PAID STORE SALE → shipper export refunds the tax in cash ─────────────────────────── */
+    await db.query(`INSERT INTO perfume.price_levels (name, channel, method, pct, cost_basis, sort_order) SELECT 'Retail', 'retail', 'margin', 28, 'avg', 10
+                     WHERE NOT EXISTS (SELECT 1 FROM perfume.price_levels WHERE channel = 'retail' AND active)`);
+    const sale = await createStoreSale(db as never, u, {
+      lines: [{ item_id: itemId, qty: 1, unit_price_cents: 10000 }], location_code: "SHP-STORE",
+      payment: { method: "cash", bank_account_id: bank, amount_cents: 10825 },
+    });
+    await postPendingStockMoves(db, { userId: u, role: "Owner" });
+    expect(sale).toMatchObject({ total_cents: 10825, tax_cents: 825 });
+    const before = { tax: await net("2100"), cash: await net("1000") };
+    const a = await shipperExport(db, u, sale.invoice_id, { bank_account_id: bank, method: "cash", reference: null });
+    expect(a).toMatchObject({ tax_refunded_cents: 825, applied_to_invoice: false });
+    expect(a.refund_id).toBeTruthy();
+    expect(await net("2100") - before.tax).toBe(825);   // the $8.25 payable is gone
+    expect(await net("1000") - before.cash).toBe(-825); // $8.25 cash back to the customer
+    let tb = await tbSnapshot();
+    expect(tb.dr).toBe(tb.cr);
+    await expect(shipperExport(db, u, sale.invoice_id, { bank_account_id: bank, method: "cash", reference: null }))
+      .rejects.toThrow(/already been processed/i);
+
+    /* ── B. OPEN WHOLESALE INVOICE → the tax credit is applied, no cash moves ──────────────── */
     const quote = await createQuote(db as pg.PoolClient, u, {
       company_id: pCompany, customer_name: "SHP Exporter Co", customer_email: null, customer_phone: null,
     });
-    await addLine(db as pg.PoolClient, u, quote.id, {
-      item_id: itemId, description: "Shipper Export EDP 100ml", upc: "", qty: 3, unit_price_cents: 2500,
-    });
-
-    // S2/S3 — SO + ship
+    await addLine(db as pg.PoolClient, u, quote.id, { item_id: itemId, description: "Shipper Export EDP 100ml", upc: "", qty: 3, unit_price_cents: 2500 });
     const so = await orderFromQuote(db as pg.PoolClient, u, quote.id);
     await shipOrder(db as pg.PoolClient, u, so.id, { location_code: "SHP-STORE" });
     await postPendingStockMoves(db, { userId: u, role: "Owner" });
-
-    // S4 — INVOICE
     const inv = await invoiceSalesOrder(db, u, so.id);
-    await db.query(`UPDATE accounting.invoices SET status = 'sent', sent_at = now() WHERE id = $1::uuid`, [inv.invoice_id]);
-
-    // S4b — Insert a tax line + update total to include TX sales tax ($5.00)
-    const taxAcctId = await acct("2100");
-    await db.query(
-      `INSERT INTO accounting.invoice_lines
-         (operating_company_id, invoice_id, line_type, description, quantity, unit_amount_cents, line_total_cents, account_id, display_order)
-       VALUES ($1::uuid, $2::uuid, 'tax', 'TX Sales Tax 8.25%', 1, $3, $3, $4::uuid, 99)`,
-      [co, inv.invoice_id, TAX_CENTS, taxAcctId]);
-    await db.query(
-      `UPDATE accounting.invoices SET tax_cents = $2, total_cents = total_cents + $2 WHERE id = $1::uuid`,
-      [inv.invoice_id, TAX_CENTS]);
-
-    // S4c — Post invoice GL: Dr 1100 $80 / Cr 4000 $75 / Cr 2100 $5
-    await postInvoiceGlIfEnabled(db, co, inv.invoice_id, { userId: u });
-    expect(await net("1100")).toBeGreaterThan(0);
-    expect(await net("2100")).toBe(-TAX_CENTS); // 2100 has $5 Cr (Sales Tax Payable)
-    expect((await tbSnapshot()).dr).toBe((await tbSnapshot()).cr);
-
-    /* ── SHIPPER EXPORT ───────────────────────────────────────────────── */
-    // E1 — credit memo for tax only (Dr 2100 / Cr A/R)
-    // E2 — customer refund (Dr A/R / Cr bank)
-    const result = await shipperExport(db, u, inv.invoice_id, {
-      bank_account_id: bank, method: "cash", reference: null,
-    });
-    expect(result.tax_refunded_cents).toBe(TAX_CENTS);
-    expect(result.credit_memo_id).toBeTruthy();
-    expect(result.refund_id).toBeTruthy();
-
-    // KEY PROOF: 2100 (Sales Tax Payable) = 0: original Cr cancelled by the credit memo Dr
-    expect(await net("2100")).toBe(0);
-
-    // Cash out equals the tax amount
-    // 1000 (Cash): started at -15000 (bought inventory), got +15000 (from customer payment... wait no, we didn't pay)
-    // Actually: bought inventory -15000, did not receive customer payment, refunded tax -500
-    // net 1000 = -15000 (buy) + 0 (no customer payment) + (-500 tax refund) = -15500
-    // The key: bank went down BY tax amount, so net(1000) changed by exactly -TAX_CENTS from before export
-    // Let's just assert the refund amount matches and TB balanced
-    const tb = await tbSnapshot();
-    expect(tb.dr).toBe(tb.cr); // TB always balanced
-
-    // Guard: duplicate export must be rejected
-    await expect(
-      shipperExport(db, u, inv.invoice_id, { bank_account_id: bank, method: "cash", reference: null })
-    ).rejects.toThrow(/already been processed/i);
+    expect(inv.tax_cents).toBe(619); // 8.25 % of $75.00
+    const sent = await sendDraftInvoice(db as never, { invoiceId: inv.invoice_id, operatingCompanyId: co, userId: u, mode: "historical_backfill" });
+    expect(sent.ok).toBe(true);
+    const b4 = { tax: await net("2100"), cash: await net("1000"), ar: await net("1100") };
+    const b = await shipperExport(db, u, inv.invoice_id, { bank_account_id: bank, method: "cash", reference: null });
+    expect(b).toMatchObject({ tax_refunded_cents: 619, applied_to_invoice: true, refund_id: null });
+    expect(await net("2100") - b4.tax).toBe(619);
+    expect(await net("1100") - b4.ar).toBe(-619);
+    expect(await net("1000") - b4.cash).toBe(0);
+    tb = await tbSnapshot();
+    expect(tb.dr).toBe(tb.cr);
   });
 
   it("§3.323(e) border-county wait: same-day crossed_on rejected; prior-day accepted", async () => {

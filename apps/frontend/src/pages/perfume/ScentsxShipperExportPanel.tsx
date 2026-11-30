@@ -50,7 +50,7 @@ export function ScentsxShipperExportPanel() {
   const [bankId, setBankId] = useState("");
   const [method, setMethod] = useState<Method>("cash");
   const [reference, setReference] = useState("");
-  const [done, setDone] = useState<{ credit_memo_id: string; refund_id: string; tax_refunded_cents: number } | null>(null);
+  const [done, setDone] = useState<{ credit_memo_id: string; refund_id: string | null; applied_to_invoice: boolean; tax_refunded_cents: number } | null>(null);
 
   const lookup = useQuery({
     queryKey: ["scentsx", "invoice-lookup", ticketSearch],
@@ -85,7 +85,7 @@ export function ScentsxShipperExportPanel() {
           <div className="text-xs font-semibold text-[#16A34A]" data-testid="shipper-export-success">{tr("scentsx.shipper.posted", "Shipper export posted")}</div>
           <div className="rounded-[3px] border border-[#D1FAE5] bg-[#ECFDF5] p-3 text-xs" data-testid="shipper-export-summary">
             <div className="grid grid-cols-2 gap-1">
-              <span className="text-[#5B6B82]">{tr("scentsx.shipper.tax_refunded", "Tax refunded")}</span>
+              <span className="text-[#5B6B82]">{done.applied_to_invoice ? tr("scentsx.shipper.tax_credited", "Tax credited to the open invoice") : tr("scentsx.shipper.tax_refunded", "Tax refunded")}</span>
               <span className="font-mono font-semibold text-[#16A34A]" data-testid="shipper-export-tax-amount">{money(done.tax_refunded_cents)}</span>
               <span className="text-[#5B6B82]">{tr("scentsx.shipper.invoice_label", "Invoice")}</span>
               <span className="font-semibold">{selected?.number ?? DASH}</span>

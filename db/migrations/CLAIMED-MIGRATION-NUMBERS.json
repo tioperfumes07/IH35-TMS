@@ -1151,7 +1151,8 @@
     "202617490100",
     "202617500100",
     "202617510100",
-    "202617520100"
+    "202617520100",
+    "202617530100"
   ],
   "202616330100": {
     "claimed_at": "2026-11-03",
@@ -1488,6 +1489,7 @@
   "202617450100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME contact_people.division (Perfume / Liquor) — owner 2026-11-28 21:45 CT"},
   "202617450200": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME person_titles catalog + contact_people.title_id — owner 2026-11-28 21:58 CT"},
   "202617460100": {"claimed_at": "2026-11-28", "claimed_by": "claude", "purpose": "PERFUME inventory home: sales cost + lines (margin) and HK report site on snapshot lines — HKG invoiced sales order lines, owner 2026-11-28 22:15 CT"},
+  "202617530100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME duty-free stores Hidalgo + Laredo: export choice per sale, liquor no sales tax (item category), Hidalgo 8.25 % — owner 18:10 CT"},
   "202617520100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME sales tax per location (rate, state, jurisdiction, duty_free) — owner 17:14 CT"},
   "202617510100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "PERFUME Concentration + Size catalogs (owner 2026-11-29 16:23 CT)"},
   "202617500100": {"claimed_at": "2026-11-29", "claimed_by": "claude", "purpose": "SCENTSX budgets + budget_lines — CC1 L.60.1 landed by LEAD (renumbered from 202617490100, which P1 already used)"},

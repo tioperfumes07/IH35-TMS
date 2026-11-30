@@ -1,8 +1,10 @@
 /**
  * SCENTSX Shipper Export — L.62.2 (owner 2026-11-29 14:59 CT).
  * When a customer exports purchased goods from the US, they are exempt from Texas sales tax.
- * This service reverses the sales tax on an issued invoice: credit memo Dr 2100/tax_account Cr A/R,
- * applied to the invoice; then an immediate customer refund. No merchandise is credited. No new tables.
+ * This service reverses the sales tax on an issued invoice with a credit memo Dr 2100 / Cr A/R (no merchandise is credited):
+ *   · the invoice is still open for at least the tax → the credit is APPLIED to it (the customer owes the tax less; no cash moves);
+ *   · otherwise (a paid store sale) → the credit is REFUNDED at once in cash / card / … (Dr A/R / Cr bank) — "we return sales taxes
+ *     to them instantly" (owner 2026-11-29 14:59 CT).
  * Tracking: credit_memos.notes contains "SHIPPER-EXPORT:{{invoice_id}}" — queries for duplicates use it.
  */
 import type pg from "pg";
@@ -28,21 +30,23 @@ export const shipperExportSchema = z.object({
 export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: string, x: z.infer<typeof shipperExportSchema>) {
   const co = await scopeToScentsx(c);
 
-  // Load invoice + tax totals (FOR UPDATE to serialise concurrent exports on the same invoice)
+  // Lock the invoice row first (serialises concurrent exports on the same invoice). Postgres refuses FOR UPDATE together with
+  // GROUP BY, so the lock and the tax totals are two statements.
+  const locked = (await c.query(`SELECT id FROM accounting.invoices WHERE id = $1::uuid AND operating_company_id = $2::uuid FOR UPDATE`, [invoiceId, co])).rowCount;
+  if (!locked) throw new ScentsxLinkNotFound("Invoice not found on ScentsX.");
   const inv = (await c.query<{
     id: string; number: string | null; status: string; customer_id: string;
-    tax_cents: string; tax_account_id: string | null; so_id: string | null;
+    tax_cents: string; so_id: string | null;
   }>(
     `SELECT i.id::text, i.display_id AS number, i.status, i.customer_id::text,
             coalesce(sum(il.line_total_cents) FILTER (WHERE il.line_type = 'tax'), 0)::text AS tax_cents,
-            (array_agg(il.account_id::text) FILTER (WHERE il.line_type = 'tax'))[1] AS tax_account_id,
             (SELECT sol.order_id::text FROM scentsx.sales_order_invoice_lines oil
                JOIN perfume.sales_order_lines sol ON sol.id = oil.so_line_id
               WHERE oil.invoice_id = i.id LIMIT 1) AS so_id
        FROM accounting.invoices i
        LEFT JOIN accounting.invoice_lines il ON il.invoice_id = i.id AND il.soft_deleted_at IS NULL
       WHERE i.id = $1::uuid AND i.operating_company_id = $2::uuid
-      GROUP BY i.id FOR UPDATE OF i`,
+      GROUP BY i.id`,
     [invoiceId, co])).rows[0];
   if (!inv) throw new ScentsxLinkNotFound("Invoice not found on ScentsX.");
   if (!["sent", "partial", "paid"].includes(inv.status))
@@ -61,17 +65,14 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
   const date = (await c.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text d`)).rows[0]!.d;
 
   // §3.323(e) wait: enforce minimum wait from export date when crossed_on is provided.
-  // Border-Mexico stores (Webb/Hidalgo/El Paso TX + San Diego/Imperial CA counties) → 24 h (1 day).
-  // All other stores → 7 days.
+  // A store in a county bordering Mexico (perfume.locations.borders_mexico, migration 202617530100) → 24 h (1 day); others → 7 days.
   if (x.crossed_on) {
-    const BORDER_LOCATION_CODES = new Set(["011", "008", "005", "012", "018", "019", "229"]);
     const soRow = inv.so_id
-      ? (await c.query<{ loc: string | null }>(
-          `SELECT location_code AS loc FROM perfume.sales_orders WHERE id = $1::uuid`,
+      ? (await c.query<{ border: boolean | null }>(
+          `SELECT l.borders_mexico AS border FROM perfume.sales_orders so LEFT JOIN perfume.locations l ON l.code = so.location_code WHERE so.id = $1::uuid`,
           [inv.so_id])).rows[0]
       : null;
-    const locationCode = soRow?.loc ?? null;
-    const isBorder = locationCode ? BORDER_LOCATION_CODES.has(locationCode) : false;
+    const isBorder = Boolean(soRow?.border);
     const minWaitDays = isBorder ? 1 : 7;
 
     const exportMs = new Date(x.crossed_on + "T00:00:00Z").getTime();
@@ -86,11 +87,13 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
     }
   }
 
-  // Tax account: use the invoice's own tax account (2100 by default)
-  const taxAccountId = inv.tax_account_id ?? (await c.query<{ id: string }>(
-    `SELECT id::text FROM catalogs.accounts WHERE operating_company_id = $1::uuid AND account_number = '2100' AND deactivated_at IS NULL AND coalesce(is_postable, true) LIMIT 1`,
+  // The tax is posted from the invoice HEADER to the account bound to the sales_tax_payable role (2100) — the tax LINE carries an
+  // income account only to satisfy the line rules, so it is never the account to reverse. Reverse the role's account.
+  const taxAccountId = (await c.query<{ id: string }>(
+    `SELECT a.id::text FROM accounting.chart_of_accounts_roles r JOIN catalogs.accounts a ON a.id = r.account_id
+      WHERE r.operating_company_id = $1::uuid AND r.role = 'sales_tax_payable' AND r.is_active AND a.deactivated_at IS NULL LIMIT 1`,
     [co])).rows[0]?.id;
-  if (!taxAccountId) throw new ScentsxLinkInvalid("Account 2100 (Sales Tax Payable) is missing or not postable.");
+  if (!taxAccountId) throw new ScentsxLinkInvalid("ScentsX has no Sales Tax Payable account bound (role sales_tax_payable).");
 
   // Open balance check — apply credit to invoice if balance covers it
   const open = Number((await c.query<{ o: string }>(
@@ -98,20 +101,23 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
             - coalesce((SELECT sum(applied_cents) FROM accounting.credit_memo_applications WHERE invoice_id = $1::uuid AND voided_at IS NULL), 0))::text o
        FROM accounting.invoices WHERE id = $1::uuid`, [invoiceId])).rows[0]!.o);
 
+  const applyToInvoice = open >= taxCents;
   // 1. Credit memo for tax only (Dr 2100, Cr A/R)
   const memoResult = await createCreditMemoInClientTx(c as never, {
     operatingCompanyId: co, userId: uid,
     input: {
       customer_id: inv.customer_id, issue_date: date, amount_cents: taxCents,
       reason: "other", account_id: taxAccountId,
-      notes: `SHIPPER-EXPORT:${invoiceId} — tax refund on invoice ${inv.number ?? ""} — USMCA exempt`,
-      related_invoice_id: invoiceId, apply_to_invoice: open >= taxCents,
+      notes: `SHIPPER-EXPORT:${invoiceId} — sales tax refunded on invoice ${inv.number ?? ""}: goods exported from the US (Texas Tax Code §151.307)`,
+      related_invoice_id: invoiceId, apply_to_invoice: applyToInvoice,
     },
   });
   if ("error" in memoResult) throw new ScentsxLinkInvalid(`Credit memo refused: ${String((memoResult as { error: unknown }).error)}`);
   const creditMemoId = String((memoResult.data as { id: string }).id);
 
-  // 2. Immediate customer refund (Dr A/R credit, Cr bank/cash)
+  // 2. A paid invoice: the credit goes back to the customer at once (Dr A/R credit, Cr bank/cash). An open invoice took it above.
+  let refundId: string | null = null;
+  if (!applyToInvoice) {
   const refundResult = await createCustomerRefundInClientTx(c as never, {
     operatingCompanyId: co, userId: uid,
     input: {
@@ -122,7 +128,8 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
     },
   });
   if ("error" in refundResult) throw new ScentsxLinkInvalid(`Refund refused: ${String((refundResult as { error: unknown }).error)}`);
-  const refundId = String((refundResult.data as { id: string }).id);
+  refundId = String((refundResult.data as { id: string }).id);
+  }
 
   // 3. Export proof (optional — walk-in with no file is allowed)
   let exportProofId: string | null = null;
@@ -136,7 +143,7 @@ export async function shipperExport(c: pg.PoolClient, uid: string, invoiceId: st
     exportProofId = String((proof as { id: string }).id);
   }
 
-  return { credit_memo_id: creditMemoId, refund_id: refundId, export_proof_id: exportProofId, tax_refunded_cents: taxCents };
+  return { credit_memo_id: creditMemoId, refund_id: refundId, applied_to_invoice: applyToInvoice, export_proof_id: exportProofId, tax_refunded_cents: taxCents };
 }
 
 /** Company bank accounts (for the shipper export / returns refund UI). */

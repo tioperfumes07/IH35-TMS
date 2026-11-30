@@ -45,8 +45,8 @@ export class LeadsError extends Error {
 
 /** Every catalog with its values, and how many contacts use each value (companies; origins for source kinds). */
 export async function listCatalogs(c: pg.PoolClient) {
-  const rows = (await c.query<{ id: string; kind: CatalogKind; value: string; sort: number }>(
-    `SELECT id, kind, value, sort FROM perfume.catalog_values WHERE archived_at IS NULL ORDER BY kind, sort, lower(value)`)).rows;
+  const rows = (await c.query<{ id: string; kind: CatalogKind; value: string; sort: number; sales_tax_exempt: boolean }>(
+    `SELECT id, kind, value, sort, sales_tax_exempt FROM perfume.catalog_values WHERE archived_at IS NULL ORDER BY kind, sort, lower(value)`)).rows;
   const used = (await c.query<{ kind: string; value: string; n: number }>(
     `SELECT 'vendor_type' AS kind, vendor_type AS value, count(*)::int AS n FROM perfume.contact_companies WHERE archived_at IS NULL AND vendor_type IS NOT NULL GROUP BY 2
      UNION ALL SELECT 'customer_type', customer_type, count(*)::int FROM perfume.contact_companies WHERE archived_at IS NULL AND customer_type IS NOT NULL GROUP BY 2
@@ -66,9 +66,10 @@ export async function listCatalogs(c: pg.PoolClient) {
      UNION ALL SELECT 'size', trim(trailing '.' FROM trim(trailing '0' FROM size_ml::text)), count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND size_ml > 0 GROUP BY 2
      UNION ALL SELECT 'olfactory_family', olfactory_family, count(*)::int FROM perfume.item_families WHERE archived_at IS NULL AND olfactory_family IS NOT NULL GROUP BY 2`)).rows;
   const count = new Map(used.map((u) => [`${u.kind}\u0000${u.value.trim().toLowerCase()}`, u.n]));
-  const out = Object.fromEntries(CATALOG_KINDS.map((k) => [k, [] as Array<{ id: string; value: string; sort: number; contacts: number }>])) as
-    Record<CatalogKind, Array<{ id: string; value: string; sort: number; contacts: number }>>;
-  for (const r of rows) out[r.kind].push({ id: r.id, value: r.value, sort: r.sort, contacts: count.get(`${r.kind}\u0000${r.value.trim().toLowerCase()}`) ?? 0 });
+  type Row = { id: string; value: string; sort: number; contacts: number; sales_tax_exempt: boolean };
+  const out = Object.fromEntries(CATALOG_KINDS.map((k) => [k, [] as Row[]])) as Record<CatalogKind, Row[]>;
+  for (const r of rows) out[r.kind].push({ id: r.id, value: r.value, sort: r.sort, contacts: count.get(`${r.kind}\u0000${r.value.trim().toLowerCase()}`) ?? 0,
+    sales_tax_exempt: r.sales_tax_exempt });
   return { kinds: CATALOG_KINDS.map((k) => ({ kind: k, label: CATALOG_LABELS[k], used_by: k === "olfactory_family" ? "families" as const : ITEM_CATALOG_COLUMN[k] ? "items" as const : "contacts" as const, values: out[k] })) };
 }
 
@@ -148,6 +149,15 @@ export async function moveCatalogCarriers(c: pg.PoolClient, kind: CatalogKind, f
     }
   }
   return { moved, itemsMoved };
+}
+
+/** Item category: its items carry no sales tax (owner 2026-11-29 18:10 CT: liquor). Only an item_category value can be exempt. */
+export async function setCatalogTaxExempt(c: pg.PoolClient, id: string, exempt: boolean) {
+  const cur = (await c.query<{ kind: string }>(`SELECT kind FROM perfume.catalog_values WHERE id = $1 AND archived_at IS NULL`, [id])).rows[0];
+  if (!cur) throw new LeadsError("not_found", "Catalog value not found");
+  if (cur.kind !== "item_category") throw new LeadsError("invalid", "Only an item category can carry no sales tax");
+  await c.query(`UPDATE perfume.catalog_values SET sales_tax_exempt = $2, updated_at = now() WHERE id = $1`, [id, exempt]);
+  return { ok: true, sales_tax_exempt: exempt };
 }
 
 export async function archiveCatalogValue(c: pg.PoolClient, id: string, uid: string | null = null) {
