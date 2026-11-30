@@ -456,29 +456,29 @@ function EnterVendorCredit({ onClose, onSaved }: { onClose: () => void; onSaved:
     } catch (e) { pushToast(userFacingApiError(e, "Vendor credit not saved"), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Vendor credit" size="md" variant="drawer" drawerWidth="wide" data-testid="perfume-vendor-credit">
+    <Modal open onClose={onClose} title={tr("perfume.vcredit.title", "Vendor credit")} size="md" variant="drawer" drawerWidth="wide" data-testid="perfume-vendor-credit">
       <div className="space-y-3 text-xs text-left">
-        <label className="block">Vendor *
-          <SelectCombobox className={`${ctl} block w-[300px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label="Vendor" data-testid="perfume-vendor-credit-vendor">
-            <option value="">Select the vendor…</option>
+        <label className="block">{tr("perfume.vcredit.vendor", "Vendor *")}
+          <SelectCombobox className={`${ctl} block w-[300px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label={tr("perfume.vcredit.vendor_aria", "Vendor")} data-testid="perfume-vendor-credit-vendor">
+            <option value="">{tr("perfume.vcredit.pick_vendor", "Select the vendor…")}</option>
             {(vendors.data?.vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </SelectCombobox>
         </label>
         <div className="flex flex-wrap gap-2">
-          <label className="block">Date<DatePicker aria-label="Credit date" value={date} onChange={(v) => setDate(v || todayCT())} /></label>
-          <label className="block">Amount *<MoneyInput className="block w-[150px]" ariaLabel="Credit amount" valueCents={cents} onChangeCents={setCents} /></label>
+          <label className="block">{tr("perfume.vcredit.date", "Date")}<DatePicker aria-label={tr("perfume.vcredit.date_aria", "Credit date")} value={date} onChange={(v) => setDate(v || todayCT())} /></label>
+          <label className="block">{tr("perfume.vcredit.amount", "Amount *")}<MoneyInput className="block w-[150px]" ariaLabel="Credit amount" valueCents={cents} onChangeCents={setCents} /></label>
         </div>
-        <label className="block">Account credited * (the return / adjustment)
-          <SelectCombobox className={`${ctl} block w-[320px]`} value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account credited" data-testid="perfume-vendor-credit-account">
-            <option value="">Select the account…</option>
+        <label className="block">{tr("perfume.vcredit.account", "Account credited * (the return / adjustment)")}
+          <SelectCombobox className={`${ctl} block w-[320px]`} value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label={tr("perfume.vcredit.account_aria", "Account credited")} data-testid="perfume-vendor-credit-account">
+            <option value="">{tr("perfume.vcredit.pick_account", "Select the account…")}</option>
             {(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{formatAccountDisplayLabel({ account_number: a.account_number, account_name: a.account_name })}</option>)}
           </SelectCombobox>
         </label>
-        <label className="block">What it is for * (their credit memo no., return, price adjustment)
-          <input className={`${ctl} block w-full`} aria-label="Credit reason" value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="perfume-vendor-credit-notes" />
+        <label className="block">{tr("perfume.vcredit.reason", "What it is for * (their credit memo no., return, price adjustment)")}
+          <input className={`${ctl} block w-full`} aria-label={tr("perfume.vcredit.reason_aria", "Credit reason")} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="perfume-vendor-credit-notes" />
         </label>
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onClose}>{tr("perfume.vcredit.cancel", "Cancel")}</Button>
           <Button type="button" className="h-[32px] px-3 text-xs" disabled={busy || !ok} onClick={() => void save()} data-testid="perfume-vendor-credit-save">{`Save credit ${ok ? money(cents!) : ""}`}</Button>
         </div>
       </div>
