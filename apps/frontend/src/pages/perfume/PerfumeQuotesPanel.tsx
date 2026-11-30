@@ -7,6 +7,7 @@
  */
 import { DocCatalogPickers } from "./PerfumeDocCatalogPickers";
 import { useEffect, useMemo, useState } from "react";
+import { PartyDateFilterBar, usePartyDateFilter } from "./perfumeListFilters";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -57,7 +58,8 @@ export function PerfumeQuotesPanel() {
   const [adding, setAdding] = useState(false);
   useEffect(() => { if (openId) setSelected(openId); }, [openId]);
   const all = useMemo(() => quotes.data?.quotes ?? [], [quotes.data]);
-  const shown = all.filter((r) => (!status || r.status === status) && (!q.trim() || `${r.number} ${r.customer_name}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const pf = usePartyDateFilter(all, { id: (r) => r.company_id, name: (r) => r.customer_name, date: (r) => r.quote_date });
+  const shown = all.filter((r) => pf.keep(r) && (!status || r.status === status) && (!q.trim() || `${r.number} ${r.customer_name}`.toLowerCase().includes(q.trim().toLowerCase())));
   const count = (s: PerfumeQuoteStatus) => all.filter((r) => r.status === s).length;
   const openValue = all.filter((r) => r.status === "draft" || r.status === "sent").reduce((t, r) => t + Number(r.total_cents), 0);
   const won = all.filter((r) => r.status === "accepted").reduce((t, r) => t + Number(r.total_cents), 0);
@@ -80,6 +82,7 @@ export function PerfumeQuotesPanel() {
             <option value="">{tr("perfume.quotes.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as PerfumeQuoteStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
           </SelectCombobox>
+          <PartyDateFilterBar f={pf} label={tr("perfume.quotes.customer", "Customer")} allLabel={tr("perfume.quotes.all_customers", "All customers")} testId="perfume-quotes" />
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} aria-label={tr("perfume.quotes.search", "Search quotes")} placeholder={tr("perfume.quotes.search_ph", "Search number or customer")}
             value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-quotes-search" />
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-quotes-export"
@@ -96,7 +99,7 @@ export function PerfumeQuotesPanel() {
           storageKey="perfume-quotes-v1"
           exportFilename="TIO quotes"
           exportExcel
-          emptyText={status || q ? "No quote matches these filters." : "No quotes yet — press New quote."}
+          emptyText={status || q || pf.active ? "No quote matches these filters." : "No quotes yet — press New quote."}
           onRowClick={(r) => setSelected(r.id)}
           columns={[
             { key: "number", label: "Number", sortable: true, render: (r) => <span className="font-semibold">{r.number}</span> },

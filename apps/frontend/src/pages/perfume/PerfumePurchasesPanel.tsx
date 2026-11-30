@@ -7,6 +7,7 @@
  */
 import { DocCatalogPickers } from "./PerfumeDocCatalogPickers";
 import { useEffect, useMemo, useState } from "react";
+import { PartyDateFilterBar, usePartyDateFilter } from "./perfumeListFilters";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { DatePicker } from "../../components/forms/DatePicker";
@@ -38,7 +39,8 @@ export function PerfumePurchasesPanel() {
   const [adding, setAdding] = useState(false);
   useEffect(() => { if (openId) setSelected(openId); }, [openId]);
   const all = useMemo(() => pos.data?.purchase_orders ?? [], [pos.data]);
-  const shown = all.filter((r) => (!status || r.status === status)
+  const pf = usePartyDateFilter(all, { id: (r) => r.vendor_id, name: (r) => r.vendor_name, date: (r) => r.order_date });
+  const shown = all.filter((r) => pf.keep(r) && (!status || r.status === status)
     && (!q.trim() || `${r.number} ${r.vendor_name} ${r.sales_order_number ?? ""} ${r.sales_order_customer ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())));
   const count = (s: PerfumePoStatus) => all.filter((r) => r.status === s).length;
   const openCost = all.filter((r) => r.status === "open").reduce((t, r) => t + Number(r.total_cents), 0);
@@ -63,6 +65,7 @@ export function PerfumePurchasesPanel() {
             <option value="">{tr("perfume.pos.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as PerfumePoStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
           </SelectCombobox>
+          <PartyDateFilterBar f={pf} label={tr("perfume.pos.vendor", "Vendor")} allLabel={tr("perfume.pos.all_vendors", "All vendors")} testId="perfume-pos" />
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} aria-label={tr("perfume.pos.search", "Search purchase orders")} placeholder={tr("perfume.pos.search_ph", "Search PO, vendor, sales order or customer")}
             value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-pos-search" />
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-pos-export"
@@ -79,7 +82,7 @@ export function PerfumePurchasesPanel() {
           storageKey="perfume-pos-v1"
           exportFilename="TIO purchase orders"
           exportExcel
-          emptyText={status || q ? "No purchase order matches these filters." : "No purchase orders yet — press Buy on a sales order, or New purchase order."}
+          emptyText={status || q || pf.active ? "No purchase order matches these filters." : "No purchase orders yet — press Buy on a sales order, or New purchase order."}
           onRowClick={(r) => setSelected(r.id)}
           columns={[
             { key: "number", label: "PO", sortable: true, render: (r) => <span className="font-semibold">{r.number}</span> },

@@ -26,6 +26,7 @@ import { ScentsxSalesOrderInvoice } from "./ScentsxSalesOrderInvoice";
 import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell, SitePicker, useOpenDoc, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 import { ExportChoice, useIsDutyFree } from "./perfumeDutyFree";
+import { PartyDateFilterBar, usePartyDateFilter } from "./perfumeListFilters";
 
 const STATUS_TEXT: Record<PerfumeOrderStatus, string> = { open: "Open", shipped: "Shipped", cancelled: "Cancelled" };
 const STATUS_CLASS: Record<PerfumeOrderStatus, string> = { open: "bg-[#14314F]", shipped: "bg-[#1F6B32]", cancelled: "bg-[#9B2C2C]" };
@@ -43,7 +44,8 @@ export function PerfumeOrdersPanel() {
   const [adding, setAdding] = useState(false);
   useEffect(() => { if (openId) setSelected(openId); }, [openId]);
   const all = useMemo(() => orders.data?.orders ?? [], [orders.data]);
-  const shown = all.filter((r) => (!status || r.status === status) && (!toBuy || (r.status === "open" && r.purchase_orders === 0))
+  const pf = usePartyDateFilter(all, { id: (r) => r.company_id, name: (r) => r.customer_name, date: (r) => r.order_date });
+  const shown = all.filter((r) => pf.keep(r) && (!status || r.status === status) && (!toBuy || (r.status === "open" && r.purchase_orders === 0))
     && (!q.trim() || `${r.number} ${r.customer_name} ${r.quote_number ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())));
   const count = (s: PerfumeOrderStatus) => all.filter((r) => r.status === s).length;
   const openValue = all.filter((r) => r.status === "open").reduce((t, r) => t + Number(r.total_cents), 0);
@@ -68,6 +70,7 @@ export function PerfumeOrdersPanel() {
             <option value="">{tr("perfume.orders.any_status", "Any status")}</option>
             {(Object.keys(STATUS_TEXT) as PerfumeOrderStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}
           </SelectCombobox>
+          <PartyDateFilterBar f={pf} label={tr("perfume.orders.customer", "Customer")} allLabel={tr("perfume.orders.all_customers", "All customers")} testId="perfume-orders" />
           <input type="search" className={`${ctl} min-w-[220px] flex-1`} aria-label={tr("perfume.orders.search", "Search sales orders")} placeholder={tr("perfume.orders.search_ph", "Search number, customer or quote")}
             value={q} onChange={(e) => setQ(e.target.value)} data-testid="perfume-orders-search" />
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-orders-export"
@@ -84,7 +87,7 @@ export function PerfumeOrdersPanel() {
           storageKey="perfume-orders-v1"
           exportFilename="TIO sales orders"
           exportExcel
-          emptyText={status || q || toBuy ? "No sales order matches these filters." : "No sales orders yet — make one from an accepted quote, or press New sales order."}
+          emptyText={status || q || toBuy || pf.active ? "No sales order matches these filters." : "No sales orders yet — make one from an accepted quote, or press New sales order."}
           onRowClick={(r) => setSelected(r.id)}
           columns={[
             { key: "number", label: "Number", sortable: true, render: (r) => <span className="font-semibold">{r.number}</span> },
