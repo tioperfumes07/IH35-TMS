@@ -26,6 +26,8 @@ beforeEach(() => {
         { account_id: "a1100", account_number: "1100", account_name: "Accounts Receivable", account_type: "Asset", normal_side: "debit", opening_cents: -5000, debit_cents: 3000, credit_cents: 0, closing_cents: -2000,
           lines: [{ posting_id: "p2", journal_entry_id: "j1", entry_date: "2026-11-27", memo: "Refund RF-2026-00001 customer credit cleared", source_transaction_type: "customer_refund", source_transaction_id: "r1", debit_cents: 3000, credit_cents: 0, balance_cents: -2000 }] },
       ] };
+    if (path === "/api/v1/scentsx/accounts") return { accounts: [{ id: "a1000", account_number: "1000", account_name: "Operating Checking", account_type: "Asset", account_subtype: null, roles: [], debit_cents: "0", credit_cents: "0" }] };
+    if (path === "/api/v1/scentsx/accounts/a1000/register") return { lines: [] };
     throw new Error(`unexpected ${path}`);
   });
 });
@@ -54,5 +56,10 @@ describe("ScentsX financial statements", () => {
     expect(screen.getByTestId("scentsx-st-check").textContent).toMatch(/Balanced: debits = credits/);
     expect(screen.queryByTestId("scentsx-st-basis")).toBeNull();
     expect(paths.some((p) => /^\/api\/v1\/scentsx\/general-ledger\?from=\d{4}-01-01&to=\d{4}-\d{2}-\d{2}$/.test(p))).toBe(true);
+  });
+  it("a link with only ?account_id= (EntityLink from Banking, Loans, Bills) opens that account's register titled with its real name", async () => {
+    render(<MemoryRouter initialEntries={["/perfume?tab=gl&account_id=a1000"]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeStatementsPanel initialReport="gl" /></ToastProvider></QueryClientProvider></MemoryRouter>);
+    const reg = await screen.findByTestId("scentsx-st-register");
+    await waitFor(() => expect(reg.textContent).toMatch(/Register · .*Operating Checking/));
   });
 });
