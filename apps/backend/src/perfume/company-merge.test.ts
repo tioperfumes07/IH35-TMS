@@ -6,6 +6,7 @@ import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeSamePeople, sameMailbox } from "./company-merge.service.js";
 import { companyHistory } from "./leads.events.js";
+import { unassignPersonPlacements } from "./assigned.service.js";
 
 describe("same mailbox (pure)", () => {
   it("same name before the @ and a domain a typo apart is one mailbox; another name or another TLD is not", () => {
@@ -116,6 +117,63 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company merge (real Post
       .toEqual([{ id: dup, google_place_id: null }, { id: keep, google_place_id: "zz-place-kalli" }]);
     const ev = (await db.query<{ detail: Record<string, unknown> }>(`SELECT detail FROM perfume.lead_events WHERE company_id = $1 AND action = 'merged_from'`, [keep])).rows[0]!;
     expect(ev.detail).toMatchObject({ google_place_id: { from_company: dup, value: "zz-place-kalli" } });
+  });
+
+  // L.71.3 (2026-11-30): merged_into event must store detail.people with IDs of moved people (email undo fix).
+  it("L.71.3 email company merge → merged_into detail.people contains both person IDs", async () => {
+    const emailCo = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('zz.test@emailco.example', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+    const realCo = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Email Co Real', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+    const p1 = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Email P1') RETURNING id::text`, [emailCo])).rows[0]!.id;
+    const p2 = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Email P2') RETURNING id::text`, [emailCo])).rows[0]!.id;
+    await mergeCompanies(db as never, TEST_OWNER_USER_ID, realCo, [emailCo]);
+    const ev = (await db.query<{ detail: { into: string; people: string[] } }>(
+      `SELECT detail FROM perfume.lead_events WHERE entity_id = $1::uuid AND action = 'merged_into'`, [emailCo])).rows[0];
+    expect(ev?.detail.people?.sort()).toEqual([p1, p2].sort());
+    expect(ev?.detail.into).toBe(realCo);
+    // People actually moved to realCo
+    const on = (await db.query(`SELECT id::text FROM perfume.contact_people WHERE company_id = $1::uuid AND id = ANY($2::uuid[]) AND archived_at IS NULL`, [realCo, [p1, p2]])).rows;
+    expect(on).toHaveLength(2);
+  });
+
+  // L.71.3: person_moved_in undo → person moves back; refuses if person moved again; writes lead_event.
+  it("L.71.3 unassignPersonPlacements: person goes back to from_company; refused when moved again; lead_event written", async () => {
+    const co1 = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co1', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+    const co2 = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co2', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+    const co3 = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZ Undo Co3', 'test', 'lead') RETURNING id::text`)).rows[0]!.id;
+    const person = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Undo Person') RETURNING id::text`, [co1])).rows[0]!.id;
+    const personMovedAgain = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ Already Moved') RETURNING id::text`, [co1])).rows[0]!.id;
+    // Write a person_moved_in event manually for `person` (from co1 → co2).
+    const ev = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by)
+         VALUES ('person', $1::uuid, $2::uuid, 'person_moved_in', jsonb_build_object('name','ZZ Undo Person','from_company',$3::text), $4::uuid)
+       RETURNING id::text`, [person, co2, co1, TEST_OWNER_USER_ID])).rows[0]!.id;
+    // Actually move the person to co2 so the state matches.
+    await db.query(`UPDATE perfume.contact_people SET company_id = $1::uuid WHERE id = $2::uuid`, [co2, person]);
+    // Write a person_moved_in event for `personMovedAgain` (from co1 → co2).
+    const evMoved = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by)
+         VALUES ('person', $1::uuid, $2::uuid, 'person_moved_in', jsonb_build_object('name','ZZ Already Moved','from_company',$3::text), $4::uuid)
+       RETURNING id::text`, [personMovedAgain, co2, co1, TEST_OWNER_USER_ID])).rows[0]!.id;
+    // But move personMovedAgain to co3 (simulating a second move), so undo should refuse.
+    await db.query(`UPDATE perfume.contact_people SET company_id = $1::uuid WHERE id = $2::uuid`, [co3, personMovedAgain]);
+    const result = await unassignPersonPlacements(db as never, TEST_OWNER_USER_ID, [ev, evMoved]);
+    expect(result.undone).toBe(1);
+    expect(result.refused).toBe(1);
+    // Person is back on co1
+    const cur = (await db.query(`SELECT company_id::text FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [person])).rows[0];
+    expect(cur?.company_id).toBe(co1);
+    // A lead_event was written for the undo
+    const undoEv = (await db.query(`SELECT action FROM perfume.lead_events WHERE entity_id = $1::uuid AND action = 'person_moved_in' AND company_id = $2::uuid`, [person, co1])).rows;
+    expect(undoEv.length).toBeGreaterThanOrEqual(1);
   });
 
   it("owner 17:53 CT B&S: Mayra twice (typo domain), Rajya twice, Zahid twice → one each; the office line never merges two people; repeats cleaned", async () => {
