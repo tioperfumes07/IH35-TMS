@@ -18,6 +18,9 @@ export const BILL_STATUS_FILTERS = ["all", "open", "overdue", "paid", "voided"] 
 export const billsQuery = z.object({
   status: z.enum(BILL_STATUS_FILTERS).default("all"),
   vendor_id: z.string().uuid().optional(),
+  /** Several vendors (the list's multi-select filter): comma-separated ids. */
+  vendor_ids: z.string().max(4000).optional().transform((v) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []))
+    .pipe(z.array(z.string().uuid()).max(100)),
   from: isoDate.optional(),
   to: isoDate.optional(),
   search: z.string().trim().max(120).optional(),
@@ -57,12 +60,12 @@ export async function listScentsxBills(c: Q, f: z.infer<typeof billsQuery>) {
          FROM accounting.bills b
          LEFT JOIN mdata.vendors v ON v.id = ${VENDOR_OF("b")}
         WHERE b.operating_company_id = $1::uuid AND b.is_sample_data = false AND b.status <> 'draft'
-          AND ($2::uuid IS NULL OR ${VENDOR_OF("b")} = $2::uuid)
+          AND ($2::uuid[] IS NULL OR ${VENDOR_OF("b")} = ANY($2::uuid[]))
           AND ($3::date IS NULL OR b.bill_date >= $3::date) AND ($4::date IS NULL OR b.bill_date <= $4::date)
           AND ($5::text IS NULL OR b.display_id ILIKE $5 OR b.bill_number ILIKE $5 OR v.vendor_name ILIKE $5 OR b.memo ILIKE $5)) bl
       ORDER BY bl.bill_date DESC, bl.display_id DESC NULLS LAST
       LIMIT 2000`,
-    [co, f.vendor_id ?? null, f.from ?? null, f.to ?? null, f.search ? `%${f.search.replace(/[%_\\]/g, "\\$&")}%` : null]);
+    [co, f.vendor_id ? [f.vendor_id, ...f.vendor_ids] : f.vendor_ids.length ? f.vendor_ids : null, f.from ?? null, f.to ?? null, f.search ? `%${f.search.replace(/[%_\\]/g, "\\$&")}%` : null]);
   const all: ScentsxBillRow[] = r.rows.map((x) => {
     const amount = Number(x.amount_cents), paid = Number(x.paid_cents), open = x.voided ? 0 : Math.max(0, amount - paid);
     const status: ScentsxBillRow["status"] = x.voided ? "voided" : open === 0 ? "paid" : paid > 0 ? "partial" : "open";

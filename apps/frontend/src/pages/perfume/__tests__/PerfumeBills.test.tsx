@@ -51,9 +51,14 @@ describe("ScentsX Bills", () => {
     expect(await screen.findByText("BILL-2026-00041")).toBeTruthy();
     expect(screen.getByTestId("perfume-bills-totals").textContent).toMatch(/2 bills · amount \$125\.00 · open \$125\.00 · overdue \$100\.00/);
     expect(screen.getByText("Open · 14 days late")).toBeTruthy();
-    changeOrPick(screen.getByTestId("perfume-bills-vendor"), { target: { value: "v2" } });
+    // Vendor is an entity filter → the shared multi-select (pick several vendors at once).
+    await waitFor(() => expect(gets).toContain("/api/v1/scentsx/bill-vendors"));
+    fireEvent.click(within(screen.getByTestId("perfume-bills-vendor")).getAllByRole("button")[0]!);
+    const menu = await screen.findByRole("group", { name: "Vendor" });
+    fireEvent.click(within(menu).getByRole("button", { name: /Miami Trading Zone/ }));
+    fireEvent.click(within(menu).getByRole("button", { name: /Perfume Center Of America/ }));
     changeOrPick(screen.getByTestId("perfume-bills-status"), { target: { value: "overdue" } });
-    await waitFor(() => expect(gets.some((g) => g.startsWith("/api/v1/scentsx/bills?") && g.includes("vendor_id=v2") && g.includes("status=overdue"))).toBe(true));
+    await waitFor(() => expect(gets.some((g) => g.startsWith("/api/v1/scentsx/bills?") && /vendor_ids=(v2%2Cv1|v1%2Cv2)/.test(g) && g.includes("status=overdue"))).toBe(true));
     fireEvent.click(await screen.findByText("PO-2026-0007"));
     expect(screen.getByTestId("where").textContent).toBe("?tab=purchases&open=po1");
   });

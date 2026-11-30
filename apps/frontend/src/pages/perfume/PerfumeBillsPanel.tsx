@@ -19,6 +19,7 @@ import { MoneyInput } from "../../components/forms/MoneyInput";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { ListErrorState } from "../../components/ListErrorState";
 import { SelectCombobox } from "../../components/Combobox";
+import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { useToast } from "../../components/Toast";
 import { EntityLink } from "../../components/shared/EntityLink";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -62,12 +63,12 @@ export function PerfumeBillsPanel() {
 
 function BillsList({ onEnter, onPay, onOpen }: { onEnter: () => void; onPay: () => void; onOpen: (id: string) => void }) {
   const [status, setStatus] = useState<ScentsxBillStatusFilter>("all");
-  const [vendorId, setVendorId] = useState("");
+  const [vendorIds, setVendorIds] = useState<string[]>([]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const vendors = useQuery({ queryKey: ["scentsx", "bill-vendors"], queryFn: listScentsxBillVendors, staleTime: 60_000 });
-  const bills = useQuery({ queryKey: ["scentsx", "bills", status, vendorId, from, to, search], queryFn: () => listScentsxBills({ status, vendor_id: vendorId || undefined, from: from || undefined, to: to || undefined, search }) });
+  const bills = useQuery({ queryKey: ["scentsx", "bills", status, vendorIds, from, to, search], queryFn: () => listScentsxBills({ status, vendor_ids: vendorIds, from: from || undefined, to: to || undefined, search }) });
   const k = bills.data?.counts;
   const t = bills.data?.totals;
   return (
@@ -90,12 +91,8 @@ function BillsList({ onEnter, onPay, onOpen }: { onEnter: () => void; onPay: () 
             <option value="all">All bills</option><option value="open">Open</option><option value="overdue">Overdue</option><option value="paid">Paid</option><option value="voided">Voided</option>
           </SelectCombobox>
         </label>
-        <label className="text-left">{tr("perfume.bills.vendor", "Vendor")}
-          <SelectCombobox className={`${ctl} block w-[260px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label="Vendor" data-testid="perfume-bills-vendor">
-            <option value="">All vendors</option>
-            {(vendors.data?.vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </SelectCombobox>
-        </label>
+        <MultiSelectDropdown label={tr("perfume.bills.vendor", "Vendor")} allLabel={tr("perfume.bills.all_vendors", "All vendors")} searchable data-testid="perfume-bills-vendor"
+          options={(vendors.data?.vendors ?? []).map((v) => ({ value: v.id, label: v.name }))} selected={vendorIds} onChange={setVendorIds} />
         <label className="text-left">{tr("perfume.bills.from", "From")} <DatePicker aria-label="Bills from" value={from} onChange={(v) => setFrom(v || "")} /></label>
         <label className="text-left">{tr("perfume.bills.to", "To")} <DatePicker aria-label="Bills to" value={to} onChange={(v) => setTo(v || "")} /></label>
         <label className="text-left">{tr("perfume.bills.search", "Search")}
