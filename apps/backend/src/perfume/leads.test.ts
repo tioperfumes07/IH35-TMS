@@ -135,7 +135,7 @@ describeIntegration("leads Excel round trip (real Postgres, rolled back)", () =>
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await exportWorkbook(db as never, { q: "ldtest shop two" })).buf);
     // Owner 2026-11-29 17:53 CT: email contacts / leaked emails / no-email leads on their own tabs, then the phone and removed review tabs.
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["Email contacts", "Leaked emails", "Other leads (no email)", "Phone contacts", "Removed from phone", "Removed from emails", "Lists", "How to use"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Email contacts", "Leaked emails", "Other leads (no email)", "Phone contacts", "Removed from phone", "Removed from emails", "Pick lists", "Lists", "How to use"]);
     const leads = [wb.getWorksheet("Email contacts")!, wb.getWorksheet("Other leads (no email)")!].find((w) => w.rowCount > 1)!;
     expect(leads.getRow(1).getCell(1).value).toBe("Company ID");
     expect(leads.getRow(2).getCell(4).value).toBe("LDTEST Shop Two");

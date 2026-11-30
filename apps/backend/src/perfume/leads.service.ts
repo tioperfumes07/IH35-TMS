@@ -16,7 +16,7 @@
  */
 import type pg from "pg";
 import ExcelJS from "exceljs";
-import { addReviewSheets, applyReview, personRecommendations, planReview, type ReviewPlan, type ReviewRow } from "./contacts-review.service.js";
+import { addPickListsSheet, addPickValidation, addReviewSheets, applyReview, personRecommendations, pickLabels, planReview, type ReviewPlan, type ReviewRow } from "./contacts-review.service.js";
 import { z } from "zod";
 import { withCurrentUser } from "../auth/db.js";
 import { emptyTally, findCompany, FREE_MAIL, importRecords, importRecordSchema, type ImportRecord } from "./contacts.import.js";
@@ -207,6 +207,7 @@ export const EXPORT_COLUMNS: Array<{ key: string; header: string; width: number;
   { key: "rec_company", header: "Recommended company", width: 28 },
   { key: "rec_company_id", header: "Recommended company ID", width: 14 },
   { key: "rec_match", header: "Match %", width: 9 },
+  { key: "move_to_company", header: "Move to company", width: 34, edit: true },
   { key: "move_to_company_id", header: "Move to company ID", width: 16, edit: true },
 ];
 
@@ -243,7 +244,7 @@ export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
   const recs = await personRecommendations(c);
   const rows = (await exportRows(c, q)).map((r): ExportRow => {
     const rec = r.person_id ? recs.get(r.person_id) : undefined;
-    return { ...r, rec_company: rec?.rec_company ?? null, rec_company_id: rec?.rec_company_id ?? null, rec_match: rec ? String(rec.rec_match) : null, move_to_company_id: null };
+    return { ...r, rec_company: rec?.rec_company ?? null, rec_company_id: rec?.rec_company_id ?? null, rec_match: rec ? String(rec.rec_match) : null, move_to_company: null, move_to_company_id: null };
   });
   const cats = await listCatalogs(c);
   const wb = new ExcelJS.Workbook();
@@ -270,7 +271,11 @@ export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: EXPORT_COLUMNS.length } };
     return { ws, n: list.length };
   });
-  const review = await addReviewSheets(c, wb);
+  const labels = await pickLabels(c);
+  const moveCol = EXPORT_COLUMNS.findIndex((x) => x.key === "move_to_company") + 1;
+  for (const { ws, n: count } of leadSheets) addPickValidation(ws, moveCol, count, "companies", labels.companies.length);
+  const review = await addReviewSheets(c, wb, labels);
+  addPickListsSheet(wb, labels);
 
   // The drop-down lists live on their own sheet; every list column of Leads points at its column there.
   const lists = wb.addWorksheet("Lists");
@@ -306,7 +311,7 @@ export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
   const help = wb.addWorksheet("How to use");
   [
     "1. Tabs: Email contacts · Leaked emails · Other leads (no email) · Phone contacts · Removed from phone · Removed from emails. Filter and sort any tab by name, email, phone, domain or recommended company. Change any white column; grey columns are for reading.",
-    "1a. Nothing is assigned on its own. To accept a recommendation copy its Recommended company ID into Move to company ID (people) or Assign to company ID (phone contacts). Any company ID from the file works.",
+    "1a. Nothing is assigned on its own. Pick the company in Move to company (people) or Assign to company (phone contacts) — type part of the name (jor…) and the drop-down shows every match (Excel 365). Or pick the person in Or assign to person when the phone contact is someone already on file. Copying a company ID into the ID column works too.",
     "1b. Phone contacts: Action Delete removes one (it goes to Removed from phone). Removed from phone / Removed from emails: Action Put back brings one back.",
     "2. Action: Keep (default), Remove company (the whole company and its people), Remove person (only that person).",
     "3. Role / types / category / status offer drop-downs from the app's Catalogs. A new value you type is shown before it is saved.",
@@ -336,6 +341,7 @@ const norm = (h: unknown) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]+/g
 const ALIASES: Record<string, string[]> = {
   company_id: ["companyid"], person_id: ["personid"], action: ["action"],
   phone_contact_id: ["phonecontactid"], deleted_company_id: ["deletedcompanyid"], assign_to_company_id: ["assigntocompanyid"], move_to_company_id: ["movetocompanyid"],
+  assign_to_company: ["assigntocompany"], assign_to_person: ["orassigntoperson", "assigntoperson"], move_to_company: ["movetocompany"],
   company: ["company", "companyname", "companyyourrecords"],
   role: ["role"], vendor_type: ["vendortype"], customer_type: ["customertype"], category: ["category"], other_categories: ["othercategories"],
   segment: ["businesstype", "segment"], status: ["status"],
@@ -368,7 +374,7 @@ export function sheetKind(name: string, fields: Set<string>): SheetKind {
   if (/e-?mail/.test(n)) return "email";
   return "other";
 }
-const SKIP_SHEETS = /^(summary|lists|how to use|readme|catalogs?)$/i;
+const SKIP_SHEETS = /^(summary|lists|pick lists|how to use|readme|catalogs?)$/i;
 
 type Cell = string | number | boolean | null;
 export type ParsedRow = { sheet: string; kind: SheetKind; row: number; f: Record<string, string> };
@@ -547,7 +553,7 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
 
   const removedEmails = new Set<string>(); const removedPhones = new Set<string>();
   const reviewPhone: ReviewRow[] = []; const reviewDeleted: ReviewRow[] = [];
-  const personMoves: Array<{ sheet: string; row: number; person_id: string; to: string }> = [];
+  const personMoves: Array<{ sheet: string; row: number; person_id: string; to: string; to_name?: string }> = [];
   for (const r of rows) {
     if (r.kind === "phone_review") { reviewPhone.push(r); continue; }
     if (r.kind === "deleted_review") { reviewDeleted.push(r); continue; }
@@ -585,8 +591,10 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     if (pid) {
       const pe = people.get(pid);
       if (!pe) { notFound.push({ sheet: r.sheet, row: r.row, id: pid }); continue; }
+      const toName = blank(r.f.move_to_company);
       const to = blank(r.f.move_to_company_id)?.toLowerCase();
-      if (to && to !== pe.company_id) personMoves.push({ sheet: r.sheet, row: r.row, person_id: pid, to });
+      if (toName) personMoves.push({ sheet: r.sheet, row: r.row, person_id: pid, to: "", to_name: toName });
+      else if (to && to !== pe.company_id) personMoves.push({ sheet: r.sheet, row: r.row, person_id: pid, to });
       const set: Record<string, unknown> = {};
       if (cols.includes("person") && (blank(r.f.person) ?? null) !== (pe.name ?? null)) set.name = blank(r.f.person);
       if (cols.includes("title") && (blank(r.f.title) ?? null) !== (pe.title ?? null)) set.title = blank(r.f.title);
