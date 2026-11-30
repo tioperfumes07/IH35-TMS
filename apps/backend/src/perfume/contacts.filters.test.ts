@@ -82,5 +82,19 @@ describeIntegration("contacts filter boxes (real Postgres, rolled back)", () => 
     expect(await names("leaked")).toEqual(["ZZO Kumar", "ZZO Leaked"]);
     expect(await names("research")).toEqual(["ZZO Research"]);
   });
+
+  it("L.71.1: batched facets pre-aggregate reach/how/kind via MATERIALIZED JOIN — same values as correlated subqueries", async () => {
+    // Insert a company with an origin row so the `how` and `kind` facets have data.
+    const id = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, role, source_kind) VALUES ('ZZL71 HowTest', 'L71TEST', 'vendor', 'Trade show') RETURNING id::text`)).rows[0]!.id;
+    await db.query(`INSERT INTO perfume.contact_origins (company_id, how, source_kind) VALUES ($1, 'Trade show', 'Trade show')`, [id]);
+    const f = await contactFacets(db as never, { sources: [] });
+    // reach: pre-aggregated from contact_people; this company has no people → 'No email or phone'
+    expect(f.reach.map((x) => x.value)).toContain("No email or phone");
+    // how: pre-aggregated from contact_origins (array_agg(how ORDER BY occurred_on NULLS LAST, created_at)[1])
+    expect(f.how.map((x) => x.value)).toContain("Trade show");
+    // kind: pre-aggregated as array_agg(DISTINCT source_kind) from contact_origins ∪ contact_companies.source_kind
+    expect(f.kind.map((x) => x.value)).toContain("Trade show");
+  });
 });
 

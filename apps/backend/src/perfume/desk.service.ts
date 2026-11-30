@@ -674,7 +674,7 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
        ON CONFLICT (vendor_id, sku) WHERE sku IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id WHERE perfume.item_aliases.method = 'import'`,
       [JSON.stringify(skuRows.slice(i, i + 1000)), vendor.id]);
   }
-  for (let i = 0; i < out.length; i += 500) {
+  for (let i = 0; i < out.length; i += 2000) {
     await c.query(
       `INSERT INTO perfume.price_list_rows (list_id, sheet, row_no, raw, upc, sku, brand, description, size_text, price_cents, qty, case_pack,
          purchase_date, qty_purchased, qty_sold, qty_by_location, identity_key, loose_key, item_id, match_method, match_status, suggestions)

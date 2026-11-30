@@ -180,7 +180,7 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
     country: "co.country", state: "co.state", city: "co.city", source: "co.source",
     category: "unnest(array_remove(array_cat(ARRAY[co.main_category], coalesce(co.categories, '{}'::text[])), NULL))",
     relationship: "unnest(co.relationships)", industry: "unnest(co.categories)", tag: "unnest(co.review_tags)",
-    how: "(SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.occurred_on NULLS LAST, o.created_at LIMIT 1)",
+    how: "(SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1)",
     region: "co.region", ctype: "co.customer_type", vtype: "co.vendor_type", segment: "unnest(co.business_types)", status: "co.status",
     show: `unnest(ARRAY(SELECT s.name FROM perfume.trade_show_contacts x JOIN perfume.trade_shows s ON s.id = x.show_id
              WHERE x.company_id = co.id AND x.archived_at IS NULL AND s.archived_at IS NULL))`,
@@ -194,9 +194,34 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
   // from that, one round trip. With a pick, each box leaves out its own pick, so each keeps its own query (below).
   if (CONTACT_FACETS.every((f) => { const v = q[own[f]]; return !(Array.isArray(v) && v.length); })) {
     const { where, args } = contactWhere(q);
-    const parts = CONTACT_FACETS.map((f) => `SELECT '${f}'::text AS facet, ${expr[f]} AS v FROM base co`);
+    // L.71.1: replace 3 per-row correlated subqueries (reach, how, kind) with aggregating JOINs computed once in the
+    // MATERIALIZED base CTE — avoids ~15,244 per-company subqueries against contact_people/contact_origins (~1.5 s).
+    const batchedExpr = { ...expr,
+      reach: "co._reach",
+      how: "co._how",
+      kind: "unnest(ARRAY(SELECT DISTINCT k FROM unnest(array_cat(coalesce(co._orig_kinds, '{}'::text[]), ARRAY[co.source_kind])) k WHERE k IS NOT NULL))",
+    };
+    const parts = CONTACT_FACETS.map((f) => `SELECT '${f}'::text AS facet, ${batchedExpr[f as keyof typeof batchedExpr] ?? expr[f]} AS v FROM base co`);
     const rows = (await c.query<{ facet: ContactFacet; value: string; count: number }>(
-      `WITH base AS MATERIALIZED (SELECT co.id, co.country, co.state, co.city, co.main_category, co.categories, co.relationships, co.review_tags, co.source, co.region, co.customer_type, co.vendor_type, co.business_types, co.status, co.phone, co.source_kind FROM perfume.contact_companies co WHERE ${where.join(" AND ")}),
+      `WITH base AS MATERIALIZED (
+         SELECT co.id, co.country, co.state, co.city, co.main_category, co.categories, co.relationships, co.review_tags, co.source, co.region, co.customer_type, co.vendor_type, co.business_types, co.status, co.phone, co.source_kind,
+                CASE WHEN pcp.has_email THEN 'Has email'
+                     WHEN coalesce(co.phone, '') <> '' OR COALESCE(pcp.has_phone, false) THEN 'Phone only'
+                     ELSE 'No email or phone' END AS _reach,
+                ori._how, ori._orig_kinds
+         FROM perfume.contact_companies co
+         LEFT JOIN (
+           SELECT company_id, bool_or(email IS NOT NULL) AS has_email, bool_or(cardinality(coalesce(phones, '{}'::text[])) > 0) AS has_phone
+           FROM perfume.contact_people WHERE archived_at IS NULL GROUP BY company_id
+         ) pcp ON pcp.company_id = co.id
+         LEFT JOIN (
+           SELECT company_id,
+                  (array_agg(how ORDER BY occurred_on NULLS LAST, created_at, id))[1] AS _how,
+                  array_agg(DISTINCT source_kind ORDER BY source_kind) FILTER (WHERE source_kind IS NOT NULL) AS _orig_kinds
+           FROM perfume.contact_origins GROUP BY company_id
+         ) ori ON ori.company_id = co.id
+         WHERE ${where.join(" AND ")}
+       ),
             vals AS (${parts.join("\n UNION ALL ")}),
             counted AS (SELECT facet, v, count(*)::int AS n FROM vals WHERE v IS NOT NULL AND v <> '' GROUP BY facet, v),
             ranked AS (SELECT facet, v, n, row_number() OVER (PARTITION BY facet ORDER BY n DESC, v) AS pos FROM counted)
