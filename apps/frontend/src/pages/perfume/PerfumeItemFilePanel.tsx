@@ -43,7 +43,8 @@ export function useItemCatalogs() {
   const of = (k: string) => (q.data?.kinds?.find((x) => x.kind === k)?.values ?? []).map((v) => v.value);
   // Owner 2026-11-29 16:23 CT: Concentration and Sizes are catalogs (migration 202617510100); sizes sorted by ml, shown with oz.
   const sizes = of("size").map(Number).filter((n) => n > 0).sort((a, b) => a - b);
-  return { types: of("product_type"), categories: of("item_category"), concs: of("concentration"), sizes };
+  // L.70.2 (migration 202617600700): brand and packaging_unit from catalog_values.
+  return { types: of("product_type"), categories: of("item_category"), concs: of("concentration"), sizes, brands: of("brand"), packUnits: of("packaging_unit") };
 }
 
 const ADD_NEW = "__add_new__";
@@ -52,7 +53,7 @@ const ADD_NEW = "__add_new__";
  * catalogs"): typing a new value adds it to that catalog (same rule as the Catalogs screen — no duplicates) and selects it.
  */
 function CatalogSelect({ kind, value, options, onChange, head, className, testId, label }: {
-  kind: "product_type" | "item_category" | "concentration"; value: string; options: string[]; onChange: (v: string) => void;
+  kind: "product_type" | "item_category" | "concentration" | "brand" | "packaging_unit"; value: string; options: string[]; onChange: (v: string) => void;
   head?: ReactNode; className?: string; testId?: string; label: string;
 }) {
   const qc = useQueryClient();
@@ -65,7 +66,8 @@ function CatalogSelect({ kind, value, options, onChange, head, className, testId
     try {
       await addPerfumeCatalogValue({ kind, value: v });
       await qc.invalidateQueries({ queryKey: ["perfume", "catalogs"] });
-      pushToast(`"${v}" added to ${kind === "product_type" ? "Item product types" : kind === "concentration" ? "Concentration" : "Item categories"}`, "success");
+      const kindLabel = kind === "product_type" ? tr("perfume.cat.product_types", "Item product types") : kind === "concentration" ? tr("perfume.cat.concentration", "Concentration") : kind === "brand" ? tr("perfume.cat.brands", "Brands") : kind === "packaging_unit" ? tr("perfume.cat.packaging_units", "Packaging units") : tr("perfume.cat.item_categories", "Item categories");
+      pushToast(tr("perfume.cat.added_toast", `"${v}" added to ${kindLabel}`), "success");
     } catch (e) {
       // Already in the list → just use it.
       if (!/already/i.test(userFacingApiError(e, ""))) { pushToast(userFacingApiError(e, "Not added"), "error"); return; }
@@ -274,9 +276,7 @@ export function ItemFileEditor({ id, onChanged, onClose }: { id: string; onChang
       <div className="flex flex-wrap items-end gap-2 text-xs" data-testid="perfume-itemfile-fields">
         <label>{tr("perfume.itemfile.tio_code", "TIO code")} <input className={`${ctl} block w-[120px]`} value={val("tio_code", it.internal_code) ?? ""} onChange={(e) => setEdit({ ...edit, tio_code: e.target.value || null })} data-testid="perfume-itemfile-tio" /></label>
         <label>{tr("perfume.itemfile.brand", "Brand")}
-          <div className="block w-[160px]"><Combobox ariaLabel={tr("perfume.itemfile.brand", "Brand")} id="perfume-itemfile-brand" dataTestId="perfume-itemfile-brand" size="sm"
-            options={(opts.data?.brands ?? []).map((b) => ({ value: b, label: b }))} value={val("brand", it.brand) ?? ""} onChange={(v) => setEdit({ ...edit, brand: v ?? "" })}
-            searchIsValue filterMode="contains" /></div></label>
+          <div className="block w-[160px]"><CatalogSelect kind="brand" label={tr("perfume.itemfile.brand", "Brand")} value={val("brand", it.brand) ?? ""} options={cats.brands} onChange={(v) => setEdit({ ...edit, brand: v })} testId="perfume-itemfile-brand" /></div></label>
         <label>{tr("perfume.itemfile.name", "Name")} <input className={`${ctl} block w-[260px]`} value={val("name", it.name) ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} data-testid="perfume-itemfile-name" /></label>
         <label>{tr("perfume.itemfile.size", "Size ml")} <input list="perfume-sizes-edit" type="number" className={`${ctl} block w-[80px] text-right`} value={val("size_ml", it.size_ml == null ? null : Number(it.size_ml)) ?? ""}
           onChange={(e) => setEdit({ ...edit, size_ml: e.target.value === "" ? null : Number(e.target.value) })} data-testid="perfume-itemfile-size" />

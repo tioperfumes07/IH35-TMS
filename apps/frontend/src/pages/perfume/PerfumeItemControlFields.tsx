@@ -5,7 +5,7 @@
  * minimum price, change price. Used by the item editor and the item creator (same boxes, same rules).
  */
 import { useQuery } from "@tanstack/react-query";
-import { listPerfumeVendors, type PerfumeItemControl } from "../../api/perfume";
+import { listPerfumeVendors, listPerfumeCatalogs, type PerfumeItemControl } from "../../api/perfume";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { tr } from "./perfumeI18n";
@@ -46,6 +46,8 @@ export function ItemControlFields({ value, edit, onChange, prefix }: {
 }) {
   const v = <K extends keyof PerfumeItemControl>(k: K): PerfumeItemControl[K] => (edit[k] !== undefined ? edit[k] : value[k]);
   const soldBy = v("sold_by") ?? "piece";
+  const catsQ = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs, staleTime: 60_000 });
+  const packUnits = (catsQ.data?.kinds?.find((x) => x.kind === "packaging_unit")?.values ?? []).map((x) => x.value);
   return (
     <div className="flex flex-wrap items-end gap-2 text-xs" data-testid={`${prefix}-control`}>
       <label>{tr("perfume.itemfile.pos_code", "POS code")}
@@ -60,6 +62,12 @@ export function ItemControlFields({ value, edit, onChange, prefix }: {
       <label>{tr("perfume.itemfile.units_per_pack", "Units / pack")}
         <input type="number" min={2} className={`${ctl} block w-[80px] text-right`} disabled={soldBy !== "pack"} value={v("units_per_pack") ?? ""}
           onChange={(e) => onChange({ units_per_pack: e.target.value === "" ? null : Number(e.target.value) })} data-testid={`${prefix}-units-per-pack`} /></label>
+      <label>{tr("perfume.itemfile.pack_unit", "Pack unit")}
+        <SelectCombobox className={`${ctl} block w-[110px]`} value={v("pack_unit") ?? ""} disabled={soldBy !== "pack"}
+          aria-label={tr("perfume.itemfile.pack_unit", "Pack unit")} onChange={(e) => onChange({ pack_unit: e.target.value || null })} data-testid={`${prefix}-pack-unit`}>
+          <option value="">—</option>
+          {packUnits.map((u) => <option key={u} value={u}>{u}</option>)}
+        </SelectCombobox></label>
       <label>{tr("perfume.itemfile.pref_vendor", "Preferred vendor")}
         <VendorSelect value={v("preferred_vendor_id") ?? ""} onChange={(x) => onChange({ preferred_vendor_id: x || null })} testId={`${prefix}-pref-vendor`} /></label>
       <label>{tr("perfume.itemfile.stock_item", "Stock item?")}
