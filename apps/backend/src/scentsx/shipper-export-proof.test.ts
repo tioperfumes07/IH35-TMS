@@ -25,6 +25,7 @@ import { billPurchaseOrder } from "./purchase-bill.service.js";
 import { payBillInClientTx } from "../accounting/bills.service.js";
 import { shipperExport } from "./shipper-export.service.js";
 import { salesTaxLiability } from "./sales-tax.service.js";
+import { salesTaxByStore, shipperExportManifestHtml, shipperExportRegister } from "./sales-tax-reports.service.js";
 import { createStoreSale } from "./store-sale.service.js";
 import { sendDraftInvoice } from "../accounting/invoice-send.service.js";
 
@@ -151,7 +152,7 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
     const before = { tax: await net("2100"), cash: await net("1000") };
     const a = await shipperExport(db, u, sale.invoice_id, { bank_account_id: bank, method: "cash", reference: null });
     expect(a).toMatchObject({ tax_refunded_cents: 825, applied_to_invoice: false });
-    expect(a.refund_id).toBeTruthy();
+    expect(a.refund_id).toMatch(/^[0-9a-f-]{36}$/); // the refund's real id (it used to come back as the text "undefined")
     expect(await net("2100") - before.tax).toBe(825);   // the $8.25 payable is gone
     expect(await net("1000") - before.cash).toBe(-825); // $8.25 cash back to the customer
     let tb = await tbSnapshot();
@@ -185,6 +186,36 @@ describeIntegration("ScentsX shipper export chain proof (real Postgres, rolled b
     expect(await net("1000") - b4.cash).toBe(0);
     tb = await tbSnapshot();
     expect(tb.dr).toBe(tb.cr);
+
+    /* ── C. REPORTS (owner 22:24 CT): sales tax BY STORE + the shipper-export REGISTER + the customer's manifest ──────────── */
+    const all = { from: "2000-01-01", to: "2100-12-31" };
+    const byStore = await salesTaxByStore(db as never, all);
+    const shp = byStore.stores.find((r) => r.location_code === "SHP-STORE")!;
+    // Two invoices from SHP-STORE: the $100.00 store sale ($8.25 tax) and the $75.00 wholesale order ($6.19); both refunded.
+    expect(shp).toMatchObject({ store: "SHP-STORE Shipper Proof Store", state: "TX", jurisdiction: "Laredo, TX (test)", rate_pct: 8.25, duty_free: false,
+      invoices: 2, taxable_sales_cents: 17500, tax_cents: 1444, export_refunds: 2, tax_refunded_cents: 1444, net_tax_cents: 0 });
+    // The by-store table ties to the by-month report to the cent (same invoices, same refunds).
+    expect(byStore.total.tax_cents).toBe(rep.sales.tax_on_invoices_cents + 619);
+    expect(byStore.total.net_tax_cents).toBe(byStore.stores.reduce((t, r) => t + r.tax_cents - r.tax_refunded_cents, 0));
+
+    const reg = await shipperExportRegister(db as never, all);
+    const mine = reg.rows.filter((r) => r.location_code === "SHP-STORE");
+    expect(mine).toHaveLength(2);
+    const paid = mine.find((r) => r.invoice_id === sale.invoice_id)!;
+    expect(paid).toMatchObject({ tax_refunded_cents: 825, given_back: "paid_back", method: "cash", customer_id: expect.any(String), voided: false, proof_kind: null });
+    expect(paid.refund_id).toBe(a.refund_id);
+    const applied = mine.find((r) => r.invoice_id === inv.invoice_id)!;
+    expect(applied).toMatchObject({ tax_refunded_cents: 619, given_back: "applied_to_invoice", refund_id: null, customer: expect.stringMatching(/^shp exporter co$/i) });
+    expect(reg.total.tax_refunded_cents).toBe(reg.rows.filter((r) => !r.voided).reduce((t, r) => t + r.tax_refunded_cents, 0));
+    expect(reg.total.without_proof).toBeGreaterThanOrEqual(2);
+
+    const man = await shipperExportManifestHtml(db as never, paid.credit_memo_id);
+    expect(man.html).toContain("Shipper export — sales tax refund");
+    expect(man.html).toContain("Shipper Export EDP 100ml"); // the goods line from the invoice
+    expect(man.html).toContain("$8.25");                     // the tax refunded
+    expect(man.html).toContain("SHP-STORE Shipper Proof Store");
+    expect(man.html).toContain("Not on file");               // no export proof attached in this test
+    expect(man.html).not.toContain("Sales tax 8.25");        // the tax line is not listed as exported goods
   });
 
   it("§3.323(e) border-county wait: same-day crossed_on rejected; prior-day accepted", async () => {

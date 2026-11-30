@@ -13,6 +13,14 @@ import { lookupScentsxInvoice, listScentsxBankAccounts, shipperExportInvoice, ty
 import { money, usDate, DASH, ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
 import { tr } from "./perfumeI18n";
+import { ParityTable } from "../../components/parity/ParityTable";
+import { DatePicker } from "../../components/forms/DatePicker";
+import { ListErrorState } from "../../components/ListErrorState";
+import { downloadPerfumeFile } from "../../api/perfume";
+import { getScentsxCompany } from "../../api/scentsx";
+import { getScentsxShipperExports, scentsxShipperExportsXlsxPath, scentsxShipperManifestPdfPath, type ShipperExportRow } from "../../api/sales-tax";
+import { openPrintableDocument } from "../../lib/openPrintableDocument";
+import { useOpenDoc } from "./perfumeDocParts";
 
 const METHODS = [
   { value: "cash", label: "Cash" },
@@ -39,7 +47,7 @@ function HeaderBar() {
   );
 }
 
-export function ScentsxShipperExportPanel() {
+function ShipperExportEntry({ onPosted }: { onPosted: () => void }) {
   const { pushToast } = useToast();
   const ticketInputId = useId();
   const bankInputId = useId();
@@ -72,6 +80,7 @@ export function ScentsxShipperExportPanel() {
     },
     onSuccess: (r) => {
       setDone(r);
+      onPosted();
       pushToast(`Shipper export posted — tax refunded ${money(r.tax_refunded_cents)}`, "success");
     },
     onError: (e) => pushToast(userFacingApiError(e, "Export not posted"), "error"),
@@ -94,9 +103,15 @@ export function ScentsxShipperExportPanel() {
             </div>
             <p className="mt-2 text-[#5B6B82]">{tr("scentsx.shipper.acct_2100_note", "Account 2100 (Sales Tax Payable) returned to zero for this invoice.")}</p>
           </div>
-          <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" onClick={() => { setDone(null); setSelected(null); setTicketSearch(""); setBankId(""); setReference(""); }}>
-            {tr("scentsx.shipper.new_export", "New export")}
-          </Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" className="h-[34px] px-4 text-xs" data-testid="shipper-export-print-manifest"
+              onClick={() => void downloadPerfumeFile(scentsxShipperManifestPdfPath(done.credit_memo_id), "Shipper export manifest.pdf").catch((e) => pushToast(userFacingApiError(e, "Manifest not made"), "error"))}>
+              {tr("scentsx.shipper.print_manifest", "Print manifest for the customer")}
+            </Button>
+            <Button type="button" variant="primary" className="h-[34px] px-4 text-xs" onClick={() => { setDone(null); setSelected(null); setTicketSearch(""); setBankId(""); setReference(""); }}>
+              {tr("scentsx.shipper.new_export", "New export")}
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -253,6 +268,81 @@ export function ScentsxShipperExportPanel() {
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+const PROOF: Record<string, string> = {
+  broker_export_certification: "Broker certification", foreign_import_papers: "Foreign import papers", bill_of_lading_outside_us: "Bill of lading (outside US)",
+};
+
+/** Owner 2026-11-29 22:24 CT: the shipper export REPORT — every tax refund given back, how, and its export proof. */
+function ShipperExportRegisterSection({ reloadKey }: { reloadKey: number }) {
+  const { pushToast } = useToast();
+  const { open } = useOpenDoc();
+  const [from, setFrom] = useState(`${todayCT().slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(todayCT());
+  const reg = useQuery({ queryKey: ["scentsx", "shipper-exports", from, to, reloadKey], queryFn: () => getScentsxShipperExports(from, to) });
+  const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany, staleTime: 300_000 });
+  const coId = co.data?.company.id ?? "";
+  const t = reg.data?.total;
+  return (
+    <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("scentsx.shipper.register", "Shipper export register")} data-testid="shipper-export-register">
+      <div className="flex flex-wrap items-end gap-2 text-xs">
+        <div className="text-card-title mr-2">{tr("scentsx.shipper.register", "Shipper export register")}</div>
+        <label>{tr("scentsx.stx.from", "From")} <DatePicker aria-label="Register from" value={from} onChange={(v) => setFrom(v || `${todayCT().slice(0, 4)}-01-01`)} /></label>
+        <label>{tr("scentsx.stx.to", "To")} <DatePicker aria-label="Register to" value={to} onChange={(v) => setTo(v || todayCT())} /></label>
+        <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" data-testid="shipper-export-register-xlsx"
+          onClick={() => void downloadPerfumeFile(scentsxShipperExportsXlsxPath(from, to), `ScentsX shipper exports ${from} to ${to}.xlsx`).catch((e) => pushToast(userFacingApiError(e, "Export failed"), "error"))}>
+          {tr("scentsx.stx.xlsx", "Excel (with formulas)")}
+        </Button>
+      </div>
+      {t ? (
+        <div className="text-xs" data-testid="shipper-export-register-total">
+          {`${t.refunds} refunds · tax given back ${money(t.tax_refunded_cents)} (applied to invoices ${money(t.applied_cents)} · paid back ${money(t.paid_back_cents)})`}
+          {t.without_proof > 0 ? <span className="ml-2 font-semibold text-[#B91C1C]">{`${t.without_proof} without export proof on file`}</span> : null}
+          {t.voided > 0 ? <span className="ml-2 text-[#5B6B82]">{`${t.voided} voided`}</span> : null}
+        </div>
+      ) : null}
+      {reg.isError ? <ListErrorState title={tr("scentsx.shipper.register_error", "Couldn't load the shipper exports")} status={0} message={(reg.error as Error)?.message} onRetry={() => void reg.refetch()} /> : (
+        <ParityTable<ShipperExportRow> selectable
+          rows={reg.data?.rows ?? []} rowKey={(r) => r.credit_memo_id} loading={reg.isLoading} storageKey="scentsx-shipper-register-v1"
+          emptyText="No shipper exports in these dates."
+          columns={[
+            { key: "refund_date", sortable: true, label: "Date", cellClass: "text-right tabular-nums", render: (r) => usDate(r.refund_date), exportValue: (r) => r.refund_date },
+            { className: "text-left", cellClass: "text-left", key: "credit_memo", sortable: true, label: "Refund", render: (r) => (
+              <button type="button" className="font-semibold text-[#14314F] underline" data-testid={`shipper-register-manifest-${r.credit_memo_id}`}
+                onClick={(e) => { e.stopPropagation(); openPrintableDocument(`/api/v1/scentsx/shipper-exports/${encodeURIComponent(r.credit_memo_id)}/manifest.html`); }}>
+                {r.credit_memo ?? "manifest"}
+              </button>), exportValue: (r) => r.credit_memo ?? "" },
+            { className: "text-left", cellClass: "text-left", key: "invoice", sortable: true, label: "Invoice", render: (r) => (r.invoice_id ? (
+              <button type="button" className="font-semibold text-[#14314F] underline" data-testid={`shipper-register-invoice-${r.credit_memo_id}`}
+                disabled={!coId}
+                onClick={(e) => { e.stopPropagation(); openPrintableDocument(`/api/v1/accounting/invoices/${encodeURIComponent(r.invoice_id!)}.html?operating_company_id=${encodeURIComponent(coId)}`); }}>{r.invoice ?? "invoice"}</button>) : DASH), exportValue: (r) => r.invoice ?? "" },
+            { className: "text-left", cellClass: "text-left", key: "customer", sortable: true, label: "Customer", render: (r) => (r.customer_id ? (
+              <button type="button" className="text-left font-semibold text-[#14314F] underline" data-testid={`shipper-register-customer-${r.credit_memo_id}`}
+                onClick={(e) => { e.stopPropagation(); open("receivables", r.customer_id!); }}>{r.customer ?? "customer"}</button>) : "Walk-in"), exportValue: (r) => r.customer ?? "" },
+            { className: "text-left", cellClass: "text-left", key: "location_code", sortable: true, label: "Store", render: (r) => r.location_code ?? DASH, exportValue: (r) => r.location_code ?? "" },
+            { key: "tax_refunded_cents", sortable: true, label: "Tax refunded", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (r) => money(r.tax_refunded_cents), exportValue: (r) => r.tax_refunded_cents / 100 },
+            { className: "text-left", cellClass: "text-left", key: "given_back", sortable: true, label: "Given back", render: (r) => (r.given_back === "applied_to_invoice" ? "Applied to the invoice" : `Paid back${r.method ? ` · ${r.method}` : ""}${r.bank ? ` · ${r.bank}` : ""}${r.reference ? ` · ${r.reference}` : ""}`), exportValue: (r) => r.given_back },
+            { className: "text-left", cellClass: "text-left", key: "proof_kind", sortable: true, label: "Export proof", render: (r) => (r.proof_kind
+              ? `${PROOF[r.proof_kind] ?? r.proof_kind}${r.proof_document ? ` · ${r.proof_document}` : ""}${r.crossed_on ? ` · ${usDate(r.crossed_on)}` : ""}${r.port ? ` · ${r.port}` : ""}`
+              : <span className="font-semibold text-[#B91C1C]">Not on file</span>), exportValue: (r) => r.proof_kind ?? "NOT ON FILE" },
+            { className: "text-left", cellClass: "text-left", key: "voided", sortable: true, label: "Status", render: (r) => (r.voided ? `Voided${r.void_reason ? ` · ${r.void_reason}` : ""}` : "Posted"), exportValue: (r) => (r.voided ? "Voided" : "Posted") },
+          ]}
+        />
+      )}
+    </section>
+  );
+}
+
+export function ScentsxShipperExportPanel() {
+  const [reloadKey, setReloadKey] = useState(0);
+  return (
+    <div className="space-y-3">
+      <ShipperExportEntry onPosted={() => setReloadKey((k) => k + 1)} />
+      <ShipperExportRegisterSection reloadKey={reloadKey} />
     </div>
   );
 }

@@ -31,7 +31,7 @@ const pct = (bps: number) => `${Number((bps / 100).toFixed(4))}%`; // 825 → "8
 
 /** SQL: the amount of an invoice's lines whose item's category carries no sales tax (catalog_values.sales_tax_exempt — owner
  *  2026-11-29 18:10 CT "licor has no sales tax"). An invoice line reaches its item through the sales order line it billed. */
-const EXEMPT_LINES_SQL = `SELECT COALESCE(sum(l.line_total_cents), 0)::bigint FROM accounting.invoice_lines l
+export const EXEMPT_LINES_SQL = `SELECT COALESCE(sum(l.line_total_cents), 0)::bigint FROM accounting.invoice_lines l
     JOIN scentsx.sales_order_invoice_lines x ON x.invoice_line_id = l.id
     JOIN perfume.sales_order_lines sl ON sl.id = x.so_line_id
     JOIN perfume.items it ON it.id = sl.item_id
