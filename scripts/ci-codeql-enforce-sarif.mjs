@@ -31,15 +31,59 @@ import path from "node:path";
 const LABEL = "ci-codeql-enforce-sarif";
 
 /**
- * True when the result carries an accepted in-source suppression (a `// codeql[rule-id]` comment).
- * Only `inSource` counts: an `external` suppression would live outside the repo and could not be
- * reviewed in a diff.
+ * REVIEWED FALSE POSITIVES (LEAD 2026-11-30, owner 13:08 CT "i follow your best recomendation … no patched system").
+ * Before this, an in-source `// codeql[rule-id]` comment was the documented way to mark a false positive, but it never took effect:
+ * the CodeQL CLI only writes SARIF `suppressions` when an alert-suppression query runs, and none did, so every justified comment
+ * was silently ignored (0 suppressed in every run). It was also too loose: ANY accepted suppression cleared ANY finding.
+ *
+ * A finding is now cleared only when ALL of these hold:
+ *   1. it is listed in scripts/ci-codeql-reviewed-false-positives.json — file + rule, with the reason, what the code actually
+ *      handles, and who approved it (reviewable in a diff; the register can only be changed by a PR);
+ *   2. the source line the finding points at, or the line directly above it, carries `codeql[<rule-id>]` followed by a written
+ *      reason of at least 30 characters — so the justification sits next to the code a reader is looking at;
+ *   3. at most `max` findings of that rule in that file are cleared (default 1) — a NEW finding of the same rule elsewhere in the
+ *      same file is never hidden by an old review.
+ * SARIF-native `suppressions` count only through the same register (an unregistered / rejected / external one clears nothing).
+ * Every cleared finding is PRINTED with its reason — never silent.
  */
-function suppressionOf(result) {
+const registerPath = () => process.env.CODEQL_REVIEWED_REGISTER || path.join(path.dirname(process.argv[1]), "ci-codeql-reviewed-false-positives.json");
+const sourceRoot = () => process.env.CODEQL_SOURCE_ROOT || process.cwd();
+function loadRegister() {
+  const REGISTER_PATH = registerPath();
+  if (!fs.existsSync(REGISTER_PATH)) return [];
+  const entries = JSON.parse(fs.readFileSync(REGISTER_PATH, "utf8")).entries || [];
+  for (const e of entries) {
+    for (const k of ["file", "rule", "reason", "approved_by"]) {
+      if (typeof e[k] !== "string" || e[k].trim().length === 0) throw new Error(`${REGISTER_PATH}: entry missing "${k}": ${JSON.stringify(e)}`);
+    }
+    if (e.reason.trim().length < 30) throw new Error(`${REGISTER_PATH}: reason under 30 characters for ${e.file} ${e.rule}`);
+  }
+  return entries;
+}
+const sourceCache = new Map();
+function sourceLines(file) {
+  if (!sourceCache.has(file)) {
+    const abs = path.join(sourceRoot(), file);
+    sourceCache.set(file, fs.existsSync(abs) ? fs.readFileSync(abs, "utf8").split("\n") : null);
+  }
+  return sourceCache.get(file);
+}
+function markerReason(file, line, ruleId) {
+  const lines = sourceLines(file);
+  if (!lines || !line) return null;
+  const tag = `codeql[${ruleId}]`;
+  for (const text of [lines[line - 1], lines[line - 2]]) {
+    if (typeof text !== "string") continue;
+    const at = text.indexOf(tag);
+    if (at < 0) continue;
+    const reason = text.slice(at + tag.length).replace(/^[\s—–:-]+/, "").replace(/\*\/\s*}?\s*$/, "").trim();
+    if (reason.length >= 30) return reason;
+  }
+  return null;
+}
+function nativeSuppressionAccepted(result) {
   const list = Array.isArray(result.suppressions) ? result.suppressions : [];
-  return list.find(
-    (s) => (s.kind === "inSource" || s.kind === undefined) && (s.status === undefined || s.status === "accepted")
-  );
+  return list.some((s) => (s.kind === "inSource" || s.kind === undefined) && (s.status === undefined || s.status === "accepted"));
 }
 
 function severityOf(result, rulesById) {
@@ -52,6 +96,8 @@ function severityOf(result, rulesById) {
 
 function analyze(sarifPath) {
   const sarif = JSON.parse(fs.readFileSync(sarifPath, "utf8"));
+  const register = loadRegister();
+  const used = new Map(); // "file|rule" → findings cleared so far
   const findings = [];
   let total = 0;
   for (const run of sarif.runs || []) {
@@ -63,17 +109,21 @@ function analyze(sarifPath) {
     for (const result of run.results || []) {
       total++;
       const level = severityOf(result, rulesById);
-      const suppression = suppressionOf(result);
       const loc = result.locations?.[0]?.physicalLocation;
-      findings.push({
-        level,
-        suppressed: Boolean(suppression),
-        justification: suppression?.justification || "",
-        ruleId: result.ruleId || result.rule?.id || "(unknown rule)",
-        message: (result.message?.text || "").split("\n")[0],
-        file: loc?.artifactLocation?.uri || "(no location)",
-        line: loc?.region?.startLine ?? 0,
-      });
+      const ruleId = result.ruleId || result.rule?.id || "(unknown rule)";
+      const file = loc?.artifactLocation?.uri || "(no location)";
+      const line = loc?.region?.startLine ?? 0;
+      const entry = register.find((e) => e.file === file && e.rule === ruleId);
+      const key = `${file}|${ruleId}`;
+      const marker = entry ? markerReason(file, line, ruleId) : null;
+      let suppressed = false;
+      let justification = "";
+      if (entry && (marker || nativeSuppressionAccepted(result)) && (used.get(key) || 0) < (entry.max ?? 1)) {
+        suppressed = true;
+        used.set(key, (used.get(key) || 0) + 1);
+        justification = `${marker ?? "(SARIF suppression)"} · register: ${entry.reason} · approved: ${entry.approved_by}`;
+      }
+      findings.push({ level, suppressed, justification, ruleId, message: (result.message?.text || "").split("\n")[0], file, line });
     }
   }
   return { total, findings };
@@ -112,45 +162,67 @@ if (process.argv.includes("--selftest")) {
     console.error(`${LABEL}: SELFTEST FAIL — clean SARIF reported findings`);
     process.exit(1);
   }
-  // An in-source suppression must clear the SAME planted finding — and must be reported as suppressed,
-  // not dropped. Without this the repo has no way to mark a false positive except editing the code.
-  const withSuppressed = JSON.parse(JSON.stringify(withError));
-  withSuppressed.runs[0].results[0].suppressions = [
-    { kind: "inSource", status: "accepted", justification: "reviewed false positive" },
-  ];
-  const p3 = path.join(tmp, "suppressed.sarif");
-  fs.writeFileSync(p3, JSON.stringify(withSuppressed));
-  const sup = analyze(p3);
-  const supErrors = sup.findings.filter((f) => f.level === "error" && !f.suppressed);
-  if (supErrors.length !== 0) {
-    console.error(`${LABEL}: SELFTEST FAIL — in-source suppression did not clear the finding`);
-    process.exit(1);
-  }
-  if (sup.findings.filter((f) => f.suppressed).length !== 1) {
-    console.error(`${LABEL}: SELFTEST FAIL — suppressed finding was dropped instead of reported`);
-    process.exit(1);
-  }
-  // A suppression the tool REJECTED must NOT clear the finding.
-  const rejected = JSON.parse(JSON.stringify(withError));
-  rejected.runs[0].results[0].suppressions = [{ kind: "inSource", status: "rejected" }];
-  const p4 = path.join(tmp, "rejected.sarif");
-  fs.writeFileSync(p4, JSON.stringify(rejected));
-  if (analyze(p4).findings.filter((f) => f.level === "error" && !f.suppressed).length !== 1) {
-    console.error(`${LABEL}: SELFTEST FAIL — a REJECTED suppression wrongly cleared the finding`);
-    process.exit(1);
-  }
-  // An EXTERNAL suppression lives outside the repo and cannot be reviewed in a diff — must not clear.
-  const external = JSON.parse(JSON.stringify(withError));
-  external.runs[0].results[0].suppressions = [{ kind: "external", status: "accepted" }];
-  const p5 = path.join(tmp, "external.sarif");
-  fs.writeFileSync(p5, JSON.stringify(external));
-  if (analyze(p5).findings.filter((f) => f.level === "error" && !f.suppressed).length !== 1) {
-    console.error(`${LABEL}: SELFTEST FAIL — an EXTERNAL suppression wrongly cleared the finding`);
+  // REVIEWED FALSE POSITIVES. Selftest runs with its own register + source tree.
+  const src = path.join(tmp, "src");
+  fs.mkdirSync(src);
+  process.env.CODEQL_SOURCE_ROOT = src;
+  const lines = Array.from({ length: 10 }, (_, i) => `const x${i} = ${i};`);
+  const writeSource = (markerLine) => {
+    const l = [...lines];
+    if (markerLine) l[5] = markerLine; // line 6, directly above the finding on line 7
+    fs.writeFileSync(path.join(src, "a.ts"), l.join("\n"));
+    sourceCache.clear();
+  };
+  const reg = path.join(tmp, "register.json");
+  const writeRegister = (entries) => fs.writeFileSync(reg, JSON.stringify({ entries }));
+  process.env.CODEQL_REVIEWED_REGISTER = reg;
+  const ENTRY = { file: "a.ts", rule: "js/sql-injection", reason: "planted: the value is a constant from a fixed map", approved_by: "selftest" };
+  const GOOD = "// codeql[js/sql-injection] — the value comes from a fixed constant map, never request text";
+  const cleared = (sarifObj) => {
+    const pp = path.join(tmp, `t${Math.random()}.sarif`); fs.writeFileSync(pp, JSON.stringify(sarifObj));
+    return analyze(pp).findings.filter((f) => f.level === "error" && !f.suppressed).length === 0;
+  };
+  const cases = [];
+  // a) registered + marker with a reason → cleared, and REPORTED as suppressed (never dropped)
+  writeRegister([ENTRY]); writeSource(GOOD);
+  { const pp = path.join(tmp, "a.sarif"); fs.writeFileSync(pp, JSON.stringify(withError)); const r = analyze(pp);
+    cases.push(["registered + marker clears and is reported", r.findings.length === 1 && r.findings[0].suppressed]); }
+  // b) marker but NOT registered → not cleared
+  writeRegister([]); writeSource(GOOD);
+  cases.push(["marker without register entry does NOT clear", !cleared(withError)]);
+  // c) registered but no marker → not cleared
+  writeRegister([ENTRY]); writeSource(null);
+  cases.push(["register entry without marker does NOT clear", !cleared(withError)]);
+  // d) marker with a reason under 30 chars → not cleared
+  writeRegister([ENTRY]); writeSource("// codeql[js/sql-injection] — fine");
+  cases.push(["marker with a too-short reason does NOT clear", !cleared(withError)]);
+  // e) marker for a DIFFERENT rule → not cleared
+  writeRegister([ENTRY]); writeSource("// codeql[js/log-injection] — the value comes from a fixed constant map, never request text");
+  cases.push(["marker for another rule does NOT clear", !cleared(withError)]);
+  // f) a SECOND finding of the same rule in the same file is never hidden by the one review (max 1)
+  writeRegister([ENTRY]); writeSource(GOOD);
+  { const two = JSON.parse(JSON.stringify(withError)); two.runs[0].results.push({ ...two.runs[0].results[0] });
+    cases.push(["a second finding of the same rule+file stays counted", !cleared(two)]); }
+  // g) a SARIF-native accepted suppression clears only when registered; rejected / external never
+  writeRegister([]); writeSource(null);
+  { const n = JSON.parse(JSON.stringify(withError)); n.runs[0].results[0].suppressions = [{ kind: "inSource", status: "accepted" }];
+    cases.push(["unregistered SARIF suppression does NOT clear", !cleared(n)]);
+    writeRegister([ENTRY]); cases.push(["registered SARIF suppression clears", cleared(n)]);
+    const rj = JSON.parse(JSON.stringify(withError)); rj.runs[0].results[0].suppressions = [{ kind: "inSource", status: "rejected" }];
+    cases.push(["rejected SARIF suppression does NOT clear", !cleared(rj)]);
+    const ex = JSON.parse(JSON.stringify(withError)); ex.runs[0].results[0].suppressions = [{ kind: "external", status: "accepted" }];
+    cases.push(["external SARIF suppression does NOT clear", !cleared(ex)]); }
+  // h) a register entry without an approver or with a short reason is refused outright
+  writeRegister([{ file: "a.ts", rule: "js/sql-injection", reason: "short", approved_by: "x" }]);
+  { let threw = false; try { loadRegister(); } catch { threw = true; } cases.push(["register entry with a short reason is refused", threw]); }
+  const failed = cases.filter(([, ok]) => !ok);
+  if (failed.length) {
+    console.error(`${LABEL}: SELFTEST FAIL — ${failed.map(([n]) => n).join("; ")}`);
     process.exit(1);
   }
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`${LABEL}: selftest PASS — RED on a planted error-level finding, GREEN on a clean SARIF, ` +
-    `in-source suppression clears + is reported, rejected/external suppressions do NOT clear.`);
+    `reviewed false positive clears only when registered + marked + reasoned (and is reported); ${cases.length} suppression cases hold.`);
   process.exit(0);
 }
 
@@ -166,6 +238,15 @@ if (!fs.existsSync(dir)) {
   process.exit(1);
 }
 const sarifs = fs.readdirSync(dir).filter((f) => f.endsWith(".sarif"));
+// A register entry must still point at a marked line — a stale entry (code moved / marker removed) is refused, so the register
+// can never quietly cover a different finding later.
+for (const e of loadRegister()) {
+  const lines = sourceLines(e.file);
+  if (!lines || !lines.some((t) => t.includes(`codeql[${e.rule}]`))) {
+    console.error(`${LABEL} FAILED — reviewed-false-positive register entry is stale: ${e.file} has no codeql[${e.rule}] marker.`);
+    process.exit(1);
+  }
+}
 if (sarifs.length === 0) {
   console.error(`${LABEL} FAILED — ${dir} contains no .sarif file. Nothing was verified.`);
   process.exit(1);

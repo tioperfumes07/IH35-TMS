@@ -693,6 +693,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   if (vendorPick.key !== vendorPickKey) setVendorPick({ key: vendorPickKey, ...readVendorPick() });
   const defaultVendors = sortedVendorIds.slice(0, 6);
   const effectiveVendors = vendorPick.explicit ? vendorPick.ids.filter((id) => vendorIds.includes(id)) : defaultVendors;
+  // codeql[js/clear-text-storage-of-sensitive-data] — reviewed false positive: stores only the list of perfume vendor ids picked for this view; "fGender" is the perfume's product gender filter (M/W/U), not personal data.
   const saveVendorPick = (ids: string[]) => { try { window.localStorage.setItem(vendorPickKey, JSON.stringify(ids)); } catch { /* storage blocked */ } setVendorPick({ key: vendorPickKey, ids, explicit: true }); };
   const vendorOff = (k: string) => {
     if (!vendorRe || effectiveVendors.length === 0 || effectiveVendors.length >= vendorIds.length) return false;

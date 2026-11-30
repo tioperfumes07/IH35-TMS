@@ -1,0 +1,19 @@
+{
+  "_why": "REVIEWED FALSE POSITIVES for scripts/ci-codeql-enforce-sarif.mjs (LEAD 2026-11-30, owner 13:08 CT 'i follow your best recomendation'). An error-level CodeQL finding is cleared ONLY when listed here (file + rule) AND the flagged line or the line above carries codeql[<rule>] with a written reason >= 30 chars; at most `max` (default 1) per file+rule. Each cleared finding is printed with its reason in the CI log. Adding an entry is a reviewed code change, never a way to silence a real defect: fix real findings at source.",
+  "entries": [
+    {
+      "file": "apps/frontend/src/components/checks/WriteCheckForm.tsx",
+      "rule": "js/clear-text-storage-of-sensitive-data",
+      "reason": "The check-draft autosave stores payee kind/id, check date, check number, print-later, tags, class id, settlement no and location id. Bank account and memo were already removed from the draft (BANK-F309-CODEQL); no card, account or personal data is stored. CodeQL's sensitive-name heuristic traces 'medical' (safety expiry filter option) through the shared Combobox into every form that persists a combobox value.",
+      "what_is_stored": "ids, a date, a check number, free-text tags",
+      "approved_by": "owner 2026-11-30 13:08 CT (Lead recommendation)"
+    },
+    {
+      "file": "apps/frontend/src/pages/perfume/PerfumeDeskPage.tsx",
+      "rule": "js/clear-text-storage-of-sensitive-data",
+      "reason": "Saves the list of perfume vendor ids the owner picked for a desk view (per-browser convenience). 'fGender' is the perfume product gender filter (M / W / U), not a person's gender; CodeQL's name heuristic classifies the word as private data.",
+      "what_is_stored": "perfume vendor ids",
+      "approved_by": "owner 2026-11-30 13:08 CT (Lead recommendation)"
+    }
+  ]
+}
