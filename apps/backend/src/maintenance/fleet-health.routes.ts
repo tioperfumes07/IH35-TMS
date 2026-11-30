@@ -114,7 +114,8 @@ export async function registerFleetHealthRoutes(app: FastifyInstance) {
         const kpi = kpiRes.rows[0];
 
         // Per-unit rows
-        const stateFilter = q.state === "all" ? "" : `AND _state.state = '${q.state}'`;
+        // The state filter is a bind parameter ($5), never text spliced into the SQL (CodeQL js/sql-injection).
+        const unitValues = [...values, q.state === "all" ? null : q.state];
 
         const unitRes = await client.query(
           `
@@ -240,7 +241,7 @@ export async function registerFleetHealthRoutes(app: FastifyInstance) {
           WHERE COALESCE(u.currently_leased_to_company_id, u.owner_company_id) = $1::uuid
             AND u.disposed_date IS NULL
               AND ${FLEET_HEALTH_VISIBLE_UNIT_SQL}
-            ${stateFilter}
+            AND ($5::text IS NULL OR _state.state = $5::text)
 
           ORDER BY
             CASE _state.state
@@ -255,7 +256,7 @@ export async function registerFleetHealthRoutes(app: FastifyInstance) {
 
           LIMIT $2 OFFSET $3
           `,
-          values
+          unitValues
         );
 
         return { kpi, units: unitRes.rows };

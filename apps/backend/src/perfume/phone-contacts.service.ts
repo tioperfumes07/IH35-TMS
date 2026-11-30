@@ -114,7 +114,7 @@ export async function reviewPhoneContacts(c: Q, f: z.infer<typeof reviewQuery>) 
             pc.assigned_company_id::text AS assigned_company_id, ac.name AS assigned_company, pc.assigned_at::text,
             pc.archived_at::text, pc.archive_reason
        FROM perfume.phone_contacts pc LEFT JOIN perfume.contact_companies ac ON ac.id = pc.assigned_company_id
-      WHERE ${w} ORDER BY pc.section NULLS LAST, pc.name NULLS LAST, pc.id LIMIT ${f.limit} OFFSET ${f.offset}`, args)).rows;
+      WHERE ${w} ORDER BY pc.section NULLS LAST, pc.name NULLS LAST, pc.id LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args, f.limit, f.offset])).rows;
   const counts = (await c.query<{ unassigned: number; assigned: number; deleted: number }>(
     `SELECT count(*) FILTER (WHERE archived_at IS NULL AND assigned_person_id IS NULL)::int AS unassigned,
             count(*) FILTER (WHERE archived_at IS NULL AND assigned_person_id IS NOT NULL)::int AS assigned,

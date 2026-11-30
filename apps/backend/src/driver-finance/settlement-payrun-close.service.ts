@@ -74,6 +74,7 @@ import { resolveReimbursementLineAccount } from "./reimbursement-line-account.js
 import { allocateNextSettlementSourceDocumentRef, setSettlementSourceDocumentRef, type Queryable } from "./settlement-source-document-ref.service.js";
 import { proposedExpenseLoadsMessage, proposedExpenseLoadsOnSettlement } from "../accounting/expense-load-confirmation.service.js";
 import { activeSettlementLine, notVoided } from "../accounting/live-document-predicates.sql.js";
+import { logSafe } from "../lib/log-safe.js";
 
 /**
  * The escrow cap rendered for human-readable ledger text. DERIVED from ESCROW_CAP_CENTS — never a
@@ -1864,7 +1865,7 @@ export async function postLoadBookendedSettlementGlAfterClose(
     });
     const clearingMethodId = methodRes.rows[0]?.id;
     if (!clearingMethodId) {
-      const msg = `postLoadBookendedSettlementGlAfterClose: no "Driver Net-Pay Clearing" payment method found for company ${args.operatingCompanyId} -- refusing to guess an account, not posting.`;
+      const msg = `postLoadBookendedSettlementGlAfterClose: no "Driver Net-Pay Clearing" payment method found for company ${logSafe(args.operatingCompanyId)} -- refusing to guess an account, not posting.`;
       console.error(msg);
       return { posted: false, journal_entry_id: null, error: msg };
     }
@@ -1891,11 +1892,11 @@ export async function postLoadBookendedSettlementGlAfterClose(
     }
     // "previewed" only happens if the flag flipped OFF between the trip-close and this call --
     // real, but not this function's job to fix (the guard will catch it as still-unposted).
-    const msg = `postLoadBookendedSettlementGlAfterClose: settlement ${args.settlementId} closed but did not post (result=${result.result}, posting_enabled=${result.posting_enabled}).`;
+    const msg = `postLoadBookendedSettlementGlAfterClose: settlement ${logSafe(args.settlementId)} closed but did not post (result=${logSafe(result.result)}, posting_enabled=${logSafe(result.posting_enabled)}).`;
     console.error(msg);
     return { posted: false, journal_entry_id: null, error: msg };
   } catch (e) {
-    const msg = `postLoadBookendedSettlementGlAfterClose: settlement ${args.settlementId} threw while posting: ${e instanceof Error ? e.message : String(e)}`;
+    const msg = `postLoadBookendedSettlementGlAfterClose: settlement ${logSafe(args.settlementId)} threw while posting: ${logSafe(e)}`;
     console.error(msg);
     return { posted: false, journal_entry_id: null, error: msg };
   }

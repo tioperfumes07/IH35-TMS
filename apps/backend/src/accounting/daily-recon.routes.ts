@@ -237,13 +237,15 @@ async function fetchReconRows(
       match_status,
       COUNT(*) OVER () AS total_count
     FROM joined
-    ${opts.matchStatus && opts.matchStatus !== "all" ? `WHERE match_status = '${opts.matchStatus}'` : ""}
+    WHERE ($${baseParams.length + 3}::text IS NULL OR match_status = $${baseParams.length + 3}::text)
     ORDER BY date DESC, entity_type, entity_id
     LIMIT $${baseParams.length + 1} OFFSET $${baseParams.length + 2}
   `;
 
   type ReconRow = DailyReconRow & { total_count: string };
-  const res = await client.query<ReconRow>(sql, [...baseParams, opts.limit, opts.offset]);
+  // match_status is a bind parameter, never spliced into the SQL (CodeQL js/sql-injection).
+  const matchStatusParam = opts.matchStatus && opts.matchStatus !== "all" ? opts.matchStatus : null;
+  const res = await client.query<ReconRow>(sql, [...baseParams, opts.limit, opts.offset, matchStatusParam]);
 
   const total = Number(res.rows[0]?.total_count ?? 0);
   const rows: DailyReconRow[] = res.rows.map((r) => ({

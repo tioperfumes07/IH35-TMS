@@ -18,6 +18,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { validateFilledVariablesAgainstSchema } from "./templates.service.js";
 import { applySignedOperationalLinks } from "./signed-links.service.js";
 import { applySignedFinanceHandoff } from "./signed-finance-handoff.service.js";
+import { logSafe } from "../lib/log-safe.js";
 
 type QueryableClient = {
   query: <T = Record<string, unknown>>(query: string, values?: unknown[]) => Promise<{ rows: T[] }>;
@@ -999,7 +1000,7 @@ export async function getContractInstanceDetail(
       await client.query("RELEASE SAVEPOINT contract_detail_link_repair");
     } catch (repairErr) {
       await client.query("ROLLBACK TO SAVEPOINT contract_detail_link_repair");
-      console.warn(`[legal] contract ${args.contractInstanceId} link repair failed (detail still returns)`, repairErr);
+      console.warn(`[legal] contract ${logSafe(args.contractInstanceId)} link repair failed (detail still returns): ${logSafe(repairErr)}`);
     }
   }
   const instanceRes = await client.query(

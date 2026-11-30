@@ -77,8 +77,14 @@ export async function registerMigrationStatusRoutes(app: FastifyInstance) {
     const name = parsed.data.name;
     if (!safeMigrationFilename(name)) return reply.code(400).send({ error: "invalid_migration_name" });
 
-    const candidates = [path.join(repoRoot, "db", "migrations", name), path.join(repoRoot, "apps", "backend", "migrations", name)];
-    const hit = candidates.find((p) => fs.existsSync(p));
+    // The file is picked from the directory LISTING (an exact name match), so the path is built from a name the filesystem gave
+    // us, never from the request text (CodeQL js/path-injection) — no traversal is possible even if the name check were loosened.
+    const dirs = [path.join(repoRoot, "db", "migrations"), path.join(repoRoot, "apps", "backend", "migrations")];
+    let hit: string | undefined;
+    for (const dir of dirs) {
+      const listed = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f === name) : undefined;
+      if (listed) { hit = path.join(dir, listed); break; }
+    }
     if (!hit) return reply.code(404).send({ error: "migration_not_found" });
 
     const sql = fs.readFileSync(hit, "utf8");

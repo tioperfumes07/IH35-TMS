@@ -273,7 +273,7 @@ export async function registerSafetyDriverQualificationRoutes(app: FastifyInstan
               AND ${EXCLUDE_ARCHIVED_DRIVERS_SQL}
               AND ${EXCLUDE_PSEUDO_DRIVERS_SQL}
               AND d.is_sample_data IS NOT TRUE
-              AND (${parsed.data.include_inactive} OR d.status = 'Active'::mdata.driver_status)
+              AND ($2::boolean OR d.status = 'Active'::mdata.driver_status)
           ),
           dqf_items AS (
             SELECT
@@ -360,7 +360,7 @@ export async function registerSafetyDriverQualificationRoutes(app: FastifyInstan
           FROM pivoted
           ORDER BY last_name NULLS LAST, first_name NULLS LAST
         `,
-        [parsed.data.operating_company_id]
+        [parsed.data.operating_company_id, parsed.data.include_inactive === true]
       );
       return { drivers: res.rows };
     });

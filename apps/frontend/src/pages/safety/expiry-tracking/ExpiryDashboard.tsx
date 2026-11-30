@@ -34,7 +34,7 @@ type ExpiryDashboardProps = {
   breadcrumbLabel?: "Cert Expiry" | "DOT Compliance";
 };
 
-const CERT_OPTIONS: Array<{ value: "all" | CertType; label: string }> = [
+const EXPIRY_DOCUMENT_KIND_OPTIONS: Array<{ value: "all" | CertType; label: string }> = [
   { value: "all", label: "All certs" },
   { value: "cdl", label: "CDL" },
   { value: "medical_card", label: "Medical Card" },
@@ -174,7 +174,7 @@ export function ExpiryDashboard({ breadcrumbLabel = "Cert Expiry" }: ExpiryDashb
                   id="cert-expiry-cert-type"
                   dataTestId="cert-expiry-cert-type"
                   value={certType}
-                  options={CERT_OPTIONS}
+                  options={EXPIRY_DOCUMENT_KIND_OPTIONS}
                   onChange={(next) => setCertType(next as "all" | CertType)}
                   className="min-w-36"
                 />

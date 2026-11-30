@@ -400,7 +400,11 @@ export async function registerLoadCostsBoardRoutes(app: FastifyInstance) {
         margin_pct: `(${marginSql}::numeric / NULLIF(COALESCE(lcr.revenue_cents,0), 0))`,
         settlement: "si.settlement_display_id",
       } as const;
-      const sortSql = `${sortColumns[parsed.data.load_costs_sort]} ${parsed.data.sort_direction.toUpperCase()} NULLS LAST, l.load_number ASC`;
+      // Only constant SQL reaches the ORDER BY: the column comes from the fixed map above, the direction is one of two literals
+      // (CodeQL js/sql-injection — never splice request text into SQL, even zod-validated).
+      const sortColumn: string = sortColumns[parsed.data.load_costs_sort] ?? sortColumns.load;
+      const sortDirection = parsed.data.sort_direction === "asc" ? "ASC" : "DESC";
+      const sortSql = `${sortColumn} ${sortDirection} NULLS LAST, l.load_number ASC`;
       const result = await client.query(
         buildLoadCostsBoardSql(sortSql, parsed.data.show_voided),
         [parsed.data.operating_company_id]
