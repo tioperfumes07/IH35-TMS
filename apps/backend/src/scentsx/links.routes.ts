@@ -29,7 +29,7 @@ import { deskAllowed } from "../perfume/desk.routes.js";
 import { generalLedger, glQuery } from "./general-ledger.service.js";
 import { salesTaxLiability, salesTaxQuery, ScentsxSalesTaxNotMapped, addTexasSalesTax, ScentsxTaxRefused } from "./sales-tax.service.js";
 import {
-  createLink, eligibleForScentsxCustomer, listDocumentLinks, scopeToScentsx, listLinks, scentsxAccountRegister, scentsxChart, scentsxSummary, ScentsxLinkInvalid, ScentsxLinkNotFound, ScentsxNotSetUp, voidLink, type LinkKind,
+  createLink, eligibleForScentsxCustomer, listDocumentLinks, scopeToScentsx, listLinks, scentsxAccountRegister, scentsxChart, scentsxSummary, updateCompanyFacts, ScentsxLinkInvalid, ScentsxLinkNotFound, ScentsxNotSetUp, voidLink, type LinkKind,
 } from "./links.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -200,6 +200,19 @@ export async function registerScentsxLinkRoutes(app: FastifyInstance) {
   app.get("/api/v1/scentsx/company", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     try { return await withCurrentUser(uid, async (c) => ({ company: await scentsxSummary(c) })); } catch (e) { return fail(reply, e); }
+  });
+
+  app.patch("/api/v1/scentsx/company/facts", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const body = z.object({ fiscal_year_end: z.string().regex(/^\d{2}-\d{2}$/).optional().nullable(), formed_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable() }).safeParse(req.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: "invalid", issues: body.error.issues });
+    try {
+      return await withCurrentUser(uid, async (c) => {
+        const co = await scentsxSummary(c);
+        await updateCompanyFacts(c, co.id, body.data);
+        return { company: await scentsxSummary(c) };
+      });
+    } catch (e) { return fail(reply, e); }
   });
 
   app.get("/api/v1/scentsx/accounts", RL_READ, async (req, reply) => {

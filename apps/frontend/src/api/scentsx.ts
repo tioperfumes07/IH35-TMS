@@ -4,6 +4,7 @@ import { apiRequest, resolveApiUrl } from "./client";
 export type ScentsxCompany = {
   id: string; code: string; legal_name: string; short_name: string | null; company_type: string; tax_id: string | null;
   accounts: number; roles: number; periods: number; customers_linked: number; vendors_linked: number;
+  fiscal_year_end: string | null; formed_on: string | null;
 };
 export type ScentsxAccount = {
   id: string; account_number: string | null; account_name: string; account_type: string; account_subtype: string | null;
@@ -12,6 +13,8 @@ export type ScentsxAccount = {
   parent_account_id?: string | null;
 };
 export const getScentsxCompany = () => apiRequest<{ company: ScentsxCompany }>("/api/v1/scentsx/company");
+export const updateScentsxCompanyFacts = (data: { fiscal_year_end?: string | null; formed_on?: string | null }) =>
+  apiRequest<{ company: ScentsxCompany }>("/api/v1/scentsx/company/facts", { method: "PATCH", body: data });
 export const listScentsxAccounts = () => apiRequest<{ accounts: ScentsxAccount[] }>("/api/v1/scentsx/accounts");
 export type ScentsxSweep = { scanned: number; posted: number; skipped: number; failed: Array<{ id: string; error: string }> };
 export const getScentsxPendingMoves = () => apiRequest<{ pending: number }>("/api/v1/scentsx/stock-moves/pending");
@@ -112,7 +115,7 @@ export const reviewScentsxStructuringAlert = (id: string, note: string) =>
 // SCENTSX B9b — OFAC screening, resale certificates, export proof
 export type ScentsxSanctionsHit = { ent_num: number; name: string; program: string | null; sdn_type: string | null; score: number };
 export type ScentsxScreening = { id: string; party_kind: string; screened_name: string; best_score: number; hits?: ScentsxSanctionsHit[]; result?: string; created_at: string; cleared_at?: string | null; clear_reason?: string | null; confirmed_match_at?: string | null };
-export type ScentsxSanctionsDesk = { list: { id: string; source_url: string; published_on: string | null; sdn_rows: number; alt_rows: number; loaded_at: string } | null; open_matches: ScentsxScreening[]; recent: ScentsxScreening[] };
+export type ScentsxSanctionsDesk = { list: { id: string; source: string; source_url: string; published_on: string | null; sdn_rows: number; alt_rows: number; loaded_at: string } | null; open_matches: ScentsxScreening[]; recent: ScentsxScreening[] };
 export const getScentsxSanctions = () => apiRequest<ScentsxSanctionsDesk>("/api/v1/scentsx/compliance/sanctions");
 export const loadScentsxSanctionsList = () =>
   apiRequest<{ load: { load_id: string; new_load: boolean; names: number }; rescreen: { screened: number; possible_matches: number } }>("/api/v1/scentsx/compliance/sanctions/load", { method: "POST", body: {} });

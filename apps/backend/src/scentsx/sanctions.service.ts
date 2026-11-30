@@ -255,7 +255,7 @@ export async function hasResaleCertificate(c: Q, contactCompanyId: string) {
 
 export async function sanctionsDesk(c: Q) {
   await scopeToScentsx(c);
-  const load = await c.query(`SELECT id::text, source_url, published_on::text, sdn_rows, alt_rows, loaded_at FROM scentsx.sanctions_list_loads ORDER BY loaded_at DESC LIMIT 1`);
+  const load = await c.query(`SELECT id::text, source, source_url, published_on::text, sdn_rows, alt_rows, loaded_at FROM scentsx.sanctions_list_loads ORDER BY loaded_at DESC LIMIT 1`);
   const open = await c.query(
     `SELECT s.id::text, s.party_kind, s.screened_name, s.best_score::float8 AS best_score, s.hits, s.created_at,
             s.contact_company_id::text, s.customer_id::text, s.vendor_id::text, s.cash_payer_id::text
