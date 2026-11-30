@@ -178,17 +178,24 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
       UNION ALL
       -- Sold in the period but no stock left on the report (still a row: it sold out).
       SELECT s.item_number, NULL, NULL, NULL, 0, 0, ${BUCKETS.map(() => "0, 0").join(", ")}, 0, ${SALE_COLS.split(", ").map((k) => `s.${k}`).join(", ")}
-        FROM sales s WHERE NOT EXISTS (SELECT 1 FROM lines l WHERE l.item_number = s.item_number))
+        FROM sales s WHERE NOT EXISTS (SELECT 1 FROM lines l WHERE l.item_number = s.item_number)),
+    -- L.72.3: single scan of item_upcs (was one correlated subquery per row)
+    upcs AS (SELECT item_id, min(upc) AS upc FROM perfume.item_upcs WHERE item_id IS NOT NULL GROUP BY item_id)
     SELECT it.*, coalesce(it.product_name, (SELECT x.product_name FROM perfume.inventory_snapshot_lines x WHERE x.item_number = it.item_number LIMIT 1), it.item_number) AS name,
            nullif(i.brand, '') AS brand, nullif(i.gender, '') AS gender, i.product_type, i.size_ml, nullif(i.conc, '') AS conc,
-           (SELECT min(u.upc) FROM perfume.item_upcs u WHERE u.item_id = i.id) AS upc
-      FROM it LEFT JOIN perfume.items i ON i.id = it.item_id
+           u.upc
+      FROM it LEFT JOIN perfume.items i ON i.id = it.item_id LEFT JOIN upcs u ON u.item_id = i.id
      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}`;
   const order = { value: "value_cents", aged_120: "aged_120_cents", sold: "coalesce(sold_qty, 0)", sales: "coalesce(sales_cents, 0)", qty: "qty", name: "name",
     days_supply: `CASE WHEN coalesce(sold_qty, 0) > 0 THEN qty / sold_qty ELSE 1e9 END`, store_sales: "coalesce(store_sales_cents, 0)",
     unit_cost: `CASE WHEN qty > 0 THEN value_cents / qty END`,
     margin: `CASE WHEN coalesce(sales_cents, 0) > 0 AND cost_cents IS NOT NULL THEN (sales_cents - cost_cents) / sales_cents END` }[f.sort];
-  // L.71.7: single MATERIALIZED pass for kpis+total+tops (was 6 separate base scans); rows is a 2nd scan
+  // L.72.3: add limit/offset to args here (after all add() calls for WHERE params) so _page CTE can reference them
+  const pgLimitIdx = args.length + 1;
+  const pgOffsetIdx = args.length + 2;
+  args.push(f.limit, f.offset);
+  const dirSQL = f.dir === "asc" ? "ASC" : "DESC";
+  // L.72.3: single MATERIALIZED pass for kpis+total+tops+page (was 6 separate base scans + a 2nd full base scan for rows)
   const TOP_COLS = "item_number, name, brand, qty, value_cents, aged_120_cents, sold_qty, sales_cents, cost_cents, wh_qty, wh_sales_cents, wh_cost_cents, store_qty, store_sales_cents, store_cost_cents";
   const megaRes = (await c.query<Record<string, unknown>>(
     `WITH _b AS MATERIALIZED (${base}),
@@ -201,12 +208,16 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
               coalesce(sum(value_cents) FILTER (WHERE coalesce(sold_qty, 0) = 0 AND qty > 0), 0)::float8 AS no_sale_value_cents,
               count(*) FILTER (WHERE qty <= 0 AND coalesce(sold_qty, 0) > 0)::int AS sold_out_skus,
               count(*) FILTER (WHERE item_id IS NULL AND qty > 0)::int AS unlinked_skus,
-              count(*)::int AS _total FROM _b)
+              count(*)::int AS _total FROM _b),
+     _page AS (SELECT *, row_number() OVER (ORDER BY ${order} ${dirSQL} NULLS LAST, name) AS _pg_rn
+               FROM _b ORDER BY ${order} ${dirSQL} NULLS LAST, name
+               LIMIT $${pgLimitIdx} OFFSET $${pgOffsetIdx})
      SELECT _kp.*,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE aged_120_cents > 0 ORDER BY aged_120_cents DESC NULLS LAST LIMIT 10) r) AS _top_aged,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(sold_qty, 0) > 0 ORDER BY coalesce(sales_cents, 0) DESC NULLS LAST LIMIT 10) r) AS _top_sellers,
        (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(sold_qty, 0) = 0 AND qty > 0 ORDER BY value_cents DESC NULLS LAST LIMIT 10) r) AS _top_dead,
-       (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(store_qty, 0) > 0 ORDER BY coalesce(store_sales_cents, 0) DESC NULLS LAST LIMIT 10) r) AS _top_stores
+       (SELECT json_agg(r) FROM (SELECT ${TOP_COLS} FROM _b WHERE coalesce(store_qty, 0) > 0 ORDER BY coalesce(store_sales_cents, 0) DESC NULLS LAST LIMIT 10) r) AS _top_stores,
+       (SELECT json_agg(r ORDER BY r._pg_rn) FROM _page r) AS _page_json
      FROM _kp`, args)).rows[0]!;
   const kp = megaRes as Record<string, number>;
   const total: number = kp._total;
@@ -225,10 +236,13 @@ export async function inventoryHome(c: Q, f: InventoryHomeFilters) {
     stores: { qty: Number(kp.store_qty), sales_cents: Number(kp.store_sales_cents), cost_cents: Number(kp.store_cost_cents), margin_pct: margin(kp.store_sales_cents, kp.store_cost_cents) },
   };
   const aging = BUCKETS.map((b) => ({ bucket: b, qty: Number(kp[`aged_${b}_qty`]), value_cents: Number(kp[`aged_${b}_cents`]) }));
-  const pageArgs = [...args, f.limit, f.offset];
-  const rows = (await c.query(`SELECT * FROM (${base}) t ORDER BY ${order} ${f.dir === "asc" ? "ASC" : "DESC"} NULLS LAST, name LIMIT $${pageArgs.length - 1} OFFSET $${pageArgs.length}`, pageArgs)).rows
-    .map((r) => ({ ...r, days_of_supply: days && Number(r.sold_qty) > 0 ? Math.round(Number(r.qty) / (Number(r.sold_qty) / days)) : null,
-      margin_pct: margin(r.sales_cents, r.cost_cents), wh_margin_pct: margin(r.wh_sales_cents, r.wh_cost_cents), store_margin_pct: margin(r.store_sales_cents, r.store_cost_cents) }));
+  // Parse page rows from the _page CTE in megaRes (eliminates the 2nd full base scan that was here before L.72.3)
+  const pageRaw = (megaRes._page_json as Record<string, unknown>[]) ?? [];
+  const rows = pageRaw.map((r) => {
+    const { _pg_rn: _, ...rest } = r as Record<string, unknown> & { _pg_rn: unknown };
+    return { ...rest, days_of_supply: days && Number(rest.sold_qty) > 0 ? Math.round(Number(rest.qty) / (Number(rest.sold_qty) / days)) : null,
+      margin_pct: margin(rest.sales_cents, rest.cost_cents), wh_margin_pct: margin(rest.wh_sales_cents, rest.wh_cost_cents), store_margin_pct: margin(rest.store_sales_cents, rest.store_cost_cents) };
+  });
   const siteRows = (await c.query(
     `WITH l AS (SELECT site, max(report_site) AS report_site, count(*) FILTER (WHERE qty > 0)::int AS skus, sum(qty)::float8 AS units, sum(value_cents)::float8 AS value_cents,
                        sum(aged_120_cents)::float8 AS aged_120_cents, sum(aged_0_30_cents)::float8 AS aged_0_30_cents
