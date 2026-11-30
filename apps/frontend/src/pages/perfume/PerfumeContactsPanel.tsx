@@ -434,7 +434,12 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
               const count = kyc.missing.length;
               return <span className="text-[#B91C1C] font-semibold">{count === 1 ? "1 missing" : `${count} missing`}</span>;
             }},
-            { key: "website", label: "Website", sortable: true, render: (r) => (r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="text-[#14314F] underline">{r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : DASH) },
+            // Owner 2026-11-29 17:53 CT ("on entra de ltd i click on the website and it takes me to my app not to the company website"):
+            // in the list the website opens the company's profile in the app; the profile shows the real site link.
+            { key: "website", label: "Website", sortable: true, render: (r) => (r.website ? (
+              <button type="button" className="text-[#14314F] underline" title={`Open ${r.name} in the app`} data-testid={`perfume-contacts-website-${r.id}`}
+                onClick={(e) => { e.stopPropagation(); setSelected(r.id); }}>{r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</button>
+            ) : DASH) },
             { key: "people", label: "People", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
             { key: "with_email", label: "With email", sortable: true, kind: "number", cellClass: "text-right tabular-nums" },
             { key: "first_contact_on", label: "First contact", sortable: true, cellClass: "text-right tabular-nums", render: (r) => usDate(r.first_contact_on) },
