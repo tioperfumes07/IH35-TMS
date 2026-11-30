@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 451 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 446 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 353 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
-| action (NOT a create) | 324 | `/:id/approve`, `/scan` — operates on an existing row |
+| action (NOT a create) | 325 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1201 | |
+| **TOTAL POST endpoints** | 1197 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -163,7 +163,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/trades/:id/stage` | `apps/backend/src/perfume/campaigns.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/vendors` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
 
-### accounting — 83 create-surface(s)
+### accounting — 81 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -191,10 +191,8 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/accounting/escrow/deposit` | `apps/backend/src/accounting/escrow/routes.ts` | — | — | — |
 | create | `/api/v1/accounting/escrow/open` | `apps/backend/src/accounting/escrow/routes.ts` | — | — | — |
 | create | `/api/v1/accounting/expense-category-map` | `apps/backend/src/accounting/expense-category-map/routes.ts` | — | — | — |
-| create | `/api/v1/accounting/expense-families/align-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
 | create | `/api/v1/accounting/expense-load-confirmations/confirm` | `apps/backend/src/accounting/expense-load-confirmation.routes.ts` | — | — | — |
 | create | `/api/v1/accounting/expenses/link-loads` | `apps/backend/src/accounting/expenses.routes.ts` | — | — | — |
-| create | `/api/v1/accounting/expenses/stranded-je-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
 | create | `/api/v1/accounting/factoring-advances` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
 | nested | `/api/v1/accounting/factoring-advances/:id/advance` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
 | nested | `/api/v1/accounting/factoring-advances/:id/recourse-return` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
@@ -526,7 +524,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/dispatch/truck-line/loads/:loadId/stops/:stopId/depart` | `apps/backend/src/dispatch/truck-line/stop-stamp.routes.ts` | — | — | — |
 | create | `/api/v1/dispatch/validation/pre-dispatch` | `apps/backend/src/dispatch/validation/pre-dispatch.routes.ts` | — | — | — |
 
-### scentsx — 34 create-surface(s)
+### scentsx — 35 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -554,6 +552,7 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/scentsx/drawer-count` | `apps/backend/src/scentsx/inquiry.routes.ts` | — | — | — |
 | nested | `/api/v1/scentsx/invoices/:id/add-texas-sales-tax` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
 | nested | `/api/v1/scentsx/invoices/:id/shipper-export` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
+| create | `/api/v1/scentsx/invoices/direct` | `apps/backend/src/scentsx/invoices.routes.ts` | — | — | — |
 | create | `/api/v1/scentsx/item-books/make-items` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
 | create | `/api/v1/scentsx/item-books/repair-merged` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
 | create | `/api/v1/scentsx/item-books/sync-accounts` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
@@ -564,42 +563,6 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/scentsx/sales-orders/:id/invoice` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
 | create | `/api/v1/scentsx/stock-moves/post-pending` | `apps/backend/src/scentsx/links.routes.ts` | — | — | — |
 | create | `/api/v1/scentsx/store-sale` | `apps/backend/src/scentsx/store-sale.routes.ts` | — | — | — |
-
-### driver-finance — 31 create-surface(s)
-
-| kind | endpoint | route file | created | registered | gap |
-|---|---|---|---|---|---|
-| create | `/api/v1/driver-finance/batch-settlements` | `apps/backend/src/driver-finance/batch-settlements.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/cash-advance-requests` | `apps/backend/src/driver-finance/cash-advance-requests.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/cash-advance-requests/:id/deny` | `apps/backend/src/driver-finance/cash-advance-requests.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/driver-bills/:id/reinstate` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/driver-bills/:id/reprice-to-settlement-line` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/driver-bills/:id/void-stray-practical` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/driver-bills/:id/void-stray-salaried` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/drivers/:driverId/payment-methods` | `apps/backend/src/driver-finance/driver-payment-methods.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/escrow-separations` | `apps/backend/src/driver-finance/escrow-separation.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/escrow/:driverId/forfeit` | `apps/backend/src/driver-finance/escrow-forfeit.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/pre-settlements/:id/add-load` | `apps/backend/src/driver-finance/pre-settlement.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/pre-settlements/:id/close-tour` | `apps/backend/src/driver-finance/tour-readout.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/pre-settlements/:id/settle` | `apps/backend/src/driver-finance/pre-settlement.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/presettlement-suggestions/:id/confirm` | `apps/backend/src/dispatch/presettlement-link.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlement-creator/:settlementId/retry-after-commit` | `apps/backend/src/driver-finance/settlement-creator.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlement-creator/post-as-signed` | `apps/backend/src/driver-finance/settlement-creator.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlement-creator/source-check` | `apps/backend/src/driver-finance/settlement-creator.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlement-deductions` | `apps/backend/src/driver-finance/deductions.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlement-disputes` | `apps/backend/src/driver-finance/settlement-dispute.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlement-disputes/:id/disburse` | `apps/backend/src/driver-finance/settlement-dispute.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlement-disputes/:id/withdraw` | `apps/backend/src/driver-finance/settlement-dispute.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlement-lines/:id/unvoid` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlement-references` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlements` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlements/:id/close-trip` | `apps/backend/src/driver-finance/settlement-payrun-close.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlements/:id/pay-lines` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlements/:id/payrun-close` | `apps/backend/src/driver-finance/settlement-payrun-close.routes.ts` | — | — | — |
-| nested | `/api/v1/driver-finance/settlements/:id/unlock` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlements/header-backlink-restamp` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlements/header-boundaries-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
-| create | `/api/v1/driver-finance/settlements/stuck-close-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
 
 ### catalogs — 29 create-surface(s)
 
@@ -634,6 +597,39 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/catalogs/void-cancel-reasons` | `apps/backend/src/catalogs/void-cancel-reasons.routes.ts` | — | — | — |
 | create | `/api/v1/catalogs/wo-cancellation-reasons` | `apps/backend/src/catalogs/wo-cancellation-reasons.routes.ts` | — | — | — |
 | create | `/api/v1/catalogs/workflow-requests` | `apps/backend/src/catalogs/workflow-routes.ts` | — | — | — |
+
+### driver-finance — 28 create-surface(s)
+
+| kind | endpoint | route file | created | registered | gap |
+|---|---|---|---|---|---|
+| create | `/api/v1/driver-finance/batch-settlements` | `apps/backend/src/driver-finance/batch-settlements.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/cash-advance-requests` | `apps/backend/src/driver-finance/cash-advance-requests.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/cash-advance-requests/:id/deny` | `apps/backend/src/driver-finance/cash-advance-requests.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/driver-bills/:id/reinstate` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/driver-bills/:id/reprice-to-settlement-line` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/driver-bills/:id/void-stray-practical` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/driver-bills/:id/void-stray-salaried` | `apps/backend/src/driver-finance/driver-bills.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/drivers/:driverId/payment-methods` | `apps/backend/src/driver-finance/driver-payment-methods.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/escrow-separations` | `apps/backend/src/driver-finance/escrow-separation.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/escrow/:driverId/forfeit` | `apps/backend/src/driver-finance/escrow-forfeit.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/pre-settlements/:id/add-load` | `apps/backend/src/driver-finance/pre-settlement.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/pre-settlements/:id/close-tour` | `apps/backend/src/driver-finance/tour-readout.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/pre-settlements/:id/settle` | `apps/backend/src/driver-finance/pre-settlement.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/presettlement-suggestions/:id/confirm` | `apps/backend/src/dispatch/presettlement-link.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlement-creator/:settlementId/retry-after-commit` | `apps/backend/src/driver-finance/settlement-creator.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/settlement-creator/post-as-signed` | `apps/backend/src/driver-finance/settlement-creator.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/settlement-creator/source-check` | `apps/backend/src/driver-finance/settlement-creator.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/settlement-deductions` | `apps/backend/src/driver-finance/deductions.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/settlement-disputes` | `apps/backend/src/driver-finance/settlement-dispute.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlement-disputes/:id/disburse` | `apps/backend/src/driver-finance/settlement-dispute.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlement-disputes/:id/withdraw` | `apps/backend/src/driver-finance/settlement-dispute.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlement-lines/:id/unvoid` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/settlement-references` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
+| create | `/api/v1/driver-finance/settlements` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlements/:id/close-trip` | `apps/backend/src/driver-finance/settlement-payrun-close.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlements/:id/pay-lines` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlements/:id/payrun-close` | `apps/backend/src/driver-finance/settlement-payrun-close.routes.ts` | — | — | — |
+| nested | `/api/v1/driver-finance/settlements/:id/unlock` | `apps/backend/src/driver-finance/settlements.routes.ts` | — | — | — |
 
 ### legal — 22 create-surface(s)
 
@@ -707,7 +703,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/factoring/repurchase-due/:id/decide` | `apps/backend/src/factoring/repurchase-due.routes.ts` | — | — | — |
 | create | `/api/v1/factoring/submission-queue/submit-batch` | `apps/backend/src/factoring/submission-queue.routes.ts` | — | — | — |
 
-### fuel — 17 create-surface(s)
+### fuel — 16 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -725,7 +721,6 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/fuel/receipts/repoint-to-loads` | `apps/backend/src/fuel/fuel-receipt-repoint.routes.ts` | — | — | — |
 | create | `/api/v1/fuel/relay-duplicates/void-later` | `apps/backend/src/fuel/fuel-receipt-repoint.routes.ts` | — | — | — |
 | create | `/api/v1/fuel/relay-links/undo-cross-rail` | `apps/backend/src/fuel/fuel-receipt-repoint.routes.ts` | — | — | — |
-| create | `/api/v1/fuel/statement-discounts/card-credit-repair` | `apps/backend/src/accounting/owner-data-repair.routes.ts` | — | — | — |
 | create | `/api/v1/fuel/transactions` | `apps/backend/src/fuel/fuel-transactions.routes.ts` | — | — | — |
 | create | `/api/v1/fuel/wex/statement-import` | `apps/backend/src/fuel/fuel-transaction-import.routes.ts` | — | — | — |
 
