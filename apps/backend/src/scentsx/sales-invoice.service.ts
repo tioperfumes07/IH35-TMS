@@ -18,7 +18,7 @@ import { companyBusinessDate } from "../lib/company-business-date.js";
 import { dueFromPickedTerms } from "../perfume/doc-catalogs.service.js";
 import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound, ensureScentsxCustomerLink, ScentsxLeadRefused } from "./links.service.js";
 import { assertNotSanctionsBlocked, hasExportProof, hasResaleCertificate } from "./sanctions.service.js";
-import { addTexasSalesTax, taxDecision } from "./sales-tax.service.js";
+import { addTexasSalesTax, taxableBaseCents, taxDecision } from "./sales-tax.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 export type SalesChannel = "wholesale" | "retail" | "export";
@@ -53,8 +53,8 @@ export async function billableLines(c: Q, salesOrderId: string): Promise<Billabl
 export async function invoiceSalesOrder(c: Q, uid: string, salesOrderId: string, channel: SalesChannel = "wholesale") {
   const co = await scopeToScentsx(c);
   const so = await c.query<{ id: string; number: string; company_id: string | null; customer_name: string; currency: string; payment_terms_id: string | null;
-    terms: string | null; tax_code: string | null; location_code: string | null }>(
-    `SELECT id::text, number, company_id::text, customer_name, currency, payment_terms_id::text, terms, location_code,
+    terms: string | null; tax_code: string | null; location_code: string | null; sale_for_export: boolean | null }>(
+    `SELECT id::text, number, company_id::text, customer_name, currency, payment_terms_id::text, terms, location_code, sale_for_export,
             (SELECT t.display_name FROM catalogs.tax_codes t WHERE t.id = tax_code_id) AS tax_code FROM perfume.sales_orders WHERE id = $1::uuid AND archived_at IS NULL`,
     [salesOrderId]
   );
@@ -143,9 +143,14 @@ export async function invoiceSalesOrder(c: Q, uid: string, salesOrderId: string,
   );
   // Owner 2026-11-29 14:59 CT: sales tax is automatic — decided per customer (resale certificate, sales tax ID, out of state /
   // out of country, export proof → none; otherwise Texas 8.25%) and added to the draft before anyone sees it.
-  const tax = await taxDecision(c, order.company_id, { exportProof: channel === "export", locationCode: order.location_code });
+  // Owner 18:10 CT: at a duty-free store the sale names for export / stays in the USA; liquor lines carry no tax.
+  const tax = await taxDecision(c, order.company_id, { exportProof: channel === "export", locationCode: order.location_code, forExport: order.sale_for_export });
   let tax_cents = 0;
-  if (tax.taxable) tax_cents = (await addTexasSalesTax(c, uid, inv.id, { rate_bps: tax.rate_bps, jurisdiction: tax.jurisdiction ?? "" })).tax_cents;
+  if (tax.taxable) {
+    const base = await taxableBaseCents(c, inv.id);
+    if (base.taxable_cents > 0) tax_cents = (await addTexasSalesTax(c, uid, inv.id, { rate_bps: tax.rate_bps, jurisdiction: tax.jurisdiction ?? "" })).tax_cents;
+    else tax.reason = "Every line is a tax-exempt category (liquor) — no sales tax";
+  }
   await c.query(`UPDATE accounting.invoices SET internal_notes = concat_ws(' ', internal_notes, $2::text) WHERE id = $1::uuid`, [inv.id, `Sales tax: ${tax.reason}.`]);
   return { invoice_id: inv.id, display_id: inv.display_id, lines: lines.length, units: lines.reduce((s, l) => s + l.to_bill, 0), tax_cents, tax_reason: tax.reason };
 }

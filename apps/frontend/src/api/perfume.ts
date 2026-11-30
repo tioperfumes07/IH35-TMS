@@ -553,11 +553,14 @@ export async function fetchPerfumeOfferExcel(): Promise<{ name: string; mime: st
 /* ------------------------------------------------------------------ leads: catalogs + contacts Excel round trip (owner 2026-11-26 17:38 CT) */
 
 export type PerfumeCatalogKind = "vendor_type" | "customer_type" | "category" | "industry" | "segment" | "source_kind" | "review_tag" | "product_type" | "gender" | "item_category" | "olfactory_family" | "origin_country" | "shipping_method" | "concentration" | "size";
-export type PerfumeCatalogs = { kinds: Array<{ kind: PerfumeCatalogKind; label: string; used_by?: "items" | "contacts" | "families"; values: Array<{ id: string; value: string; sort: number; contacts: number }> }> };
+export type PerfumeCatalogs = { kinds: Array<{ kind: PerfumeCatalogKind; label: string; used_by?: "items" | "contacts" | "families"; values: Array<{ id: string; value: string; sort: number; contacts: number; sales_tax_exempt?: boolean }> }> };
 export const listPerfumeCatalogs = () => apiRequest<PerfumeCatalogs>("/api/v1/perfume/catalogs");
 export const addPerfumeCatalogValue = (b: { kind: PerfumeCatalogKind; value: string }) => apiRequest<{ id: string }>("/api/v1/perfume/catalogs", { method: "POST", body: b });
 export const renamePerfumeCatalogValue = (id: string, value: string) =>
   apiRequest<{ moved: number }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/rename`, { method: "POST", body: { value } });
+/** Item category: its items carry no sales tax (owner 2026-11-29 18:10 CT: liquor). */
+export const setPerfumeCatalogTaxExempt = (id: string, exempt: boolean) =>
+  apiRequest<{ ok: true; sales_tax_exempt: boolean }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/sales-tax-exempt`, { method: "POST", body: { exempt } });
 export const archivePerfumeCatalogValue = (id: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/archive`, { method: "POST", body: {} });
 
 /** Every contact as the Excel file the owner filters and categorizes (one row per person), saved to the computer. */
@@ -662,7 +665,7 @@ export async function downloadPerfumeFile(path: string, fallbackName: string) {
 export type PerfumeOrderStatus = "open" | "shipped" | "cancelled";
 export type PerfumeOrderRow = { id: string; number: string; quote_id: string | null; quote_number: string | null; company_id: string | null; customer_name: string;
   customer_email: string | null; customer_phone: string | null; ship_to: string | null; order_date: string; ship_by: string | null; status: PerfumeOrderStatus;
-  currency: "USD" | "MXN"; terms: string | null; notes: string | null; purchase_orders: number; location_code: string | null; total_cents: string | number; cost_cents: string | number;
+  currency: "USD" | "MXN"; terms: string | null; notes: string | null; purchase_orders: number; location_code: string | null; sale_for_export: boolean | null; total_cents: string | number; cost_cents: string | number;
   costed_total_cents: string | number; lines: number; units: number; units_shipped: number } & PerfumeDocPicks;
 export type PerfumeOrderLine = { id: string; line_no: number; item_id: string | null; description: string; upc: string | null; qty: number; qty_shipped: number;
   unit_price_cents: number; cost_cents: number | null; cost_vendor_id: string | null; cost_vendor: string | null };
@@ -673,7 +676,7 @@ export const createPerfumeOrder = (b: { company_id?: string | null; customer_nam
   apiRequest<{ id: string; number: string }>("/api/v1/perfume/orders", { method: "POST", body: b });
 export const orderFromPerfumeQuote = (quoteId: string, b: { ship_by?: string | null } = {}) =>
   apiRequest<{ id: string; number: string; created: boolean }>(`/api/v1/perfume/quotes/${quoteId}/order`, { method: "POST", body: b });
-export const updatePerfumeOrder = (id: string, b: Partial<Pick<PerfumeOrderRow, "customer_name" | "customer_email" | "customer_phone" | "ship_to" | "ship_by" | "currency" | "terms" | "notes" | "location_code">> & PerfumeDocPickPatch) =>
+export const updatePerfumeOrder = (id: string, b: Partial<Pick<PerfumeOrderRow, "customer_name" | "customer_email" | "customer_phone" | "ship_to" | "ship_by" | "currency" | "terms" | "notes" | "location_code" | "sale_for_export">> & PerfumeDocPickPatch) =>
   apiRequest<{ ok: true }>(`/api/v1/perfume/orders/${id}`, { method: "PATCH", body: b });
 export const setPerfumeOrderStatus = (id: string, status: "open" | "cancelled") => apiRequest<{ ok: true }>(`/api/v1/perfume/orders/${id}/status`, { method: "POST", body: { status } });
 export const shipAllPerfumeOrder = (id: string, location_code?: string) => apiRequest<{ lines: number; cost_cents: number }>(`/api/v1/perfume/orders/${id}/ship-all`, { method: "POST", body: location_code ? { location_code } : {} });

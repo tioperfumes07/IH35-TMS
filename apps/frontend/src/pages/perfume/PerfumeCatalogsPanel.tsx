@@ -12,7 +12,7 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  addPerfumeCatalogValue, archivePerfumeCatalogValue, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
+  addPerfumeCatalogValue, archivePerfumeCatalogValue, setPerfumeCatalogTaxExempt, listPerfumeCatalogs, mergePerfumeCatalogValue, renamePerfumeCatalogValue,
   getPerfumePersonTitles, renamePerfumePersonTitle, mergePerfumePersonTitle, archivePerfumePersonTitle,
   getPerfumeCatalogDuplicates,
   type CatalogDuplicateGroup, type PerfumeCatalogKind, type PerfumeCatalogs, type PerfumePersonTitle,
@@ -296,6 +296,13 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
                 {cat.kind !== "source_kind" && cat.values.length > 1 ? (
                   <button type="button" className="text-xs text-[#14314F] underline" data-testid={`perfume-catalog-merge-${v.id}`}
                     onClick={() => { setMergeOf({ id: v.id, value: v.value, n: v.contacts }); setMergeInto(""); }}>{tr("perfume.cat.merge", "Merge into…")}</button>
+                ) : null}
+                {cat.kind === "item_category" ? (
+                  <label className="flex items-center gap-1 text-xs" title={tr("perfume.cat.no_tax_help", "Items of this category carry no sales tax on any sale (liquor)")}>
+                    <input type="checkbox" checked={Boolean(v.sales_tax_exempt)} data-testid={`perfume-catalog-taxexempt-${v.id}`}
+                      onChange={(e) => void run(() => setPerfumeCatalogTaxExempt(v.id, e.target.checked), `${v.value}: ${e.target.checked ? "no sales tax" : "taxed"}`)} />
+                    {tr("perfume.cat.no_tax", "No sales tax")}
+                  </label>
                 ) : null}
                 <button type="button" className="text-xs text-[#64748B] underline" onClick={() => setHistOf(histOf === v.id ? null : v.id)}>{tr("perfume.cat.history", "History")}</button>
                 <button type="button" className="text-xs text-[#64748B] underline" data-testid={`perfume-catalog-archive-${v.id}`}

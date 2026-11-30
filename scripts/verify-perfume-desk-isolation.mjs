@@ -7,8 +7,12 @@
  *   1. db/migrations/*perfume*.sql — no operating_company_id, no REFERENCES outside perfume.* and
  *      identity.users, FORCE ROW LEVEL SECURITY on every perfume table, DELETE granted only on
  *      perfume.needs and perfume.brand_aliases (price lists are voided, items merged — never deleted).
- *   2. apps/backend/src/perfume/*.ts (non-test) — SQL names only perfume.* / identity.* schemas and imports
- *      nothing from a carrier or accounting module.
+ *   2. apps/backend/src/perfume/*.ts (non-test) — never names a carrier-only schema (dispatch, driver_finance, settlement, fuel, …)
+ *      and imports nothing from a carrier or accounting module.
+ *      OWNER 2026-11-29 18:10 CT ("2-yes loosen"): ScentsX LLC keeps its books on the shared engine, so perfume code MAY read the
+ *      shared books schemas (accounting, catalogs, docs, org, mdata.customers / mdata.vendors) — but only scoped to ScentsX:
+ *      the SQL names SCENTSX / operating_company_id / a scentsx.* or perfume.* row, or looks a row up by its id from one.
+ *      A bare carrier-book read (e.g. SELECT * FROM accounting.invoices with no scope) still fails.
  *   3. apps/backend/src/perfume/*.routes.ts — every route handler starts with the Owner-only check.
  *
  *   node scripts/verify-perfume-desk-isolation.mjs              check
@@ -22,7 +26,7 @@
  * selftest still proves every check function catches a new violation; the ratchet only limits run().
  */
 // SHRINK-ONLY RATCHET — may only fall. Baseline measured 2026-11-29 on origin/main after LEAD perf screens.
-const BREACH_BASELINE = 34;
+const BREACH_BASELINE = 0; // owner 2026-11-29 18:10 CT loosening: shared books read ScentsX-scoped are allowed — 0 breaches remain
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,8 +36,14 @@ const LABEL = "verify-perfume-desk-isolation";
 const MIGRATIONS = path.join(ROOT, "db", "migrations");
 const BACKEND = path.join(ROOT, "apps", "backend", "src", "perfume");
 const ALLOWED_DELETE = new Set(["needs", "brand_aliases"]);
-const CARRIER_SCHEMAS = ["accounting", "mdata", "org", "banking", "bank", "driver_finance", "dispatch", "catalogs", "maintenance", "maint",
-  "settlement", "payroll", "fuel", "factoring", "insurance", "legal", "compliance", "safety", "fleet", "integrations", "docs", "email", "audit"];
+const CARRIER_SCHEMAS = ["banking", "bank", "driver_finance", "dispatch", "maintenance", "maint",
+  "settlement", "payroll", "fuel", "factoring", "insurance", "legal", "compliance", "safety", "fleet", "integrations", "email", "audit"];
+/** The shared books engine ScentsX runs on (owner 2026-11-29 18:10 CT). Allowed only when the SQL is scoped to ScentsX. */
+const SHARED_BOOKS = ["accounting", "catalogs", "docs", "org", "mdata"];
+const MDATA_ALLOWED = /\bmdata\.(customers|vendors)\b/i;
+const SCENTSX_SCOPED = /SCENTSX|operating_company_id|\bscentsx\.[a-z_]+|\bperfume\.[a-z_]+|\.id\s*=\s*(\$\d|\$\{)|\bWHERE\s+id\s*=\s*\$\d/i;
+/** Shared reference tables a perfume table may point at (ScentsX's own rows in them). */
+const SHARED_REFERENCES = new Set(["catalogs.payment_terms", "catalogs.tax_codes", "docs.files"]);
 const CARRIER_IMPORT = /from\s+["']\.\.\/(accounting|banking|bank|driver-finance|dispatch|mdata|catalogs|maintenance|maint|settlements?|fuel|factoring|insurance|legal|compliance|fleet|bills|invoices|org)\b/;
 
 const stripSqlComments = (s) => s.replace(/--[^\n]*/g, "");
@@ -41,10 +51,14 @@ const stripSqlComments = (s) => s.replace(/--[^\n]*/g, "");
 export function checkMigration(name, sql) {
   const errs = [];
   const s = stripSqlComments(sql);
-  if (/operating_company_id/i.test(s)) errs.push(`${name}: perfume tables must not carry operating_company_id`);
+  // A perfume table never carries operating_company_id; a statement that seeds ScentsX's own rows in the shared books (INSERT INTO
+  // catalogs.tax_codes … for SCENTSX) may.
+  for (const stmt of s.split(";")) {
+    if (/operating_company_id/i.test(stmt) && /\bperfume\.[a-z_]+/i.test(stmt)) errs.push(`${name}: perfume tables must not carry operating_company_id`);
+  }
   for (const m of s.matchAll(/REFERENCES\s+([a-z_]+)\.([a-z_]+)/gi)) {
     const ref = `${m[1]}.${m[2]}`.toLowerCase();
-    if (m[1].toLowerCase() !== "perfume" && ref !== "identity.users") errs.push(`${name}: REFERENCES ${ref} — perfume may reference only perfume.* and identity.users`);
+    if (m[1].toLowerCase() !== "perfume" && ref !== "identity.users" && !SHARED_REFERENCES.has(ref)) errs.push(`${name}: REFERENCES ${ref} — perfume may reference only perfume.*, identity.users and ${[...SHARED_REFERENCES].join(", ")}`);
   }
   const tables = [...s.matchAll(/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+perfume\.([a-z_]+)/gi)].map((m) => m[1].toLowerCase());
   const loop = s.match(/FOREACH\s+t\s+IN\s+ARRAY\s+ARRAY\s*\[([^\]]*)\]\s*LOOP([\s\S]*?)END\s+LOOP/i);
@@ -71,9 +85,16 @@ export function checkBackendFile(name, src) {
   // SQL lives in template / string literals; any "<carrier schema>.<table>" inside one is a crossing.
   const literals = [...src.matchAll(/`([^`]*)`|"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1] ?? x[2] ?? "");
   for (const lit of literals) {
+    if (!/\b(SELECT|INSERT|UPDATE|DELETE|FROM|JOIN|INTO)\b/i.test(lit)) continue;
     for (const sch of CARRIER_SCHEMAS) {
       const re = new RegExp(`\\b${sch}\\.[a-z_]+\\b`, "i");
-      if (/\b(SELECT|INSERT|UPDATE|DELETE|FROM|JOIN|INTO)\b/i.test(lit) && re.test(lit)) errs.push(`${name}: SQL names ${sch}.* — perfume reads/writes perfume.* only`);
+      if (re.test(lit)) errs.push(`${name}: SQL names ${sch}.* — a carrier-only schema; perfume never touches it`);
+    }
+    for (const sch of SHARED_BOOKS) {
+      const re = new RegExp(`\\b${sch}\\.[a-z_]+\\b`, "i");
+      if (!re.test(lit)) continue;
+      if (sch === "mdata" && new RegExp(`\\bmdata\\.(?!customers\\b|vendors\\b)[a-z_]+`, "i").test(lit)) errs.push(`${name}: SQL names mdata.* beyond customers / vendors`);
+      else if (!SCENTSX_SCOPED.test(lit)) errs.push(`${name}: SQL reads ${sch}.* without a ScentsX scope (SCENTSX / operating_company_id / a perfume or scentsx row / id lookup)`);
     }
   }
   return errs;
@@ -111,7 +132,7 @@ function run() {
   if (errs.length > 0) {
     console.log(`${LABEL} PASS-RATCHET — ${errs.length}/${BREACH_BASELINE} known breach(es) (shrink-only baseline; must fall to 0):\n  - ${errs.join("\n  - ")}`);
   } else {
-    console.log(`${LABEL} PASS — ${migs.length} migration(s), ${files.length} backend file(s): no carrier/USMCA/GL reference, FORCE RLS on every perfume table, Owner-only routes, no DELETE on price data`);
+    console.log(`${LABEL} PASS — ${migs.length} migration(s), ${files.length} backend file(s): no carrier-only schema, shared books only ScentsX-scoped, FORCE RLS on every perfume table, Owner-only routes, no DELETE on price data`);
   }
 }
 
@@ -124,7 +145,12 @@ function selftest() {
     ["REFERENCES org.companies caught", checkMigration("m", good.replace("identity.users", "org.companies")).length > 0],
     ["missing FORCE RLS caught", checkMigration("m", good.replace("FORCE ROW LEVEL SECURITY", "ENABLE ROW LEVEL SECURITY")).length > 0],
     ["DELETE on price data caught", checkMigration("m", good + " GRANT DELETE ON perfume.price_lists TO ih35_app;").length > 0],
-    ["carrier SQL caught", checkBackendFile("f.ts", "await c.query(`SELECT id FROM mdata.vendors`)").length > 0],
+    ["carrier SQL caught", checkBackendFile("f.ts", "await c.query(`SELECT id FROM dispatch.loads`)").length > 0],
+    ["unscoped books read caught", checkBackendFile("f.ts", "await c.query(`SELECT id FROM accounting.invoices`)").length > 0],
+    ["ScentsX-scoped books read passes", checkBackendFile("f.ts", "await c.query(`SELECT id FROM accounting.invoices WHERE operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')`)").length === 0],
+    ["mdata beyond customers/vendors caught", checkBackendFile("f.ts", "await c.query(`SELECT id FROM mdata.drivers WHERE operating_company_id = $1`)").length > 0],
+    ["REFERENCES docs.files passes", checkMigration("m", good + " ALTER TABLE perfume.items ADD COLUMN file_id uuid REFERENCES docs.files(id);").length === 0],
+    ["ScentsX catalog seed passes", checkMigration("m", good + " INSERT INTO catalogs.tax_codes (operating_company_id, code) SELECT id, 'X' FROM org.companies WHERE code = 'SCENTSX';").length === 0],
     ["carrier import caught", checkBackendFile("f.ts", 'import { post } from "../accounting/poster.js";').length > 0],
     ["perfume SQL passes", checkBackendFile("f.ts", "await c.query(`SELECT id FROM perfume.items JOIN identity.users u ON true`)").length === 0],
     ["route without owner check caught", checkRoutes("r.ts", 'const x = (req.user?.role ?? "") !== "Owner";\napp.get("/api/v1/perfume/x", async (req, reply) => {\n    return 1;\n  });').length > 0],

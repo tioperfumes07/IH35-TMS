@@ -10,7 +10,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { contactQueryFrom, listSchema } from "./contacts.routes.js";
 import { applyCleanup, applyCleanupSchema, CatalogMergeError, findCatalogDuplicates, mergeCatalogValue, previewCleanup } from "./catalog-cleanup.service.js";
 import {
-  addCatalogValue, applySchema, archiveCatalogValue, catalogValueSchema, discardUpload, exportWorkbook, getUpload, healStaleApplies,
+  addCatalogValue, applySchema, archiveCatalogValue, setCatalogTaxExempt, catalogValueSchema, discardUpload, exportWorkbook, getUpload, healStaleApplies,
   LeadsError, listCatalogs, listUploads, renameCatalogValue, saveUpload, startApply, uploadSchema,
 } from "./leads.service.js";
 import { companyHistory, historyOf } from "./leads.events.js";
@@ -71,6 +71,13 @@ export async function registerPerfumeLeadsRoutes(app: FastifyInstance) {
     if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => mergeCatalogValue(c, uid, id.data.id, b.data.into_id)); }
     catch (e) { if (e instanceof CatalogMergeError) return reply.code(e.code === "not_found" ? 404 : 400).send({ error: e.code, message: e.message }); throw e; }
+  });
+  // Owner 2026-11-29 18:10 CT ("licor has no sales tax"): an item category's sales tax switch.
+  app.post("/api/v1/perfume/catalogs/:id/sales-tax-exempt", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idParam.safeParse(req.params); const b = z.object({ exempt: z.boolean() }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => setCatalogTaxExempt(c, id.data.id, b.data.exempt)); } catch (e) { return fail(reply, e); }
   });
   app.post("/api/v1/perfume/catalogs/:id/archive", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

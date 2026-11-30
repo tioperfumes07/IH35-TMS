@@ -17,7 +17,7 @@ import {
 import { type AccountingSpineEvent } from "../accounting/accounting-spine-emit.js";
 import { createOrder, addOrderLine, shipAll } from "../perfume/orders.service.js";
 import { bestBuyCents, levelPriceFor, priceAtLevel, type LevelRow } from "../perfume/accounts.service.js";
-import { taxDecision } from "./sales-tax.service.js";
+import { isDutyFreeStore, taxDecision, type TaxDecision } from "./sales-tax.service.js";
 
 /**
  * The store price of an item (LEAD, landing L.62.1): a registered customer's own price level; a walk-in gets the active RETAIL level
@@ -26,22 +26,34 @@ import { taxDecision } from "./sales-tax.service.js";
  */
 export async function storeSalePrice(c: pg.PoolClient, itemId: string, companyId: string | null, qty: number) {
   const best = await bestBuyCents(c, itemId);
+  // The item's category may carry no sales tax (liquor — owner 2026-11-29 18:10 CT); the register leaves it out of the taxable amount.
+  const tax_exempt = Boolean((await c.query(
+    `SELECT 1 FROM perfume.items it JOIN perfume.catalog_values cv ON cv.kind = 'item_category' AND cv.sales_tax_exempt AND cv.archived_at IS NULL
+                                    AND lower(btrim(cv.value)) = lower(btrim(it.category))
+      WHERE it.id = $1::uuid`, [itemId])).rowCount);
   if (companyId) {
     const own = await levelPriceFor(c, companyId, itemId, qty, best);
-    if (own) return { cents: own.cents, level: own.level };
+    if (own) return { cents: own.cents, level: own.level, tax_exempt };
   }
   const retail = (await c.query<LevelRow>(
     `SELECT id, name, method, pct::text, cost_basis, floor_pct::text, tester_pct::text FROM perfume.price_levels
       WHERE channel = 'retail' AND active ORDER BY sort_order, name LIMIT 1`)).rows[0];
-  if (!retail) return null;
+  if (!retail) return { cents: 0, level: "no Retail price level — type it", tax_exempt };
   const p = await priceAtLevel(c, retail, itemId, qty, best);
-  return p ? { cents: p.cents, level: p.level } : null;
+  return p ? { cents: p.cents, level: p.level, tax_exempt } : { cents: 0, level: "no price on file — type it", tax_exempt };
 }
 
-/** What the invoice will do about Texas sales tax for this customer (the same taxDecision the invoice engine runs). */
-export async function storeSaleTax(c: pg.PoolClient, companyId: string | null, locationCode: string | null) {
+/** What the invoice will do about sales tax for this sale (the same taxDecision the invoice engine runs). At a duty-free store with
+ *  no export choice made yet, the answer is "choose" (needs_export_choice) — the register asks before it rings up. */
+export async function storeSaleTax(c: pg.PoolClient, companyId: string | null, locationCode: string | null, forExport: boolean | null):
+  Promise<TaxDecision & { duty_free: boolean; needs_export_choice: boolean }> {
   await scopeToScentsx(c);
-  return taxDecision(c, companyId, { exportProof: false, locationCode });
+  const duty_free = await isDutyFreeStore(c, locationCode);
+  if (duty_free && forExport == null) {
+    return { taxable: false, reason: "Duty-free store — mark the sale For export (no sales tax) or Stays in the USA (taxed)", rate_bps: 0,
+      jurisdiction: null, location_code: locationCode, duty_free, needs_export_choice: true };
+  }
+  return { ...(await taxDecision(c, companyId, { exportProof: false, locationCode, forExport })), duty_free, needs_export_choice: false };
 }
 
 type Q = Pick<pg.PoolClient, "query">;
@@ -61,6 +73,8 @@ export const storeSaleSchema = z.object({
     price_override_reason: z.string().trim().min(3).max(500).optional(),
   })).min(1),
   location_code: z.string().min(1).max(40).nullish(),
+  /** Duty-free store (owner 2026-11-29 18:10 CT): named at the time of sale — true = for export (no tax), false = stays in the USA. */
+  for_export: z.boolean().nullish(),
   payment: z.object({
     method: z.enum(["cash", "card", "zelle", "check", "other"]),
     bank_account_id: z.string().uuid(),
@@ -119,6 +133,14 @@ export async function createStoreSale(
     location_code: input.location_code ?? undefined,
     order_date: new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" }),
   });
+
+  // Duty-free store: the export choice is recorded on the order (the invoice engine reads it; nothing defaults it).
+  if (await isDutyFreeStore(c, input.location_code)) {
+    if (input.for_export == null) throw new StoreSaleError("Duty-free store — mark the sale For export or Stays in the USA", 422);
+    await c.query(`UPDATE perfume.sales_orders SET sale_for_export = $2 WHERE id = $1::uuid`, [order.id, input.for_export]);
+  } else if (input.for_export === true) {
+    throw new StoreSaleError("Only a duty-free store sells for export at the counter", 422);
+  }
 
   // Add order lines.
   for (const line of input.lines) {

@@ -28,6 +28,8 @@ export const orderSchema = z.object({
   customer_name: text(300), customer_email: text(200), customer_phone: text(80), ship_to: text(1000),
   /** The own site the goods ship from (inventory). */
   location_code: z.string().min(1).max(40).nullable().optional(),
+  /** Duty-free store sale (owner 2026-11-29 18:10 CT): true = for export (no sales tax), false = stays in the USA (taxed). */
+  sale_for_export: z.boolean().nullable().optional(),
   order_date: date.optional(), ship_by: date.nullable().optional(),
   currency: z.enum(["USD", "MXN"]).optional(), terms: text(4000), notes: text(4000),
   ...docCatalogFields,
@@ -56,7 +58,7 @@ const TOTALS = `(SELECT coalesce(sum(l.qty * l.unit_price_cents), 0)::bigint FRO
   (SELECT coalesce(sum(l.qty), 0)::int FROM perfume.sales_order_lines l WHERE l.order_id = o.id AND l.archived_at IS NULL) AS units,
   (SELECT coalesce(sum(l.qty_shipped), 0)::int FROM perfume.sales_order_lines l WHERE l.order_id = o.id AND l.archived_at IS NULL) AS units_shipped`;
 const HEADER = `o.id, o.number, o.quote_id, (SELECT q.number FROM perfume.quotes q WHERE q.id = o.quote_id) AS quote_number, o.company_id, o.customer_name,
-  o.customer_email, o.customer_phone, o.ship_to, o.order_date::text, o.ship_by::text, o.status, o.currency, o.terms, o.notes, o.created_at, o.updated_at, o.location_code, ${docCatalogColumns("o", true)},
+  o.customer_email, o.customer_phone, o.ship_to, o.order_date::text, o.ship_by::text, o.status, o.currency, o.terms, o.notes, o.created_at, o.updated_at, o.location_code, o.sale_for_export, ${docCatalogColumns("o", true)},
   (SELECT count(*)::int FROM perfume.purchase_orders p WHERE p.sales_order_id = o.id AND p.archived_at IS NULL AND p.status <> 'cancelled') AS purchase_orders`;
 
 export type OrderLine = { id: string; line_no: number; item_id: string | null; description: string; upc: string | null; qty: number; qty_shipped: number;
@@ -98,10 +100,10 @@ export async function createOrder(c: pg.PoolClient, uid: string, x: z.infer<type
   const name = x.customer_name ?? cu?.name;
   if (!name) throw new OrderInvalid("Pick a customer or type its name.");
   const r = await c.query<{ id: string; number: string }>(
-    `INSERT INTO perfume.sales_orders (company_id, customer_name, customer_email, customer_phone, ship_to, order_date, ship_by, currency, terms, notes, created_by, location_code)
-     VALUES ($1,$2,$3,$4,$5,coalesce($6::date, current_date),$7,coalesce($8,'USD'),$9,$10,$11,$12) RETURNING id, number`,
+    `INSERT INTO perfume.sales_orders (company_id, customer_name, customer_email, customer_phone, ship_to, order_date, ship_by, currency, terms, notes, created_by, location_code, sale_for_export)
+     VALUES ($1,$2,$3,$4,$5,coalesce($6::date, current_date),$7,coalesce($8,'USD'),$9,$10,$11,$12,$13) RETURNING id, number`,
     [x.company_id ?? null, name, x.customer_email ?? cu?.email ?? null, x.customer_phone ?? cu?.phone ?? null, x.ship_to, x.order_date ?? null, x.ship_by ?? null,
-     x.currency ?? null, x.terms, x.notes, uid, x.location_code ?? null]);
+     x.currency ?? null, x.terms, x.notes, uid, x.location_code ?? null, x.sale_for_export ?? null]);
   await applyDocCatalogs(c, "sales_orders", r.rows[0]!.id, x);
   if (x.company_id) {
     try { await ensureScentsxCustomerLink(c, uid, x.company_id); } catch (e) { if (!(e instanceof ScentsxLeadRefused)) throw e; }
@@ -161,9 +163,10 @@ export async function updateOrder(c: pg.PoolClient, uid: string, id: string, x: 
   const keep = <T>(v: T | undefined, old: T) => (v !== undefined ? v : old);
   await c.query(
     `UPDATE perfume.sales_orders SET customer_name = $2, customer_email = $3, customer_phone = $4, ship_to = $5, ship_by = $6, currency = $7, terms = $8, notes = $9,
-            location_code = $10, updated_at = now() WHERE id = $1`,
+            location_code = $10, sale_for_export = $11, updated_at = now() WHERE id = $1`,
     [id, x.customer_name ?? b.customer_name, keep(x.customer_email, b.customer_email), keep(x.customer_phone, b.customer_phone), keep(x.ship_to, b.ship_to),
-     keep(x.ship_by, b.ship_by), x.currency ?? b.currency, keep(x.terms, b.terms), keep(x.notes, b.notes), keep(x.location_code, b.location_code)]);
+     keep(x.ship_by, b.ship_by), x.currency ?? b.currency, keep(x.terms, b.terms), keep(x.notes, b.notes), keep(x.location_code, b.location_code),
+     keep(x.sale_for_export, b.sale_for_export)]);
   await applyDocCatalogs(c, "sales_orders", id, x);
   await event(c, id, uid, "edited", { fields: Object.keys(x).filter((k) => x[k as keyof typeof x] !== undefined) });
 }

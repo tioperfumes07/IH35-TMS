@@ -25,6 +25,7 @@ import { tr } from "./perfumeI18n";
 import { ScentsxSalesOrderInvoice } from "./ScentsxSalesOrderInvoice";
 import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell, SitePicker, useOpenDoc, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
+import { ExportChoice, useIsDutyFree } from "./perfumeDutyFree";
 
 const STATUS_TEXT: Record<PerfumeOrderStatus, string> = { open: "Open", shipped: "Shipped", cancelled: "Cancelled" };
 const STATUS_CLASS: Record<PerfumeOrderStatus, string> = { open: "bg-[#14314F]", shipped: "bg-[#1F6B32]", cancelled: "bg-[#9B2C2C]" };
@@ -146,6 +147,7 @@ function OrderEditor({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const [override, setOverride] = useState("");
   const refresh = async () => { await Promise.all([order.refetch(), pos.refetch()]); onChanged(); };
   const o: PerfumeOrder | undefined = order.data;
+  const dutyFree = useIsDutyFree(o?.location_code);
   if (order.isError) return <ListErrorState title={tr("perfume.orders.loadOneError", "Couldn't load the sales order")} status={0} message={(order.error as Error)?.message} onRetry={() => void order.refetch()} />;
   if (!o) return null;
   const run = async (f: () => Promise<unknown>, ok?: string, fail = "Not saved") => {
@@ -187,6 +189,7 @@ function OrderEditor({ id, onClose, onChanged }: { id: string; onClose: () => vo
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <label>{tr("perfume.orders.ship_from", "Ships from")} <SitePicker value={o.location_code} onChange={(v) => void patch({ location_code: v })} label={tr("perfume.orders.ship_from", "Ships from")} testId="perfume-order-site" selling /></label>
+        {dutyFree ? <ExportChoice value={o.sale_for_export} onChange={(v) => void patch({ sale_for_export: v })} testId="perfume-order-export" /> : null}
         <label>{tr("perfume.orders.ship_by", "Ship by")} <DatePicker aria-label={tr("perfume.orders.ship_by", "Ship by")} value={o.ship_by ?? ""} onChange={(v) => void patch({ ship_by: v || null })} /></label>
         <SelectCombobox className={ctl} aria-label={tr("perfume.orders.currency", "Currency")} value={o.currency} onChange={(e) => void patch({ currency: e.target.value as "USD" | "MXN" })}>
           <option value="USD">{"USD"}</option><option value="MXN">{"MXN"}</option>

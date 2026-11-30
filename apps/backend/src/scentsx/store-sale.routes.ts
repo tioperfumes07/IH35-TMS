@@ -22,7 +22,7 @@ const RL_WRITE = { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } } 
 
 const RL_READ = { config: { rateLimit: { max: 240, timeWindow: "1 minute" } } } as const;
 const priceQuery = z.object({ item_id: z.string().uuid(), company_id: z.string().uuid().optional(), qty: z.coerce.number().int().min(1).max(10_000).optional() });
-const taxQuery = z.object({ company_id: z.string().uuid().optional(), location_code: z.string().min(1).max(40) });
+const taxQuery = z.object({ company_id: z.string().uuid().optional(), location_code: z.string().min(1).max(40), for_export: z.enum(["true", "false"]).optional() });
 
 export function registerStoreSaleRoutes(app: FastifyInstance) {
   // The store price of an item: the customer's price level, else the Retail level (never the supplier cost).
@@ -35,7 +35,7 @@ export function registerStoreSaleRoutes(app: FastifyInstance) {
   app.get("/api/v1/scentsx/store-sale/tax", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = taxQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "invalid_query" });
-    try { return await withCurrentUser(uid, async (c) => ({ tax: await storeSaleTax(c, q.data.company_id ?? null, q.data.location_code) })); }
+    try { return await withCurrentUser(uid, async (c) => ({ tax: await storeSaleTax(c, q.data.company_id ?? null, q.data.location_code, q.data.for_export == null ? null : q.data.for_export === "true") })); }
     catch (e) { if (e instanceof ScentsxTaxRefused) return reply.code(409).send({ error: "tax_refused", message: e.message }); throw e; }
   });
 
