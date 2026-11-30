@@ -31,6 +31,9 @@ describeIntegration("catalog kinds match the database (real Postgres, rolled bac
     const dbKinds = [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]!);
     expect(dbKinds.length).toBeGreaterThan(5);
     expect(dbKinds.filter((k) => !(CATALOG_KINDS as readonly string[]).includes(k))).toEqual([]);
+    // …and the other way: every kind the code offers (Catalogs screen, item pickers) is one the database can hold.
+    // L.68.2 shipped Brands + Packaging units in CATALOG_KINDS while the CHECK still refused them — 0 values could ever be saved.
+    expect((CATALOG_KINDS as readonly string[]).filter((k) => !dbKinds.includes(k))).toEqual([]);
     for (const k of dbKinds) {
       await db.query(`INSERT INTO perfume.catalog_values (kind, value, sort) VALUES ($1, $2, 999) ON CONFLICT DO NOTHING`, [k, k === "origin_country" ? "ZZ" : `ZZ kind test ${k}`]);
     }
