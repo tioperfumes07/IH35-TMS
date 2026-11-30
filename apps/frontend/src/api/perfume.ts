@@ -552,7 +552,7 @@ export async function fetchPerfumeOfferExcel(): Promise<{ name: string; mime: st
 
 /* ------------------------------------------------------------------ leads: catalogs + contacts Excel round trip (owner 2026-11-26 17:38 CT) */
 
-export type PerfumeCatalogKind = "vendor_type" | "customer_type" | "category" | "industry" | "segment" | "source_kind" | "review_tag" | "product_type" | "gender" | "item_category" | "olfactory_family" | "origin_country" | "shipping_method" | "concentration" | "size" | "brand" | "packaging_unit";
+export type PerfumeCatalogKind = "vendor_type" | "customer_type" | "category" | "industry" | "segment" | "source_kind" | "review_tag" | "product_type" | "gender" | "item_category" | "olfactory_family" | "origin_country" | "shipping_method" | "concentration" | "size" | "brand" | "packaging_unit" | "direct_brand_domain";
 export type PerfumeCatalogs = { kinds: Array<{ kind: PerfumeCatalogKind; label: string; used_by?: "items" | "contacts" | "families"; values: Array<{ id: string; value: string; sort: number; contacts: number; sales_tax_exempt?: boolean }> }> };
 export const listPerfumeCatalogs = () => apiRequest<PerfumeCatalogs>("/api/v1/perfume/catalogs");
 export const addPerfumeCatalogValue = (b: { kind: PerfumeCatalogKind; value: string }) => apiRequest<{ id: string }>("/api/v1/perfume/catalogs", { method: "POST", body: b });
@@ -674,7 +674,8 @@ export type PerfumeOrderRow = { id: string; number: string; quote_id: string | n
   currency: "USD" | "MXN"; terms: string | null; notes: string | null; purchase_orders: number; location_code: string | null; sale_for_export: boolean | null; total_cents: string | number; cost_cents: string | number;
   costed_total_cents: string | number; lines: number; units: number; units_shipped: number } & PerfumeDocPicks;
 export type PerfumeOrderLine = { id: string; line_no: number; item_id: string | null; description: string; upc: string | null; qty: number; qty_shipped: number;
-  unit_price_cents: number; cost_cents: number | null; cost_vendor_id: string | null; cost_vendor: string | null };
+  unit_price_cents: number; cost_cents: number | null; cost_vendor_id: string | null; cost_vendor: string | null;
+  sold_by?: "piece" | "pack" | null; pack_unit?: string | null; units_per_pack?: number | null };
 export type PerfumeOrder = Omit<PerfumeOrderRow, "lines"> & { lines: PerfumeOrderLine[]; events: PerfumeQuoteEvent[] };
 export const listPerfumeOrders = () => apiRequest<{ orders: PerfumeOrderRow[] }>("/api/v1/perfume/orders");
 export const getPerfumeOrder = (id: string) => apiRequest<PerfumeOrder>(`/api/v1/perfume/orders/${id}`);
@@ -705,7 +706,8 @@ export type PerfumePoRow = { id: string; number: string; vendor_id: string; vend
   sales_order_number: string | null; sales_order_customer: string | null; order_date: string; expected_by: string | null; status: PerfumePoStatus;
   currency: "USD" | "MXN"; terms: string | null; notes: string | null; location_code: string | null; total_cents: string | number; lines: number; units: number; units_received: number } & PerfumeDocPicks;
 export type PerfumePoLine = { id: string; line_no: number; sales_order_line_id: string | null; item_id: string | null; price_list_row_id: string | null;
-  vendor_sku: string | null; description: string; upc: string | null; qty: number; qty_received: number; unit_cost_cents: number };
+  vendor_sku: string | null; description: string; upc: string | null; qty: number; qty_received: number; unit_cost_cents: number;
+  sold_by?: "piece" | "pack" | null; pack_unit?: string | null; units_per_pack?: number | null };
 export type PerfumePo = Omit<PerfumePoRow, "lines"> & { lines: PerfumePoLine[]; events: PerfumeQuoteEvent[]; approved_at?: string | null; approval_note?: string | null;
   approved_by_email?: string | null; approval_over_cents?: number | null; needs_approval?: boolean; awaiting_approval?: boolean };
 export const listPerfumePurchaseOrders = () => apiRequest<{ purchase_orders: PerfumePoRow[] }>("/api/v1/perfume/purchase-orders");
@@ -751,8 +753,10 @@ export type PerfumeVendorProfile = {
   lists: Array<{ id: string; list_date: string; label: string | null; file_name: string; source_kind: string; rows_saved: number; is_current: boolean; voided_at: string | null; matched: number; waiting: number }>;
   items: number; waiting: number; codes: number; words: number; confirmed: number; purchase_orders: PerfumePoRow[]; po_total_cents: number; po_open: number;
 };
-/** CONTROL item fields (migration 202617100100, LEAD L.20). Prices in cents. */
-export type PerfumeItemControl = { pos_code?: string | null; ticket_description?: string | null; sold_by?: "piece" | "pack"; units_per_pack?: number | null;
+/** CONTROL item fields (migration 202617100100 + 202617600700 adds pack_unit). Prices in cents. */
+export type PerfumeItemControl = { pos_code?: string | null; ticket_description?: string | null; sold_by?: "piece" | "pack";
+  /** L.70.2: packaging unit label (e.g. "case") — from catalog_values kind=packaging_unit. */ pack_unit?: string | null;
+  units_per_pack?: number | null;
   preferred_vendor_id?: string | null; is_stock_item?: boolean; is_active?: boolean; special_price_cents?: number | null; min_price_cents?: number | null; price_locked?: boolean;
   /** Margin groups (migration 202617150100). */ is_exclusive?: boolean; is_new_launch?: boolean };
 export type PerfumeItemVendorLine = { id: string; vendor_id: string; vendor: string; kind: PerfumeVendorKind; sku: string | null; upc: string | null; brand: string | null;
@@ -1391,12 +1395,15 @@ export const getPerfumeItemFacets = () => apiRequest<PerfumeItemFacets>("/api/v1
 /** Owner 16:57 CT: merge a duplicate catalog value into another of the same list. */
 export const mergePerfumeCatalogValue = (id: string, intoId: string) =>
   apiRequest<{ moved: number; into: string }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/merge`, { method: "POST", body: { into_id: intoId } });
+/** L.70.2 (migration 202617600700): the payment methods from catalogs.payment_methods — used as the company's default payment method. */
+export type PerfumePaymentMethodRow = { id: string; code: string; display_name: string; sort_order: number; is_active: boolean; voided_at: string | null };
+export const listPerfumePaymentMethodsCatalog = () => apiRequest<{ methods: PerfumePaymentMethodRow[] }>("/api/v1/perfume/payment-methods");
 /** Owner 18:21 CT: Create vendor / Create customer — one company through the import engine (never a second record for one on file). */
 export const createPerfumeCompany = (record: unknown) => apiRequest<{ id: string | null; existed: boolean }>("/api/v1/perfume/contacts/create", { method: "POST", body: record });
 /** Owner 18:21 CT: the company profile's Edit pop-up — contact fields + Relationship / Industry / Review tags / Business type. */
 export type PerfumeCompanyDetails = Partial<Record<"phone" | "website" | "domain" | "address" | "city" | "state" | "zip" | "country" | "notes"
   | "linkedin" | "facebook" | "instagram" | "tiktok" | "x_handle" | "whatsapp" | "youtube", string | null>>
-  & { categories?: string[]; review_tags?: string[] };
+  & { categories?: string[]; review_tags?: string[]; payment_method_id?: string | null };
 export const updatePerfumeCompanyDetails = (id: string, b: PerfumeCompanyDetails) =>
   apiRequest<{ changed: number }>(`/api/v1/perfume/companies/${encodeURIComponent(id)}/details`, { method: "PATCH", body: b });
 /** LEAD item 23: re-link the purchase history to companies (after customers are imported or merged). */

@@ -11,8 +11,9 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { addPerfumePerson, listPerfumeCatalogs, movePerfumePerson, removePerfumePerson, updatePerfumeCompanyDetails, updatePerfumePerson,
+import { addPerfumePerson, listPerfumeCatalogs, listPerfumePaymentMethodsCatalog, movePerfumePerson, removePerfumePerson, updatePerfumeCompanyDetails, updatePerfumePerson,
   type PerfumePickerPerson, type PerfumePickerPhone } from "../../api/perfume";
+import { SelectCombobox } from "../../components/Combobox";
 import { ContactFinder } from "./PerfumeCompanyPeople";
 import { ctl } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
@@ -47,6 +48,7 @@ let rowSeq = 0;
 function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; people: EditPerson[]; onClose: () => void; onSaved: () => void }) {
   const { pushToast } = useToast();
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs });
+  const pmQ = useQuery({ queryKey: ["perfume", "payment-methods"], queryFn: listPerfumePaymentMethodsCatalog, staleTime: 60_000 });
   const values = (kind: string) => (cats.data?.kinds?.find((k) => k.kind === kind)?.values ?? []).map((x) => x.value);
   const lists = { industry: values("industry"), review_tag: values("review_tag") };
   const [v, setV] = useState<CompanyFormValues>({
@@ -55,6 +57,7 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
     categories: arr(co["categories"]), review_tags: arr(co["review_tags"]),
     ...(Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, s(co[f.key])])) as Record<SocialKey, string>),
   });
+  const [paymentMethodId, setPaymentMethodId] = useState<string>(s(co["payment_method_id"]));
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<Row[]>(() => (people.length ? people.map(toRow) : []));
   const before = new Map(people.map((p) => [p.id, toRow(p)]));
@@ -91,6 +94,7 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
       const t = (x: string) => x.trim() || null;
       const r = await updatePerfumeCompanyDetails(id, { phone: t(v.phone), website: t(v.website), address: t(v.address), city: t(v.city), state: t(v.state), zip: t(v.zip),
         country: t(v.country), notes: t(v.notes), categories: v.categories, review_tags: v.review_tags,
+        payment_method_id: paymentMethodId.trim() || null,
         ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, t(v[f.key])])) });
       const problems = await saveContacts();
       if (problems.length) { pushToast(`Saved, but ${problems.length} contact(s) not: ${problems.slice(0, 2).join(" · ")}`, "error"); onSaved(); return; }
@@ -103,6 +107,18 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
       <div className="space-y-3 text-xs">
         {cats.isError ? <ListErrorState title={tr("perfume.coedit.catsError", "Couldn't load the catalog lists")} status={0} message={(cats.error as Error)?.message} onRetry={() => void cats.refetch()} /> : null}
         <CompanyFields v={v} set={setV} lists={lists} testPrefix="perfume-coedit" />
+        <div className="flex flex-wrap items-end gap-3 border-t border-[#D8E0E8] pt-3">
+          <label className="text-xs">{tr("perfume.coedit.payment_method", "Default payment method")}
+            <SelectCombobox className={`${ctl} mt-1 block w-[200px]`} value={paymentMethodId}
+              aria-label={tr("perfume.coedit.payment_method", "Default payment method")}
+              onChange={(e) => setPaymentMethodId(e.target.value)} data-testid="perfume-coedit-payment-method">
+              <option value="">—</option>
+              {(pmQ.data?.methods ?? []).filter((m) => m.is_active && !m.voided_at).map((m) => (
+                <option key={m.id} value={m.id}>{m.display_name}</option>
+              ))}
+            </SelectCombobox>
+          </label>
+        </div>
         <div className="space-y-2 border-t border-[#D8E0E8] pt-3" data-testid="perfume-coedit-contacts">
           <div className="flex items-center justify-between">
             <div className="text-card-title">{`Contacts (${rows.filter((r) => !r.removed).length})`}</div>

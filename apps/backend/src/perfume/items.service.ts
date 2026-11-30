@@ -34,7 +34,7 @@ async function liveItem(c: pg.PoolClient, id: string) {
     gender: string | null; flags: string[] | null; identity_key: string; model: string | null; product_type: string | null; category: string | null; description: string | null;
     case_pack: number | null; min_order_qty: number | null; weight_g: string | null; origin_country: string | null; hs_code: string | null } & ControlRow>(
     `SELECT id, display_name, internal_code, brand, name, size_ml::text, conc, gender, flags, identity_key, model, product_type, category, description,
-            case_pack, min_order_qty, weight_g::text, origin_country, hs_code, pos_code, ticket_description, sold_by, units_per_pack, preferred_vendor_id, is_stock_item, is_active, special_price_cents::float8 AS special_price_cents, min_price_cents::float8 AS min_price_cents, price_locked, is_exclusive, is_new_launch
+            case_pack, min_order_qty, weight_g::text, origin_country, hs_code, pos_code, ticket_description, sold_by, pack_unit, units_per_pack, preferred_vendor_id, is_stock_item, is_active, special_price_cents::float8 AS special_price_cents, min_price_cents::float8 AS min_price_cents, price_locked, is_exclusive, is_new_launch
        FROM perfume.items WHERE id = $1 AND merged_into_id IS NULL FOR UPDATE`, [id])).rows[0];
   if (!r) throw new ItemNotFound();
   return r;
@@ -124,7 +124,7 @@ export async function listItemFile(c: pg.PoolClient, f: z.infer<typeof listQuery
     `SELECT i.id, i.display_name, i.brand, i.name, i.size_ml::float8 AS size_ml, i.conc, i.gender, i.flags, i.internal_code AS tio_code,
             i.model, i.product_type, i.category, i.description, i.family_id,
             i.case_pack, i.min_order_qty, i.weight_g::float8 AS weight_g, i.origin_country, i.hs_code,
-            i.pos_code, i.ticket_description, i.sold_by, i.units_per_pack, i.preferred_vendor_id, i.is_stock_item, i.is_active,
+            i.pos_code, i.ticket_description, i.sold_by, i.pack_unit, i.units_per_pack, i.preferred_vendor_id, i.is_stock_item, i.is_active,
             i.special_price_cents::float8 AS special_price_cents, i.min_price_cents::float8 AS min_price_cents, i.price_locked, i.is_exclusive, i.is_new_launch,
             (SELECT v.name FROM perfume.vendors v WHERE v.id = i.preferred_vendor_id) AS preferred_vendor,
             (SELECT f.name FROM perfume.item_families f WHERE f.id = i.family_id) AS family
@@ -260,6 +260,8 @@ export const itemEditSchema = z.object({
   pos_code: z.string().trim().regex(/^[A-Za-z0-9.*-]{1,30}$/, "POS code is letters, digits, . * or - (up to 30)").nullable().optional(),
   ticket_description: z.string().trim().max(60, "Ticket description is up to 60 characters").nullable().optional(),
   sold_by: z.enum(["piece", "pack"]).optional(),
+  // L.70.2 (migration 202617600700): the packaging unit label (e.g. "case") — service-validated against catalog_values kind=packaging_unit.
+  pack_unit: z.string().trim().max(60).nullable().optional(),
   units_per_pack: z.number().int().min(2, "A pack has 2 or more units").max(100000).nullable().optional(),
   preferred_vendor_id: z.string().uuid().nullable().optional(),
   is_stock_item: z.boolean().optional(),
@@ -274,11 +276,11 @@ export const itemEditSchema = z.object({
 const ATTRS = ["model", "product_type", "category", "description"] as const;
 const TRADE = ["case_pack", "min_order_qty", "weight_g", "origin_country", "hs_code"] as const;
 
-/** CONTROL item fields (migration 202617100100). */
-type ControlRow = { pos_code: string | null; ticket_description: string | null; sold_by: "piece" | "pack"; units_per_pack: number | null;
+/** CONTROL item fields (migration 202617100100 + 202617600700 adds pack_unit). */
+type ControlRow = { pos_code: string | null; ticket_description: string | null; sold_by: "piece" | "pack"; pack_unit: string | null; units_per_pack: number | null;
   preferred_vendor_id: string | null; is_stock_item: boolean; is_active: boolean; special_price_cents: number | null; min_price_cents: number | null; price_locked: boolean;
   is_exclusive: boolean; is_new_launch: boolean };
-const CONTROL = ["pos_code", "ticket_description", "sold_by", "units_per_pack", "preferred_vendor_id", "is_stock_item", "is_active",
+const CONTROL = ["pos_code", "ticket_description", "sold_by", "pack_unit", "units_per_pack", "preferred_vendor_id", "is_stock_item", "is_active",
   "special_price_cents", "min_price_cents", "price_locked", "is_exclusive", "is_new_launch"] as const;
 type ControlIn = Partial<{ [K in (typeof CONTROL)[number]]: unknown }>;
 /** What the CONTROL fields become after this edit, checked: one live item per POS code, a live vendor, a pack has its units. */
@@ -288,6 +290,10 @@ async function controlTarget(c: pg.PoolClient, id: string | null, cur: ControlRo
   if (x.sold_by === "piece" && x.units_per_pack === undefined) want.units_per_pack = null; // piece clears the units unless they were typed (then refused below)
   if (want.sold_by === "pack" && !want.units_per_pack) throw new ItemInvalid("Sold by pack: type the units per pack (2 or more).");
   if (want.sold_by === "piece" && want.units_per_pack != null) throw new ItemInvalid("Units per pack is only for an item sold by pack.");
+  if (x.pack_unit !== undefined && want.pack_unit) {
+    const ok = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.catalog_values WHERE kind = 'packaging_unit' AND value = $1 AND archived_at IS NULL`, [want.pack_unit])).rows[0]!.n;
+    if (!ok) throw new ItemInvalid(`"${want.pack_unit}" is not in Catalogs → Packaging units — add it there first.`);
+  }
   if (want.pos_code && want.pos_code !== cur.pos_code) {
     const used = (await c.query<{ display_name: string }>(
       `SELECT display_name FROM perfume.items WHERE upper(pos_code) = upper($1) AND merged_into_id IS NULL AND id IS DISTINCT FROM $2::uuid LIMIT 1`, [want.pos_code, id])).rows[0];
@@ -302,7 +308,7 @@ async function controlTarget(c: pg.PoolClient, id: string | null, cur: ControlRo
   }
   return want;
 }
-const CONTROL_DEFAULT: ControlRow = { pos_code: null, ticket_description: null, sold_by: "piece", units_per_pack: null, preferred_vendor_id: null,
+const CONTROL_DEFAULT: ControlRow = { pos_code: null, ticket_description: null, sold_by: "piece", pack_unit: null, units_per_pack: null, preferred_vendor_id: null,
   is_stock_item: true, is_active: true, special_price_cents: null, min_price_cents: null, price_locked: false, is_exclusive: false, is_new_launch: false };
 /** The item's name, brand, size, type, gender and flags go through the same reading every list line goes through, so the item
  *  keeps matching vendors' lines; when another item already IS that reading, the edit is refused and names it. */
@@ -433,6 +439,7 @@ export const itemCreateSchema = z.object({
   pos_code: z.string().trim().regex(/^[A-Za-z0-9.*-]{1,30}$/, "POS code is letters, digits, . * or - (up to 30)").nullable().optional(),
   ticket_description: z.string().trim().max(60, "Ticket description is up to 60 characters").nullable().optional(),
   sold_by: z.enum(["piece", "pack"]).optional(),
+  pack_unit: z.string().trim().max(60).nullable().optional(),
   units_per_pack: z.number().int().min(2, "A pack has 2 or more units").max(100000).nullable().optional(),
   preferred_vendor_id: z.string().uuid().nullable().optional(),
   is_stock_item: z.boolean().optional(),

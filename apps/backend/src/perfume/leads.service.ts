@@ -26,7 +26,7 @@ import { logEvent, logEvents, type LeadEvent } from "./leads.events.js";
 
 /* ------------------------------------------------------------------ catalogs */
 
-export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "industry", "segment", "source_kind", "review_tag", "product_type", "gender", "item_category", "olfactory_family", "origin_country", "shipping_method", "concentration", "size", "brand", "packaging_unit"] as const;
+export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "industry", "segment", "source_kind", "review_tag", "product_type", "gender", "item_category", "olfactory_family", "origin_country", "shipping_method", "concentration", "size", "brand", "packaging_unit", "direct_brand_domain"] as const;
 /** Lists whose values are carried by ITEMS (perfume.items), not contacts — counted and renamed on items (owner 2026-11-27 07:51 CT). */
 export const ITEM_CATALOG_COLUMN: Partial<Record<string, "product_type" | "category" | "origin_country" | "conc" | "size_ml" | "brand" | "pack_unit">> = {
   product_type: "product_type", item_category: "category", origin_country: "origin_country", concentration: "conc", size: "size_ml",
@@ -48,6 +48,7 @@ export const CATALOG_LABELS: Record<CatalogKind, string> = {
   shipping_method: "Shipping methods (quotes, orders, POs)",
   concentration: "Concentration (EDT · EDP · Parfum · Extrait …)", size: "Sizes (ml)",
   brand: "Brands", packaging_unit: "Units / packaging",
+  direct_brand_domain: "Direct brand domains (house brands — always vendor only)",
 };
 export const catalogValueSchema = z.object({ kind: z.enum(CATALOG_KINDS), value: z.string().trim().min(1).max(200), sort: z.number().int().min(0).max(10000).optional() });
 
@@ -88,6 +89,10 @@ export async function listCatalogs(c: pg.PoolClient) {
 
 export async function addCatalogValue(c: pg.PoolClient, uid: string, v: z.infer<typeof catalogValueSchema>) {
   if (v.kind === "origin_country" && !/^[A-Z]{2}$/.test(v.value)) throw new LeadsError("country_code", "A country of origin is its 2-letter code (FR, US, AE …) — the same code the items carry.");
+  if (v.kind === "direct_brand_domain") {
+    v = { ...v, value: v.value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") };
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v.value)) throw new LeadsError("domain", "A direct brand domain is the part after @ (puig.com, chanel.com …).");
+  }
   const r = await c.query<{ id: string }>(
     `INSERT INTO perfume.catalog_values (kind, value, sort, created_by)
      SELECT $1, $2, coalesce($3, 100), $4
@@ -107,6 +112,10 @@ export async function renameCatalogValue(c: pg.PoolClient, id: string, value: st
   if (!cur) throw new LeadsError("not_found", "Catalog value not found.");
   if (cur.kind === "source_kind") throw new LeadsError("source_kind_fixed", "A source kind comes from where the lead was found; add a new one instead.");
   if (cur.kind === "origin_country" && !/^[A-Z]{2}$/.test(value)) throw new LeadsError("country_code", "A country of origin is its 2-letter code (FR, US, AE …) — the same code the items carry.");
+  if (cur.kind === "direct_brand_domain") {
+    value = value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value)) throw new LeadsError("domain", "A direct brand domain is the part after @ (puig.com, chanel.com …).");
+  }
   const clash = await c.query(`SELECT 1 FROM perfume.catalog_values WHERE kind = $1 AND lower(btrim(value)) = lower(btrim($2)) AND id <> $3 AND archived_at IS NULL`, [cur.kind, value, id]);
   if (clash.rowCount) throw new LeadsError("exists", `"${value}" is already in ${CATALOG_LABELS[cur.kind]}.`);
   await c.query(`UPDATE perfume.catalog_values SET value = $2, updated_at = now() WHERE id = $1`, [id, value]);

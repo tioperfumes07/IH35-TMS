@@ -172,6 +172,11 @@ export async function setCompanyRole(c: pg.PoolClient, uid: string, companyId: s
       if (!ok) throw new ProfileInvalid(`"${v}" is not a ${kind === "vendor_type" ? "vendor" : "customer"} type in Catalogs.`);
     }
   }
+  // L.70.2: a Brand direct company is always vendor-only — never customer or both.
+  // Checked on what the company BECOMES: the type and the role after this change (a "both" company made Brand direct is refused too).
+  const nextVendorType = x.vendor_type !== undefined ? (x.vendor_type || null) : co.vendor_type;
+  const nextRole = x.role !== undefined ? x.role : co.role;
+  if (nextVendorType === "Brand direct" && (nextRole === "customer" || nextRole === "both")) throw new ProfileInvalid("Direct brands are vendors only");
   // A company with lists it sells to us stays a vendor: it can become both, not customer only.
   const sellsToUs = (await c.query(`SELECT 1 FROM perfume.vendors WHERE company_id = $1 AND kind = 'buy' AND archived_at IS NULL LIMIT 1`, [companyId])).rowCount;
   if (sellsToUs && (x.role === "customer" || x.role === null)) throw new ProfileInvalid("This company has price lists it sells to you — it stays a vendor (choose Both).");

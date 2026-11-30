@@ -15,7 +15,7 @@ import { listPurchaseOrders } from "./purchases.service.js";
 export class ProfileNotFound extends Error { constructor() { super("not_found"); } }
 export class ProfileInvalid extends Error {}
 
-const COMPANY = `cc.id, cc.name, cc.role, cc.vendor_type, cc.customer_type, cc.phone, cc.website, cc.address, cc.city, cc.state, cc.country, cc.status,
+const COMPANY = `cc.id, cc.name, cc.role, cc.vendor_type, cc.customer_type, cc.phone, cc.website, cc.address, cc.city, cc.state, cc.country, cc.status, cc.payment_method_id,
   (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = cc.id AND p.archived_at IS NULL) AS people,
   (SELECT p.email FROM perfume.contact_people p WHERE p.company_id = cc.id AND p.archived_at IS NULL AND p.email IS NOT NULL ORDER BY p.created_at LIMIT 1) AS email`;
 
@@ -100,7 +100,7 @@ export async function itemProfile(c: pg.PoolClient, itemId: string) {
   const item = (await c.query(
     `SELECT i.id, i.internal_code, i.brand, i.name, i.size_ml::text, i.conc, i.gender, i.flags, i.model, i.product_type, i.category, i.description, i.family_id,
             i.case_pack, i.min_order_qty, i.weight_g::float8 AS weight_g, i.origin_country, i.hs_code, i.regular_item_id,
-            i.pos_code, i.ticket_description, i.sold_by, i.units_per_pack, i.preferred_vendor_id, i.is_stock_item, i.is_active,
+            i.pos_code, i.ticket_description, i.sold_by, i.pack_unit, i.units_per_pack, i.preferred_vendor_id, i.is_stock_item, i.is_active,
             i.special_price_cents::float8 AS special_price_cents, i.min_price_cents::float8 AS min_price_cents, i.price_locked, i.is_exclusive, i.is_new_launch,
             (SELECT pv.name FROM perfume.vendors pv WHERE pv.id = i.preferred_vendor_id) AS preferred_vendor,
             (SELECT r.display_name FROM perfume.items r WHERE r.id = i.regular_item_id) AS regular_name,
