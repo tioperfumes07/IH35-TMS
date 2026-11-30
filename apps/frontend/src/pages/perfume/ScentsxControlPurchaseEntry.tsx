@@ -187,9 +187,9 @@ export function ScentsxControlPurchaseEntry() {
         <MoneyInput className="w-24 text-right" ariaLabel={`Unit cost line ${r.i + 1}`} valueCents={r.unit_cost_cents}
           onChangeCents={(v) => setLines((prev) => prev.map((x) => x.key === r.key ? { ...x, unit_cost_cents: v ?? 0, cost_source: "manual" } : x))} />
         {r.cost_source === null ? (
-          <span className="whitespace-nowrap text-[10px] text-[#B45309]" data-testid={`po-entry-cost-hint-${r.i}`}>{tr("scentsx.po.no_cost_on_file", "no cost on file — type it")}</span>
+          <span className="whitespace-nowrap text-xs text-[#B45309]" data-testid={`po-entry-cost-hint-${r.i}`}>{tr("scentsx.po.no_cost_on_file", "no cost on file — type it")}</span>
         ) : r.cost_source !== "manual" ? (
-          <span className="whitespace-nowrap text-[10px] text-[#6B7280]" data-testid={`po-entry-cost-hint-${r.i}`}>{r.cost_source}</span>
+          <span className="whitespace-nowrap text-xs text-[#6B7280]" data-testid={`po-entry-cost-hint-${r.i}`}>{r.cost_source}</span>
         ) : null}
       </span>
     ) },
