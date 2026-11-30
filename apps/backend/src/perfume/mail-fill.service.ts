@@ -71,28 +71,37 @@ export async function fillFromMail(c: pg.PoolClient, uid: string, records: MailF
  *  import named after a mail provider ("Bellsouth" held 4 unrelated businesses, "Verizon", "Yahoo", "Gmail" …) — one row PER PERSON there,
  *  because each person goes to their own company — and every row carries a RECOMMENDED company on file (closest name to the person or the
  *  e-mail's name part). The recommendation is only shown / pre-filled; nothing moves until the owner presses Add or Create. */
-export async function listNoCompanyName(c: pg.PoolClient) {
-  const providers = [...new Set(FREE_MAIL_LIST.map((d) => d.split(".")[0]!).filter((r) => r.length >= 3))];
-  const rows = (await c.query(
-    `WITH base AS (
-       SELECT co.id::text AS id, co.name, co.role, co.approved_at IS NOT NULL AS approved, co.first_contact_on, co.last_email_on, co.city, co.country,
-              p.id::text AS person_id, p.name AS person, p.email, p.phones, p.found_in, false AS shared_provider,
-              (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1) AS how_started
-         FROM perfume.contact_companies co
-         LEFT JOIN LATERAL (SELECT id, name, email, phones, found_in FROM perfume.contact_people x
-                             WHERE x.company_id = co.id AND x.archived_at IS NULL ORDER BY x.email_count DESC NULLS LAST, x.created_at LIMIT 1) p ON true
-        WHERE co.archived_at IS NULL AND co.name LIKE '%@%'
-       UNION ALL
-       SELECT co.id::text, co.name, co.role, co.approved_at IS NOT NULL, co.first_contact_on, co.last_email_on, co.city, co.country,
-              p.id::text, p.name, p.email, p.phones, p.found_in, true,
-              (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1)
-         FROM perfume.contact_companies co JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
-        WHERE co.archived_at IS NULL AND co.name NOT LIKE '%@%' AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = ANY ($1::text[])
-          -- only when the name IS the provider of this person's own address ("Bellsouth" ↔ @bellsouth.net) — a real "Orange" stays.
-          AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = split_part(split_part(lower(coalesce(p.email, '')), '@', 2), '.', 1))
-     SELECT b.*, rec.id::text AS rec_company_id, rec.name AS rec_company, rec.sim::float8 AS rec_score, count(*) OVER () AS total_count
+const NO_NAME_BASE = `
+     SELECT co.id::text AS id, co.name, co.role, co.approved_at IS NOT NULL AS approved, co.first_contact_on, co.last_email_on, co.city, co.country,
+            p.id::text AS person_id, p.name AS person, p.email, p.phones, p.found_in, false AS shared_provider,
+            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1) AS how_started
+       FROM perfume.contact_companies co
+       LEFT JOIN LATERAL (SELECT id, name, email, phones, found_in FROM perfume.contact_people x
+                           WHERE x.company_id = co.id AND x.archived_at IS NULL ORDER BY x.email_count DESC NULLS LAST, x.created_at LIMIT 1) p ON true
+      WHERE co.archived_at IS NULL AND co.name LIKE '%@%'
+     UNION ALL
+     SELECT co.id::text, co.name, co.role, co.approved_at IS NOT NULL, co.first_contact_on, co.last_email_on, co.city, co.country,
+            p.id::text, p.name, p.email, p.phones, p.found_in, true,
+            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1)
+       FROM perfume.contact_companies co JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
+      WHERE co.archived_at IS NULL AND co.name NOT LIKE '%@%' AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = ANY ($1::text[])
+        -- only when the name IS the provider of this person's own address ("Bellsouth" ↔ @bellsouth.net) — a real "Orange" stays.
+        AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = split_part(split_part(lower(coalesce(p.email, '')), '@', 2), '.', 1)`;
+const noNameProviders = () => [...new Set(FREE_MAIL_LIST.map((d) => d.split(".")[0]!).filter((r) => r.length >= 3))];
+
+export type NoNameRec = { id: string; person_id: string | null; rec_company_id: string | null; rec_company: string | null; rec_score: number | null };
+
+/** Owner 2026-11-30 09:49 CT ("it took about a minute, i need speed"): the list and its recommendations are two reads. The list (which
+ *  emails are still pending) is cheap and reloads after every Add; the recommended company per email (a trigram look-up over every
+ *  company — ~8 s, RLS keeps it off the index) loads once on its own and is not recomputed when one email is placed. */
+export async function listNoCompanyNameRecommendations(c: pg.PoolClient): Promise<{ rows: NoNameRec[] }> {
+  // Only matches of 0.5 or more are shown, so the % operator may skip everything under it (same answer, less work).
+  await c.query(`SELECT set_config('pg_trgm.similarity_threshold', '0.5', true)`);
+  const rows = (await c.query<NoNameRec>(
+    `WITH base AS (${NO_NAME_BASE})
+     SELECT b.id, b.person_id, rec.id::text AS rec_company_id, rec.name AS rec_company, rec.sim::float8 AS rec_score
        FROM base b
-       LEFT JOIN LATERAL (
+       JOIN LATERAL (
          SELECT id, name, sim FROM (
            SELECT cc.id, cc.name, greatest(similarity(cc.name_key, k.person_key), similarity(cc.name_key, k.box_key)) AS sim
              FROM (SELECT lower(coalesce(b.person, '')) AS person_key,
@@ -102,7 +111,23 @@ export async function listNoCompanyName(c: pg.PoolClient) {
                   AND lower(regexp_replace(cc.name, '[^A-Za-z]', '', 'g')) <> ALL ($1::text[])
                   -- a one-word generic name ("Perfumes", "Parfum", "Dutyfree") matches every perfume mailbox: never recommended.
                   AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$') cand
-          WHERE sim >= 0.5 ORDER BY sim DESC, name LIMIT 1) rec ON true
-      ORDER BY b.last_email_on DESC NULLS LAST, b.name, b.email`, [providers])).rows;
-  return { total: Number(rows[0]?.total_count ?? 0), rows: rows.map(({ total_count: _t, ...r }) => r) };
+          WHERE sim >= 0.5 ORDER BY sim DESC, name LIMIT 1) rec ON true`, [noNameProviders()])).rows;
+  return { rows };
+}
+
+export async function listNoCompanyName(c: pg.PoolClient, opts: { recs?: boolean } = {}) {
+  const rows = (await c.query(
+    `WITH base AS (${NO_NAME_BASE})
+     SELECT b.*, NULL::text AS rec_company_id, NULL::text AS rec_company, NULL::float8 AS rec_score, count(*) OVER () AS total_count
+       FROM base b ORDER BY b.last_email_on DESC NULLS LAST, b.name, b.email`, [noNameProviders()])).rows;
+  const out = rows.map(({ total_count: _t, ...r }) => r as Record<string, unknown> & { id: string; person_id: string | null });
+  if (opts.recs !== false) {
+    // Default (exports, tests, older callers): the same rows with their recommendation filled in.
+    const recs = new Map((await listNoCompanyNameRecommendations(c)).rows.map((r) => [`${r.id}|${r.person_id ?? ""}`, r]));
+    for (const r of out) {
+      const x = recs.get(`${r.id}|${r.person_id ?? ""}`);
+      if (x) Object.assign(r, { rec_company_id: x.rec_company_id, rec_company: x.rec_company, rec_score: x.rec_score });
+    }
+  }
+  return { total: Number(rows[0]?.total_count ?? 0), rows: out };
 }

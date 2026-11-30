@@ -1431,7 +1431,11 @@ export type PerfumeNoNameRow = { id: string; name: string; role: "vendor" | "cus
   person_id: string | null; shared_provider: boolean;
   /** A recommendation only — shown, never applied until the owner presses Add. */
   rec_company_id: string | null; rec_company: string | null; rec_score: number | null };
-export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: PerfumeNoNameRow[] }>("/api/v1/perfume/contacts/no-company-name");
+/** Owner 2026-11-30 09:49 CT ("i need speed"): the pending list comes back at once (no recommendations); the recommended company per
+ *  email is its own read (slow look-up), loaded once and merged on screen. */
+export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: PerfumeNoNameRow[] }>("/api/v1/perfume/contacts/no-company-name?recs=0");
+export type PerfumeNoNameRec = { id: string; person_id: string | null; rec_company_id: string | null; rec_company: string | null; rec_score: number | null };
+export const getPerfumeNoCompanyNameRecs = () => apiRequest<{ rows: PerfumeNoNameRec[] }>("/api/v1/perfume/contacts/no-company-name/recommendations");
 
 /** Owner 2026-11-28 20:04 / 20:05 CT: one row per contact (person or phone card) — All contacts A–Z, Leaked emails — and assign to a company. */
 export type PerfumeContactViewStatus = "pending" | "lead" | "approved" | "removed";
