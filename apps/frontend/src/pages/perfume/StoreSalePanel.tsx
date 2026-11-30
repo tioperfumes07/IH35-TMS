@@ -201,7 +201,8 @@ function StoreSaleTab({ store }: { store: PerfumeSite }) {
     ? taxQ.data.tax.taxable
       ? `Tax — ${taxQ.data.tax.jurisdiction ?? ""} ${(taxQ.data.tax.rate_bps / 100).toFixed(2)}%`
       : "Tax — none"
-    : taxQ.isError ? "Tax — not configured" : "Tax — loading…";
+    : taxQ.isError ? "Tax — not configured"
+    : dutyFreeStore && forExport === null ? "Tax — choose For export or Stays in the USA" : "Tax — loading…";
 
 
   return (
