@@ -99,6 +99,9 @@ export async function listNoCompanyNameRecommendations(c: pg.PoolClient): Promis
   // the trigram index, so every pending email scanned every company. The same pg_trgm similarity is computed set-wise instead: each key's
   // and each company's distinct trigrams (show_trgm) are joined on plain text equality, and similarity = shared / (a + b - shared) — exactly
   // pg_trgm's formula, in float4 like similarity(). Prod 2026-11-30: 88 of 88 identical picks, score difference 0, 10.7 s → 1.9 s.
+  // The ~513,000 key × company trigram matches are sorted and grouped in memory: at the default work_mem the sort spilled ~21 MB to
+  // disk (prod 2026-11-30: 918 ms → 626 ms for the whole transaction at 48 MB, same 88 rows). Transaction-local: it ends at COMMIT.
+  await c.query(`SET LOCAL work_mem = '48MB'`);
   const rows = (await c.query<NoNameRec>(
     `WITH base AS (${NO_NAME_BASE}),
      keys AS (SELECT DISTINCT b.id, b.person_id, k.key FROM base b CROSS JOIN LATERAL (VALUES (lower(coalesce(b.person, ''))),
