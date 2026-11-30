@@ -45,6 +45,14 @@ describe("trade show planner", () => {
     expect(within(detail).getByTestId("perfume-show-find-contact")).toBeTruthy();
     expect(await within(detail).findByText("No contact linked to this show yet.")).toBeTruthy();
   });
+  it("v3 layout: hides Phone column by default; core columns are visible", async () => {
+    mount();
+    await waitFor(() => expect(screen.queryAllByText("TFWA World Exhibition & Conference").length).toBeGreaterThan(0));
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent ?? "");
+    expect(headers.some((h) => h.includes("Phone"))).toBe(false);
+    expect(headers.some((h) => h.includes("Show"))).toBe(true);
+    expect(headers.some((h) => h.includes("City"))).toBe(true);
+  });
   it("each show links to its register page and website in a new tab, with the organizer's email and phone (owner 2026-11-26 17:08 CT)", async () => {
     mount();
     const reg = await screen.findByTestId("perfume-show-register-s1");
