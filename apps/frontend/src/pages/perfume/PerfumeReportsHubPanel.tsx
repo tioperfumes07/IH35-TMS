@@ -17,6 +17,7 @@ import { PerfumeStatementsPanel } from "./PerfumeStatementsPanel";
 import { PerfumeSalesTaxPanel } from "./PerfumeSalesTaxPanel";
 import { ScentsxControlReturnsEntry } from "./ScentsxControlReturnsEntry";
 import { ScentsxShipperExportPanel } from "./ScentsxShipperExportPanel";
+import { ScentsxControlPurchaseEntry } from "./ScentsxControlPurchaseEntry";
 
 type ReportTypeId = "sales" | "ar" | "ap" | "items" | "pricing" | "accounting";
 type ReportDef = { key: string; label: string; type: ReportTypeId; Panel: ComponentType };
@@ -43,6 +44,7 @@ const REPORTS: ReportDef[] = [
   { key: "accounts", label: "Customer accounts", type: "ar", Panel: PerfumeAccountsPanel },
   { key: "payments", label: "Payments on account", type: "ar", Panel: PerfumePaymentsOnAccountPanel },
   { key: "statement", label: "Customer statement", type: "ar", Panel: PerfumeCustomerStatementPanel },
+  { key: "po-entry", label: "PO entry (CONTROL)", type: "ap", Panel: ScentsxControlPurchaseEntry },
   { key: "payables", label: "Payables (A/P aging)", type: "ap", Panel: PerfumePayablesPanel },
   { key: "vendorranking", label: "Vendor ranking", type: "ap", Panel: PerfumeVendorRankingPanel },
   { key: "vendortiers", label: "Vendor price tiers", type: "ap", Panel: PerfumeVendorTiersPanel },
