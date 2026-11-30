@@ -8,7 +8,7 @@ import { ScentsxControlPurchaseEntry } from "../perfume/ScentsxControlPurchaseEn
 
 vi.mock("../../api/scentsx", () => ({
   createPerfumePurchaseOrder: vi.fn(),
-  addPerfumePurchaseLine: vi.fn(),
+  getPerfumePOLineCost: vi.fn(),
 }));
 
 vi.mock("../../api/perfume", () => ({
@@ -36,8 +36,8 @@ beforeEach(() => {
   vi.mocked(perfumeApi.listPerfumeVendors).mockResolvedValue({ vendors: [VENDOR] });
   vi.mocked(perfumeApi.listPerfumeLocations).mockResolvedValue({ locations: [LOCATION] });
   vi.mocked(perfumeApi.searchPerfumeItems).mockResolvedValue({ items: [ITEM] });
-  vi.mocked(scentsxApi.createPerfumePurchaseOrder).mockResolvedValue({ id: "po-001", number: "PO-2026-0001" });
-  vi.mocked(scentsxApi.addPerfumePurchaseLine).mockResolvedValue({ id: "pol-001" });
+  vi.mocked(scentsxApi.createPerfumePurchaseOrder).mockResolvedValue({ id: "po-001", number: "PO-2026-0001", needs_approval: false });
+  vi.mocked(scentsxApi.getPerfumePOLineCost).mockResolvedValue({ unit_cost_cents: 1500, source: "last cost" });
 });
 
 describe("ScentsxControlPurchaseEntry", () => {
@@ -85,5 +85,60 @@ describe("ScentsxControlPurchaseEntry", () => {
     await waitFor(() => expect(screen.getByTestId("po-entry-clear")).toBeTruthy());
     fireEvent.click(screen.getByTestId("po-entry-clear"));
     await waitFor(() => expect(screen.queryByTestId("po-entry-clear")).toBeNull());
+  });
+
+  // L.67.1b: single POST with header + lines (not two-phase)
+  it("save sends a single POST with header and non-zero unit_cost_cents from prefill", async () => {
+    wrap();
+    // Select vendor
+    await waitFor(() => expect(screen.getByTestId("po-entry-vendor")).toBeTruthy());
+    fireEvent.change(screen.getByTestId("po-entry-vendor"), { target: { value: "v-001" } });
+    // Add item — cost will be prefilled via getPerfumePOLineCost (1500 cents)
+    const search = screen.getByTestId("po-entry-item-search");
+    fireEvent.change(search, { target: { value: "Chan" } });
+    await waitFor(() => fireEvent.mouseDown(screen.getByText("Chanel No. 5 100ml")));
+    // Wait for cost prefill
+    await waitFor(() => expect(vi.mocked(scentsxApi.getPerfumePOLineCost)).toHaveBeenCalledWith("item-001", "v-001"));
+    // Save
+    await waitFor(() => expect(screen.getByTestId("po-entry-save")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("po-entry-save"));
+    await waitFor(() => expect(vi.mocked(scentsxApi.createPerfumePurchaseOrder)).toHaveBeenCalledOnce());
+    const call = vi.mocked(scentsxApi.createPerfumePurchaseOrder).mock.calls[0]![0];
+    // Single POST body includes lines[]
+    expect(call.lines).toBeDefined();
+    expect(call.lines!.length).toBe(1);
+    // Cost is non-zero (prefilled from last cost)
+    expect(call.lines![0]!.unit_cost_cents).toBe(1500);
+    expect(call.lines![0]!.item_id).toBe("item-001");
+    expect(call.lines![0]!.qty).toBe(1);
+  });
+
+  // L.67.1d: PO number is a link (DocLink), not plain text
+  it("done state shows PO number as a link", async () => {
+    wrap();
+    await waitFor(() => expect(screen.getByTestId("po-entry-vendor")).toBeTruthy());
+    fireEvent.change(screen.getByTestId("po-entry-vendor"), { target: { value: "v-001" } });
+    const search = screen.getByTestId("po-entry-item-search");
+    fireEvent.change(search, { target: { value: "Chan" } });
+    await waitFor(() => fireEvent.mouseDown(screen.getByText("Chanel No. 5 100ml")));
+    await waitFor(() => expect(screen.getByTestId("po-entry-save")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("po-entry-save"));
+    await waitFor(() => expect(screen.getByTestId("po-entry-done")).toBeTruthy());
+    expect(screen.getByTestId("po-entry-po-link")).toBeTruthy();
+    expect(screen.getByTestId("po-entry-po-link").textContent).toBe("PO-2026-0001");
+  });
+
+  // L.67.1e: needs_approval banner shown when backend returns needs_approval: true
+  it("shows needs-approval banner when backend says needs_approval true", async () => {
+    vi.mocked(scentsxApi.createPerfumePurchaseOrder).mockResolvedValue({ id: "po-002", number: "PO-2026-0002", needs_approval: true });
+    wrap();
+    await waitFor(() => expect(screen.getByTestId("po-entry-vendor")).toBeTruthy());
+    fireEvent.change(screen.getByTestId("po-entry-vendor"), { target: { value: "v-001" } });
+    const search = screen.getByTestId("po-entry-item-search");
+    fireEvent.change(search, { target: { value: "Chan" } });
+    await waitFor(() => fireEvent.mouseDown(screen.getByText("Chanel No. 5 100ml")));
+    await waitFor(() => expect(screen.getByTestId("po-entry-save")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("po-entry-save"));
+    await waitFor(() => expect(screen.getByTestId("po-entry-needs-approval")).toBeTruthy());
   });
 });
