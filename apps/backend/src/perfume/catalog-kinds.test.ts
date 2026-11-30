@@ -6,7 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { CATALOG_KINDS, listCatalogs } from "./leads.service.js";
+import { CATALOG_KINDS, listCatalogs, RETIRED_CATALOG_KINDS } from "./leads.service.js";
 import { createItem } from "./items.service.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 
@@ -35,7 +35,9 @@ describeIntegration("catalog kinds match the database (real Postgres, rolled bac
       await db.query(`INSERT INTO perfume.catalog_values (kind, value, sort) VALUES ($1, $2, 999) ON CONFLICT DO NOTHING`, [k, k === "origin_country" ? "ZZ" : `ZZ kind test ${k}`]);
     }
     const list = await listCatalogs(db as never);
-    expect(list.kinds.map((k) => k.kind)).toEqual(expect.arrayContaining(dbKinds));
+    // Relationship (category) and Business type (segment) are retired (owner 2026-11-29 18:59 CT): never offered, every other kind is.
+    expect(list.kinds.map((k) => k.kind)).toEqual(expect.arrayContaining(dbKinds.filter((k) => !RETIRED_CATALOG_KINDS.has(k))));
+    expect(list.kinds.map((k) => k.kind).filter((k) => RETIRED_CATALOG_KINDS.has(k))).toEqual([]);
   });
 
   it("Concentration is a catalog: a value not in it is refused; once added it is written as picked; a new size joins Sizes", async () => {

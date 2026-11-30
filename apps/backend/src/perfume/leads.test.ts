@@ -75,7 +75,7 @@ describeIntegration("leads Excel round trip (real Postgres, rolled back)", () =>
     const line = (r: Record<string, string | null>) => EXPORT_COLUMNS.map((c) => r[c.key] ?? null);
     const edited = rows.map((r) => ({ ...r }));
     edited[0]!.customer_type = "Formal wholesale";
-    edited[0]!.category = "LDTEST niche";
+    edited[0]!.other_categories = "LDTEST niche"; // the Industry column (Relationship retired 2026-11-29)
     edited[1]!.action = "Remove person";
     edited[2]!.action = "Remove company";
     const sheets = [
@@ -85,10 +85,10 @@ describeIntegration("leads Excel round trip (real Postgres, rolled back)", () =>
     ];
     const { summary, plan } = await previewUpload(db as never, { file_name: "edited.xlsx", sheets });
     expect(summary.existing).toMatchObject({ companies_changed: 1, remove_companies: 1, remove_people: 1, not_found: 0 });
-    expect(summary.changes.map((x) => [x.field, x.to])).toEqual(expect.arrayContaining([["customer_type", "Formal wholesale"], ["category", "LDTEST niche"]]));
+    expect(summary.changes.map((x) => [x.field, x.to])).toEqual(expect.arrayContaining([["customer_type", "Formal wholesale"], ["other_categories", "LDTEST niche"]]));
     expect(summary.new).toMatchObject({ records: 1, would_insert: 1 });
     expect(summary.new.samples[0]).toMatchObject({ kind: "leaked", email: "buyer@ldtest-shop.mx", leaked_from: "LDTEST Vendor Inc", country: "Mexico" });
-    expect(summary.unknown.category).toEqual(["LDTEST niche"]);
+    expect(summary.unknown.industry).toEqual(["LDTEST niche"]);
 
     // The upload is kept with its preview, and the Uploads list reads it back (prod 2026-11-27 00:06Z: the list query 500'd).
     const saved = await saveUpload(db as never, TEST_OWNER_USER_ID, { file_name: "edited.xlsx", sheets });
@@ -100,8 +100,8 @@ describeIntegration("leads Excel round trip (real Postgres, rolled back)", () =>
     const res = await applyPlan(db as never, TEST_OWNER_USER_ID, plan, applySchema.parse({}));
     expect(res).toMatchObject({ companies_changed: 1, companies_removed: 1, people_removed: 1, inserted: 1, catalog_added: 1, errors: [] });
 
-    const hub = (await db.query(`SELECT customer_type, main_category FROM perfume.contact_companies WHERE name = 'LDTEST Fragrance Hub'`)).rows[0];
-    expect(hub).toEqual({ customer_type: "Formal wholesale", main_category: "LDTEST niche" });
+    const hub = (await db.query(`SELECT customer_type, 'LDTEST niche' = ANY(categories) AS industry FROM perfume.contact_companies WHERE name = 'LDTEST Fragrance Hub'`)).rows[0];
+    expect(hub).toEqual({ customer_type: "Formal wholesale", industry: true });
     expect((await db.query(`SELECT archived_at IS NOT NULL AS gone FROM perfume.contact_people WHERE email = 'old@ldtest-hub.com'`)).rows[0].gone).toBe(true);
     expect((await db.query(`SELECT archived_at IS NOT NULL AS gone FROM perfume.contact_companies WHERE name = 'LDTEST Trucking Co'`)).rows[0].gone).toBe(true);
     const leak = (await db.query(
@@ -112,7 +112,7 @@ describeIntegration("leads Excel round trip (real Postgres, rolled back)", () =>
     const hubId = (await db.query(`SELECT id FROM perfume.contact_companies WHERE name = 'LDTEST Fragrance Hub'`)).rows[0].id;
     const hist = await companyHistory(db as never, hubId);
     expect(hist.map((e: { action: string }) => e.action).sort()).toEqual(["archived_in_excel", "edited_in_excel"]);
-    expect(hist.find((e: { action: string }) => e.action === "edited_in_excel").detail).toMatchObject({ customer_type: "Formal wholesale", category: "LDTEST niche" });
+    expect(hist.find((e: { action: string }) => e.action === "edited_in_excel").detail).toMatchObject({ customer_type: "Formal wholesale" });
     // The Leads list filters by source kind.
     const leaked = await listContacts(db as never, { q: "ldtest", kinds: ["Leaked email"] });
     expect(leaked.rows.map((r: { name: string }) => r.name)).toEqual(["Ldtest-shop"]); // a company domain names the company; the person stays Luis
@@ -141,7 +141,7 @@ describeIntegration("leads Excel round trip (real Postgres, rolled back)", () =>
     expect(leads.getRow(2).getCell(4).value).toBe("LDTEST Shop Two");
     expect(leads.getRow(2).getCell(3).value).toBe("Keep");
     const lists = wb.getWorksheet("Lists")!;
-    expect(lists.getRow(1).values).toEqual(expect.arrayContaining(["action", "role", "status", "vendor_type", "customer_type", "category", "segment"]));
+    expect(lists.getRow(1).values).toEqual(expect.arrayContaining(["action", "role", "status", "vendor_type", "customer_type"]));
   });
 
   it("the one final contacts file: Emails-Full / Contacts-Full / Leaked-Emails / Prospects-Research / Removed-Check (owner 2026-11-26 18:55 CT)", async () => {

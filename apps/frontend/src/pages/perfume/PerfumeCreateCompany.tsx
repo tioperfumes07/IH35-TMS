@@ -1,6 +1,6 @@
 /**
  * TIO Perfumes · Vendors / Customers · Create — owner 2026-11-27 18:21 CT: "we are missing create vendor create customer, and the correct pop
- * up and profile creator". A QuickBooks-style drawer: the company (name, type, several relationships / business types, phone, web,
+ * up and profile creator". A QuickBooks-style drawer: the company (name, type, customer / vendor type, industry, phone, web,
  * address sized like an address) and SEVERAL contact people (owner 2026-11-28 14:58 CT — the one shared form, PerfumeCompanyForm). Saved through the contacts import engine, so a company already on file (same name key, phone or domain) is never created twice —
  * the pop-up says so and opens that profile instead.
  */
@@ -62,7 +62,7 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClos
     catch (e) { pushToast(userFacingApiError(e, "Not approved"), "error"); } finally { setBusy(false); }
   };
   const values = (kind: string) => (cats.data?.kinds?.find((k) => k.kind === kind)?.values ?? []).map((x) => x.value);
-  const lists = { category: values("category"), segment: values("segment"), industry: values("industry"), review_tag: values("review_tag") };
+  const lists = { industry: values("industry"), review_tag: values("review_tag") };
   const typeKind = isA === "customer" ? "customer_type" : "vendor_type";
   // A lead is not approved yet: it goes in with no role (it stays in Leads until approved as vendor / customer).
   const asRole = isA === "lead" ? null : isA;
@@ -80,8 +80,7 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClos
       const r = await createPerfumeCompany({
         company: { name: name.trim(), role: asRole, source: "Created in app", domain, website: nul(co.website), phone: nul(co.phone), address: nul(co.address), city: nul(co.city),
           state: nul(co.state), zip: nul(co.zip), country: nul(co.country), notes: nul(co.notes),
-          main_category: co.relationships[0] ?? null, segment: co.business_types[0] ?? null,
-          relationships: co.relationships, business_types: co.business_types, categories: co.categories,
+          categories: co.categories,
           ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, nul(co[f.key])])),
           vendor_type: isA === "vendor" || isA === "both" ? nul(type) : null, customer_type: isA === "customer" || isA === "both" ? nul(type) : null, status: "active" },
         people: filled.map((p) => ({ name: nul(p.name), title: nul(p.title), email: nul(p.email.toLowerCase()), phones: p.phone.trim() ? [p.phone.trim()] : [], role: asRole })),

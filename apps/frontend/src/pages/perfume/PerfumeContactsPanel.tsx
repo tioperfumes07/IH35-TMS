@@ -54,7 +54,6 @@ const CONTACT_FILTERS: Array<{ facet: PerfumeContactFacet; pick: keyof PerfumeCo
   { facet: "state", pick: "states", label: "State", all: "All states" },
   { facet: "city", pick: "cities", label: "City", all: "All cities" },
   // Owner 2026-11-27 16:54 CT "not mix": the old Category box was three things — now Relationship, Industry and Review tag.
-  { facet: "relationship", pick: "relationships", label: "Relationship", all: "Every relationship" },
   { facet: "industry", pick: "industries", label: "Industry", all: "Every industry" },
   { facet: "tag", pick: "tags", label: "Review tag", all: "Any review tag" },
   { facet: "source", pick: "sources", label: "Source", all: "Every source" },
@@ -62,7 +61,6 @@ const CONTACT_FILTERS: Array<{ facet: PerfumeContactFacet; pick: keyof PerfumeCo
   { facet: "region", pick: "regions", label: "Region", all: "All regions" },
   { facet: "ctype", pick: "ctypes", label: "Customer type", all: "All customer types" },
   { facet: "vtype", pick: "vtypes", label: "Vendor type", all: "All vendor types" },
-  { facet: "segment", pick: "segments", label: "Business type", all: "All business types" },
   { facet: "status", pick: "statuses", label: "Status", all: "Any status" },
   { facet: "show", pick: "shows", label: "Trade show", all: "Any trade show" },
   { facet: "reach", pick: "reach", label: "Email / phone", all: "Email or not" },

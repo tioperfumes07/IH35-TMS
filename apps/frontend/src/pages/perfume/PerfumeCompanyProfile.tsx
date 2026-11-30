@@ -175,8 +175,6 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
               })}
               {field("Customer type", s("customer_type"))}
               {field("Vendor type", s("vendor_type"))}
-              {field("Relationship", s("relationships") ?? s("main_category"))}
-              {field("Business type", s("business_types") ?? s("segment"))}
               {field("Industry", s("categories"))}
               {field("Owner", s("owner_name"))}
               {field("Region", s("region"))}

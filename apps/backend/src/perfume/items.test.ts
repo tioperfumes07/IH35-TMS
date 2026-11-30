@@ -177,7 +177,8 @@ describeIntegration("item file + linkage (real Postgres, rolled back)", () => {
     expect(ic.used_by).toBe("items");
     expect(ic.values.find((v) => v.value === "ZZ Gift sets")!.contacts).toBe(2);
     expect(ic.values.map((v) => v.value)).toEqual(expect.arrayContaining(["Perfume", "Cosmetics"]));
-    expect(kinds.find((k) => k.kind === "category")!.used_by).toBe("contacts");
+    expect(kinds.find((k) => k.kind === "industry")!.used_by).toBe("contacts");
+    expect(kinds.find((k) => k.kind === "category")).toBeUndefined(); // Relationship retired (owner 2026-11-29 18:59 CT)
     expect(await renameCatalogValue(db as never, cat.id, "ZZ Gift boxes", u)).toMatchObject({ items_moved: 2 });
     for (const id of [it1.id, it2.id]) {
       const f = await getItemFile(db as never, id) as { item: { category: string }; events: Array<{ kind: string; detail: { via?: string } }> };

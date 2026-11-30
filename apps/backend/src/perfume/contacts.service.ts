@@ -296,7 +296,7 @@ export async function saveProspect(c: pg.PoolClient, r: ProspectRow, kw: Prospec
      VALUES ($1, 'customer', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now(), 'prospect', 'Google', $21)
      ON CONFLICT (google_place_id) WHERE google_place_id IS NOT NULL DO NOTHING
      RETURNING id`,
-    [r.name, kw?.customerType ?? null, kw ? "Potential customer" : null, kw ? [kw.category] : [], r.address, r.city, r.state, r.zip, r.country,
+    [r.name, kw?.customerType ?? null, null, kw ? [kw.category] : [], r.address, r.city, r.state, r.zip, r.country,
       r.website, r.phone, r.phone_intl, r.maps_uri, r.place_id, r.business_status, r.primary_type, r.types, r.rating, r.rating_count, r.hours, uid]);
   const id = ins.rows[0]?.id;
   if (!id) return "matched";

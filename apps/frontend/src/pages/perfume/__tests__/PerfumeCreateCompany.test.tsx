@@ -8,11 +8,9 @@ import { PerfumeCreateCompany } from "../PerfumeCreateCompany";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
-// Owner 2026-11-28 14:58 CT: catalogs as multi-select drop-downs (Relationship, Business type), address boxes sized like an address,
-// and SEVERAL contacts in the creator.
+// Owner 2026-11-28 14:58 CT: catalogs as multi-select drop-downs, address boxes sized like an address, and SEVERAL contacts in the creator.
+// Owner 2026-11-29 18:59 CT: Relationship and Business type retired — the creator offers Industry, never those two.
 const kinds = [
-  { kind: "category", values: [{ value: "Supplier / Brand" }, { value: "Potential customer" }] },
-  { kind: "segment", values: [{ value: "Perfume wholesale" }, { value: "Beauty supply / cosmetics" }] },
   { kind: "industry", values: [{ value: "Perfume" }] }, { kind: "review_tag", values: [] }, { kind: "vendor_type", values: [{ value: "Distributor" }] },
 ];
 const posts: Array<[string, unknown]> = [];
@@ -34,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("create vendor — the professional creator", () => {
-  it("several relationships and business types, address sized like an address, three contacts", async () => {
+  it("no Relationship / Business type; industry multi-select, address sized like an address, three contacts", async () => {
     const opened: string[] = [];
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter>
       <PerfumeCreateCompany role="vendor" onCreated={() => {}} onOpen={(id) => opened.push(id)} /></MemoryRouter></ToastProvider></QueryClientProvider>);
@@ -42,16 +40,11 @@ describe("create vendor — the professional creator", () => {
     const d = await screen.findByTestId("perfume-create-modal");
     fireEvent.change(within(d).getByTestId("perfume-create-name"), { target: { value: "Darielle" } });
 
-    // Relationship: two values from the drop-down
-    const rel = within(d).getByTestId("perfume-create-relationships");
-    fireEvent.click(within(rel).getAllByRole("button")[0]!);
-    await waitFor(() => expect(within(rel).getByText("Supplier / Brand")).toBeTruthy());
-    fireEvent.click(within(rel).getByText("Supplier / Brand"));
-    fireEvent.click(within(rel).getByText("Potential customer"));
-    const bt = within(d).getByTestId("perfume-create-business-types");
-    fireEvent.click(within(bt).getAllByRole("button")[0]!);
-    fireEvent.click(await within(bt).findByText("Perfume wholesale"));
-    fireEvent.click(within(bt).getByText("Beauty supply / cosmetics"));
+    expect(within(d).queryByTestId("perfume-create-relationships")).toBeNull();
+    expect(within(d).queryByTestId("perfume-create-business-types")).toBeNull();
+    const ind = within(d).getByTestId("perfume-create-industry");
+    fireEvent.click(within(ind).getAllByRole("button")[0]!);
+    fireEvent.click(await within(ind).findByText("Perfume"));
 
     // Address: street full width, State and ZIP narrow, City wide
     const span = (k: string) => within(d).getByTestId(`perfume-create-${k}`).closest("label")!.className;
@@ -78,8 +71,10 @@ describe("create vendor — the professional creator", () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     const body = posts[0]![1] as { company: Record<string, unknown>; people: Array<Record<string, unknown>> };
     expect(body.company).toMatchObject({ name: "Darielle", role: "vendor", city: "Miami", state: "FL", zip: "33172",
-      relationships: ["Supplier / Brand", "Potential customer"], main_category: "Supplier / Brand",
-      business_types: ["Perfume wholesale", "Beauty supply / cosmetics"], segment: "Perfume wholesale", domain: null }); // a yahoo address is never the company domain
+      categories: ["Perfume"], domain: null }); // a yahoo address is never the company domain
+    expect(body.company).not.toHaveProperty("relationships");
+    expect(body.company).not.toHaveProperty("main_category");
+    expect(body.company).not.toHaveProperty("segment");
     expect(body.people).toEqual([
       { name: "Brian Oberlender", title: null, email: "bryan200029@yahoo.com", phones: [], role: "vendor" },
       { name: "Ana Lopez", title: null, email: null, phones: ["(305) 555-0101"], role: "vendor" },
