@@ -262,3 +262,9 @@ ROUND 8.28 00:00Z · CC-2 DONE-PERF: ROW 124b stop_fence_keys LATERAL — PR #29
 ## SESSION RESUME — 2026-11-30T06:00Z — CC-2 boot after Mac restart
 
 STATUS 2026-11-30T06:00Z · branch=main c9ea123fb4 · WIP=0 · all L.71 CC-2 items DONE-LIVE (L.71.2 AUTO-ADJUST #30318, L.71.7 SPEED #30345) · verify:static running · scanning GUARD-WORKORDERS + PENDING-REGISTER for next CC-2 item
+
+## L.71.8 CLS-GUC ratchet tighten — 2026-11-30 CC-2
+DONE-LIVE sha=2baf971054 PR #30360 · palette §7 BASELINE 487→482 · zero-link BASELINE 26→22 · canonical-relations.json regen 1016 relations · all CI green
+
+## L.72.3 inventory/home cold-call fix — 2026-11-30 CC-2
+IN-FLIGHT · branch=cc-2/l72-3-inventory-home-cold-fix · fix: (1) upcs CTE replaces correlated subquery (4,012 × index seeks → 1 scan); (2) _page CTE in megaRes eliminates 2nd full base scan · warm: 530ms→312ms (218ms / 41% saved) · EXCEPT 0 rows both ways verified · local gate pending
