@@ -94,10 +94,15 @@ export async function certifyAllScenarios(client: CertifyClient): Promise<Certif
         summary.skipped += 1;
         continue;
       }
+      // Each slice runs under its own SAVEPOINT. Without it the "one bad slice must not abort the sweep" promise below was false:
+      // the first error left the whole transaction aborted, every later slice failed with "current transaction is aborted", and
+      // the final COMMIT rolled back every certification of the tick (prod logs 2026-11-30, every 5 min).
+      await client.query("SAVEPOINT scenario_slice");
       try {
         const live = await runScenarioProbe(client, def, scope.id);
         if (!live) {
           summary.skipped += 1;
+          await client.query("RELEASE SAVEPOINT scenario_slice");
           continue;
         }
         const holds = live.ok;
@@ -133,8 +138,11 @@ export async function certifyAllScenarios(client: CertifyClient): Promise<Certif
           false,
         ]);
         summary.certified += 1;
+        await client.query("RELEASE SAVEPOINT scenario_slice");
       } catch (error) {
         // One bad slice must not abort the sweep — the rest of the board still needs refreshing.
+        await client.query("ROLLBACK TO SAVEPOINT scenario_slice");
+        await client.query("RELEASE SAVEPOINT scenario_slice");
         summary.errors.push(`${def.key}@${scope.code}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
