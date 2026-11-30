@@ -81,3 +81,17 @@ describe("reading the Hotmail mailbox", () => {
     expect(senderFits("x@other.com", ["@luxamerica.net", "sales@nandanson.com"])).toBe(false);
   });
 });
+
+// Owner 2026-11-30: the scheduled check dropped messages on the provider's per-minute limit — Graph 429 waits and reads again.
+describe("Hotmail throttling (429)", () => {
+  it("waits and reads the message again; a 404 still fails at once", async () => {
+    const seq = [{ ok: false, status: 429, text: async () => "{}", json: async () => ({}) },
+      { ok: true, status: 200, text: async () => "", json: async () => ({ id: "m9", hasAttachments: false, from: { emailAddress: { address: "a@b.com" } } }) }];
+    const waits: number[] = [];
+    const o = new Outlook("at", "tio-perfumes@hotmail.com", (async () => seq.shift()!) as never, async (ms) => { waits.push(ms); });
+    expect((await o.message("m9")).id).toBe("m9");
+    expect(waits).toEqual([2_000]);
+    const nf = new Outlook("at", "tio-perfumes@hotmail.com", (async () => ({ ok: false, status: 404, text: async () => "nf", json: async () => ({}) })) as never, async () => { throw new Error("must not wait"); });
+    await expect(nf.message("m9")).rejects.toThrow(/404/);
+  });
+});

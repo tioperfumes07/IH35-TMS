@@ -14,7 +14,7 @@
  */
 import crypto from "node:crypto";
 import type { FetchLike, GmailMessage, GmailPart } from "./gmail.js";
-import { GmailApiError, MailReconnectError } from "./gmail.js";
+import { GMAIL_RATE_LIMIT_WAITS_MS, GmailApiError, MailReconnectError } from "./gmail.js";
 
 export const MS_AUTHORITY = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
 export const MS_SCOPES = ["openid", "email", "offline_access", "https://graph.microsoft.com/Mail.Read"];
@@ -103,13 +103,20 @@ export function graphToGmail(m: GraphMessage, attachments: GraphAttachment[]): G
 }
 
 export class Outlook {
-  constructor(private readonly token: string, private readonly self: string, private readonly doFetch: FetchLike = fetch as unknown as FetchLike) {}
+  constructor(private readonly token: string, private readonly self: string, private readonly doFetch: FetchLike = fetch as unknown as FetchLike,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))) {}
 
+  // Microsoft Graph throttles with 429 (owner 2026-11-30: the Gmail side dropped 9 of 135 messages on its per-minute quota) — wait and
+  // read again, the same waits as Gmail, instead of failing the message.
   private async get<T>(url: string): Promise<T> {
-    const res = await this.doFetch(url.startsWith("http") ? url : `${GRAPH}${url}`, { headers: { Authorization: `Bearer ${this.token}` } });
-    if (res.status === 401) throw new MailReconnectError("Microsoft refused the mailbox access (401) — sign in to Hotmail again on the desk.");
-    if (!res.ok) throw new GmailApiError(res.status, `graph ${url.split("?")[0].slice(-60)} ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-    return (await res.json()) as T;
+    for (let attempt = 0; ; attempt++) {
+      const res = await this.doFetch(url.startsWith("http") ? url : `${GRAPH}${url}`, { headers: { Authorization: `Bearer ${this.token}` } });
+      if (res.status === 401) throw new MailReconnectError("Microsoft refused the mailbox access (401) — sign in to Hotmail again on the desk.");
+      if (res.ok) return (await res.json()) as T;
+      const body = await res.text().catch(() => "");
+      if (res.status === 429 && attempt < GMAIL_RATE_LIMIT_WAITS_MS.length) { await this.sleep(GMAIL_RATE_LIMIT_WAITS_MS[attempt]!); continue; }
+      throw new GmailApiError(res.status, `graph ${url.split("?")[0].slice(-60)} ${res.status}: ${body.slice(0, 200)}`);
+    }
   }
 
   /** Every message received in the window (all folders, Junk included), the owner's own mail left out. */

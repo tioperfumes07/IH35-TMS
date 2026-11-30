@@ -10,7 +10,7 @@ import { TEST_OWNER_USER_ID } from "../../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../../test-helpers/db-fixture.js";
 import { importList, upsertVendor } from "../desk.service.js";
 import { importMailFile, listDateOf, looksLikePriceList, MIN_SHARE_OF_CURRENT, ruleFor, searchQuery, type MailRule } from "./engine.js";
-import { attachmentsOf, header, senderAddress, type GmailMessage } from "./gmail.js";
+import { attachmentsOf, Gmail, GMAIL_RATE_LIMIT_WAITS_MS, GmailApiError, header, senderAddress, type FetchLike, type GmailMessage } from "./gmail.js";
 
 const describeIntegration = describe.skipIf(process.env.GITHUB_ACTIONS !== "true");
 const rule = (p: Partial<MailRule>): MailRule => ({ id: p.id ?? "r", from_address: "", file_text: null, vendor_id: "v", special: false, ignore: false, ...p });
@@ -24,6 +24,27 @@ describe("mail from a sender with no rule", () => {
     expect(looksLikePriceList("Invoice-4471.pdf", "Your Anthropic invoice")).toBe(false);
     expect(looksLikePriceList("BOL 88231.pdf", "Load 5531")).toBe(false);
     expect(looksLikePriceList("document.pdf", "Highway carrier onboarding")).toBe(false);
+  });
+});
+
+// Owner 2026-11-30 Mail lists, 9:30 AM check: "135 emails · 9 failed" — Gmail 403 "Quota exceeded ... Units per minute per user".
+describe("Gmail per-minute quota", () => {
+  const QUOTA = JSON.stringify({ error: { code: 403, message: "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'" } });
+  const answer = (status: number, body: string) => ({ ok: status < 400, status, json: async () => JSON.parse(body), text: async () => body });
+  it("waits and reads the message again instead of failing it", async () => {
+    const seq = [answer(403, QUOTA), answer(429, "{}"), answer(200, JSON.stringify({ id: "m1" }))];
+    const waits: number[] = [];
+    const gmail = new Gmail("t", (async () => seq.shift()!) as unknown as FetchLike, async (ms) => { waits.push(ms); });
+    expect(await gmail.message("m1")).toEqual({ id: "m1" });
+    expect(waits).toEqual([2_000, 4_000]);
+  });
+  it("gives up after the last wait (62 s in all); a 403 that is not the quota fails at once", async () => {
+    const waits: number[] = [];
+    const always = new Gmail("t", (async () => answer(403, QUOTA)) as unknown as FetchLike, async (ms) => { waits.push(ms); });
+    await expect(always.message("m1")).rejects.toBeInstanceOf(GmailApiError);
+    expect(waits).toEqual([...GMAIL_RATE_LIMIT_WAITS_MS]);
+    const denied = new Gmail("t", (async () => answer(403, "{\"error\":{\"message\":\"Insufficient Permission\"}}")) as unknown as FetchLike, async () => { throw new Error("must not wait"); });
+    await expect(denied.message("m1")).rejects.toBeInstanceOf(GmailApiError);
   });
 });
 
