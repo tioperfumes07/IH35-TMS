@@ -20,8 +20,17 @@ run("scentsx RLS once per query (real Postgres)", () => {
   afterAll(async () => { await db?.end().catch(() => {}); });
 
   it("no scentsx policy calls an identity function per row", async () => {
-    const rows = (await db.query<{ t: string; p: string; qual: string | null; with_check: string | null }>(
-      `SELECT tablename AS t, policyname AS p, qual, with_check FROM pg_policies WHERE schemaname = 'scentsx'`)).rows;
+    // pg_policies deparses a function WITHOUT its schema when that schema is on the search_path (the migrate runner's search_path
+    // includes identity — that is how 202617610200's identity wraps silently matched nothing on prod). Pin the search_path so every
+    // call is printed schema-qualified and the check below can never be blind.
+    await db.query("BEGIN");
+    let rows: Array<{ t: string; p: string; qual: string | null; with_check: string | null }>;
+    try {
+      await db.query("SET LOCAL search_path = pg_catalog");
+      rows = (await db.query<{ t: string; p: string; qual: string | null; with_check: string | null }>(
+        `SELECT tablename AS t, policyname AS p, qual, with_check FROM pg_policies WHERE schemaname = 'scentsx'`)).rows;
+    } finally { await db.query("ROLLBACK"); }
+    expect(rows.some((r) => /identity\.\w+\(\)/.test(`${r.qual ?? ""} ${r.with_check ?? ""}`))).toBe(true); // printed qualified
     expect(rows.length).toBeGreaterThan(20);
     const slow = rows.filter((r) => BARE.test(stripWrapped(r.qual)) || BARE.test(stripWrapped(r.with_check))).map((r) => `${r.t}.${r.p}`);
     expect(slow).toEqual([]);
