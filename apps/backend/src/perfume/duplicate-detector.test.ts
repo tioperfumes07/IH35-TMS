@@ -33,7 +33,10 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("duplicate detector (real
     const ab = pair(a, b)!;
     expect(ab.keep === "a" ? ab.a.id : ab.b.id).toBe(b);
     // Dismiss a–t: never suggested again after a new scan.
-    await dismissDuplicates(db as never, TEST_OWNER_USER_ID, [pair(a, t)!.id]);
+    await dismissDuplicates(db as never, TEST_OWNER_USER_ID, [pair(a, t)!.id], "different cities, no shared phone or email");
+    // L.68.1: the dismissal carries its reason in the lead events.
+    expect((await db.query(`SELECT detail->>'reason' AS reason FROM perfume.lead_events WHERE action = 'not_duplicate' AND detail->>'of' IN ($1, $2) ORDER BY created_at DESC LIMIT 1`,
+      [a, t])).rows[0]!.reason).toBe("different cities, no shared phone or email");
     await scanDuplicates(db);
     expect((await listRecommendations(db)).rows.find((r) => r.id === pair(a, t)!.id)).toBeUndefined();
     // Confirm a–b: a becomes a location of b; its recommendation with t closes as gone.

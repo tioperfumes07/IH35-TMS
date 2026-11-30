@@ -302,7 +302,7 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/duplicate-recommendations/dismiss", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = decideSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, (c) => dismissDuplicates(c, uid, b.data.ids));
+    return withCurrentUser(uid, (c) => dismissDuplicates(c, uid, b.data.ids, b.data.reason));
   });
   app.get("/api/v1/perfume/contacts/:id/locations", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
