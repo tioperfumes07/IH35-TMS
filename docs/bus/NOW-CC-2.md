@@ -48,4 +48,4 @@ A new round does not close your list. You do not hand off.
 ACK: `CC-2 | ACK 370+368.1 RECLASSIFY-FIRST | GO`
 
 NO seed. NO Chrome. USMCA only. Never write a posting directly — call CC-1's document-edit service.
-2026-11-30T00:02:34Z — session heartbeat
+2026-11-30T06:00Z — session resumed after Mac restart; main c9ea123fb4 clean; L.71 CC-2 all DONE; scanning next item
