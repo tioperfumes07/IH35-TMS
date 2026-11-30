@@ -32,3 +32,19 @@ export function optionLabels(el: Element): string[] {
   openList(input); const v = listed().map((o) => (o.textContent ?? "").trim()); closeList(input); return v;
 }
 export const selectedValue = (el: Element) => comboOf(el)?.getAttribute("data-selected-value") ?? "";
+
+/**
+ * Wait until the combobox offers what `check` expects. NEVER call optionValues/optionLabels inside waitFor(): they open and close
+ * the list, which mutates the DOM, and waitFor re-runs its callback on every DOM mutation — an endless synchronous loop that froze
+ * the whole test file (why 14 perfume tests were it.skip'ed after the 11-28 combobox move). This polls on a timer instead.
+ */
+async function waitForList(el: Element, read: (el: Element) => string[], check: (v: string[]) => void, timeoutMs = 3000): Promise<string[]> {
+  const start = Date.now();
+  for (;;) {
+    const v = read(el);
+    try { check(v); return v; } catch (e) { if (Date.now() - start > timeoutMs) throw e; }
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+  }
+}
+export const waitForOptionValues = (el: Element, check: (v: string[]) => void, timeoutMs?: number) => waitForList(el, optionValues, check, timeoutMs);
+export const waitForOptionLabels = (el: Element, check: (v: string[]) => void, timeoutMs?: number) => waitForList(el, optionLabels, check, timeoutMs);

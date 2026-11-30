@@ -57,7 +57,7 @@ describe("inquiry & reports", () => {
     expect(screen.getByTestId("perfume-inquiry-kpis").textContent).toContain("$130.00");
   });
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("price book: active levels only, rows at the level's price, Excel and PDF", async () => {
+  it("price book: active levels only, rows at the level's price, Excel and PDF", async () => {
     mount(<PerfumePriceBookPanel />);
     await screen.findByText("ZZ · ONE · 100 ml");
     const lv = screen.getByTestId("perfume-price-book-level");

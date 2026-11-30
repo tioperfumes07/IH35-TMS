@@ -36,12 +36,13 @@ const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryC
 
 describe("Leads › No company name", () => {
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("typing a company on file offers it (never another email-named record) and Add merges the email into it", async () => {
+  it("typing a company on file offers it (never another email-named record) and Add merges the email into it", async () => {
     mount();
     expect(await screen.findByText("sonali@gmail.com")).toBeTruthy();
     const box = screen.getByTestId("perfume-noname-company-n1");
     fireEvent.focus(box); changeOrPick(box, { target: { value: "Haz" } });
-    const opt = await screen.findByText("Haz International Inc.", {}, { timeout: 3000 });
+    // The company is picked from the combobox's list (role=option) — the same name also shows as a link elsewhere on the row.
+    const opt = await screen.findByRole("option", { name: /Haz International Inc\./ }, { timeout: 3000 });
     expect(screen.queryByText("haz@x.com")).toBeNull();
     fireEvent.mouseDown(opt); fireEvent.click(opt);
     const add = await screen.findByTestId("perfume-noname-add-n1");

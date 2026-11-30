@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeSalesTaxPanel } from "../PerfumeSalesTaxPanel";
-import { changeOrPick, optionLabels, optionValues, selectedValue } from "./pickOption";
+import { changeOrPick, optionLabels, optionValues, selectedValue, waitForOptionValues } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -46,13 +46,13 @@ const mount = () => render(<MemoryRouter><QueryClientProvider client={new QueryC
 
 describe("ScentsX sales tax", () => {
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
-  it.skip("shows the liability from 2100 and pays a return as a bill coded to 2100 paid from the bank, then marks it paid", async () => {
+  it("shows the liability from 2100 and pays a return as a bill coded to 2100 paid from the bank, then marks it paid", async () => {
     mount();
     expect(await screen.findByText("2026-11")).toBeTruthy();
     expect((await screen.findByTestId("scentsx-stx-account")).textContent).toMatch(/Sales Tax Payable - Texas/);
     fireEvent.click(await screen.findByTestId("scentsx-stx-pay-r1"));
     const bank = await screen.findByTestId("scentsx-stx-bank");
-    await waitFor(() => expect(optionValues(bank)).toEqual(["b1"]));
+    await waitForOptionValues(bank, (v) => expect(v).toEqual(["b1"]));
     changeOrPick(screen.getByTestId("scentsx-stx-ref"), { target: { value: "WEBFILE-123" } });
     await waitFor(() => expect((screen.getByTestId("scentsx-stx-pay-save") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId("scentsx-stx-pay-save"));
