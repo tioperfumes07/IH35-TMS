@@ -30,7 +30,13 @@ not copied from a board line. Perfumes / ScentsX only; trucking frozen.
 | 9 | Prod schema sweep of every perfume / scentsx write | sql read/write-target guards OK on main | CC2 | L.64.2 (P1) — paste the table |
 
 ## WAITING ON THE OWNER
-- Otay (018): the store's city — 7.75 % (City of San Diego, Otay Mesa) or 8.75 % (Chula Vista).
-- Relationship catalog: remove it (it duplicates the customer / vendor role)? Business type: fold into Customer type? Say "remove Relationship" /
-  "fold Business type" — L.66.5 splits "Supplier / Brand" only if Relationship stays.
+- ANSWERED 18:59 CT: Otay = Google address (HKG Duty Free, 2493 Roll Dr #214, San Diego 92154) → 7.75 %. "Yes remove" → Relationship retired,
+  Business type folded into Customer type (migration 202617560100, LEAD). L.66.5 no longer splits "Supplier / Brand".
+- Laredo 011: which of the two HKG Duty Free Laredo addresses (801 Hidalgo St / 1114 Iturbide St) is site 011.
 - Suggested catalogs (Brands, payment method on profile, price-level picker, units / packaging): not started until approved.
+
+## Owner facts 19:01–19:02 CT (verbatim)
+"It is Hk global" · "All stores are Hk only scentsx dba Tio perfumes Llc , Tio perfumes 2 Llc and Tio perfumes Mexico are mine. Hk global
+stores I will Manage, but in the app we all share same inc story for right now" — every store (Laredo, Hidalgo, El Paso, Otay, San Ysidro,
+Calexico) is an HK Global "HKG Duty Free" store; ScentsX LLC dba TIO Perfumes LLC, TIO Perfumes 2 LLC and TIO Perfumes Mexico are the owner's.
+For now the app keeps ONE shared inventory (no split by owner). Migration 202617550100: Google addresses, all duty free, Otay 7.75 %.
