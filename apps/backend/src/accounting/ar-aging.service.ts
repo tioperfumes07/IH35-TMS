@@ -113,7 +113,7 @@ export async function getArAgingReport(input: {
                   WHERE cma.invoice_id = i.id
                     AND cma.operating_company_id = $1::uuid
                     AND cma.voided_at IS NULL
-                    AND (cma.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                    AND (cma.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
                 ), 0)
           , 0)::bigint AS amount_open_cents
         FROM accounting.invoices i
@@ -124,7 +124,7 @@ export async function getArAgingReport(input: {
           AND ($3::uuid[] IS NULL OR i.customer_id = ANY($3::uuid[]))
           AND i.issue_date <= $2::date
           AND i.total_cents IS NOT NULL
-          AND (i.voided_at IS NULL OR i.voided_at::date > $2::date)
+          AND (i.voided_at IS NULL OR (i.voided_at AT TIME ZONE 'America/Chicago')::date > $2::date)
           AND i.status NOT IN ('void', 'voided', 'draft', 'proforma', 'factored')
           -- ACCT-F11099: a recoursed invoice stays off trade A/R after a payment moves it to partial / paid.
           AND ${invoiceOnTradeArSql("i")}
@@ -141,7 +141,7 @@ export async function getArAgingReport(input: {
                   WHERE cma.invoice_id = i.id
                     AND cma.operating_company_id = $1::uuid
                     AND cma.voided_at IS NULL
-                    AND (cma.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                    AND (cma.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
                 ), 0)
           , 0) > 0
         ORDER BY c.customer_name ASC, i.due_date ASC

@@ -215,7 +215,7 @@ async function readBills(
                 WHERE vca.bill_id = b.id
                   AND vca.operating_company_id = $1::uuid
                   AND vca.voided_at IS NULL
-                  AND (vca.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                  AND (vca.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
               ), 0)
         , 0)::bigint AS outstanding_cents,
         COALESCE(b.amount_cents, 0)::bigint AS gross_cents
@@ -284,7 +284,7 @@ async function readInvoices(
                 WHERE cma.invoice_id = i.id
                   AND cma.operating_company_id = $1::uuid
                   AND cma.voided_at IS NULL
-                  AND (cma.applied_at AT TIME ZONE 'UTC')::date <= $2::date
+                  AND (cma.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date
               ), 0)
         , 0) END::bigint AS open_cents,
         -- ACCT-F5670 — P&L elimination leg aligned to the documented PRE-TAX revenue basis
@@ -299,7 +299,7 @@ async function readInvoices(
         AND c.operating_company_id = i.operating_company_id
       WHERE i.operating_company_id = $1::uuid
         AND i.total_cents IS NOT NULL
-        AND (i.voided_at IS NULL OR i.voided_at::date > $2::date)
+        AND (i.voided_at IS NULL OR (i.voided_at AT TIME ZONE 'America/Chicago')::date > $2::date)
         -- ACCT-F223 — same exclusion as A/R aging: a proforma posts no GL, so showing it on a
         -- customer statement bills them for money the ledger says they do not owe. ACCT-F5670 adds
         -- 'voided' (sibling parity) and makes voided_at as-of-aware; 'factored' is handled per-leg

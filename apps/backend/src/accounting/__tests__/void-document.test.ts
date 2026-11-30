@@ -66,10 +66,15 @@ import { reverseSettlementForVoid, reverseDeductionForVoid } from "../../driver-
 // 6b66d609fb (ACCT-F443165, #26797) "three expense-void reversal memos interpolate the expense's internal id": the expense
 // door now reads expense_number for the reversal memo (expenseVoidReversalMemo), so the client answers that one read with
 // the human number; every other query keeps returning nothing, exactly as before.
+// 200c10859d (#30052, customer refund engine): the credit-memo door first reads the memo's live refunds
+// (liveRefundCentsForCreditMemo) and refuses the void while one is live. The client answers that read with 0 unless the
+// id is "cm-refunded", which carries a live $25.00 refund.
 const fakeClient = {
-  query: vi.fn(async (sql: string) =>
-    /SELECT expense_number FROM accounting\.expenses/.test(sql) ? { rows: [{ expense_number: "13545-5" }] } : undefined
-  ),
+  query: vi.fn(async (sql: string, params?: unknown[]) => {
+    if (/SELECT expense_number FROM accounting\.expenses/.test(sql)) return { rows: [{ expense_number: "13545-5" }] };
+    if (/FROM accounting\.customer_refunds/.test(sql)) return { rows: [{ cents: params?.[1] === "cm-refunded" ? "2500" : "0" }] };
+    return undefined;
+  }),
 } as unknown as Parameters<typeof voidDocument>[0];
 const baseInput = {
   operatingCompanyId: "opco-1",
@@ -187,6 +192,14 @@ describe("voidDocument — ROUND 31.2/32.2 dispatcher (not a new reversal engine
     );
     const result = await voidDocument(fakeClient, { ...baseInput, type: "credit_memo", id: "cm-overpay" });
     expect(result.reversalJournalEntryId).toBeNull();
+  });
+
+  it("credit_memo -> a memo with a live customer refund is refused (409) and nothing is reversed", async () => {
+    vi.mocked(reversePostedSourceTransactionInClientTx).mockClear();
+    await expect(voidDocument(fakeClient, { ...baseInput, type: "credit_memo", id: "cm-refunded" })).rejects.toMatchObject({
+      code: "CREDIT_MEMO_HAS_REFUNDS", statusCode: 409,
+    });
+    expect(reversePostedSourceTransactionInClientTx).not.toHaveBeenCalled();
   });
 
   it("credit_memo -> any OTHER posting-engine error still throws loud", async () => {

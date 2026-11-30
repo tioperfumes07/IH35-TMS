@@ -53,9 +53,11 @@ export async function billableLines(c: Q, salesOrderId: string): Promise<Billabl
 export async function invoiceSalesOrder(c: Q, uid: string, salesOrderId: string, channel: SalesChannel = "wholesale") {
   const co = await scopeToScentsx(c);
   const so = await c.query<{ id: string; number: string; company_id: string | null; customer_name: string; currency: string; payment_terms_id: string | null;
-    terms: string | null; tax_code: string | null; location_code: string | null; sale_for_export: boolean | null }>(
+    terms: string | null; tax_code: string | null; tax_code_code: string | null; location_code: string | null; sale_for_export: boolean | null }>(
     `SELECT id::text, number, company_id::text, customer_name, currency, payment_terms_id::text, terms, location_code, sale_for_export,
-            (SELECT t.display_name FROM catalogs.tax_codes t WHERE t.id = tax_code_id) AS tax_code FROM perfume.sales_orders WHERE id = $1::uuid AND archived_at IS NULL`,
+            (SELECT t.display_name FROM catalogs.tax_codes t WHERE t.id = tax_code_id) AS tax_code,
+            (SELECT t.code FROM catalogs.tax_codes t WHERE t.id = tax_code_id) AS tax_code_code
+       FROM perfume.sales_orders WHERE id = $1::uuid AND archived_at IS NULL`,
     [salesOrderId]
   );
   const order = so.rows[0];
@@ -82,6 +84,14 @@ export async function invoiceSalesOrder(c: Q, uid: string, salesOrderId: string,
     throw new ScentsxLinkInvalid(`sales order ${order.number} has no export proof (customs broker certification, the foreign import papers or a bill of lading to a point outside the US) — attach it before invoicing it as an export`);
   }
   const resale = await hasResaleCertificate(c, order.company_id);
+  // The order's tax code names an exemption; the engine verifies it (Texas: the exemption needs its document on file) — a code
+  // alone never waives the tax (migration 202617220100: "only the two Texas exemptions the invoice engine already checks").
+  if (order.tax_code_code === "RESALE_EXEMPT" && !resale) {
+    throw new ScentsxLinkInvalid(`sales order ${order.number} is coded "${order.tax_code}" but the customer has no resale certificate (Form 01-339) on file — attach it on the customer, or change the tax code`);
+  }
+  if (order.tax_code_code === "EXPORT_EXEMPT" && !(await hasExportProof(c, salesOrderId))) {
+    throw new ScentsxLinkInvalid(`sales order ${order.number} is coded "${order.tax_code}" but has no export proof — attach it before invoicing, or change the tax code`);
+  }
   const lines = (await billableLines(c, salesOrderId)).filter((l) => l.to_bill > 0);
   if (!lines.length) throw new ScentsxLinkInvalid(`nothing shipped on ${order.number} is left to invoice`);
   const acct = await c.query<{ id: string }>(

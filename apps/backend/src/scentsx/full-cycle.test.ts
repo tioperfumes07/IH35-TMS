@@ -342,7 +342,7 @@ describeIntegration("ScentsX full business cycle (real Postgres, rolled back)", 
         WHERE operating_company_id != $1::uuid
           AND id IN (
             SELECT j.id FROM accounting.journal_entries j
-             WHERE j.created_at > now() - interval '5 minutes'
+             WHERE j.created_at = now() /* this test's own transaction (BEGIN … ROLLBACK): now() is its start time; JEs other tests commit in parallel carry their own */
           )`, [co]);
     expect(Number(foreignJEs.rows[0]!.n)).toBe(0);
 

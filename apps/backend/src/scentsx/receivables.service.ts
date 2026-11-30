@@ -42,12 +42,12 @@ const CREDITS_SQL = `
   WITH cm AS (
     SELECT m.customer_id, m.amount_cents
              - coalesce((SELECT sum(a.applied_cents) FROM accounting.credit_memo_applications a WHERE a.credit_memo_id = m.id AND a.voided_at IS NULL
-                          AND (a.applied_at AT TIME ZONE 'UTC')::date <= $2::date), 0)
+                          AND (a.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date), 0)
              - coalesce((SELECT sum(r.amount_cents) FROM accounting.customer_refunds r WHERE r.credit_memo_id = m.id AND r.voided_at IS NULL
                           AND r.refund_date <= $2::date), 0) AS left_cents
       FROM accounting.credit_memos m
      WHERE m.operating_company_id = $1::uuid AND m.journal_entry_id IS NOT NULL AND m.issue_date <= $2::date
-       AND (m.voided_at IS NULL OR m.voided_at::date > $2::date) AND coalesce(m.status, '') NOT IN ('void', 'voided')),
+       AND (m.voided_at IS NULL OR (m.voided_at AT TIME ZONE 'America/Chicago')::date > $2::date) AND coalesce(m.status, '') NOT IN ('void', 'voided')),
   pay AS (
     SELECT p.customer_id, p.amount_cents
              -- An application of a payment is dated by the PAYMENT's date — the same rule as accounting.invoice_applied_cents_as_of
@@ -56,10 +56,10 @@ const CREDITS_SQL = `
              -- every evening (found by CC1's sales-chain test 2026-11-28 18:2x CT). The payment row here already has payment_date <= $2.
              - coalesce((SELECT sum(pa.amount_cents) FROM accounting.payment_applications pa WHERE pa.payment_id = p.id
                           AND pa.operating_company_id = p.operating_company_id
-                          AND (pa.unapplied_at IS NULL OR (pa.unapplied_at AT TIME ZONE 'UTC')::date > $2::date)), 0) AS left_cents
+                          AND (pa.unapplied_at IS NULL OR (pa.unapplied_at AT TIME ZONE 'America/Chicago')::date > $2::date)), 0) AS left_cents
       FROM accounting.payments p
      WHERE p.operating_company_id = $1::uuid AND p.payment_date <= $2::date AND p.is_sample_data = false
-       AND (p.voided_at IS NULL OR p.voided_at::date > $2::date))
+       AND (p.voided_at IS NULL OR (p.voided_at AT TIME ZONE 'America/Chicago')::date > $2::date))
   SELECT x.customer_id::text, coalesce(cu.customer_name, '') AS customer, sum(x.left_cents)::text AS credit_cents
     FROM (SELECT * FROM cm UNION ALL SELECT * FROM pay) x LEFT JOIN mdata.customers cu ON cu.id = x.customer_id
    WHERE x.left_cents > 0 AND x.customer_id IS NOT NULL
@@ -77,10 +77,10 @@ export function bucketOf(days: number, d1: number, d2: number, d3: number): keyo
 const OPEN_SQL = (a: string) => `GREATEST(coalesce(${a}.total_cents, 0) - ${invoiceAppliedCentsAsOfSql(a, "$2::date")}
       - coalesce((SELECT sum(cma.applied_cents) FROM accounting.credit_memo_applications cma
                    WHERE cma.invoice_id = ${a}.id AND cma.operating_company_id = $1::uuid AND cma.voided_at IS NULL
-                     AND (cma.applied_at AT TIME ZONE 'UTC')::date <= $2::date), 0), 0)`;
+                     AND (cma.applied_at AT TIME ZONE 'America/Chicago')::date <= $2::date), 0), 0)`;
 
 const ON_BOOKS = (a: string) => `${a}.operating_company_id = $1::uuid AND ${a}.issue_date <= $2::date AND ${a}.total_cents IS NOT NULL
-      AND (${a}.voided_at IS NULL OR ${a}.voided_at::date > $2::date) AND ${a}.status NOT IN ('void', 'voided', 'draft', 'proforma', 'factored')
+      AND (${a}.voided_at IS NULL OR (${a}.voided_at AT TIME ZONE 'America/Chicago')::date > $2::date) AND ${a}.status NOT IN ('void', 'voided', 'draft', 'proforma', 'factored')
       AND ${invoiceOnTradeArSql(a)} AND ${a}.is_sample_data = false`;
 
 async function asOfDate(c: Q, asOf?: string) {

@@ -78,7 +78,7 @@ export async function listUnclearedCustomerPayments(
       WHERE p.operating_company_id = $1::uuid
         AND p.voided_at IS NULL
         AND p.payment_date <= $2::date
-        AND (pa.unapplied_at IS NULL OR (pa.unapplied_at AT TIME ZONE 'UTC')::date > $2::date)
+        AND (pa.unapplied_at IS NULL OR (pa.unapplied_at AT TIME ZONE 'America/Chicago')::date > $2::date)
         AND p.source_bank_transaction_id IS NULL
         AND NOT EXISTS (
           SELECT 1

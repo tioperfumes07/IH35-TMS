@@ -13,7 +13,7 @@ import { DocCatalogInvalid, docCatalogs, dueFromPickedTerms } from "./doc-catalo
 import { createQuote, getQuote, quoteSchema, updateQuote } from "./quotes.service.js";
 import { getOrder, orderFromQuote } from "./orders.service.js";
 import { createPurchaseOrder, getPurchaseOrder, poSchema } from "./purchases.service.js";
-import { createLink } from "../scentsx/links.service.js";
+import { ensureScentsxCustomerLink } from "../scentsx/links.service.js";
 import { invoiceSalesOrder } from "../scentsx/sales-invoice.service.js";
 import { loadSanctionsList, screenParty } from "../scentsx/sanctions.service.js";
 import { fixtureFetcher } from "../scentsx/__fixtures__/ofac-fixture.js";
@@ -64,12 +64,26 @@ describeIntegration("document catalogs on quote / order / PO / invoice (real Pos
 
     // The invoice takes its due date from the order's terms: issue date + 30.
     await db.query(`UPDATE perfume.sales_order_lines SET qty_shipped = qty WHERE order_id = $1::uuid`, [so.id]);
-    const cust = await db.query<{ id: string }>(
-      `INSERT INTO mdata.customers (customer_name, operating_company_id, is_sample_data) VALUES ('ZZ Terms buyer', scentsx.company_id(), true) RETURNING id::text`);
-    await createLink(db, TEST_OWNER_USER_ID, "customer", co.rows[0]!.id, cust.rows[0]!.id);
+    // The quote / order already linked this approved company to its ScentsX customer (ensureScentsxCustomerLink in
+    // quotes.service / orders.service); a second manual link is refused ("already linked"), so take that one link.
+    const customerId = await ensureScentsxCustomerLink(db, TEST_OWNER_USER_ID, co.rows[0]!.id);
     await loadSanctionsList(db, TEST_OWNER_USER_ID, fixtureFetcher);
-    await screenParty(db, TEST_OWNER_USER_ID, { kind: "customer", id: cust.rows[0]!.id });
+    await screenParty(db, TEST_OWNER_USER_ID, { kind: "customer", id: customerId });
+    // The order is coded "Exempt — resale certificate": with no certificate on file the engine refuses (a code never waives tax) …
+    await db.query("SAVEPOINT nocert");
+    await expect(invoiceSalesOrder(db, TEST_OWNER_USER_ID, so.id)).rejects.toThrow(/no resale certificate/);
+    await db.query("ROLLBACK TO SAVEPOINT nocert");
+    // … with the buyer's Form 01-339 on file it invoices with no sales tax.
+    const scx = (await db.query<{ id: string }>(`SELECT scentsx.company_id()::text AS id`)).rows[0]!.id;
+    const certFile = (await db.query<{ id: string }>(
+      `INSERT INTO docs.files (operating_company_id, original_filename, mime_type, size_bytes, r2_key, uploader_user_id) VALUES ($1::uuid, 'cert.pdf', 'application/pdf', 1024, 'test/zz-terms-cert', $2::uuid) RETURNING id::text`,
+      [scx, TEST_OWNER_USER_ID])).rows[0]!.id;
+    await db.query(
+      `INSERT INTO scentsx.resale_certificates (operating_company_id, contact_company_id, customer_id, form_code, signed_on, file_id, created_by)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, '01-339', CURRENT_DATE, $4::uuid, $5::uuid)`, [scx, co.rows[0]!.id, customerId, certFile, TEST_OWNER_USER_ID]);
     const inv = await invoiceSalesOrder(db, TEST_OWNER_USER_ID, so.id);
+    const taxLines = await db.query<{ n: string }>(`SELECT count(*)::text n FROM accounting.invoice_lines WHERE invoice_id = $1::uuid AND description ILIKE '%sales tax%'`, [inv.invoice_id]);
+    expect(Number(taxLines.rows[0]!.n)).toBe(0);
     const row = (await db.query<{ issue: string; due: string; notes: string }>(
       `SELECT issue_date::text AS issue, due_date::text AS due, internal_notes AS notes FROM accounting.invoices WHERE id = $1::uuid`, [inv.invoice_id])).rows[0]!;
     expect(row.issue).toBe(companyBusinessDate());

@@ -72,7 +72,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("ScentsX bad-debt write-o
     const cmId = (r as { data: { id: string } }).data.id;
     expect(await lines("credit_memo", cmId)).toEqual([["debit", "6700", 10000], ["credit", "1100", 10000]]);
     // As of the application's own date (the books' aging dates credit-memo applications by their UTC date — ar-aging.service.ts).
-    const asOf = (await db.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'UTC')::date::text AS d`)).rows[0]!.d;
+    const asOf = (await db.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text AS d`)).rows[0]!.d;
     const a = await customerAccount(db as never, cust.rows[0]!.id, agingQuery.parse({ as_of: asOf }));
     expect(a.open_invoices.find((x) => x.id === inv.id)).toBeUndefined();
   });

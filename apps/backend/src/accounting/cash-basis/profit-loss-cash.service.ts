@@ -470,7 +470,7 @@ const AR_SETTLEMENTS_SQL = `
      AND ${applicationLiveSql("pa", "pm")}
   UNION ALL
   SELECT cma.invoice_id::text AS document_id,
-         (cma.applied_at AT TIME ZONE 'UTC')::date::text AS settled_on,
+         (cma.applied_at AT TIME ZONE 'America/Chicago')::date::text AS settled_on,
          cma.applied_cents::bigint AS amount_cents
     FROM accounting.credit_memo_applications cma
     JOIN accounting.credit_memos cm
@@ -502,7 +502,7 @@ const AP_SETTLEMENTS_SQL = `
      AND bp.revoked_at IS NULL
   UNION ALL
   SELECT vca.bill_id::text AS document_id,
-         (vca.applied_at AT TIME ZONE 'UTC')::date::text AS settled_on,
+         (vca.applied_at AT TIME ZONE 'America/Chicago')::date::text AS settled_on,
          vca.applied_cents::bigint AS amount_cents
     FROM accounting.vendor_credit_applications vca
    WHERE vca.operating_company_id = $1::uuid
@@ -534,8 +534,8 @@ const DRIVER_SETTLEMENT_DATES_SQL = `
          COALESCE(
            bt.posted_date::text,
            bt.transaction_date::text,
-           (ds.payment_cleared_at AT TIME ZONE 'UTC')::date::text,
-           (ds.paid_at AT TIME ZONE 'UTC')::date::text
+           (ds.payment_cleared_at AT TIME ZONE 'America/Chicago')::date::text,
+           (ds.paid_at AT TIME ZONE 'America/Chicago')::date::text
          ) AS settled_on
     FROM driver_finance.driver_settlements ds
     LEFT JOIN banking.bank_transactions bt
