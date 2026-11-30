@@ -173,21 +173,21 @@ export function PerfumeItemFilePanel() {
         {picked.length ? <BulkEdit ids={picked} onDone={() => { setPicked([]); void list.refetch(); }} onClear={() => setPicked([])} /> : null}
         <ParityTable<PerfumeItemFileRow>
           selectable selectedKeys={picked} onSelectionChange={setPicked} maxSelectable={500}
-          rows={list.data?.rows ?? []} rowKey={(r) => r.id} loading={list.isLoading} storageKey="perfume-itemfile-v2"
+          rows={list.data?.rows ?? []} rowKey={(r) => r.id} loading={list.isLoading} storageKey="perfume-itemfile-v3"
           exportFilename="TIO item file (this page)" exportExcel emptyText="No items match." onRowClick={(r) => open("items", r.id)}
           columns={[
             { className: "text-left", key: "display_name", label: "Item", sortable: true, render: (r) => <DocLink tab="items" id={r.id}>{r.display_name}</DocLink>, exportValue: (r) => r.display_name },
-            { className: "text-left", key: "tio_code", label: "TIO code", sortable: true, render: (r) => r.tio_code ?? DASH, exportValue: (r) => r.tio_code ?? "" },
+            { className: "text-left", defaultHidden: true, key: "tio_code", label: "TIO code", sortable: true, render: (r) => r.tio_code ?? DASH, exportValue: (r) => r.tio_code ?? "" },
             { className: "text-left", defaultHidden: true, key: "pos_code", label: "POS code", sortable: true, render: (r) => r.pos_code ?? DASH, exportValue: (r) => r.pos_code ?? "" },
             { className: "text-left", defaultHidden: true, key: "ticket_description", sortable: true, label: "Ticket description", render: (r) => r.ticket_description ?? DASH, exportValue: (r) => r.ticket_description ?? "" },
             { className: "text-left", key: "brand", label: "Brand", sortable: true, render: (r) => r.brand ? brandShort(r.brand) : DASH, exportValue: (r) => r.brand ?? "" },
             { className: "text-left", defaultHidden: true, key: "family", label: "Family", sortable: true, render: (r) => (r.family_id ? <DocLink tab="families" id={r.family_id}>{r.family ?? ""}</DocLink> : DASH), exportValue: (r) => r.family ?? "" },
             { className: "text-left", defaultHidden: true, key: "model", label: "Model", sortable: true, render: (r) => r.model ?? DASH, exportValue: (r) => r.model ?? "" },
-            { className: "text-left", key: "product_type", label: "Product type", sortable: true, render: (r) => r.product_type ?? DASH, exportValue: (r) => r.product_type ?? "" },
+            { className: "text-left", defaultHidden: true, key: "product_type", label: "Product type", sortable: true, render: (r) => r.product_type ?? DASH, exportValue: (r) => r.product_type ?? "" },
             { className: "text-left", defaultHidden: true, key: "category", label: "Category", sortable: true, render: (r) => r.category ?? DASH, exportValue: (r) => r.category ?? "" },
             { key: "size_ml", label: "Size ml", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.size_ml == null ? DASH : String(r.size_ml)), exportValue: (r) => r.size_ml ?? "" },
             { className: "text-left", key: "conc", label: "EDT / EDP / Parfum", sortable: true, render: (r) => r.conc || DASH, exportValue: (r) => r.conc ?? "" },
-            { className: "text-left", key: "gender", label: "Gender", sortable: true, render: (r) => GENDER[r.gender ?? ""] ?? DASH, exportValue: (r) => GENDER[r.gender ?? ""] ?? "" },
+            { className: "text-left", defaultHidden: true, key: "gender", label: "Gender", sortable: true, render: (r) => GENDER[r.gender ?? ""] ?? DASH, exportValue: (r) => GENDER[r.gender ?? ""] ?? "" },
             { className: "text-left", defaultHidden: true, key: "description", sortable: true, label: "Description", render: (r) => r.description ?? DASH, exportValue: (r) => r.description ?? "" },
             { defaultHidden: true, key: "case_pack", label: "Case pack", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.case_pack == null ? DASH : String(r.case_pack)), exportValue: (r) => r.case_pack ?? "" },
             { defaultHidden: true, key: "min_order_qty", label: "Min order", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.min_order_qty == null ? DASH : String(r.min_order_qty)), exportValue: (r) => r.min_order_qty ?? "" },
@@ -195,7 +195,7 @@ export function PerfumeItemFilePanel() {
             { className: "text-left", defaultHidden: true, key: "hs_code", label: "HS code", sortable: true, render: (r) => r.hs_code ?? DASH, exportValue: (r) => r.hs_code ?? "" },
             { className: "text-left", defaultHidden: true, key: "sold_by", label: "Sold by", sortable: true, render: (r) => (r.sold_by === "pack" ? `Pack of ${r.units_per_pack ?? "?"}` : "Piece"), exportValue: (r) => (r.sold_by === "pack" ? "Pack" : "Piece") },
             { defaultHidden: true, key: "units_per_pack", label: "Units / pack", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.units_per_pack == null ? DASH : String(r.units_per_pack)), exportValue: (r) => r.units_per_pack ?? "" },
-            { className: "text-left", key: "preferred_vendor", label: "Preferred vendor", sortable: true, render: (r) => r.preferred_vendor ?? DASH, exportValue: (r) => r.preferred_vendor ?? "" },
+            { className: "text-left", defaultHidden: true, key: "preferred_vendor", label: "Preferred vendor", sortable: true, render: (r) => r.preferred_vendor ?? DASH, exportValue: (r) => r.preferred_vendor ?? "" },
             { className: "text-left", defaultHidden: true, key: "is_stock_item", label: "Stock item", sortable: true, render: (r) => yn(r.is_stock_item), exportValue: (r) => yn(r.is_stock_item) },
             { className: "text-left", key: "is_active", label: "Active", sortable: true, render: (r) => yn(r.is_active), exportValue: (r) => yn(r.is_active) },
             { defaultHidden: true, key: "special_price_cents", label: "Special price", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.special_price_cents ?? null), exportValue: (r) => (r.special_price_cents == null ? "" : r.special_price_cents / 100) },
@@ -207,8 +207,8 @@ export function PerfumeItemFilePanel() {
             { className: "text-left", defaultHidden: true, key: "upcs", sortable: true, label: "UPCs", render: (r) => codes(r.upcs), exportValue: (r) => r.upcs.join(", ") },
             { defaultHidden: true, key: "lists_linked", label: "Lists linked", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.lists_linked.toLocaleString("en-US") },
             { key: "best_cost_cents", label: "Best supplier cost", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.best_cost_cents), exportValue: (r) => (r.best_cost_cents == null ? "" : r.best_cost_cents / 100) },
-            { key: "my_avg_cost_cents", label: "My avg cost", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.my_avg_cost_cents), exportValue: (r) => (r.my_avg_cost_cents == null ? "" : r.my_avg_cost_cents / 100) },
-            { key: "my_last_cost_cents", label: "My last cost", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.my_last_cost_cents), exportValue: (r) => (r.my_last_cost_cents == null ? "" : r.my_last_cost_cents / 100) },
+            { defaultHidden: true, key: "my_avg_cost_cents", label: "My avg cost", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.my_avg_cost_cents), exportValue: (r) => (r.my_avg_cost_cents == null ? "" : r.my_avg_cost_cents / 100) },
+            { defaultHidden: true, key: "my_last_cost_cents", label: "My last cost", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.my_last_cost_cents), exportValue: (r) => (r.my_last_cost_cents == null ? "" : r.my_last_cost_cents / 100) },
           ]}
         />
         <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="perfume-itemfile-pager">

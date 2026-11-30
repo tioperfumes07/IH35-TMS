@@ -256,13 +256,15 @@ const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
 const MY_PRICE_SET = ["my_offer_price", "my_last_cost", "my_avg_cost", "offer_margin_pct", "offer_markup_pct", "offer_margin_avg_pct", "offer_markup_avg_pct"];
 const BUY_SET = ["low_buy_price", "buy_margin_pct", "buy_markup_pct"];
 function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = null): boolean {
+  // L.71.2: for "all", hide the avg-cost margins (secondary) and the BUY_SET (supplier detail lives on Purchase).
+  if (view === "all" && (key === "offer_margin_avg_pct" || key === "offer_markup_avg_pct")) return false;
   // Owner 2026-11-23 12:32 CT: suppliers (PCA, MTZ …) are for Purchase and Trading — never on Wholesale or List analysis.
-  if (view !== "analysis" && (MY_PRICE_SET.includes(key) || ((view === "buy" || view === "all") && BUY_SET.includes(key)))) return true;
+  if (view !== "analysis" && (MY_PRICE_SET.includes(key) || (view === "buy" && BUY_SET.includes(key)))) return true;
   // Owner 2026-11-27 15:40 CT: every tab shows the item's margin group and the % it is priced at; the price at that margin on
   // Purchase, All items and Trading.
   if (view !== "analysis" && (key === "margin_group" || key === "margin_pct")) return true;
-  if ((view === "buy" || view === "all" || view === "trade") && key === "target_price_margin") return true;
-  const item = ["brand", "name", "size_ml", "conc", "category"].includes(key);
+  if ((view === "buy" || view === "trade") && key === "target_price_margin") return true;
+  const item = (view === "all" ? ["brand", "name", "size_ml", "conc"] : ["brand", "name", "size_ml", "conc", "category"]).includes(key);
   // Narrowed to my own list: on every tab, my list's figures plus EVERY supplier's list price and EVERY competitor's
   // price for those items (owner 2026-11-13), on top of the tab's own columns.
   // Owner 2026-11-14: no cost I never uploaded and no purchase quantities (no sales / movement data) by default.
@@ -310,19 +312,26 @@ function supplierFree(view: PerfumeGridView): boolean {
   return view === "wholesale" || view === "comp" || view === "analysis";
 }
 /** Wholesaler picker (owner 2026-11-23: "have toggle buttons … I also just need an analysis of Broadway"): the vendors
- *  switched on for Wholesale; none picked = all of them. Kept per tab in this browser. */
+ *  switched on for Wholesale; none picked = all of them. Kept per tab in this browser.
+ *  L.71.2: when nothing stored, auto-seed first 6 vendors so wide grids fit 1440 px. */
 function useCompPicks(view: PerfumeGridView) {
   const vendors = useQuery({ queryKey: ["perfume", "vendors"], queryFn: listPerfumeVendors, enabled: supplierFree(view) });
   const wholesalers = (vendors.data?.vendors ?? []).filter((v) => (v.roles ?? []).includes("wholesale"));
   // List analysis also compares with suppliers (owner 2026-11-27 15:40 CT "select if vendor, or competition").
   const suppliers = view === "analysis" ? (vendors.data?.vendors ?? []).filter((v) => (v.roles ?? []).includes("purchase") && !(v.roles ?? []).includes("wholesale")) : [];
-  const storeKey = `perfume-comps-${view}-v1`;
-  const read = (): string[] => { try { const v = JSON.parse(window.localStorage.getItem(storeKey) ?? "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
-  const [picks, setPicks] = useState<{ key: string; ids: string[] }>(() => ({ key: storeKey, ids: read() }));
-  if (picks.key !== storeKey) setPicks({ key: storeKey, ids: read() });
-  const valid = picks.ids.filter((id) => wholesalers.some((w) => w.id === id) || suppliers.some((w) => w.id === id));
-  const save = (ids: string[]) => { try { window.localStorage.setItem(storeKey, JSON.stringify(ids)); } catch { /* storage blocked: this visit only */ } setPicks({ key: storeKey, ids }); };
-  return { wholesalers, suppliers, picked: valid, save };
+  const storeKey = `perfume-comps-${view}-v2`;
+  type Stored = { ids: string[]; explicit: boolean };
+  const readStored = (): Stored => { try { const raw = window.localStorage.getItem(storeKey); if (raw === null) return { ids: [], explicit: false }; const v = JSON.parse(raw); return { ids: Array.isArray(v) ? v.map(String) : [], explicit: true }; } catch { return { ids: [], explicit: false }; } };
+  const [stored, setStored] = useState<Stored & { key: string }>(() => ({ key: storeKey, ...readStored() }));
+  if (stored.key !== storeKey) setStored({ key: storeKey, ...readStored() });
+  const allVendors = [...wholesalers, ...suppliers];
+  const autoIds = allVendors.length > 6 ? allVendors.slice(0, 6).map((w) => w.id) : allVendors.map((w) => w.id);
+  const effectiveIds = stored.explicit ? stored.ids : autoIds;
+  const valid = effectiveIds.filter((id) => allVendors.some((w) => w.id === id));
+  const save = (ids: string[]) => { try { window.localStorage.setItem(storeKey, JSON.stringify(ids)); } catch { /* storage blocked: this visit only */ } setStored({ key: storeKey, ids, explicit: true }); };
+  // "All wholesalers" is pressed when explicitly chosen OR when auto-6 already shows every vendor (≤6 total).
+  const allSelected = (stored.explicit && stored.ids.length === 0) || (!stored.explicit && allVendors.length <= 6);
+  return { wholesalers, suppliers, picked: valid, save, allSelected };
 }
 
 const FACETS: Array<{ key: PerfumeFacetKey; label: string; all: string }> = [
@@ -647,6 +656,34 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   }, [query.data?.cols, view]);
   // A wholesaler switched off on the picker: its column group is hidden too (Wholesale, Competition).
   const compOff = (k: string) => { const m = /^[sc]:([^:]+):/.exec(k); return Boolean(m && comps.length && !comps.includes(m[1]!)); };
+  // Vendor picker for Purchase (v:) and Trading (t:) views: show first 6 by default; "Vendors" dropdown adds more.
+  const vendorRe = view === "buy" ? /^v:([^:]+):/ : view === "trade" ? /^t:([^:]+):/ : null;
+  const vendorIds = useMemo(() => {
+    if (!vendorRe) return [] as string[];
+    const seen: string[] = [];
+    for (const c of cols) { const m = vendorRe.exec(c.key); if (!m) continue; if (!seen.includes(m[1]!)) seen.push(m[1]!); }
+    return seen;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cols, view]);
+  const vendorPickKey = `perfume-vendor-pick-${view}-v1`;
+  type VendorPick = { ids: string[]; explicit: boolean };
+  const readVendorPick = (): VendorPick => { try { const raw = window.localStorage.getItem(vendorPickKey); if (raw === null) return { ids: [], explicit: false }; const v = JSON.parse(raw); return { ids: Array.isArray(v) ? v.map(String) : [], explicit: true }; } catch { return { ids: [], explicit: false }; } };
+  const [vendorPick, setVendorPick] = useState<VendorPick & { key: string }>(() => ({ key: vendorPickKey, ...readVendorPick() }));
+  if (vendorPick.key !== vendorPickKey) setVendorPick({ key: vendorPickKey, ...readVendorPick() });
+  const defaultVendors = vendorIds.slice(0, 6);
+  const effectiveVendors = vendorPick.explicit ? vendorPick.ids.filter((id) => vendorIds.includes(id)) : defaultVendors;
+  const saveVendorPick = (ids: string[]) => { try { window.localStorage.setItem(vendorPickKey, JSON.stringify(ids)); } catch { /* storage blocked */ } setVendorPick({ key: vendorPickKey, ids, explicit: true }); };
+  const vendorOff = (k: string) => {
+    if (!vendorRe || effectiveVendors.length === 0 || effectiveVendors.length >= vendorIds.length) return false;
+    const m = vendorRe.exec(k); return Boolean(m && !effectiveVendors.includes(m[1]!));
+  };
+  const vendorOptions = useMemo(() => {
+    if (!vendorRe) return [] as Array<{ value: string; label: string }>;
+    const seen = new Map<string, string>();
+    for (const c of cols) { const m = vendorRe.exec(c.key); if (!m) continue; if (!seen.has(m[1]!)) seen.set(m[1]!, c.group); }
+    return Array.from(seen.entries()).map(([id, label]) => ({ value: id, label }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cols, view]);
   // Owner 2026-11-12: "so I don't confuse between vendors have a line noting difference." A heavy left rule on the
   // first shown column of every group (Mine, each supplier, each competitor) — header and every row.
   // Owner 2026-11-16 16:31 CT: "if on any item there is a lowest item should also be colored in and if many have the same
@@ -669,7 +706,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   // price", "Cushion" … with no vendor name), so Mine / Brand / Size / Type / My last cost could not be found. The desk now
   // owns which columns show: every tab's columns grouped by section (Item, Mine, each vendor, each competitor …), a
   // switch per section and per column, kept per tab in this browser; the tab's own defaults until the owner changes one.
-  const visKey = `perfume-cols-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}-v1`;
+  const visKey = `perfume-cols-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}-v2`;
   const isItemGroup = (g: string) => g.trim().toUpperCase() === "ITEM";
   const defaultOn = (key: string) => (matchDesk ? MATCH_DESK.test(key) : defaultVisible(view, key, mine) && !(view === "analysis" && hideEmpty && ANALYSIS_EMPTY.has(key)));
   type VisState = { choices: Record<string, boolean>; itemOff: boolean; descOff: boolean };
@@ -686,7 +723,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   // Owner 2026-11-17 14:04 CT: "i need to be able to toggle on and off as well the competition description" — one switch
   // for every competitor's description column (the match box in Review stays).
   const isDesc = (k: string) => /^s:[^:]+:desc$/.test(k) || (!matchDesk && k === "a:c_desc");
-  const isShown = (c: { key: string; group: string }) => (compOff(c.key) ? false : vis.itemOff && isItemGroup(c.group) ? false : vis.descOff && isDesc(c.key) ? false : vis.choices[c.key] ?? defaultOn(c.key));
+  const isShown = (c: { key: string; group: string }) => (compOff(c.key) ? false : vendorOff(c.key) ? false : vis.itemOff && isItemGroup(c.group) ? false : vis.descOff && isDesc(c.key) ? false : vis.choices[c.key] ?? defaultOn(c.key));
   const shownCols = cols.filter(isShown);
   const descShown = shownCols.some((c) => isDesc(c.key));
   const shownSig = shownCols.map((c) => c.key).join("|");
@@ -881,25 +918,34 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
       {supplierFree(view) && comp.wholesalers.length ? (
         <div className="flex flex-wrap items-center gap-1 text-xs" role="group" aria-label={tr("perfume.comps.label", "Compare with")} data-testid="perfume-comp-picker">
           <span className="font-semibold text-[#1F2A44]">{tr("perfume.comps.label", "Compare with")}</span>
-          <button type="button" aria-pressed={comps.length === 0} data-testid="perfume-comp-all" onClick={() => { comp.save([]); setPage(1); }}
-            className={`h-[30px] rounded-sm border px-3 ${comps.length === 0 ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{tr("perfume.comps.all", "All wholesalers")}</button>
+          <button type="button" aria-pressed={comp.allSelected} data-testid="perfume-comp-all" onClick={() => { comp.save([]); setPage(1); }}
+            className={`h-[30px] rounded-sm border px-3 ${comp.allSelected ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{tr("perfume.comps.all", "All wholesalers")}</button>
           {comp.wholesalers.map((w) => {
-            const on = comps.includes(w.id);
+            const on = !comp.allSelected && comps.includes(w.id);
             return (
               <button key={w.id} type="button" aria-pressed={on} data-testid={`perfume-comp-${(w.short_name || w.name).replace(/\s+/g, "-").toLowerCase()}`}
-                onClick={() => { comp.save(on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
+                onClick={() => { comp.save(comp.allSelected ? [w.id] : on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
                 className={`h-[30px] rounded-sm border px-3 ${on ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{w.name}</button>
             );
           })}
           {comp.suppliers.length ? <span className="ml-2 font-semibold text-[#1F2A44]">{tr("perfume.comps.vendors", "Vendors")}</span> : null}
           {comp.suppliers.map((w) => {
-            const on = comps.includes(w.id);
+            const on = !comp.allSelected && comps.includes(w.id);
             return (
               <button key={w.id} type="button" aria-pressed={on} data-testid={`perfume-comp-vendor-${(w.short_name || w.name).replace(/\s+/g, "-").toLowerCase()}`}
-                onClick={() => { comp.save(on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
+                onClick={() => { comp.save(comp.allSelected ? [w.id] : on ? comps.filter((x) => x !== w.id) : [...comps, w.id]); setPage(1); }}
                 className={`h-[30px] rounded-sm border px-3 ${on ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-gray-300 bg-[var(--surface-unselected)] text-gray-700"}`}>{w.name}</button>
             );
           })}
+        </div>
+      ) : null}
+      {vendorOptions.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="perfume-vendor-picker">
+          <span className="font-semibold text-[#1F2A44]">{tr("perfume.vendors.label", "Vendors")}</span>
+          <MultiSelectDropdown label={tr("perfume.vendors.label", "Vendors")} options={vendorOptions} selected={effectiveVendors} onChange={(ids) => { saveVendorPick(ids); setPage(1); }} searchable={vendorOptions.length > 8} />
+          {effectiveVendors.length < vendorIds.length ? (
+            <button type="button" className="h-[30px] rounded-sm border border-gray-300 bg-[var(--surface-unselected)] px-3 text-gray-700 hover:bg-[var(--surface-hover)]" onClick={() => { saveVendorPick(vendorIds); setPage(1); }}>{tr("perfume.vendors.all", "All vendors")}</button>
+          ) : null}
         </div>
       ) : null}
       {/* TABLE_DATE_OMIT: price-grid rows are SKU×vendor cells; list date lives on the Lists tab, not the comparison grid. */}

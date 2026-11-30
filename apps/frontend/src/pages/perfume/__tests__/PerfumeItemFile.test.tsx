@@ -57,6 +57,20 @@ describe("item file and linkage", () => {
     fireEvent.click(within(ed).getByTestId("perfume-itemfile-upc-add"));
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/perfume/item-file/i1/upcs", { upc: "812256028476" }]));
   });
+  it("v3 layout: hides TIO code, product type, gender, preferred vendor, avg cost and last cost by default", async () => {
+    mount(<PerfumeItemFilePanel />);
+    await screen.findAllByText(row.display_name);
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent ?? "");
+    expect(headers.some((h) => h.includes("TIO code"))).toBe(false);
+    expect(headers.some((h) => h.includes("Product type"))).toBe(false);
+    expect(headers.some((h) => h.includes("Gender"))).toBe(false);
+    expect(headers.some((h) => h.includes("Preferred vendor"))).toBe(false);
+    expect(headers.some((h) => h.includes("My avg cost"))).toBe(false);
+    expect(headers.some((h) => h.includes("My last cost"))).toBe(false);
+    // Core visible columns
+    expect(headers.some((h) => h.includes("Item"))).toBe(true);
+    expect(headers.some((h) => h.includes("Brand"))).toBe(true);
+  });
   it("linkage by UPC: the item, every line with each vendor's words; an unlinked line links in one click", async () => {
     mount(<PerfumeLinkagePanel />, "/perfume?tab=linkage&open=812256028475");
     const items = await screen.findByTestId("perfume-linkage-items");

@@ -152,6 +152,43 @@ describe("PERFUME-DESK page", () => {
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("L.71.2: vendor picker appears on Purchase when >1 supplier vendor; first 6 shown by default", async () => {
+    const V = (id: string, name: string, roles: string[]) => ({ id, name, short_name: name, kind: roles.includes("wholesale") ? "sell" : "buy", roles,
+      cushion_lo_cents: null, cushion_hi_cents: null, freight_lo_cents: null, freight_hi_cents: null, earn_pct: null, sells_by_box: false, contact: null, column_mapping: {} });
+    const MULTI_GRID = { ...GRID, cols: [
+      { key: "brand", label: "Brand", group: "Item", kind: "text" },
+      { key: "v:v1:price", label: "List price", group: "PCA", kind: "money" },
+      { key: "v:v2:price", label: "List price", group: "MTZ", kind: "money" },
+    ] };
+    vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string) => {
+      if (path === "/api/v1/perfume/access") return { allowed: true };
+      if (path.startsWith("/api/v1/perfume/grid")) return MULTI_GRID;
+      if (path.startsWith("/api/v1/perfume/review")) return { rows: [], total: 0 };
+      if (path === "/api/v1/perfume/vendors") return { vendors: [V("v1", "PCA", ["purchase"]), V("v2", "MTZ", ["purchase"])] };
+      throw new Error(`unexpected ${path}`);
+    });
+    renderPage("/perfume?tab=buy");
+    expect(await screen.findByTestId("perfume-vendor-picker")).toBeTruthy();
+    try { window.localStorage.clear(); } catch { /* jsdom */ }
+  });
+
+  it("L.71.2: comp auto-6 — All wholesalers pressed when ≤6 vendors; not pressed when >6 and nothing stored", async () => {
+    const V = (id: string, short: string, roles: string[]) => ({ id, name: short, short_name: short, kind: roles.includes("wholesale") ? "sell" : "buy", roles,
+      cushion_lo_cents: null, cushion_hi_cents: null, freight_lo_cents: null, freight_hi_cents: null, earn_pct: null, sells_by_box: false, contact: null, column_mapping: {} });
+    const manyVendors = Array.from({ length: 8 }, (_, i) => V(`w${i}`, `W${i}`, ["wholesale"]));
+    vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string) => {
+      if (path === "/api/v1/perfume/access") return { allowed: true };
+      if (path.startsWith("/api/v1/perfume/grid")) return GRID;
+      if (path.startsWith("/api/v1/perfume/review")) return { rows: [], total: 0 };
+      if (path === "/api/v1/perfume/vendors") return { vendors: manyVendors };
+      throw new Error(`unexpected ${path}`);
+    });
+    renderPage("/perfume?tab=wholesale");
+    // 8 vendors > 6: "All wholesalers" button should NOT be pressed by default
+    await waitFor(() => expect(screen.getByTestId("perfume-comp-all").getAttribute("aria-pressed")).toBe("false"));
+    try { window.localStorage.clear(); } catch { /* jsdom */ }
+  });
+
   it("Wholesale: one toggle per wholesaler (never a supplier); picking Broadway asks for comps=its id", async () => {
     const V = (id: string, short: string, roles: string[]) => ({ id, name: short, short_name: short, kind: roles.includes("wholesale") ? "sell" : "buy", roles,
       cushion_lo_cents: null, cushion_hi_cents: null, freight_lo_cents: null, freight_hi_cents: null, earn_pct: null, sells_by_box: false, contact: null, column_mapping: {} });

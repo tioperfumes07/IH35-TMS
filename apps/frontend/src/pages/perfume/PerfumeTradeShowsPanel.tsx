@@ -114,7 +114,7 @@ export function PerfumeTradeShowsPanel() {
           rows={rows}
           rowKey={(s) => s.id}
           loading={shows.isLoading}
-          storageKey="perfume-trade-shows-v2"
+          storageKey="perfume-trade-shows-v3"
           exportFilename="TIO trade shows"
           exportExcel
           emptyText={anyFilter ? "No show matches these filters." : "No shows yet — add one, or load the 2027 calendar."}
@@ -129,7 +129,7 @@ export function PerfumeTradeShowsPanel() {
             { key: "website", label: "Website", render: (s) => <ShowLink href={s.website} text={hostOf(s.website)} />, exportValue: (s) => s.website ?? "" },
             { key: "organizer", label: "Organizer", sortable: true, render: (s) => s.organizer ?? DASH },
             { key: "contact_email", label: "Email", render: (s) => (s.contact_email ? <a className="text-[#1B5FA8] underline" href={`mailto:${s.contact_email}`} onClick={(e) => e.stopPropagation()}>{s.contact_email}</a> : DASH) },
-            { key: "contact_phone", label: "Phone", render: (s) => (s.contact_phone ? <a className="text-[#1B5FA8] underline tabular-nums" href={`tel:${s.contact_phone.replace(/[^\d+]/g, "")}`} onClick={(e) => e.stopPropagation()}>{s.contact_phone}</a> : DASH) },
+            { defaultHidden: true, key: "contact_phone", label: "Phone", render: (s) => (s.contact_phone ? <a className="text-[#1B5FA8] underline tabular-nums" href={`tel:${s.contact_phone.replace(/[^\d+]/g, "")}`} onClick={(e) => e.stopPropagation()}>{s.contact_phone}</a> : DASH) },
             { key: "starts_on", label: "Starts", sortable: true, cellClass: "text-right tabular-nums", render: (s) => usDate(s.starts_on) },
             { key: "ends_on", label: "Ends", sortable: true, cellClass: "text-right tabular-nums", render: (s) => usDate(s.ends_on) },
             { key: "city", label: "City", sortable: true, render: (s) => s.city ?? DASH },

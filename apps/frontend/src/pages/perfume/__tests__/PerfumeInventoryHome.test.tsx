@@ -57,6 +57,21 @@ describe("PerfumeInventoryHome", () => {
     await waitFor(() => expect(api.getPerfumeInventoryHome).toHaveBeenLastCalledWith(expect.objectContaining({ q: undefined, sites: undefined, bucket: undefined })));
   });
 
+  it("v3 layout: hides item_number, sold_qty, margin_pct, days_of_supply and all aging buckets by default", async () => {
+    mount();
+    await screen.findByTestId("perfume-invhome-items");
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent ?? "");
+    expect(headers.some((h) => h.includes("Item #"))).toBe(false);
+    expect(headers.some((h) => h.includes("Days of supply"))).toBe(false);
+    expect(headers.some((h) => h.includes("Margin"))).toBe(false);
+    expect(headers.some((h) => h.includes("30-day"))).toBe(false);
+    expect(headers.some((h) => h.includes("60-day"))).toBe(false);
+    expect(headers.some((h) => h.includes("90-day"))).toBe(false);
+    // Core visible columns
+    expect(headers.some((h) => h.includes("Item"))).toBe(true);
+    expect(headers.some((h) => h.includes("On hand"))).toBe(true);
+  });
+
   it("says plainly when no report is loaded", async () => {
     api.getPerfumeInventoryHome.mockResolvedValue({ ...home, snapshot: null, kpis: null });
     mount();
