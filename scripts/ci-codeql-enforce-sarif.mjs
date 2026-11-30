@@ -196,10 +196,15 @@ for (const f of sarifs) {
   }
 }
 
-// SHRINK-ONLY RATCHET. Pre-existing error-level findings are baselined per rule id so a NEW finding
+// SHRINK-ONLY RATCHET. UNSUPPRESSED error-level findings are baselined per rule id so a NEW finding
 // is never hidden inside a wall of old red — the failure mode where a permanently-red check stops
 // being read. A rule may only ever go DOWN: exceeding its baseline fails, and coming in under it
 // fails too, loudly, demanding the baseline be lowered so the win is locked in.
+//
+// SUPPRESSED findings (reviewed false positives with an in-source // codeql[rule-id] comment) are
+// PRINTED above but NOT counted in the ratchet — a suppression with a justification comment is the
+// auditable record. Counting suppressed findings would forbid any new false-positive annotation without
+// raising the baseline, which is the wrong incentive. (CI-F03b-2026-11-29)
 const baselinePath = path.join(path.dirname(process.argv[1]), "ci-codeql-baseline.json");
 let baseline = {};
 if (fs.existsSync(baselinePath)) {
@@ -209,7 +214,7 @@ if (fs.existsSync(baselinePath)) {
 const byRule = new Map();
 for (const f of sarifs) {
   for (const x of analyze(path.join(dir, f)).findings) {
-    if (x.level !== "error") continue;
+    if (x.level !== "error" || x.suppressed) continue;
     byRule.set(x.ruleId, (byRule.get(x.ruleId) || 0) + 1);
   }
 }

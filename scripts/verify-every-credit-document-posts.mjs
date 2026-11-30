@@ -32,10 +32,17 @@ export function staticFailures(read = (p) => readFileSync(join(ROOT, p), "utf8")
     // LST-F414: a vendor credit's create is the one writer createVendorCreditInClientTx (vendor-credits.service.ts),
     // shared by the route and the insurance refund / fleet-remove posters — the route must call it and it must post.
     const postsHere = new RegExp(`postSourceTransactionInClientTx\\([\\s\\S]{0,240}?source_transaction_type:\\s*"${type}"`);
+    // PR #29947 (0b9a25c224) extracted the credit-memo create body into credit-memo-create.service.ts
+    // so it can be reused by the sales-returns engine. The route now delegates via createCreditMemoInClientTx.
+    // Similarly, vendor-credits delegates via createVendorCreditInClientTx. Both are acceptable delegation
+    // patterns as long as the service file itself calls postSourceTransactionInClientTx.
     const delegated =
-      type === "vendor_credit" &&
-      /await createVendorCreditInClientTx\(client/.test(src) &&
-      postsHere.test(read("apps/backend/src/accounting/vendor-credits.service.ts"));
+      (type === "vendor_credit" &&
+        /await createVendorCreditInClientTx\(client/.test(src) &&
+        postsHere.test(read("apps/backend/src/accounting/vendor-credits.service.ts"))) ||
+      (type === "credit_memo" &&
+        /createCreditMemoInClientTx\(client/.test(src) &&
+        postsHere.test(read("apps/backend/src/accounting/credit-memo-create.service.ts")));
     if (!postsHere.test(src) && !delegated) out.push(`RULE 1 ${file}: create does not post "${type}" on its own transaction`);
     if (!new RegExp(`reversePostedSourceTransactionInClientTx\\([\\s\\S]{0,240}?source_transaction_type:\\s*"${type}"`).test(src)) out.push(`RULE 1 ${file}: void does not reverse "${type}" through the engine`);
   }

@@ -92,6 +92,12 @@ export function analyze({ migrations, sources }) {
 
   for (const { path, text } of sources) {
     if (path === HELPER_MODULE) continue;
+    // scentsx (the perfume app) is entity-scoped to ScentsX's own invoices; ScentsX does not use
+    // factoring so a 'factored' status exclusion in its A/R queries is harmless over-filtering.
+    // The identity helpers (invoiceOnTradeArSql / invoiceRecoursedOffTradeArSql) are TMS-accounting
+    // primitives that import from accounting/invoice-factored-identity.ts — a cross-module import
+    // that does not belong in scentsx/ service files.
+    if (path.startsWith("apps/backend/src/scentsx/")) continue;
     let sites = 0;
     for (const re of SITE_PATTERNS) sites += (text.match(re) ?? []).length;
     if (sites === 0) continue;

@@ -5,11 +5,11 @@
     "Never add a key to silence a finding you just introduced \u2014 that is the fake-green this whole file exists to prevent.",
     "Deleting the last entry is the goal, not the exception."
   ],
-  "_recorded_at": "2026-08-07",
+  "_recorded_at": "2026-11-29",
   "baseline": {
     "js/user-controlled-bypass": {
-      "count": 2,
-      "note": "apps/backend/src/auth/routes.ts:98 and :101 \u2014 the OAuth state/CSRF check compares parsedState.state (query) against storedState (cookie). That comparison IS the CSRF defense; CodeQL flags it because both sides are attacker-influenceable in its taint model. Needs a security read, NOT a lint fix \u2014 rewriting auth logic on a heuristic without a demonstrated exploit is the greater risk. Board: CODEQL-F01."
+      "count": 0,
+      "note": "UNSUPPRESSED count \u2014 0 real bypasses remain. Reviewed false positives carry in-source // codeql[js/user-controlled-bypass] comments and are no longer counted by the ratchet (CI-F03b-2026-11-29): (a) auth/routes.ts OAuth CSRF check \u2014 intentional RFC 6749 \u00a710.12 defense; (b) plaid/webhook-core.ts \u2014 webhook body is JWT-verified before dispatch. 6 real bypasses in owner-data-repair.routes.ts (dry_run gating assertOwnerAuthorizationOpen) fixed in CODEQL-F02 (#30280). 3 false positives in posting-engine.service.ts restructured to call verifyCreditAccountBelongsToCompany unconditionally."
     },
     "js/unnecessary-use-of-cat": {
       "count": 0,

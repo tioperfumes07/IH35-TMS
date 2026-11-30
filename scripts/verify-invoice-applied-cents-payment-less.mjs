@@ -50,7 +50,7 @@ const READERS = {
 const HELPER = "apps/backend/src/accounting/invoice-applied-cents.ts";
 const HELPER_RULES = [
   /accounting\.invoice_applied_cents_as_of\(\$\{alias\}\.id, \$\{asOfSql\}\)/,
-  /COALESCE\(\$\{p\}\.payment_date, \(\$\{pa\}\.applied_at AT TIME ZONE 'UTC'\)::date\)/,
+  /COALESCE\(\$\{p\}\.payment_date, \(\$\{pa\}\.applied_at AT TIME ZONE 'America\/Chicago'\)::date\)/,
   // ACCT-F11103 part 2 (202616410100): the live rule is the dated relieve rule as of 'infinity'.
   /return applicationRelievesAsOfSql\(pa, p, `'infinity'::date`\);/,
 ];
@@ -100,9 +100,9 @@ export function check({ migrations, sources }) {
     const b = fn.body;
     if (!/LEFT JOIN accounting\.payments p/.test(b)) failures.push(`R1: ${fn.name}: invoice_applied_cents_as_of must LEFT JOIN accounting.payments (an INNER JOIN drops payment-less applications)`);
     if (/(^|[^T]\s)JOIN accounting\.payments p/.test(b.replace(/LEFT JOIN accounting\.payments p/g, ""))) failures.push(`R1: ${fn.name}: invoice_applied_cents_as_of INNER JOINs accounting.payments`);
-    if (!/COALESCE\(p\.payment_date, \(pa\.applied_at AT TIME ZONE 'UTC'\)::date\) <= p_as_of/.test(b)) failures.push(`R1: ${fn.name}: a payment-less application must be dated by its own applied_at`);
-    if (!/pa\.unapplied_at IS NULL OR \(pa\.unapplied_at AT TIME ZONE 'UTC'\)::date > p_as_of/.test(b)) failures.push(`R1: ${fn.name}: missing the as-of unapplied rule`);
-    if (!/p\.voided_at IS NULL OR \(p\.voided_at AT TIME ZONE 'UTC'\)::date > p_as_of/.test(b)) failures.push(`R1: ${fn.name}: missing the as-of voided-payment rule`);
+    if (!/COALESCE\(p\.payment_date, \(pa\.applied_at AT TIME ZONE 'America\/Chicago'\)::date\) <= p_as_of/.test(b)) failures.push(`R1: ${fn.name}: a payment-less application must be dated by its own applied_at`);
+    if (!/pa\.unapplied_at IS NULL OR \(pa\.unapplied_at AT TIME ZONE 'America\/Chicago'\)::date > p_as_of/.test(b)) failures.push(`R1: ${fn.name}: missing the as-of unapplied rule`);
+    if (!/p\.voided_at IS NULL OR \(p\.voided_at AT TIME ZONE 'America\/Chicago'\)::date > p_as_of/.test(b)) failures.push(`R1: ${fn.name}: missing the as-of voided-payment rule`);
     if (/AND pa\.payment_id IS NOT NULL/.test(b)) failures.push(`R1: ${fn.name}: must not exclude payment-less applications (payment_id IS NOT NULL)`);
   }
 
@@ -178,7 +178,7 @@ function selftest() {
     ["a new reader with an INNER JOIN sum", mutate((t) => { t.sources["apps/backend/src/accounting/planted.ts"] = `const q = \`SELECT ${OLD_SUM}\`;`; })],
     ["function INNER JOINs payments", mutate((t) => { t.migrations[lastMig] = t.migrations[lastMig].replace("LEFT JOIN accounting.payments p", "JOIN accounting.payments p"); })],
     ["function drops payment-less rows", mutate((t) => { t.migrations[lastMig] = t.migrations[lastMig].replace("WHERE i.id = p_invoice_id", "WHERE i.id = p_invoice_id AND pa.payment_id IS NOT NULL"); })],
-    ["function dates relief by payment only", mutate((t) => { t.migrations[lastMig] = t.migrations[lastMig].replace("COALESCE(p.payment_date, (pa.applied_at AT TIME ZONE 'UTC')::date) <= p_as_of", "p.payment_date <= p_as_of"); })],
+    ["function dates relief by payment only", mutate((t) => { t.migrations[lastMig] = t.migrations[lastMig].replace("COALESCE(p.payment_date, (pa.applied_at AT TIME ZONE 'America/Chicago')::date) <= p_as_of", "p.payment_date <= p_as_of"); })],
     ["ar_aging_as_of off the function", mutate((t) => { t.migrations["299999999999_planted.sql"] = `CREATE OR REPLACE FUNCTION accounting.ar_aging_as_of(p_opco uuid, p_as_of date) AS $$ SELECT ${OLD_SUM.replaceAll("i.", "i.")} $$;\n`; })],
     ["trigger off the function", mutate((t) => { t.migrations["299999999999_planted.sql"] = "CREATE OR REPLACE FUNCTION accounting.recompute_invoice_paid()\n SELECT COALESCE(SUM(amount_cents), 0) INTO v_paid FROM accounting.payment_applications;\n"; })],
     ["customer activity back on INNER JOIN", mutate((t) => {

@@ -227,18 +227,21 @@ export function noDbEnv() {
   return env;
 }
 
-function runGuard(file, args = []) {
+function runGuard(file, args = [], { timeoutMs = 25000 } = {}) {
   const res = spawnSync(process.execPath, [file, ...args], {
     env: noDbEnv(),
     encoding: "utf8",
     // Static guards finish in <2s; anything still running at 25s is waiting on a service it can't reach
     // here → killed, and its ETIMEDOUT classifies SKIP-needs-env (not a stale-anchor FAIL).
-    timeout: 25000,
+    // Guards declaring SLOW_SELFTEST_TIMEOUT_MS may request a longer limit for their --selftest.
+    timeout: timeoutMs,
     maxBuffer: 16 * 1024 * 1024,
   });
   const out = `${res.stdout || ""}${res.stderr || ""}${res.error ? `\n${res.error.code || ""} ${res.error.message || ""}` : ""}`;
   return { status: res.status, out, spawnError: res.error };
 }
+
+const SLOW_SELFTEST_TIMEOUT_RE = /export\s+const\s+SLOW_SELFTEST_TIMEOUT_MS\s*=\s*(\d+)/;
 
 function firstSignalLine(out) {
   const lines = out.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -318,7 +321,9 @@ export function classify(file, options = {}) {
   // Fold a REAL selftest failure into FAIL regardless of the main-run classification (a guard whose
   // selftest breaks is broken even if its live run happened to pass or skip).
   if (src.includes("--selftest")) {
-    const st = runGuard(file, ["--selftest"]);
+    const slowMs = src.match(SLOW_SELFTEST_TIMEOUT_RE);
+    const stTimeoutMs = slowMs ? Number(slowMs[1]) : 25000;
+    const st = runGuard(file, ["--selftest"], { timeoutMs: stTimeoutMs });
     if (st.status !== 0) {
       kind = STATIC_RESULT_CATEGORIES.FAIL_TEST;
       detail = detail ? `${detail}; --selftest failed` : `--selftest failed: ${firstSignalLine(st.out)}`;

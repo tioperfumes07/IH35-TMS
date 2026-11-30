@@ -79,7 +79,7 @@ export function check({ migrations, sources }) {
   if (!fn) failures.push("S1: no migration declares accounting.invoice_applied_cents_as_of");
   else {
     const b = fn.body;
-    if (!/WHEN pa\.payment_id IS NOT NULL\s+THEN p\.id IS NOT NULL AND \(p\.voided_at IS NULL OR \(p\.voided_at AT TIME ZONE 'UTC'\)::date > p_as_of\)/.test(b)) {
+    if (!/WHEN pa\.payment_id IS NOT NULL\s+THEN p\.id IS NOT NULL AND \(p\.voided_at IS NULL OR \(p\.voided_at AT TIME ZONE 'America\/Chicago'\)::date > p_as_of\)/.test(b)) {
       failures.push(`S1: ${fn.name}: a payment-backed application must need its payment present and not voided as of the date`);
     }
     if (!/ELSE pa\.source_journal_entry_id IS NOT NULL\s+AND accounting\.journal_entry_live_as_of\(pa\.source_journal_entry_id, p_as_of\)/.test(b)) {
@@ -96,7 +96,7 @@ export function check({ migrations, sources }) {
   else {
     for (const [re, what] of [
       [/je\.status = 'posted'/, "status 'posted'"],
-      [/je\.voided_at IS NULL OR \(je\.voided_at AT TIME ZONE 'UTC'\)::date > p_as_of/, "the void date"],
+      [/je\.voided_at IS NULL OR \(je\.voided_at AT TIME ZONE 'America\/Chicago'\)::date > p_as_of/, "the void date"],
       [/je\.reversed_by_je_id IS NULL OR rv\.entry_date > p_as_of/, "the reversal date"],
     ]) if (!re.test(live.body)) failures.push(`S3: ${live.name}: journal_entry_live_as_of must read ${what}`);
   }
@@ -176,6 +176,10 @@ function selftest() {
   }
   const lastOf = (sig) => Object.keys(real.migrations).sort().filter((n) => real.migrations[n].includes(sig)).pop();
   const fnMig = lastOf("FUNCTION accounting.invoice_applied_cents_as_of(");
+  // 202617580100 updated the function only (UTC→Chicago); CHECK, triggers and ar_aging_as_of live in 202616410100
+  const checkMig = lastOf("CHECK (payment_id IS NOT NULL OR source_journal_entry_id IS NOT NULL) NOT VALID");
+  const triggerMig = lastOf("CREATE TRIGGER trg_payment_void_unapplies_applications");
+  const agingMig = lastOf("FUNCTION accounting.ar_aging_as_of(");
   const mutate = (fn) => { const t = { migrations: { ...real.migrations }, sources: { ...real.sources } }; fn(t); return t; };
   const editMig = (name, from, to) => (t) => { if (!t.migrations[name].includes(from)) throw new Error(`selftest anchor missing: ${from}`); t.migrations[name] = t.migrations[name].replace(from, to); };
   const editSrc = (file, from, to) => (t) => { if (!t.sources[file].includes(from)) throw new Error(`selftest anchor missing in ${file}: ${from}`); t.sources[file] = t.sources[file].replace(from, to); };
@@ -188,11 +192,11 @@ function selftest() {
     })],
     ["source JE checked for presence only", mutate(editMig(fnMig, "AND accounting.journal_entry_live_as_of(pa.source_journal_entry_id, p_as_of)", ""))],
     ["payment-backed row with a missing payment counts", mutate(editMig(fnMig, "THEN p.id IS NOT NULL AND (p.voided_at", "THEN (p.voided_at"))],
-    ["CHECK dropped", mutate(editMig(fnMig, "CHECK (payment_id IS NOT NULL OR source_journal_entry_id IS NOT NULL) NOT VALID", "CHECK (true) NOT VALID"))],
+    ["CHECK dropped", mutate(editMig(checkMig, "CHECK (payment_id IS NOT NULL OR source_journal_entry_id IS NOT NULL) NOT VALID", "CHECK (true) NOT VALID"))],
     ["JE liveness ignores reversal", mutate(editMig(fnMig, "AND (je.reversed_by_je_id IS NULL OR rv.entry_date > p_as_of)", ""))],
-    ["payment void trigger missing", mutate(editMig(fnMig, "CREATE TRIGGER trg_payment_void_unapplies_applications", "-- planted\nSELECT 1; -- trg_payment_void_unapplies_applications"))],
-    ["JE death trigger missing", mutate(editMig(fnMig, "CREATE TRIGGER trg_journal_entry_death_unapplies_relief", "-- planted\nSELECT 1; -- trg_journal_entry_death_unapplies_relief"))],
-    ["aging nets a voided credit memo", mutate(editMig(fnMig, "AND (cm.voided_at IS NULL OR (cm.voided_at AT TIME ZONE 'UTC')::date > p_as_of)", ""))],
+    ["payment void trigger missing", mutate(editMig(triggerMig, "CREATE TRIGGER trg_payment_void_unapplies_applications", "-- planted\nSELECT 1; -- trg_payment_void_unapplies_applications"))],
+    ["JE death trigger missing", mutate(editMig(triggerMig, "CREATE TRIGGER trg_journal_entry_death_unapplies_relief", "-- planted\nSELECT 1; -- trg_journal_entry_death_unapplies_relief"))],
+    ["aging nets a voided credit memo", mutate(editMig(agingMig, "AND (cm.voided_at IS NULL OR (cm.voided_at AT TIME ZONE 'UTC')::date > p_as_of)", ""))],
     ["a writer inserts payment-less relief with no source", mutate((t) => {
       t.sources["apps/backend/src/accounting/planted.ts"] = "const q = `INSERT INTO accounting.payment_applications (operating_company_id, payment_id, invoice_id, amount_cents) VALUES ($1::uuid, NULL, $2::uuid, $3) RETURNING id`;";
     })],
