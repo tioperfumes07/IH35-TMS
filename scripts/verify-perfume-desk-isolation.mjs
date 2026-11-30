@@ -43,7 +43,10 @@ const SHARED_BOOKS = ["accounting", "catalogs", "docs", "org", "mdata"];
 const MDATA_ALLOWED = /\bmdata\.(customers|vendors)\b/i;
 const SCENTSX_SCOPED = /SCENTSX|operating_company_id|\bscentsx\.[a-z_]+|\bperfume\.[a-z_]+|\.id\s*=\s*(\$\d|\$\{)|\bWHERE\s+id\s*=\s*\$\d/i;
 /** Shared reference tables a perfume table may point at (ScentsX's own rows in them). */
-const SHARED_REFERENCES = new Set(["catalogs.payment_terms", "catalogs.tax_codes", "docs.files"]);
+// catalogs.payment_methods (LEAD 2026-11-30): the shared payment-method list — the same class as payment_terms / tax_codes. The perfume
+// Catalogs screen and the company card already read it (GET /api/v1/perfume/payment-methods); owner "yes built catalogs" (L.68.2/L.70.2).
+// perfume.contact_companies.payment_method_id REFERENCES it (migrations 202617600200 + 202617600700, both applied on prod — immutable).
+const SHARED_REFERENCES = new Set(["catalogs.payment_terms", "catalogs.tax_codes", "catalogs.payment_methods", "docs.files"]);
 const CARRIER_IMPORT = /from\s+["']\.\.\/(accounting|banking|bank|driver-finance|dispatch|mdata|catalogs|maintenance|maint|settlements?|fuel|factoring|insurance|legal|compliance|fleet|bills|invoices|org)\b/;
 
 const stripSqlComments = (s) => s.replace(/--[^\n]*/g, "");
@@ -150,6 +153,7 @@ function selftest() {
     ["ScentsX-scoped books read passes", checkBackendFile("f.ts", "await c.query(`SELECT id FROM accounting.invoices WHERE operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')`)").length === 0],
     ["mdata beyond customers/vendors caught", checkBackendFile("f.ts", "await c.query(`SELECT id FROM mdata.drivers WHERE operating_company_id = $1`)").length > 0],
     ["REFERENCES docs.files passes", checkMigration("m", good + " ALTER TABLE perfume.items ADD COLUMN file_id uuid REFERENCES docs.files(id);").length === 0],
+    ["REFERENCES catalogs.payment_methods passes", checkMigration("m", good + " ALTER TABLE perfume.contact_companies ADD COLUMN payment_method_id uuid REFERENCES catalogs.payment_methods(id);").length === 0],
     ["ScentsX catalog seed passes", checkMigration("m", good + " INSERT INTO catalogs.tax_codes (operating_company_id, code) SELECT id, 'X' FROM org.companies WHERE code = 'SCENTSX';").length === 0],
     ["carrier import caught", checkBackendFile("f.ts", 'import { post } from "../accounting/poster.js";').length > 0],
     ["perfume SQL passes", checkBackendFile("f.ts", "await c.query(`SELECT id FROM perfume.items JOIN identity.users u ON true`)").length === 0],
