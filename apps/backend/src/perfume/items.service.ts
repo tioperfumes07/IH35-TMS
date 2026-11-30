@@ -754,10 +754,14 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
   // Candidates: replace 4 per-row correlated subqueries (lists, best_cents, upcs, sample) with 2 aggregate CTEs.
   const cands = ids.length ? (await c.query<{ mine_id: string; id: string; display_name: string; score: number; same_brand: boolean; lists: number; best_cents: number | null;
     upcs: string[] | null; sample: string | null; exact: boolean }>(`${UNLINKED_MINE},
-      v AS (SELECT i.* FROM perfume.items i WHERE i.id IN (SELECT item_id FROM vend) AND i.merged_into_id IS NULL),
+      -- Only vendors' items of a size on this page can pass the same-bottle rule (size must match, NULL with NULL): reading just those
+      -- skips ~25,000 items the join would throw away (prod copy: 1,017 → 442 ms). v.id breaks exact ties so a page never reshuffles.
+      v AS (SELECT i.* FROM perfume.items i WHERE i.id IN (SELECT item_id FROM vend) AND i.merged_into_id IS NULL
+              AND (i.size_ml IN (SELECT pm.size_ml FROM perfume.items pm WHERE pm.id = ANY($1::uuid[]))
+                   OR (i.size_ml IS NULL AND EXISTS (SELECT 1 FROM perfume.items pm WHERE pm.id = ANY($1::uuid[]) AND pm.size_ml IS NULL)))),
       c AS (SELECT m.id AS mine_id, v.id, v.display_name, similarity(m.name, v.name)::float8 AS score, (m.brand = v.brand AND m.brand <> '') AS same_brand,
                    ${TOKENS("m")} = ${TOKENS("v")} AS exact,
-                   row_number() OVER (PARTITION BY m.id ORDER BY (${TOKENS("m")} = ${TOKENS("v")}) DESC, (m.brand = v.brand AND m.brand <> '') DESC, similarity(m.name, v.name) DESC) AS rk
+                   row_number() OVER (PARTITION BY m.id ORDER BY (${TOKENS("m")} = ${TOKENS("v")}) DESC, (m.brand = v.brand AND m.brand <> '') DESC, similarity(m.name, v.name) DESC, v.id) AS rk
               FROM perfume.items m JOIN v ON ${SAME_BOTTLE} AND (similarity(m.name, v.name) >= 0.25 OR ${TOKENS("m")} = ${TOKENS("v")})
              WHERE m.id = ANY($1::uuid[])),
       cand_agg AS (
