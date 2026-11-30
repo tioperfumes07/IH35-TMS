@@ -54,29 +54,24 @@ export async function itemBooks(c: Q, f: ItemBooksFilter) {
   const args: unknown[] = [];
   const w = where(f, args);
   const countArgs = [...args];
+  // Count query: only i + l (no account-map joins); WHERE clause is identical.
+  // Separating count from page lets PostgreSQL terminate the page scan early at LIMIT.
+  const cts = (await c.query<{ t: string; l: string }>(
+    `SELECT count(*)::text AS t, count(*) FILTER (WHERE l.id IS NOT NULL)::text AS l
+       FROM perfume.items i
+       LEFT JOIN scentsx.item_links l ON l.perfume_item_id = i.id AND l.voided_at IS NULL
+      WHERE ${w}`, countArgs)).rows[0]!;
+  const total = Number(cts.t);
+  const linked = Number(cts.l);
   args.push(f.limit, f.offset);
-  // Single query: window functions deliver total/linked without 2 extra round trips.
   const result = (await c.query<{ id: string; display_name: string; category: string | null; conc: string | null; inv_id: string | null; cogs_id: string | null;
-      src: string; catalog_item_id: string | null; catalog_item_name: string | null; total_count: string; linked_count: string }>(
+      src: string; catalog_item_id: string | null; catalog_item_name: string | null }>(
     `SELECT i.id::text, i.display_name, i.category, i.conc,
             coalesce(mi.inventory_account_id, mc.inventory_account_id)::text AS inv_id, coalesce(mi.cogs_account_id, mc.cogs_account_id)::text AS cogs_id,
             CASE WHEN mi.id IS NOT NULL THEN 'item' WHEN mc.id IS NOT NULL THEN 'category' ELSE 'role' END AS src,
-            ci.id::text AS catalog_item_id, ci.item_name AS catalog_item_name,
-            count(*) OVER ()::text AS total_count,
-            count(*) FILTER (WHERE l.id IS NOT NULL) OVER ()::text AS linked_count
+            ci.id::text AS catalog_item_id, ci.item_name AS catalog_item_name
        FROM ${FROM} WHERE ${w}
       ORDER BY i.display_name LIMIT $${args.length - 1} OFFSET $${args.length}`, args));
-  let total: number, linked: number;
-  if (result.rows.length) {
-    total = Number(result.rows[0]!.total_count);
-    linked = Number(result.rows[0]!.linked_count);
-  } else {
-    // Large offset past the end: window functions return nothing; fall back to a count query.
-    const cts = (await c.query<{ t: string; l: string }>(
-      `SELECT count(*)::text AS t, count(*) FILTER (WHERE l.id IS NOT NULL)::text AS l FROM ${FROM} WHERE ${w}`, countArgs)).rows[0]!;
-    total = Number(cts.t);
-    linked = Number(cts.l);
-  }
   const rows = result.rows;
   const ids = [...new Set(rows.flatMap((r) => [r.inv_id, r.cogs_id]).filter((x): x is string => !!x))];
   const acc = ids.length ? new Map((await c.query<{ id: string; n: string; name: string }>(
