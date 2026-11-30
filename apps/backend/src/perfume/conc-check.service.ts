@@ -56,15 +56,26 @@ export async function concCheck(c: Pick<pg.PoolClient, "query">, f: z.infer<type
                    FROM t LEFT JOIN ea ON ea.id = t.id),
          s AS (SELECT *, CASE WHEN kinds = 1 THEN 'proposed' WHEN kinds > 1 THEN 'conflict' ELSE 'none' END AS status FROM agg)`;
   const st = f.status ? (args.push(f.status), `WHERE status = $${args.length}`) : "";
-  const counts = (await c.query<{ status: string; n: string }>(`${sql} SELECT status, count(*)::text n FROM s GROUP BY 1`, args.slice(0, f.status ? -1 : undefined))).rows;
   args.push(f.limit, f.offset);
+  // Single CTE pass: embed all-status counts alongside the paged rows, avoiding a second full CTE execution.
   const rows = (await c.query<{ id: string; display_name: string; product_type: string; size_ml: string | null; status: string; proposed: string | null;
-      concs: string | null; agree_n: number; items_n: number; lines_n: number; evidence: string[] | null }>(
-    `${sql} SELECT id::text, display_name, product_type, size_ml::text, status, CASE WHEN status = 'proposed' THEN one END AS proposed, concs,
-            agree_n::int, items_n::int, lines_n::int, evidence FROM s ${st}
-      ORDER BY (status = 'proposed') DESC, product_type, display_name LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
-  const by = Object.fromEntries(counts.map((x) => [x.status, Number(x.n)]));
-  const total = f.status ? (by[f.status] ?? 0) : counts.reduce((s, x) => s + Number(x.n), 0);
-  return { total, counts: { proposed: by.proposed ?? 0, conflict: by.conflict ?? 0, none: by.none ?? 0 }, limit: f.limit, offset: f.offset,
-    rows: rows.map((r) => ({ ...r, size_ml: r.size_ml == null ? null : Number(r.size_ml), evidence: r.evidence ?? [] })) };
+      concs: string | null; agree_n: number; items_n: number; lines_n: number; evidence: string[] | null;
+      cnt_proposed: number; cnt_conflict: number; cnt_none: number }>(
+    `${sql},
+     page_counts AS (SELECT coalesce(sum(1) FILTER (WHERE status = 'proposed'), 0)::int AS proposed_n,
+                            coalesce(sum(1) FILTER (WHERE status = 'conflict'), 0)::int AS conflict_n,
+                            coalesce(sum(1) FILTER (WHERE status = 'none'), 0)::int AS none_n FROM s)
+     SELECT s.id::text, s.display_name, s.product_type, s.size_ml::text, s.status,
+            CASE WHEN s.status = 'proposed' THEN s.one END AS proposed, s.concs,
+            s.agree_n::int, s.items_n::int, s.lines_n::int, s.evidence,
+            pc.proposed_n AS cnt_proposed, pc.conflict_n AS cnt_conflict, pc.none_n AS cnt_none
+       FROM s, page_counts pc ${st}
+      ORDER BY (s.status = 'proposed') DESC, s.product_type, s.display_name
+      LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
+  const by = rows[0] ? { proposed: rows[0].cnt_proposed, conflict: rows[0].cnt_conflict, none: rows[0].cnt_none }
+    : { proposed: 0, conflict: 0, none: 0 };
+  const total = f.status ? (by[f.status as keyof typeof by] ?? 0) : (by.proposed + by.conflict + by.none);
+  return { total, counts: by, limit: f.limit, offset: f.offset,
+    rows: rows.map((r) => ({ id: r.id, display_name: r.display_name, product_type: r.product_type, size_ml: r.size_ml == null ? null : Number(r.size_ml),
+      status: r.status, proposed: r.proposed, concs: r.concs, agree_n: r.agree_n, items_n: r.items_n, lines_n: r.lines_n, evidence: r.evidence ?? [] })) };
 }

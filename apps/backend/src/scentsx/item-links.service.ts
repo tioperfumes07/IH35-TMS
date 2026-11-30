@@ -53,17 +53,31 @@ export async function itemBooks(c: Q, f: ItemBooksFilter) {
   const co = await scopeToScentsx(c);
   const args: unknown[] = [];
   const w = where(f, args);
-  const total = Number((await c.query<{ n: string }>(`SELECT count(*)::text n FROM ${FROM} WHERE ${w}`, args)).rows[0]!.n);
-  const linked = Number((await c.query<{ n: string }>(`SELECT count(*)::text n FROM ${FROM} WHERE ${w} AND l.id IS NOT NULL`, args)).rows[0]!.n);
+  const countArgs = [...args];
   args.push(f.limit, f.offset);
-  const rows = (await c.query<{ id: string; display_name: string; category: string | null; conc: string | null; inv_id: string | null; cogs_id: string | null;
-      src: string; catalog_item_id: string | null; catalog_item_name: string | null }>(
+  // Single query: window functions deliver total/linked without 2 extra round trips.
+  const result = (await c.query<{ id: string; display_name: string; category: string | null; conc: string | null; inv_id: string | null; cogs_id: string | null;
+      src: string; catalog_item_id: string | null; catalog_item_name: string | null; total_count: string; linked_count: string }>(
     `SELECT i.id::text, i.display_name, i.category, i.conc,
             coalesce(mi.inventory_account_id, mc.inventory_account_id)::text AS inv_id, coalesce(mi.cogs_account_id, mc.cogs_account_id)::text AS cogs_id,
             CASE WHEN mi.id IS NOT NULL THEN 'item' WHEN mc.id IS NOT NULL THEN 'category' ELSE 'role' END AS src,
-            ci.id::text AS catalog_item_id, ci.item_name AS catalog_item_name
+            ci.id::text AS catalog_item_id, ci.item_name AS catalog_item_name,
+            count(*) OVER ()::text AS total_count,
+            count(*) FILTER (WHERE l.id IS NOT NULL) OVER ()::text AS linked_count
        FROM ${FROM} WHERE ${w}
-      ORDER BY i.display_name LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
+      ORDER BY i.display_name LIMIT $${args.length - 1} OFFSET $${args.length}`, args));
+  let total: number, linked: number;
+  if (result.rows.length) {
+    total = Number(result.rows[0]!.total_count);
+    linked = Number(result.rows[0]!.linked_count);
+  } else {
+    // Large offset past the end: window functions return nothing; fall back to a count query.
+    const cts = (await c.query<{ t: string; l: string }>(
+      `SELECT count(*)::text AS t, count(*) FILTER (WHERE l.id IS NOT NULL)::text AS l FROM ${FROM} WHERE ${w}`, countArgs)).rows[0]!;
+    total = Number(cts.t);
+    linked = Number(cts.l);
+  }
+  const rows = result.rows;
   const ids = [...new Set(rows.flatMap((r) => [r.inv_id, r.cogs_id]).filter((x): x is string => !!x))];
   const acc = ids.length ? new Map((await c.query<{ id: string; n: string; name: string }>(
     `SELECT id::text, account_number AS n, account_name AS name FROM catalogs.accounts WHERE id = ANY($1::uuid[])`, [ids])).rows.map((a) => [a.id, a])) : new Map();
@@ -73,7 +87,7 @@ export async function itemBooks(c: Q, f: ItemBooksFilter) {
     return a ? `${a.n} ${a.name}` : null;
   };
   return {
-    total, linked, limit: f.limit, offset: f.offset, account_drift: await itemAccountDrift(c),
+    total, linked, limit: f.limit, offset: f.offset, account_drift: await itemAccountDrift(c, co),
     income_accounts: ["4000", "4010", "4020"].map((n) => role.get(n)).filter(Boolean).map((a) => ({ number: a!.n, name: a!.name })),
     rows: rows.map((r) => ({
       id: r.id, display_name: r.display_name, category: r.category, conc: r.conc, accounts_from: r.src,
@@ -152,9 +166,9 @@ const DRIFT = `SELECT ci.id::text AS catalog_item_id, ci.item_name, ci.default_e
    WHERE ci.default_expense_account_id IS DISTINCT FROM coalesce(mi.cogs_account_id, mc.cogs_account_id, r5.id)
      AND coalesce(mi.cogs_account_id, mc.cogs_account_id, r5.id) IS NOT NULL`;
 
-export async function itemAccountDrift(c: Q) {
-  const co = await scopeToScentsx(c);
-  return Number((await c.query<{ n: string }>(`SELECT count(*)::text n FROM (${DRIFT}) d`, [co])).rows[0]!.n);
+export async function itemAccountDrift(c: Q, co?: string) {
+  const oc = co ?? await scopeToScentsx(c);
+  return Number((await c.query<{ n: string }>(`SELECT count(*)::text n FROM (${DRIFT}) d`, [oc])).rows[0]!.n);
 }
 
 /**
