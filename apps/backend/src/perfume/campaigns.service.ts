@@ -137,7 +137,7 @@ export async function audienceOf(c: pg.PoolClient, f: CampaignFilters, language:
     seen.add(email);
     const lang = language === "auto" ? languageOf(p.country) : language;
     out.recipients.push({ email, language: lang, company_id: p.company_id ?? null });
-    out[lang]++;
+    if (lang === "es") out.es++; else out.en++;
   }
   out.left_out = out.deleted + out.phone_only + out.opted_out + out.bounced + out.invalid + out.hkg_left_out;
   return out;

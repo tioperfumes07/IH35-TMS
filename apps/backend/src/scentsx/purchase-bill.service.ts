@@ -179,11 +179,13 @@ export async function billPurchaseOrder(c: Q, uid: string, poId: string, x: Purc
     billLines.push({ amountCents: billed, accountId: account, description: `${po.number} L${l.line_no} · ${w.qty} × ${l.description}`.slice(0, 400), ...itemFields });
     rows.push({ line: l, qty: w.qty, received: l.item_id ? received : billed, billed });
   }
-  const landedAcct: Record<"freight_in" | "customs", string | null> = { freight_in: null, customs: null };
+  const landedAcct = new Map<"freight_in" | "customs", string>();
   for (const ch of x.charges) {
     let acct: string;
     if (ch.landed) {
-      acct = landedAcct[ch.landed] ?? (landedAcct[ch.landed] = await accountByNumber(c, co, LANDED_ACCOUNT[ch.landed]));
+      const known = landedAcct.get(ch.landed);
+      acct = known ?? await accountByNumber(c, co, LANDED_ACCOUNT[ch.landed]);
+      if (!known) landedAcct.set(ch.landed, acct);
     } else acct = await scentsxAccount(c, co, ch.account_id!);
     billLines.push({ amountCents: ch.amount_cents, accountId: acct, description: `${po.number} · ${ch.landed ? `${LANDED_LABEL[ch.landed]}: ` : ""}${ch.description}`.slice(0, 400) });
   }
@@ -221,7 +223,7 @@ export async function billPurchaseOrder(c: Q, uid: string, poId: string, x: Purc
     varianceJe = String((je as { id: string }).id);
   }
   const landed = await capitalizeLandedCost(c, uid, co, { poId, poNumber: po.number, billId: bill.id, billDate: x.bill_date, vendor: po.vendor_name,
-    invoice: x.vendor_invoice_number, charges: x.charges, accounts: landedAcct, rows });
+    invoice: x.vendor_invoice_number, charges: x.charges, accounts: { freight_in: landedAcct.get("freight_in") ?? null, customs: landedAcct.get("customs") ?? null }, rows });
   for (const r of rows) {
     await c.query(
       `INSERT INTO scentsx.purchase_order_bill_lines (operating_company_id, po_line_id, purchase_order_id, bill_id, qty, received_value_cents, billed_value_cents, created_by)

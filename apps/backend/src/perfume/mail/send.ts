@@ -32,8 +32,11 @@ export function parseRecipients(text: string): { emails: string[]; invalid: stri
   const seen = new Set<string>(); const emails: string[] = []; const invalid: string[] = [];
   for (const raw of text.split(/[\n,;]+/)) {
     const part = raw.trim(); if (!part) continue;
-    const m = part.match(/<([^>]+)>/);
-    const tokens = m ? [m[1]] : part.split(/\s+/);
+    // "Name <a@b.com>": the address between the LAST "<" and the next ">" — found with indexOf (linear), not a regex that
+    // rescans from every "<" (CodeQL js/polynomial-redos on a pasted line of "<<<<…").
+    const lt = part.lastIndexOf("<"), gt = lt >= 0 ? part.indexOf(">", lt + 1) : -1;
+    const inner = gt > lt + 1 ? part.slice(lt + 1, gt) : null;
+    const tokens = inner ? [inner] : part.split(/\s+/);
     for (const tok of tokens) {
       const e = tok.trim().replace(/^mailto:/i, "").toLowerCase();
       if (!e) continue;

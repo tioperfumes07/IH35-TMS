@@ -176,6 +176,6 @@ export async function lookupInvoiceByNumber(c: pg.PoolClient, number: string) {
         AND i.display_id ILIKE $1 AND i.display_id IS NOT NULL
       GROUP BY i.id, cu.customer_name
       ORDER BY i.issue_date DESC LIMIT 10`,
-    [`%${number.replace(/[%_]/g, "\\$&")}%`])).rows;
+    [`%${number.replace(/[\\%_]/g, "\\$&")}%`] /* backslash escaped too: it is LIKE's escape character (CodeQL js/incomplete-sanitization) */)).rows;
   return rows.map((r) => ({ ...r, total_cents: Number(r.total_cents), tax_cents: Number(r.tax_cents) }));
 }
