@@ -207,18 +207,14 @@ export async function poLineCostHint(c: pg.PoolClient, itemId: string, vendorId:
   return { unit_cost_cents: null, source: null };
 }
 
-/** Atomic create: header + lines in one already-open transaction (withCurrentUser owns BEGIN/COMMIT). */
+/** Atomic create: header + lines in one already-open transaction (withCurrentUser owns BEGIN/COMMIT) — any bad line throws and the
+ *  whole PO rolls back. needs_approval comes from getPurchaseOrder (the STORED lines' total, "over" the owner's amount — one rule,
+ *  the same one the PO page shows), never from the request: a line sent without a cost is priced by addPurchaseLine. */
 export async function createPurchaseOrderWithLines(c: pg.PoolClient, uid: string, x: z.infer<typeof poWithLinesSchema>) {
   const po = await createPurchaseOrder(c, uid, x);
-  if (x.lines?.length) {
-    for (const l of x.lines) {
-      await addPurchaseLine(c, uid, po.id, l);
-    }
-  }
-  const over = await poApprovalOverCents(c);
-  const total_cents = x.lines?.reduce((s, l) => s + l.qty * (l.unit_cost_cents ?? 0), 0) ?? 0;
-  const needs_approval = over != null && total_cents >= over;
-  return { ...po, needs_approval };
+  for (const l of x.lines ?? []) await addPurchaseLine(c, uid, po.id, l);
+  const full = await getPurchaseOrder(c, po.id);
+  return { ...po, total_cents: Number(full.total_cents), needs_approval: full.needs_approval };
 }
 
 /** What each sales-order line still needs bought: ordered minus already on a live PO (never bought twice). */
