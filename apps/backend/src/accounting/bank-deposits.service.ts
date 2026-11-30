@@ -626,7 +626,7 @@ export async function listBankDeposits(
       SELECT d.id::text, d.display_id, d.deposit_date::text, d.total_receipts_cents::bigint,
              d.cash_back_cents::bigint, d.amount_deposited_cents::bigint,
              d.voided_at::text, d.journal_entry_id::text, d.memo,
-             ba.account_name AS bank_account_name
+             ba.account_name AS bank_account_name, d.bank_ledger_account_id::text AS bank_ledger_account_id
       FROM accounting.deposits d
       LEFT JOIN banking.bank_accounts ba ON ba.id = d.bank_account_id
       WHERE d.operating_company_id = $1::uuid

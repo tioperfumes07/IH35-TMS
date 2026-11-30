@@ -31,6 +31,11 @@ const acct = (available: number): ScentsxVendorAccount => ({
 const mount = (a: ScentsxVendorAccount) => render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><ToastProvider><PerfumeSupplierDeposits a={a} onDone={async () => undefined} /></ToastProvider></QueryClientProvider></MemoryRouter>);
 
 describe("supplier deposits", () => {
+  it("the Supplier deposits title opens the 1310 register", async () => {
+    mount(acct(0));
+    expect((await screen.findByTestId("perfume-ap-deposits-register")).getAttribute("href")).toContain("/perfume?tab=gl&account_id=a1310");
+  });
+
   it("pay deposit: a deposit bill on 1310, then paid by check from the bank", async () => {
     mount(acct(0));
     fireEvent.click(screen.getByTestId("perfume-ap-deposit-new"));

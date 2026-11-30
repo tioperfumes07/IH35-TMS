@@ -166,7 +166,8 @@ export async function vendorAccount(c: Q, requestedId: string, f: z.infer<typeof
   // vendor-credit apply engine (POST /api/v1/accounting/vendor-credits/:id/apply).
   const credits = (await c.query(
     `SELECT vc.id::text, vc.display_id, vc.issue_date::text, vc.status, vc.notes,
-            vc.amount_cents::float8 AS amount_cents, vc.amount_applied_cents::float8 AS applied_cents, vc.amount_unapplied_cents::float8 AS unapplied_cents
+            vc.amount_cents::float8 AS amount_cents, vc.amount_applied_cents::float8 AS applied_cents, vc.amount_unapplied_cents::float8 AS unapplied_cents,
+            vc.journal_entry_id::text AS journal_entry_id
        FROM accounting.vendor_credits vc
       WHERE vc.operating_company_id = $1::uuid AND vc.vendor_id = $2 AND vc.status <> 'voided'
       ORDER BY vc.issue_date DESC, vc.display_id DESC LIMIT 500`, [co, vendorId])).rows;

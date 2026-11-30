@@ -21,6 +21,7 @@ import { applyVendorCredit, createVendorCredit } from "../../api/vendor-credits"
 import type { ScentsxVendorAccount } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, money, usDate } from "./perfumeDocParts";
+import { EntityLink } from "../../components/shared/EntityLink";
 import { SelectCombobox } from "../../components/Combobox";
 
 const todayCT = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -33,7 +34,7 @@ export function PerfumeSupplierDeposits({ a, onDone }: { a: ScentsxVendorAccount
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#D8E0E8] p-3 text-xs" data-testid="perfume-ap-deposits">
       <div className="flex flex-wrap items-baseline gap-3">
-        <span className="text-card-title">{tr("perfume.ap.deposits", "Supplier deposits")}</span>
+        <span className="text-card-title"><EntityLink kind="perfume_account" id={d.account_id} label={tr("perfume.ap.deposits", "Supplier deposits")} data-testid="perfume-ap-deposits-register" /></span>
         <span className="tabular-nums">{`${tr("perfume.ap.dep_paid", "Paid")} ${money(d.paid_cents)} · ${tr("perfume.ap.dep_used", "used on bills")} ${money(d.used_cents)} · `}
           <b data-testid="perfume-ap-deposit-available">{`${tr("perfume.ap.dep_available", "available")} ${money(d.available_cents)}`}</b></span>
       </div>
