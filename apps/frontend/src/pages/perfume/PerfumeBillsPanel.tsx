@@ -25,6 +25,7 @@ import { EntityLink } from "../../components/shared/EntityLink";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { formatUsdCents } from "../../lib/money";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
+import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { createVendorBill, payVendorBill, voidVendorBill, type BillPaymentMethod } from "../../api/accounting";
 import { payCheckBills } from "../../api/checks";
 import { createVendorCredit } from "../../api/vendor-credits";
@@ -133,15 +134,12 @@ function BillPage({ id, onBack, onChanged }: { id: string; onBack: () => void; o
   const d = useQuery({ queryKey: ["scentsx", "bills", "one", id], queryFn: () => getScentsxBill(id) });
   const [pay, setPay] = useState(false);
   const [voiding, setVoiding] = useState(false);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
   if (d.isError) return <ListErrorState title={tr("perfume.bills.one_error", "Couldn't load the bill")} status={0} message={(d.error as Error)?.message} onRetry={() => void d.refetch()} />;
   if (!d.data) return <div className="text-xs text-left">{tr("common.loading", "Loading…")}</div>;
   const { bill: b, lines, payments, credits, journal } = d.data;
-  const doVoid = async () => {
-    setBusy(true);
+  const doVoid = async (reason: string) => {
     try { await voidVendorBill(id, co.id, reason.trim()); pushToast(`Bill ${b.display_id ?? ""} voided — its journal entry was reversed`, "success"); setVoiding(false); await d.refetch(); onChanged(); }
-    catch (e) { pushToast(userFacingApiError(e, "Not voided"), "error"); } finally { setBusy(false); }
+    catch (e) { pushToast(userFacingApiError(e, "Not voided"), "error"); }
   };
   return (
     <section className="space-y-3 rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-left" data-testid="perfume-bill-page">
@@ -198,16 +196,9 @@ function BillPage({ id, onBack, onChanged }: { id: string; onBack: () => void; o
       </div>
       {pay ? <PayOne billId={id} companyId={co.id} openCents={b.open_cents} onClose={() => setPay(false)} onDone={async () => { setPay(false); await d.refetch(); onChanged(); }} /> : null}
       {voiding ? (
-        <Modal open onClose={() => setVoiding(false)} title={`Void bill ${b.display_id ?? ""}`} size="md" variant="drawer" data-testid="perfume-bill-void-modal">
-          <div className="space-y-3 text-xs text-left">
-            <p>Voiding reverses the bill's journal entry. A bill with payments must have its payments voided first.</p>
-            <label className="block">Reason *<input className={`${ctl} block w-full`} aria-label="Void reason" value={reason} onChange={(e) => setReason(e.target.value)} data-testid="perfume-bill-void-reason" /></label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={() => setVoiding(false)}>Cancel</Button>
-              <Button type="button" className="h-[32px] px-3 text-xs" disabled={busy || reason.trim().length < 3} onClick={() => void doVoid()} data-testid="perfume-bill-void-save">Void bill</Button>
-            </div>
-          </div>
-        </Modal>) : null}
+        <VoidReasonModal open companyId={co.id} title={`Void bill ${b.display_id ?? ""}`} entityRef={b.display_id ?? undefined}
+          onClose={() => setVoiding(false)} onSubmit={doVoid} submitLabel={tr("perfume.bills.void", "Void bill")} />
+      ) : null}
     </section>
   );
 }

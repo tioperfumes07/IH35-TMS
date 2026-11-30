@@ -18,6 +18,7 @@ import { EntityLink } from "../../components/shared/EntityLink";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
+import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { voidInvoice } from "../../api/accounting";
 import {
   getScentsxCompany, getScentsxInvoiceDetail, listScentsxInvoiceCustomers, listScentsxInvoices,
@@ -72,8 +73,8 @@ function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
       </div>
       <div className="flex flex-wrap items-end gap-2 text-xs">
         <label className="text-left">{tr("perfume.inv.status", "Status")}
-          <SelectCombobox className={`${ctl} block w-[150px]`} value={status} onChange={(e) => setStatus(e.target.value as ScentsxInvoiceStatusFilter)} aria-label="Status" data-testid="perfume-invoices-status">
-            <option value="all">All invoices</option><option value="open">Open</option><option value="overdue">Overdue</option><option value="paid">Paid</option><option value="voided">Voided</option>
+          <SelectCombobox className={`${ctl} block w-[150px]`} value={status} onChange={(e) => setStatus(e.target.value as ScentsxInvoiceStatusFilter)} aria-label={tr("perfume.inv.aria_status", "Status")} data-testid="perfume-invoices-status">
+            <option value="all">{tr("perfume.inv.opt_all", "All invoices")}</option><option value="open">{tr("perfume.inv.opt_open", "Open")}</option><option value="overdue">{tr("perfume.inv.opt_overdue", "Overdue")}</option><option value="paid">{tr("perfume.inv.opt_paid", "Paid")}</option><option value="voided">{tr("perfume.inv.opt_voided", "Voided")}</option>
           </SelectCombobox>
         </label>
         <div className="flex flex-col gap-0.5">
@@ -85,13 +86,13 @@ function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
                 {c.name}
               </button>
             ))}
-            {customerIds.length > 0 && <button type="button" onClick={() => setCustomerIds([])} className="h-[28px] rounded-sm border border-[#C6D1DC] bg-[var(--surface-unselected)] px-2 text-xs text-[#374151] hover:bg-[var(--surface-hover)]">× Clear</button>}
+            {customerIds.length > 0 && <button type="button" onClick={() => setCustomerIds([])} className="h-[28px] rounded-sm border border-[#C6D1DC] bg-[var(--surface-unselected)] px-2 text-xs text-[#374151] hover:bg-[var(--surface-hover)]">{tr("perfume.inv.clear", "× Clear")}</button>}
           </div>
         </div>
-        <label className="text-left">{tr("perfume.inv.from", "From")} <DatePicker aria-label="Invoices from" value={from} onChange={(v) => setFrom(v || "")} /></label>
-        <label className="text-left">{tr("perfume.inv.to", "To")} <DatePicker aria-label="Invoices to" value={to} onChange={(v) => setTo(v || "")} /></label>
+        <label className="text-left">{tr("perfume.inv.from", "From")} <DatePicker aria-label={tr("perfume.inv.aria_from", "Invoices from")} value={from} onChange={(v) => setFrom(v || "")} /></label>
+        <label className="text-left">{tr("perfume.inv.to", "To")} <DatePicker aria-label={tr("perfume.inv.aria_to", "Invoices to")} value={to} onChange={(v) => setTo(v || "")} /></label>
         <label className="text-left">{tr("perfume.inv.search", "Search")}
-          <input className={`${ctl} block w-[200px]`} aria-label="Search invoices" placeholder="Invoice no., customer, memo" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="perfume-invoices-search" />
+          <input className={`${ctl} block w-[200px]`} aria-label={tr("perfume.inv.aria_search", "Search invoices")} placeholder={tr("perfume.inv.ph_search", "Invoice no., customer, memo")} value={search} onChange={(e) => setSearch(e.target.value)} data-testid="perfume-invoices-search" />
         </label>
       </div>
       {t ? <div className="text-xs text-left" data-testid="perfume-invoices-totals">{`${invoices.data!.rows.length} invoices · total ${money(t.total_cents)} · open ${money(t.open_cents)} · overdue ${money(t.overdue_cents)}`}</div> : null}
@@ -152,16 +153,16 @@ function InvoicePage({ id, onBack, onChanged }: { id: string; onBack: () => void
       </div>
       {inv.status === "voided" ? <div className="rounded-[3px] bg-[#FEF2F2] p-2 text-xs text-[#B91C1C]" data-testid="perfume-invoice-voided">{`Voided${inv.void_reason ? ` — ${inv.void_reason}` : ""}`}</div> : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs md:grid-cols-4" data-testid="perfume-invoice-header">
-        <div><div className="text-[#5B6B82]">Customer</div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_customer", "Customer")}</div>
           <div className="font-semibold">{inv.customer_id ? <DocLink tab="receivables" id={inv.customer_id} testId="perfume-invoice-customer">{inv.customer ?? "Customer"}</DocLink> : (inv.customer ?? DASH)}</div></div>
-        <div><div className="text-[#5B6B82]">Date · Due</div><div>{`${usDate(inv.issue_date)} · ${usDate(inv.due_date)}`}</div></div>
-        <div><div className="text-[#5B6B82]">Sales order</div><div>{inv.so_id ? <DocLink tab="orders" id={inv.so_id} testId="perfume-invoice-so">{inv.so_number ?? "SO"}</DocLink> : "No SO"}</div></div>
-        <div><div className="text-[#5B6B82]">Total</div><div className="font-semibold tabular-nums">{money(inv.total_cents)}</div></div>
-        <div><div className="text-[#5B6B82]">Paid</div><div className="tabular-nums">{money(inv.paid_cents)}</div></div>
-        <div><div className="text-[#5B6B82]">Open</div><div className="font-semibold tabular-nums">{money(inv.open_cents)}</div></div>
-        <div><div className="text-[#5B6B82]">Memo</div><div>{inv.memo ?? DASH}</div></div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_datedue", "Date · Due")}</div><div>{`${usDate(inv.issue_date)} · ${usDate(inv.due_date)}`}</div></div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_so", "Sales order")}</div><div>{inv.so_id ? <DocLink tab="orders" id={inv.so_id} testId="perfume-invoice-so">{inv.so_number ?? "SO"}</DocLink> : "No SO"}</div></div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_total", "Total")}</div><div className="font-semibold tabular-nums">{money(inv.total_cents)}</div></div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_paid", "Paid")}</div><div className="tabular-nums">{money(inv.paid_cents)}</div></div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_open", "Open")}</div><div className="font-semibold tabular-nums">{money(inv.open_cents)}</div></div>
+        <div><div className="text-[#5B6B82]">{tr("perfume.inv.h_memo", "Memo")}</div><div>{inv.memo ?? DASH}</div></div>
       </div>
-      <ParityTable selectable rows={lines} rowKey={(l) => l.id} storageKey="perfume-invoice-lines-v1" cardTitle title="Lines" emptyText="No lines."
+      <ParityTable selectable rows={lines} rowKey={(l) => l.id} storageKey="perfume-invoice-lines-v1" cardTitle title={tr("perfume.inv.lines", "Lines")} emptyText="No lines."
         columns={[
           { className: "text-left", cellClass: "text-left", key: "account_name", label: "Account", render: (l) => (l.account_id
             ? <EntityLink kind="perfume_account" id={l.account_id} label={formatAccountDisplayLabel({ account_number: l.income_account_number, account_name: l.income_account_name ?? "" })} />
@@ -171,7 +172,7 @@ function InvoicePage({ id, onBack, onChanged }: { id: string; onBack: () => void
           { key: "unit_amount_cents", label: "Unit price", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.unit_amount_cents != null ? money(l.unit_amount_cents) : DASH, exportValue: (l) => (l.unit_amount_cents ?? 0) / 100 },
           { key: "amount_cents", label: "Amount", kind: "number", cellClass: "text-right tabular-nums", render: (l) => money(l.amount_cents), exportValue: (l) => l.amount_cents / 100 },
         ]} />
-      <ParityTable selectable rows={payments} rowKey={(p) => p.id} storageKey="perfume-invoice-payments-v1" cardTitle title="Payments received" emptyText="No payments received yet."
+      <ParityTable selectable rows={payments} rowKey={(p) => p.id} storageKey="perfume-invoice-payments-v1" cardTitle title={tr("perfume.inv.payments", "Payments received")} emptyText="No payments received yet."
         columns={[
           { key: "payment_date", label: "Date", cellClass: "text-right tabular-nums", render: (p) => usDate(p.payment_date), exportValue: (p) => p.payment_date ?? "" },
           { className: "text-left", cellClass: "text-left", key: "deposited_to_account_name", label: "Bank", render: (p) => p.deposited_to_account_name ?? DASH, exportValue: (p) => p.deposited_to_account_name ?? "" },
@@ -182,7 +183,7 @@ function InvoicePage({ id, onBack, onChanged }: { id: string; onBack: () => void
       {credits.length ? <div className="text-xs" data-testid="perfume-invoice-credits">{`Credit memos applied: ${credits.map((c) => `${c.display_id ?? "credit"} ${money(c.applied_cents)} (${usDate(c.applied_at)})`).join(" · ")}`}</div> : null}
       <div className="space-y-1" data-testid="perfume-invoice-journal">
         <div className="text-section-header">{tr("perfume.inv.journal", "Transaction journal")}</div>
-        {journal.length === 0 ? <div className="text-xs">Not posted to the books yet.</div> : journal.map((j) => (
+        {journal.length === 0 ? <div className="text-xs">{tr("perfume.inv.not_posted", "Not posted to the books yet.")}</div> : journal.map((j) => (
           <ParityTable selectable key={j.id} rows={j.lines} rowKey={(l) => `${j.id}-${l.line_sequence}`} storageKey="perfume-invoice-journal-v1" cardTitle
             title={`${j.kind === "payment" ? "Payment" : "Invoice"} · ${usDate(j.entry_date)} · ${j.memo ?? ""} · ${j.status}`}
             columns={[
