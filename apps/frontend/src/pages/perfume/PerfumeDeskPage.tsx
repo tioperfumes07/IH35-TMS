@@ -273,8 +273,10 @@ const FIT_VIEWS: Partial<Record<PerfumeGridView, (key: string) => boolean>> = {
   wholesale: (k) => FIT_ITEM.includes(k) || k === "my_offer_price" || k === "offer_margin_pct" || /^s:.*:(price|real)$/.test(k),
   // List analysis (the owner's format, trimmed): brand, my description, size, type, last cost, inventory, offer, margin,
   // competitor price, match price, change to match, min purchase price, recommendation.
+  // (live 14:40 CT: 571 px over with change-to-match + min purchase price and a 360 px description → those two go to the gear,
+  // the description floor is 240 px and the recommendation is capped at 180 px and wraps.)
   analysis: (k) => ["a:brand", "a:name", "a:size", "a:type", "a:last_cost", "a:inv_qty", "a:offer", "a:margin", "a:esp", "a:match_price",
-    "a:match_change", "a:min_buy", "a:advice"].includes(k),
+    "a:advice"].includes(k),
 };
 function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = null): boolean {
   const fit = FIT_VIEWS[view];
@@ -795,7 +797,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
       cellClass: [c.kind === "text" ? "text-left" : "text-right tabular-nums", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : ""].filter(Boolean).join(" ") || undefined,
       className: [c.kind === "text" ? "text-left" : "", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : ""].filter(Boolean).join(" ") || undefined,
       sortValue: (r: PerfumeGridRow) => r[c.key] ?? null,
-      ...(c.key === "a:c_desc" || (view === "analysis" && c.key === "a:name") ? { minWidth: 360 } : {}),
+      ...(c.key === "a:c_desc" ? { minWidth: 360 } : view === "analysis" && c.key === "a:name" ? { minWidth: 240 } : view === "analysis" && c.key === "a:advice" ? { maxWidth: 180 } : {}),
       exportValue: (r: PerfumeGridRow) => (Array.isArray(r[c.key]) ? (r[c.key] as unknown as Array<{ label: string }>).map((x) => x.label).join("; ") : r[c.key] ?? null),
       render: (r: PerfumeGridRow) => {
         const v = r[c.key];
