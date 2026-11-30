@@ -5,6 +5,7 @@
  * next 15 % B, the rest C), the same rule as the customer ranking. Read only.
  */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
@@ -49,7 +50,9 @@ export function PerfumeVendorRankingPanel() {
           { key: "billed_cents", label: "Billed", kind: "number", sortable: true, cellClass: "text-right tabular-nums font-semibold", render: (r) => formatUsdCents(r.billed_cents), exportValue: (r) => r.billed_cents / 100 },
           { key: "share", label: "Share", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.tier ? `${(r.share * 100).toFixed(1)}%` : DASH), exportValue: (r) => r.share },
           { key: "billed12_cents", label: "Last 12 months", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.billed12_cents), exportValue: (r) => r.billed12_cents / 100 },
-          { key: "bills", label: "Bills", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => String(r.bills) },
+          { key: "bills", label: "Bills", kind: "number", sortable: true, cellClass: "text-right tabular-nums",
+            // Drill-down: the count opens the Bills list filtered to this vendor's bills.
+            render: (r) => (r.bills > 0 ? <Link className="font-semibold text-[#14314F] underline" to={`/perfume?tab=bills&perfume_vendor=${r.vendor_id}`} onClick={(e) => e.stopPropagation()} data-testid={`perfume-vrank-bills-${r.vendor_id}`}>{String(r.bills)}</Link> : "0"), exportValue: (r) => r.bills },
           { key: "ordered_cents", label: "Ordered (POs)", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.ordered_cents), exportValue: (r) => r.ordered_cents / 100 },
           { key: "received_cents", label: "Received", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => formatUsdCents(r.received_cents), exportValue: (r) => r.received_cents / 100 },
           { key: "pos", label: "POs", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => String(r.pos) },

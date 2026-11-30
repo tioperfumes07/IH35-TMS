@@ -9,7 +9,8 @@
  *   · Pay bills — pick open bills across vendors and pay them in one run (one check per vendor, or ACH / wire per bill).
  * Every write goes through the ONE bill engine (POST /api/v1/accounting/bills, /bills/:id/pay, /bills/:id/void, /api/v1/checks/pay-bills).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -66,11 +67,19 @@ export function PerfumeBillsPanel() {
 
 function BillsList({ onEnter, onPay, onCredit, onOpen }: { onEnter: () => void; onPay: () => void; onCredit: () => void; onOpen: (id: string) => void }) {
   const [status, setStatus] = useState<ScentsxBillStatusFilter>("all");
-  const [vendorIds, setVendorIds] = useState<string[]>([]);
+  const [params] = useSearchParams();
+  // Deep link: ?vendor=<book vendor id[,…]> or ?perfume_vendor=<perfume vendor id> (Vendor ranking, vendor cards) opens the list on those vendors.
+  const [vendorIds, setVendorIds] = useState<string[]>(() => (params.get("vendor") ?? "").split(",").filter(Boolean));
+  const linkedPerfumeVendor = params.get("perfume_vendor");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const vendors = useQuery({ queryKey: ["scentsx", "bill-vendors"], queryFn: listScentsxBillVendors, staleTime: 60_000 });
+  useEffect(() => {
+    if (!linkedPerfumeVendor || !vendors.data) return;
+    const ids = vendors.data.vendors.filter((v) => v.perfume_vendor_id === linkedPerfumeVendor).map((v) => v.id);
+    if (ids.length) setVendorIds(ids);
+  }, [linkedPerfumeVendor, vendors.data]);
   const bills = useQuery({ queryKey: ["scentsx", "bills", status, vendorIds, from, to, search], queryFn: () => listScentsxBills({ status, vendor_ids: vendorIds, from: from || undefined, to: to || undefined, search }) });
   const k = bills.data?.counts;
   const t = bills.data?.totals;

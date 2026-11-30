@@ -125,4 +125,12 @@ describe("ScentsX Bills", () => {
     expect(posts[0]![1]).toMatchObject({ vendor_id: "v1", amount_cents: 4500, coa_account_id: "a5100", notes: "PCA credit memo 8812 — 3 damaged testers" });
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("?tab=payables&open=v1"));
   });
+  it("deep link ?perfume_vendor= (Vendor ranking drill-down) opens the list filtered to that vendor's book vendor", async () => {
+    mount("/perfume?tab=bills&perfume_vendor=pv1");
+    await waitFor(() => expect(gets.some((g) => g.startsWith("/api/v1/scentsx/bills?") && g.includes("vendor_ids=v1"))).toBe(true));
+  });
+  it("deep link ?vendor= opens the list on those book vendors", async () => {
+    mount("/perfume?tab=bills&vendor=v2");
+    await waitFor(() => expect(gets.some((g) => g.startsWith("/api/v1/scentsx/bills?") && g.includes("vendor_ids=v2"))).toBe(true));
+  });
 });
