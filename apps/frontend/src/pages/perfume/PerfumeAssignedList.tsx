@@ -20,7 +20,9 @@ const KIND_TEXT: Record<PerfumeAssignedRow["kind"], string> = { phone: "Phone co
 const ROLE_TEXT: Record<string, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
 const usDateTime = (d: string | null) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)} ${d.slice(11, 16)} CT` : DASH);
 
-export function PerfumeAssignedList({ onChanged }: { onChanged?: () => void }) {
+/** `kinds` (owner 2026-11-30 08:13 CT): a source's own Assigned tab — Telephone contacts › Assigned shows phone contacts only, Emails ›
+ *  Assigned shows emails and people moved. */
+export function PerfumeAssignedList({ onChanged, kinds }: { onChanged?: () => void; kinds?: ReadonlyArray<PerfumeAssignedRow["kind"]> }) {
   const { pushToast } = useToast();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["perfume", "assigned"], queryFn: getPerfumeAssigned });
@@ -28,7 +30,7 @@ export function PerfumeAssignedList({ onChanged }: { onChanged?: () => void }) {
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   if (list.isError) return <ListErrorState title="Couldn't load the assigned contacts" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
-  const all = list.data?.rows ?? [];
+  const all = (list.data?.rows ?? []).filter((r) => !kinds || kinds.includes(r.kind));
   const rows = kind === "all" ? all : all.filter((r) => r.kind === kind);
   const c = list.data?.counts;
   const phoneIds = all.filter((r) => checked.includes(r.key) && r.kind === "phone" && r.phone_contact_id).map((r) => r.phone_contact_id!);
@@ -53,13 +55,13 @@ export function PerfumeAssignedList({ onChanged }: { onChanged?: () => void }) {
     <div className="space-y-2" data-testid="perfume-assigned">
       <div className="text-left text-xs text-[#475569]">Everything already placed on a company — phone contacts, emails and people. It no longer shows in the lists to assign. Select phone contacts and press Undo to send them back.</div>
       <div className="flex flex-wrap items-center gap-2">
-        {chip("all", "All", all.length)}
-        {chip("phone", "Phone contacts", c?.phone)}
-        {chip("email", "Emails", c?.email)}
-        {chip("person", "People moved", c?.person)}
-        <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!phoneIds.length || busy} onClick={() => void undo()} data-testid="perfume-assigned-undo">
+        {!kinds || kinds.length > 1 ? chip("all", "All", all.length) : null}
+        {!kinds || kinds.includes("phone") ? chip("phone", "Phone contacts", c?.phone) : null}
+        {!kinds || kinds.includes("email") ? chip("email", "Emails", c?.email) : null}
+        {!kinds || kinds.includes("person") ? chip("person", "People moved", c?.person) : null}
+        {kinds && !kinds.includes("phone") ? null : <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!phoneIds.length || busy} onClick={() => void undo()} data-testid="perfume-assigned-undo">
           {`Undo ${phoneIds.length ? phoneIds.length.toLocaleString("en-US") + " " : ""}phone contact${phoneIds.length === 1 ? "" : "s"}`}
-        </Button>
+        </Button>}
       </div>
       <ParityTable<PerfumeAssignedRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
         rows={rows} rowKey={(r) => r.key} loading={list.isLoading} storageKey="perfume-assigned-v1" exportFilename="TIO assigned contacts" exportExcel

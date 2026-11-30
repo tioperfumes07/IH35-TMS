@@ -59,10 +59,10 @@ export function PerfumeLeadsHome() {
     <div className="space-y-4" data-testid="perfume-leads-home">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
         <KpiCard label="Leads (not approved)" number={n(k?.leads)} to="/perfume?tab=contacts&sub=all" />
-        <KpiCard label="Waiting approval" number={n(k?.approval_waiting)} to="/perfume?tab=approval&sub=all" />
-        <KpiCard label="Tel contacts to assign" number={n(k?.phone_unassigned)} to="/perfume?tab=assigntel&sub=phones" />
-        <KpiCard label="Emails to assign" number={n(k?.emails_to_assign)} to="/perfume?tab=assignemail&sub=noname" />
-        <KpiCard label="Leaked leads" number={n(k?.leads_leaked)} to="/perfume?tab=leakedemails&sub=leakedemails" />
+        <KpiCard label="Waiting approval" number={n(k?.approval_waiting)} to="/perfume?tab=approval&sub=pending" />
+        <KpiCard label="Tel contacts to assign" number={n(k?.phone_unassigned)} to="/perfume?tab=assigntel&sub=pending" />
+        <KpiCard label="Emails to assign" number={n(k?.emails_to_assign)} to="/perfume?tab=assignemail&sub=pending" />
+        <KpiCard label="Leaked leads" number={n(k?.leads_leaked)} to="/perfume?tab=leakedemails&sub=pending" />
         <KpiCard label="Customers approved" number={n(k?.approved_customers)} to="/perfume?tab=customers" />
         <KpiCard label="Vendors approved" number={n(k?.approved_vendors)} to="/perfume?tab=vendors" />
         <KpiCard label="No email on file" number={n(k?.needs_email)} to="/perfume?tab=contacts&sub=allcontacts" />

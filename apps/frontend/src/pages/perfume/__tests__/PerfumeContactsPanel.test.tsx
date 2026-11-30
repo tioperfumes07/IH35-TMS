@@ -167,6 +167,18 @@ describe("Contacts", () => {
     fireEvent.click(await screen.findByTestId("perfume-contacts-approve-confirm"));
     await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/contacts/approve", { ids: ["c1", "c2"], role: "customer" }]));
   });
+  it("owner 2026-11-30 08:13 CT: Leads › Research › Approved lists approved research companies only, Send back (no Approve)", async () => {
+    gets.length = 0;
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+      <MemoryRouter initialEntries={["/perfume?tab=research&sub=approved"]}><PerfumeContactsPanel sections={["research"]} defaultSection="research" approvedView /></MemoryRouter>
+    </ToastProvider></QueryClientProvider>);
+    const panel = await screen.findByTestId("perfume-contacts-panel");
+    await waitFor(() => expect(within(panel).getAllByText("Perfume Center").length).toBeGreaterThan(0));
+    expect(gets.some((g) => g.includes("stage=approved") && g.includes("origin=research"))).toBe(true);
+    expect(gets.some((g) => g.includes("stage=lead"))).toBe(false);
+    expect(screen.queryByTestId("perfume-contacts-approve-customer")).toBeNull();
+    expect(screen.getByTestId("perfume-contacts-sendback")).toBeTruthy();
+  });
   it("Customers: the list asks for approved only and offers Send back to leads (no Approve)", async () => {
     gets.length = 0;
     mount("customer");
