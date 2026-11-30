@@ -15,7 +15,7 @@ const center = { company: { id: "co1", name: "ZZ Co" }, notes: null, customer_id
   operating_company_id: "sx",
   transactions: [
     { key: "q-1", type: "Quote", side: "customer", id: "q1", number: "QT-000001", date: "2026-11-27", due_date: null, status: "draft", amount_cents: 3000, open_cents: null, tab: "quotes", path: null },
-    { key: "b-1", type: "Bill", side: "vendor", id: "b1", number: "BILL-7", date: "2026-11-26", due_date: "2026-12-26", status: "open", amount_cents: 12345, open_cents: 12345, tab: null, path: "/accounting/bills/b1" },
+    { key: "b-1", type: "Bill", side: "vendor", id: "b1", number: "BILL-7", date: "2026-11-26", due_date: "2026-12-26", status: "open", amount_cents: 12345, open_cents: 12345, tab: "bills", path: null },
   ] };
 
 describe("PerfumeCompanyCenter", () => {
@@ -24,7 +24,7 @@ describe("PerfumeCompanyCenter", () => {
     api.mockImplementation(async (url: string) => (url.endsWith("/notes") ? { updated: 1 } : center) as never);
     render(<MemoryRouter><ToastProvider><QueryClientProvider client={new QueryClient()}><PerfumeCompanyCenter companyId="co1" /></QueryClientProvider></ToastProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("BILL-7")).toBeTruthy());
-    expect(screen.getByText("BILL-7").closest("a")!.getAttribute("href")).toBe("/accounting/bills/b1");
+    expect(screen.getByText("BILL-7").closest("button")).toBeTruthy(); // a perfume DocLink → ?tab=bills&open=b1 — stays in the perfume app, never /accounting/bills
     expect(screen.getByText("QT-000001").closest("button")).toBeTruthy();
     expect(screen.getAllByText("$123.45").length).toBeGreaterThan(0);
     changeOrPick(screen.getByTestId("perfume-center-side"), { target: { value: "customer" } });

@@ -16,6 +16,7 @@ import { billPurchaseOrder } from "./purchase-bill.service.js";
 import { payBillInClientTx } from "../accounting/bills.service.js";
 import { postPendingStockMoves } from "./stock-move-poster.service.js";
 import { getScentsxBill, listScentsxBillAccounts, listScentsxBills, listScentsxBookVendors } from "./bills.service.js";
+import { getScentsxJournalEntry } from "./journal-entries.service.js";
 
 const describeIntegration = describe.skipIf(process.env.GITHUB_ACTIONS !== "true");
 
@@ -92,6 +93,16 @@ describeIntegration("ScentsX bills read model (real Postgres, rolled back)", () 
     }
     const pay = d.journal.find((j) => j.kind === "payment")!;
     expect(pay.lines.reduce((t, l) => t + l.debit_cents, 0)).toBe(6000);
+
+    // The journal entry page (Books › Journal entries › open=<id>): balanced, every line has its account, and it links back to the
+    // bill's perfume page — the payment's entry links to the same bill (never /accounting/*).
+    const billJe = await getScentsxJournalEntry(db as never, d.journal.find((j) => j.kind === "bill")!.id);
+    expect(billJe.entry).toMatchObject({ balanced: true, debit_cents: 10000, voided: false });
+    expect(billJe.lines.every((l) => l.account_id)).toBe(true);
+    expect(billJe.sources).toEqual([expect.objectContaining({ type: "bill", id: billed.bill_id, path: `/perfume?tab=bills&open=${billed.bill_id}` })]);
+    const payJe = await getScentsxJournalEntry(db as never, pay.id);
+    expect(payJe.sources).toEqual([expect.objectContaining({ type: "bill_payment", path: `/perfume?tab=bills&open=${billed.bill_id}` })]);
+    expect(payJe.entry.debit_cents).toBe(6000);
 
     // The creator's pickers: the vendor is on the list; bill accounts never include A/P or a bank account.
     expect((await listScentsxBookVendors(db as never)).map((v) => v.id)).toContain(mv);

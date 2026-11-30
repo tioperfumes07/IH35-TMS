@@ -38,14 +38,15 @@ function scentsxSourceRoute(type: string | null, id: string | null, jeId: string
   if (t === "customer_payment" && id) return `/accounting/payments/${id}`;
   // Owner 2026-11-29 22:52 CT: a ScentsX bill opens in the perfume Bills page (lines, PO, payments, transaction journal).
   if (t === "bill" && id) return `/perfume?tab=bills&open=${encodeURIComponent(id)}`;
-  if (t === "bill_payment" && id) return `/accounting/bill-payments/${id}`;
+  // A bill payment opens its journal entry inside perfume — that page links the bill (lines, PO, every payment).
+  if (t === "bill_payment" && jeId) return `/perfume?tab=journal&open=${encodeURIComponent(jeId)}`;
   if (t === "credit_memo" && id) return `/accounting/credit-memos?credit_memo_id=${id}`;
   if (t === "bank_deposit" && id) return `/banking/deposits/${id}`;
-  if (t === "expense" && id) return `/accounting/expenses/${id}`;
+  if (t === "expense") return jeId ? `/perfume?tab=journal&open=${encodeURIComponent(jeId)}` : "/perfume?tab=expenses";
   if (t === "perfume_stock_move") return "/perfume?tab=moves";
-  if ((t === "journal_entry" || t === "manual_je") && id) return `/accounting/journal-entries/${id}`;
-  if (jeId) return `/accounting/journal-entries/${jeId}`;
-  return "/accounting/journal-entries";
+  if ((t === "journal_entry" || t === "manual_je") && id) return `/perfume?tab=journal&open=${encodeURIComponent(id)}`;
+  if (jeId) return `/perfume?tab=journal&open=${encodeURIComponent(jeId)}`;
+  return "/perfume?tab=journal";
 }
 const DEBIT_NORMAL = new Set(["Asset", "Expense", "CostOfGoodsSold", "OtherExpense"]);
 /** Balance on the account's normal side (debit-normal for assets and expenses, credit-normal otherwise). */
@@ -104,10 +105,10 @@ export function PerfumeBooksPanel() {
         {onScentsx ? (
           <>
             <span className="font-semibold">{tr("scentsx.books.pages", "ScentsX books")}:</span>
-            {([["/accounting/invoices", "Invoices"], ["/accounting/payments", "Payments received"], ["/accounting/bills", "Bills"], ["/accounting/bill-payments", "Bill payments"],
-              ["/accounting/journal-entries", "Journal entries"], ["/reports/profit-loss", "Profit & loss"], ["/reports/balance-sheet", "Balance sheet"],
-              ["/reports/trial-balance", "Trial balance"], ["/reports/ar-aging", "A/R aging"], ["/reports/ap-aging", "A/P aging"]] as const).map(([to, label]) => (
-              <Link key={to} to={to} className="text-[#14314F] underline">{tr(`scentsx.books.page_${to}`, label)}</Link>
+            {/* Every ScentsX book page lives INSIDE the perfume workspace (owner 22:52 CT "the linkage"). */}
+            {([["receivables", "Invoices & receivables"], ["bills", "Bills"], ["payables", "Payables"], ["journal", "Journal entries"], ["gl", "General ledger"],
+              ["statements", "Profit & loss · Balance sheet · Trial balance"], ["salestax", "Sales tax"], ["banking", "Banking"]] as const).map(([tab, label]) => (
+              <Link key={tab} to={`/perfume?tab=${tab}`} className="text-[#14314F] underline">{tr(`scentsx.books.page_${tab}`, label)}</Link>
             ))}
           </>
         ) : (
@@ -225,11 +226,11 @@ function AccountRegister({ account, label }: { account: ScentsxAccount; label: s
 }
 
 const SUB_LINK: Record<string, string> = {
-  ar: "/reports/ar-aging",
-  ap: "/reports/ap-aging",
+  ar: "/perfume?tab=receivables",
+  ap: "/perfume?tab=payables",
   inventory: "/perfume?tab=moves",
-  sales_tax: "/accounting/invoices",
-  deposits: "/accounting/payments",
+  sales_tax: "/perfume?tab=salestax",
+  deposits: "/perfume?tab=banking",
   loans: "/perfume?tab=loans",
 };
 
@@ -256,7 +257,7 @@ function SubledgerTieOut({ showNumbers }: { showNumbers: boolean }) {
           { key: "account_name", label: "Account", className: "text-left", cellClass: "text-left font-medium",
             render: (r) => formatAccountDisplayLabel({ account_number: r.account_number ?? "", account_name: r.account_name }, { showNumber: showNumbers }), exportValue: (r) => r.account_name },
           { key: "gl_cents", label: "GL Balance", kind: "number", cellClass: "text-right tabular-nums",
-            render: (r) => <Link className="text-[#14314F] underline" to="/reports/balance-sheet" data-testid={`scentsx-tieout-gl-${r.key}`}>{money(r.gl_cents)}</Link>, exportValue: (r) => r.gl_cents / 100 },
+            render: (r) => <Link className="text-[#14314F] underline" to="/perfume?tab=statements" data-testid={`scentsx-tieout-gl-${r.key}`}>{money(r.gl_cents)}</Link>, exportValue: (r) => r.gl_cents / 100 },
           { key: "subledger_cents", label: "Sub-ledger", kind: "number", cellClass: "text-right tabular-nums",
             render: (r) => <Link className="text-[#14314F] underline" to={SUB_LINK[r.key] ?? "#"} data-testid={`scentsx-tieout-sub-${r.key}`}>{money(r.subledger_cents)}</Link>, exportValue: (r) => r.subledger_cents / 100 },
           { key: "difference_cents", label: "Difference", kind: "number", cellClass: "text-right tabular-nums",
