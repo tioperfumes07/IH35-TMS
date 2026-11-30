@@ -16,7 +16,6 @@
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
 | **TOTAL POST endpoints** | 1198 | |
 | **TOTAL POST endpoints** | 1197 | |
-| **TOTAL POST endpoints** | 1195 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
