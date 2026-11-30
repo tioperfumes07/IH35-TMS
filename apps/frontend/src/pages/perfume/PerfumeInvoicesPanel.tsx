@@ -1,10 +1,12 @@
 /**
  * TIO Perfumes · Customers › Invoices (L.70.1 — mirror of PerfumeBillsPanel for A/R).
- * List: KPI tiles filter by status; customer multi-select; dates; search; every link stays inside the perfume app.
+ * List: KPI tiles filter by status; customer MultiSelectDropdown (?customer= deep link); dates; search; every link stays inside the perfume app.
  * Invoice page: header, lines + income accounts, sales order, payments received (bank / method / reference),
  * credit memos applied, transaction journal. Receive payment (existing payment engine), Void with reason, Print.
+ * Receive payments run: toolbar button → customer selector → open invoices grid → one POST with N applications.
  */
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
@@ -13,6 +15,7 @@ import { KpiCard } from "../../components/layout/KpiCard";
 import { DatePicker } from "../../components/forms/DatePicker";
 import { ListErrorState } from "../../components/ListErrorState";
 import { SelectCombobox } from "../../components/Combobox";
+import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { useToast } from "../../components/Toast";
 import { EntityLink } from "../../components/shared/EntityLink";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -20,12 +23,14 @@ import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { openPrintableDocument } from "../../lib/openPrintableDocument";
 import { voidInvoice } from "../../api/accounting";
 import {
-  getScentsxCompany, getScentsxInvoiceDetail, listScentsxInvoiceCustomers, listScentsxInvoices,
+  getScentsxCompany, getScentsxCustomerAccount, getScentsxInvoiceDetail, listScentsxInvoiceCustomers, listScentsxInvoices,
   type ScentsxArInvoice, type ScentsxInvoiceRow, type ScentsxInvoiceStatusFilter,
 } from "../../api/scentsx";
 import { PaymentEntry } from "./PerfumeReceivablesPanel";
 import { ctl, DASH, DocLink, money, usDate, useOpenDoc } from "./perfumeDocParts";
 import { tr } from "./perfumeI18n";
+
+const DEFAULT_AGING_DAYS = { d1: 30, d2: 60, d3: 90 } as const;
 
 const STATUS_LABEL: Record<ScentsxInvoiceRow["status"], string> = { open: "Open", partial: "Partly paid", paid: "Paid", voided: "Voided" };
 
@@ -49,20 +54,28 @@ export function PerfumeInvoicesPanel() {
 
 function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
   const [status, setStatus] = useState<ScentsxInvoiceStatusFilter>("all");
-  const [customerIds, setCustomerIds] = useState<string[]>([]);
+  const [params] = useSearchParams();
+  // Deep link: ?customer=<customer_id[,…]> opens the list filtered to those customers (mirrors ?vendor= in PerfumeBillsPanel).
+  const [customerIds, setCustomerIds] = useState<string[]>(() => (params.get("customer") ?? "").split(",").filter(Boolean));
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
+  const [showReceive, setShowReceive] = useState(false);
   const customers = useQuery({ queryKey: ["scentsx", "invoice-customers"], queryFn: listScentsxInvoiceCustomers, staleTime: 60_000 });
   const invoices = useQuery({ queryKey: ["scentsx", "invoices", status, customerIds, from, to, search], queryFn: () => listScentsxInvoices({ status, customer_ids: customerIds.length ? customerIds : undefined, from: from || undefined, to: to || undefined, search }) });
+  const co = useScentsxCompanyId();
   const k = invoices.data?.counts;
   const t = invoices.data?.totals;
-  const toggleCustomer = (id: string) => setCustomerIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   return (
     <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("perfume.inv.title", "Invoices")}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="text-card-title mr-2">{tr("perfume.inv.title", "Invoices")}</div>
+        <Button type="button" className="h-[32px] px-3 text-xs" onClick={() => setShowReceive((v) => !v)} data-testid="perfume-invoices-receive-run">{tr("perfume.inv.receive_run", "Receive payments")}</Button>
       </div>
+      {showReceive && co.id ? (
+        <ReceivePaymentsRun companyId={co.id} customers={customers.data?.customers ?? []}
+          onDone={() => { setShowReceive(false); void invoices.refetch(); }} onCancel={() => setShowReceive(false)} />
+      ) : null}
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5">
         <KpiCard label={tr("perfume.inv.k_all", "All invoices")} number={String(k?.all ?? 0)} onClick={() => setStatus("all")} />
         <KpiCard label={tr("perfume.inv.k_open", "Open")} number={String(k?.open ?? 0)} onClick={() => setStatus("open")} />
@@ -76,18 +89,8 @@ function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
             <option value="all">{tr("perfume.inv.opt_all", "All invoices")}</option><option value="open">{tr("perfume.inv.opt_open", "Open")}</option><option value="overdue">{tr("perfume.inv.opt_overdue", "Overdue")}</option><option value="paid">{tr("perfume.inv.opt_paid", "Paid")}</option><option value="voided">{tr("perfume.inv.opt_voided", "Voided")}</option>
           </SelectCombobox>
         </label>
-        <div className="flex flex-col gap-0.5">
-          <span>{tr("perfume.inv.customer", "Customer")}</span>
-          <div className="flex flex-wrap gap-1">
-            {(customers.data?.customers ?? []).slice(0, 50).map((c) => (
-              <button key={c.id} type="button" aria-pressed={customerIds.includes(c.id)} onClick={() => toggleCustomer(c.id)} data-testid={`perfume-invoices-cust-${c.id}`}
-                className={`h-[28px] rounded-sm border px-2 text-xs ${customerIds.includes(c.id) ? "border-[#1F2A44] bg-[#1F2A44] text-white" : "border-[#C6D1DC] bg-[var(--surface-unselected)] text-[#374151] hover:bg-[var(--surface-hover)]"}`}>
-                {c.name}
-              </button>
-            ))}
-            {customerIds.length > 0 && <button type="button" onClick={() => setCustomerIds([])} className="h-[28px] rounded-sm border border-[#C6D1DC] bg-[var(--surface-unselected)] px-2 text-xs text-[#374151] hover:bg-[var(--surface-hover)]">{tr("perfume.inv.clear", "× Clear")}</button>}
-          </div>
-        </div>
+        <MultiSelectDropdown label={tr("perfume.inv.customer", "Customer")} allLabel={tr("perfume.inv.all_customers", "All customers")} searchable data-testid="perfume-invoices-customer"
+          options={(customers.data?.customers ?? []).map((c) => ({ value: c.id, label: c.name }))} selected={customerIds} onChange={setCustomerIds} />
         <label className="text-left">{tr("perfume.inv.from", "From")} <DatePicker aria-label={tr("perfume.inv.aria_from", "Invoices from")} value={from} onChange={(v) => setFrom(v || "")} /></label>
         <label className="text-left">{tr("perfume.inv.to", "To")} <DatePicker aria-label={tr("perfume.inv.aria_to", "Invoices to")} value={to} onChange={(v) => setTo(v || "")} /></label>
         <label className="text-left">{tr("perfume.inv.search", "Search")}
@@ -114,6 +117,40 @@ function InvoiceList({ onOpen }: { onOpen: (id: string) => void }) {
         />
       )}
     </section>
+  );
+}
+
+/** Receive payments run: pick one customer → show their open invoices → record one payment across N invoices. */
+function ReceivePaymentsRun({ companyId, customers, onDone, onCancel }:
+  { companyId: string; customers: Array<{ id: string; name: string }>; onDone: () => void; onCancel: () => void }) {
+  const [customerId, setCustomerId] = useState("");
+  const acct = useQuery({
+    queryKey: ["scentsx", "ar-customer-run", customerId],
+    queryFn: () => getScentsxCustomerAccount(customerId, undefined, DEFAULT_AGING_DAYS),
+    enabled: !!customerId,
+  });
+  return (
+    <div className="rounded-[3px] border border-[#D8E0E8] bg-[#F7F8FA] p-3 space-y-2" data-testid="perfume-invoices-receive-run-panel">
+      <div className="flex items-center gap-2 text-xs font-semibold text-[#1F2A44]">
+        <span>{tr("perfume.inv.receive_run_title", "Receive payments")}</span>
+        <button type="button" onClick={onCancel} className="ml-auto text-[#6B7280] hover:text-[#1F2A44]" aria-label={tr("perfume.inv.close_receive", "Close receive payments")} data-testid="perfume-invoices-receive-close">×</button>
+      </div>
+      <div className="flex flex-wrap items-end gap-2 text-xs">
+        <label className="text-left">{tr("perfume.inv.h_customer", "Customer")}
+          <SelectCombobox className={`${ctl} block w-[280px]`} value={customerId} onChange={(e) => setCustomerId(e.target.value)}
+            aria-label={tr("perfume.inv.h_customer", "Customer")} data-testid="perfume-invoices-receive-customer">
+            <option value="">{tr("perfume.inv.pick_customer", "— pick a customer —")}</option>
+            {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </SelectCombobox>
+        </label>
+      </div>
+      {acct.isLoading ? <div className="text-xs">{tr("common.loading", "Loading…")}</div> : null}
+      {acct.isError ? <div className="text-xs text-[#B91C1C]">{(acct.error as Error)?.message}</div> : null}
+      {acct.data && customerId ? (
+        <PaymentEntry acctId={companyId} customerId={customerId} open={acct.data.open_invoices}
+          onDone={async () => { onDone(); }} />
+      ) : null}
+    </div>
   );
 }
 

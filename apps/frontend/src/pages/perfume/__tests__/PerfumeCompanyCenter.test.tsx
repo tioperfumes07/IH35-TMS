@@ -16,6 +16,9 @@ const center = { company: { id: "co1", name: "ZZ Co" }, notes: null, customer_id
   transactions: [
     { key: "q-1", type: "Quote", side: "customer", id: "q1", number: "QT-000001", date: "2026-11-27", due_date: null, status: "draft", amount_cents: 3000, open_cents: null, tab: "quotes", path: null },
     { key: "b-1", type: "Bill", side: "vendor", id: "b1", number: "BILL-7", date: "2026-11-26", due_date: "2026-12-26", status: "open", amount_cents: 12345, open_cents: 12345, tab: "bills", path: null },
+    { key: "i-1", type: "Invoice", side: "customer", id: "inv1", number: "INV-001", date: "2026-11-25", due_date: "2026-12-25", status: "open", amount_cents: 5000, open_cents: 5000, tab: "invoices", path: null },
+    { key: "pm-1", type: "Payment", side: "customer", id: "pm1", number: "PMT-001", date: "2026-11-25", due_date: null, status: "applied", amount_cents: 5000, open_cents: 0, tab: null, path: "/perfume?tab=invoices&open=inv1" },
+    { key: "cm-1", type: "Credit memo", side: "customer", id: "cm1", number: "CM-001", date: "2026-11-24", due_date: null, status: "open", amount_cents: 1000, open_cents: 1000, tab: null, path: "/perfume?tab=receivables&open=cust1" },
   ] };
 
 describe("PerfumeCompanyCenter", () => {
@@ -25,6 +28,9 @@ describe("PerfumeCompanyCenter", () => {
     render(<MemoryRouter><ToastProvider><QueryClientProvider client={new QueryClient()}><PerfumeCompanyCenter companyId="co1" /></QueryClientProvider></ToastProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("BILL-7")).toBeTruthy());
     expect(screen.getByText("BILL-7").closest("button")).toBeTruthy(); // a perfume DocLink → ?tab=bills&open=b1 — stays in the perfume app, never /accounting/bills
+    expect(screen.getByText("INV-001").closest("button")).toBeTruthy(); // a perfume DocLink → ?tab=invoices&open=inv1 — never /accounting/invoices/:id
+    expect(screen.getByText("PMT-001").closest("a")).toBeTruthy(); // path-based → <Link> → <a>, not a DocLink button
+    expect(screen.getByText("CM-001").closest("a")).toBeTruthy(); // path-based → <Link> → <a>, not a DocLink button
     expect(screen.getByText("QT-000001").closest("button")).toBeTruthy();
     expect(screen.getAllByText("$123.45").length).toBeGreaterThan(0);
     changeOrPick(screen.getByTestId("perfume-center-side"), { target: { value: "customer" } });

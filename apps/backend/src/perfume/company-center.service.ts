@@ -55,16 +55,28 @@ export async function companyCenter(c: pg.PoolClient, companyId: string) {
       `SELECT id::text, display_id AS number, issue_date::text, due_date::text, status, total_cents::text FROM accounting.invoices
         WHERE operating_company_id = scentsx.company_id() AND customer_id = $1::uuid AND is_sample_data = false ORDER BY issue_date DESC`, [id])).rows;
     for (const i of all) txns.push({ key: `i-${i.id}`, type: "Invoice", side: "customer", id: i.id, number: i.number, date: i.issue_date, due_date: i.due_date,
-      status: i.status, amount_cents: n(i.total_cents), open_cents: openOf.get(i.id) ?? null, tab: null, path: `/accounting/invoices/${i.id}` });
+      // Invoice opens in the perfume workspace Invoices tab (never /accounting/*).
+      status: i.status, amount_cents: n(i.total_cents), open_cents: openOf.get(i.id) ?? null, tab: "invoices", path: null });
+    // Batch-fetch the first applied invoice per payment so the row links directly to that invoice's page.
+    const payIds = a.payments.map((p) => p.id);
+    const firstInvForPay = payIds.length
+      ? new Map((await c.query<{ pid: string; iid: string }>(
+          `SELECT DISTINCT ON (payment_id) payment_id::text AS pid, invoice_id::text AS iid
+             FROM accounting.payment_applications
+            WHERE payment_id = ANY($1::uuid[]) AND operating_company_id = scentsx.company_id()
+            ORDER BY payment_id, applied_at`, [payIds])).rows.map((r) => [r.pid, r.iid]))
+      : new Map<string, string>();
     for (const p of a.payments) txns.push({ key: `pm-${p.id}`, type: "Payment", side: "customer", id: p.id, number: p.number, date: p.date, due_date: null,
+      // A received payment opens the first applied invoice's page in the perfume workspace (never /accounting/*).
       status: p.voided_at ? "voided" : p.unapplied_cents > 0 ? "unapplied" : "applied", amount_cents: p.amount_cents, open_cents: p.voided_at ? 0 : p.unapplied_cents,
-      tab: null, path: `/accounting/payments/${p.id}` });
+      tab: null, path: firstInvForPay.has(p.id) ? `/perfume?tab=invoices&open=${firstInvForPay.get(p.id)}` : null });
     const cms = (await c.query<{ id: string; display_id: string | null; issue_date: string; status: string; amount_cents: string; applied: string; voided: boolean }>(
       `SELECT id::text, display_id, issue_date::text, status, amount_cents::text, coalesce(amount_applied_cents, 0)::text AS applied, voided_at IS NOT NULL AS voided
          FROM accounting.credit_memos WHERE operating_company_id = scentsx.company_id() AND customer_id = $1::uuid ORDER BY issue_date DESC`, [id])).rows;
     for (const m of cms) txns.push({ key: `cm-${m.id}`, type: "Credit memo", side: "customer", id: m.id, number: m.display_id, date: m.issue_date, due_date: null,
       status: m.voided ? "voided" : m.status, amount_cents: n(m.amount_cents), open_cents: m.voided ? 0 : n(m.amount_cents) - n(m.applied), tab: null,
-      path: `/accounting/credit-memos?id=${m.id}` });
+      // Credit memos open the customer's receivables account in the perfume workspace (never /accounting/*).
+      path: `/perfume?tab=receivables&open=${encodeURIComponent(id)}` });
   }
   for (const id of vendIds) {
     const v = await vendorAccount(c, id, payablesQuery.parse({}));
