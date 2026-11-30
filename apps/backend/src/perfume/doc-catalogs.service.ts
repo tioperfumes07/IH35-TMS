@@ -110,3 +110,65 @@ export async function dueFromPickedTerms(c: Q, termsId: string | null, fromDate:
     `SELECT ($2::date + days_until_due)::text AS due FROM catalogs.payment_terms WHERE id = $1::uuid`, [termsId, fromDate])).rows[0];
   return d?.due ?? null;
 }
+
+export type PaymentMethodRow = { id: string; code: string; display_name: string; sort_order: number; is_active: boolean; voided_at: string | null };
+
+export class PaymentMethodError extends Error {
+  constructor(public readonly code: string, message: string) { super(message); }
+}
+
+export async function listPaymentMethodsCatalog(c: Q): Promise<{ methods: PaymentMethodRow[] }> {
+  await scopeToScentsx(c);
+  const rows = (await c.query<PaymentMethodRow>(
+    `SELECT id::text, code, display_name, sort_order, is_active, voided_at::text
+       FROM catalogs.payment_methods
+      WHERE operating_company_id = scentsx.company_id()
+      ORDER BY sort_order, code`)).rows;
+  return { methods: rows };
+}
+
+export async function addPaymentMethod(c: Q, uid: string, v: { name: string; sort_order?: number }): Promise<{ id: string }> {
+  await scopeToScentsx(c);
+  const code = v.name.trim().toUpperCase().replace(/\s+/g, "_").replace(/[^A-Z0-9_]/g, "").slice(0, 60) || "METHOD";
+  const existing = (await c.query<{ id: string }>(
+    `SELECT id::text FROM catalogs.payment_methods WHERE operating_company_id = scentsx.company_id() AND lower(display_name) = lower($1) AND voided_at IS NULL`,
+    [v.name.trim()])).rows[0];
+  if (existing) throw new PaymentMethodError("exists", `"${v.name.trim()}" is already in payment methods.`);
+  const sort = v.sort_order ?? (await c.query<{ n: number }>(`SELECT coalesce(max(sort_order), 0) + 10 AS n FROM catalogs.payment_methods WHERE operating_company_id = scentsx.company_id()`)).rows[0]!.n;
+  const uniq = (await c.query<{ code: string }>(`SELECT code FROM catalogs.payment_methods WHERE operating_company_id = scentsx.company_id() AND code LIKE $1 ORDER BY code`, [`${code}%`])).rows.map((r) => r.code);
+  const finalCode = uniq.includes(code) ? `${code}_${Date.now().toString(36).toUpperCase()}` : code;
+  const r = (await c.query<{ id: string }>(
+    `INSERT INTO catalogs.payment_methods (operating_company_id, code, display_name, is_active, sort_order, created_by_user_id)
+     VALUES (scentsx.company_id(), $1, $2, true, $3, $4::uuid) RETURNING id::text`,
+    [finalCode, v.name.trim(), sort, uid])).rows[0]!;
+  return { id: r.id };
+}
+
+export async function updatePaymentMethod(c: Q, id: string, v: { name?: string; sort_order?: number; is_active?: boolean }): Promise<{ ok: true }> {
+  await scopeToScentsx(c);
+  const sets: string[] = []; const args: unknown[] = [id];
+  if (v.name !== undefined) { args.push(v.name.trim()); sets.push(`display_name = $${args.length}`); }
+  if (v.sort_order !== undefined) { args.push(v.sort_order); sets.push(`sort_order = $${args.length}`); }
+  if (v.is_active !== undefined) { args.push(v.is_active); sets.push(`is_active = $${args.length}`); }
+  if (!sets.length) return { ok: true };
+  const r = await c.query(`UPDATE catalogs.payment_methods SET ${sets.join(", ")}, updated_at = now() WHERE id = $1::uuid AND operating_company_id = scentsx.company_id() AND voided_at IS NULL`, args);
+  if (!r.rowCount) throw new PaymentMethodError("not_found", "Payment method not found.");
+  return { ok: true };
+}
+
+export async function archivePaymentMethod(c: Q, uid: string, id: string): Promise<{ ok: true }> {
+  await scopeToScentsx(c);
+  const r = await c.query(
+    `UPDATE catalogs.payment_methods SET is_active = false, voided_at = now(), voided_by_user_id = $2::uuid, void_reason = 'archived by owner'
+      WHERE id = $1::uuid AND operating_company_id = scentsx.company_id() AND voided_at IS NULL`, [id, uid]);
+  if (!r.rowCount) throw new PaymentMethodError("not_found", "Payment method not found or already archived.");
+  return { ok: true };
+}
+
+export async function reorderPaymentMethods(c: Q, items: Array<{ id: string; sort_order: number }>): Promise<{ ok: true }> {
+  await scopeToScentsx(c);
+  for (const item of items) {
+    await c.query(`UPDATE catalogs.payment_methods SET sort_order = $2, updated_at = now() WHERE id = $1::uuid AND operating_company_id = scentsx.company_id()`, [item.id, item.sort_order]);
+  }
+  return { ok: true };
+}

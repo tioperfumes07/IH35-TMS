@@ -26,9 +26,12 @@ import { logEvent, logEvents, type LeadEvent } from "./leads.events.js";
 
 /* ------------------------------------------------------------------ catalogs */
 
-export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "industry", "segment", "source_kind", "review_tag", "product_type", "gender", "item_category", "olfactory_family", "origin_country", "shipping_method", "concentration", "size"] as const;
+export const CATALOG_KINDS = ["vendor_type", "customer_type", "category", "industry", "segment", "source_kind", "review_tag", "product_type", "gender", "item_category", "olfactory_family", "origin_country", "shipping_method", "concentration", "size", "brand", "packaging_unit"] as const;
 /** Lists whose values are carried by ITEMS (perfume.items), not contacts — counted and renamed on items (owner 2026-11-27 07:51 CT). */
-export const ITEM_CATALOG_COLUMN: Partial<Record<string, "product_type" | "category" | "origin_country" | "conc" | "size_ml">> = { product_type: "product_type", item_category: "category", origin_country: "origin_country", concentration: "conc", size: "size_ml" };
+export const ITEM_CATALOG_COLUMN: Partial<Record<string, "product_type" | "category" | "origin_country" | "conc" | "size_ml" | "brand" | "pack_unit">> = {
+  product_type: "product_type", item_category: "category", origin_country: "origin_country", concentration: "conc", size: "size_ml",
+  brand: "brand", packaging_unit: "pack_unit",
+};
 export type CatalogKind = typeof CATALOG_KINDS[number];
 /** Owner 2026-11-29 18:59 CT ("Yes remove … I follow recommendations"): Relationship (category) duplicates the customer / vendor role and
  *  Business type (segment) duplicates Customer type — both retired (migration 202617550100 folded / moved their data and archived their
@@ -44,6 +47,7 @@ export const CATALOG_LABELS: Record<CatalogKind, string> = {
   olfactory_family: "Scent families (olfactory)", origin_country: "Country of origin",
   shipping_method: "Shipping methods (quotes, orders, POs)",
   concentration: "Concentration (EDT · EDP · Parfum · Extrait …)", size: "Sizes (ml)",
+  brand: "Brands", packaging_unit: "Units / packaging",
 };
 export const catalogValueSchema = z.object({ kind: z.enum(CATALOG_KINDS), value: z.string().trim().min(1).max(200), sort: z.number().int().min(0).max(10000).optional() });
 
@@ -72,7 +76,8 @@ export async function listCatalogs(c: pg.PoolClient) {
      UNION ALL SELECT 'item_category', category, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND category IS NOT NULL GROUP BY 2
      UNION ALL SELECT 'concentration', conc, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND coalesce(conc, '') <> '' GROUP BY 2
      UNION ALL SELECT 'size', trim(trailing '.' FROM trim(trailing '0' FROM size_ml::text)), count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND size_ml > 0 GROUP BY 2
-     UNION ALL SELECT 'olfactory_family', olfactory_family, count(*)::int FROM perfume.item_families WHERE archived_at IS NULL AND olfactory_family IS NOT NULL GROUP BY 2`)).rows;
+     UNION ALL SELECT 'olfactory_family', olfactory_family, count(*)::int FROM perfume.item_families WHERE archived_at IS NULL AND olfactory_family IS NOT NULL GROUP BY 2
+     UNION ALL SELECT 'brand', brand, count(*)::int FROM perfume.items WHERE merged_into_id IS NULL AND brand IS NOT NULL AND brand <> '' GROUP BY 2`)).rows;
   const count = new Map(used.map((u) => [`${u.kind}\u0000${u.value.trim().toLowerCase()}`, u.n]));
   type Row = { id: string; value: string; sort: number; contacts: number; sales_tax_exempt: boolean };
   const out = Object.fromEntries(CATALOG_KINDS.map((k) => [k, [] as Row[]])) as Record<CatalogKind, Row[]>;

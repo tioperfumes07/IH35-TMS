@@ -457,3 +457,15 @@ export const getScentsxBill = (id: string) => apiRequest<ScentsxBillDetail>(`/ap
 export const listScentsxBillVendors = () => apiRequest<{ vendors: Array<{ id: string; name: string; perfume_vendor_id: string | null }> }>("/api/v1/scentsx/bill-vendors");
 export const listScentsxBillAccounts = () =>
   apiRequest<{ accounts: Array<{ id: string; account_number: string | null; account_name: string; account_type: string | null }> }>("/api/v1/scentsx/bill-accounts");
+
+// L.68.2: payment methods catalog CRUD (catalogs.payment_methods, ScentsX-scoped via /api/v1/perfume/payment-methods).
+export type PaymentMethodCatalogRow = { id: string; code: string; display_name: string; sort_order: number; is_active: boolean; voided_at: string | null };
+export const listPerfumePaymentMethods = () => apiRequest<{ methods: PaymentMethodCatalogRow[] }>("/api/v1/perfume/payment-methods");
+export const addPerfumePaymentMethod = (b: { name: string; sort_order?: number }) =>
+  apiRequest<{ id: string }>("/api/v1/perfume/payment-methods", { method: "POST", body: b });
+export const updatePerfumePaymentMethod = (id: string, b: { name?: string; sort_order?: number; is_active?: boolean }) =>
+  apiRequest<{ ok: true }>(`/api/v1/perfume/payment-methods/${id}`, { method: "PATCH", body: b });
+export const archivePerfumePaymentMethod = (id: string) =>
+  apiRequest<{ ok: true }>(`/api/v1/perfume/payment-methods/${id}/archive`, { method: "POST" });
+export const reorderPerfumePaymentMethods = (items: Array<{ id: string; sort_order: number }>) =>
+  apiRequest<{ ok: true }>("/api/v1/perfume/payment-methods/reorder", { method: "PATCH", body: { items } });

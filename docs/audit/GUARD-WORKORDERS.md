@@ -1,6 +1,21 @@
 # GUARD WORK-ORDERS — the live fix board (read after AUDIT-COVERAGE-LIVE.md, before any block)
 <!-- FINDINGS-TRIPLE-LOCK-LAW: every finding here follows board + register + Desktop routing + OUTBOX in one turn -->
 
+- **BILLS-ENTITY-FILTER-CC1-20261129 — OPEN (CC-1 lane, filed by CC-2, 2026-11-29):**
+  `verify-entity-filters-multi-select.mjs` FAIL on origin/main commit `53ef8075a0` (CC-1 Bills tab landing):
+  `apps/frontend/src/pages/perfume/PerfumeBillsPanel.tsx:94` uses `SelectCombobox` for the Vendor filter
+  but entity filters must use shared `MultiSelectDropdown`. Guard is NOT in VERIFY-STATIC-BASELINE (417 entries)
+  — blocks CC-2 pushes via freshness check in branch-precheck-push.mjs. CC-1 must replace `SelectCombobox`
+  Vendor filter at PerfumeBillsPanel.tsx:94 with `MultiSelectDropdown`. Blocks: CC-2 L.68.2 push.
+  OPEN | CC-1 owns fix.
+
+- **ACCT-TIMEZONE-GUARDS-CC1-20261129 — OPEN (CC-1 lane, filed by CC-2, 2026-11-29):**
+  Migration `202617580100_accounting_as_of_dates_business_timezone.sql` on origin/main breaks 4 guards not in VERIFY-STATIC-BASELINE (417 entries):
+  `verify-ar-applications-need-live-source.mjs` (S1: payment-backed application must need payment present and not voided; S3: journal_entry_live_as_of must read void date),
+  `verify-invoice-applied-cents-payment-less.mjs`, `verify-settled-load-stops-carry-the-document.mjs`,
+  `verify-startup-migration-drift-guard.mjs`. Freshness check in branch-precheck-push blocks any CC-2 push after stale-base recovery.
+  CC-1 must fix migration SQL to satisfy all 4 guards, then remove from blocking list. Blocks: CC-2 L.67.1 push (branch cc-2/l67-1-po-entry-fully-wired ready to merge). OPEN | CC-1 owns fix.
+
 - **DB-SKIP-BASELINE-13-GUARDS-SILENT-PASS — OPEN (CC-1/CC-3 lane, filed by CC-2, 2026-11-15):**
   `verify-no-silent-db-skip.mjs` caught 13 guards added to main after 2026-09-22 baseline that silently
   exit 0 with no DATABASE_URL: verify-bank-feed-live-tieout, verify-coa-roles, verify-customer-shipping-country-nullable,
