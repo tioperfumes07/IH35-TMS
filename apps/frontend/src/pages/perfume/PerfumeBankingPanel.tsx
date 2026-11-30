@@ -102,7 +102,7 @@ export function PerfumeBankingPanel() {
 
       <section className="space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label={tr("scentsx.bk.transfers", "Transfers")}>
         <div className="text-card-title">{tr("scentsx.bk.transfers", "Transfers")}</div>
-        <CappedListNotice shown={transfers.data?.transfers.length ?? 0} limit={200} />
+        <CappedListNotice shown={transfers.data?.transfers?.length ?? 0} limit={200} />
         <ParityTable<Transfer> selectable
           rows={transfers.data?.transfers ?? []} rowKey={(t) => t.id} loading={transfers.isLoading} storageKey="scentsx-transfers-v1" exportFilename="ScentsX transfers" exportExcel
           emptyText="No transfers yet."

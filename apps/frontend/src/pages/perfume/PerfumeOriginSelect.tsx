@@ -7,7 +7,7 @@ import { countryLabel } from "./perfumeCountries";
 
 export function PerfumeOriginSelect({ value, onChange, testId }: { value: string; onChange: (code: string) => void; className?: string; testId?: string }) {
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs, staleTime: 60_000 });
-  const codes = (cats.data?.kinds.find((k) => k.kind === "origin_country")?.values ?? []).map((v) => v.value);
+  const codes = (cats.data?.kinds?.find((k) => k.kind === "origin_country")?.values ?? []).map((v) => v.value);
   const all = [...new Set([...codes, ...(value ? [value] : [])])].sort((a, b) => countryLabel(a).localeCompare(countryLabel(b)));
   return (
     <div className="block w-[180px]">

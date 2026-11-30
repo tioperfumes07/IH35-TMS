@@ -29,7 +29,7 @@ export function ScentsxItemBooks() {
   const [setCat, setSetCat] = useState("");
   const q = useQuery({ queryKey: ["scentsx", "item-books", f, page], queryFn: () => getScentsxItemBooks({ ...f, limit: PAGE, offset: page * PAGE }) });
   const cats = useQuery({ queryKey: ["perfume", "catalogs"], queryFn: listPerfumeCatalogs, staleTime: 60_000 });
-  const categories = cats.data?.kinds.find((k) => k.kind === "item_category")?.values.map((v) => v.value) ?? [];
+  const categories = cats.data?.kinds?.find((k) => k.kind === "item_category")?.values.map((v) => v.value) ?? [];
   const d = q.data;
   const refresh = () => qc.invalidateQueries({ queryKey: ["scentsx", "item-books"] });
   const upd = (p: Partial<ScentsxItemBooksFilter>) => { setF((x) => ({ ...x, ...p })); setPage(0); };

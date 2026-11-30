@@ -178,9 +178,9 @@ export function PerfumeBooksPanel() {
                 </span>) },
               // QuickBooks "Is sub-account of": the parent each sub-account rolls up to (owner 11-27 22:05 CT inventory / COGS by category).
               { key: "parent", label: "Sub-account of", sortable: true, render: (a) => {
-                const p = a.parent_account_id ? accts.data?.accounts.find((x) => x.id === a.parent_account_id) : null;
+                const p = a.parent_account_id ? accts.data?.accounts?.find((x) => x.id === a.parent_account_id) : null;
                 return p ? formatAccountDisplayLabel(p, { showNumber: showNumbers }) : DASH;
-              }, exportValue: (a) => accts.data?.accounts.find((x) => x.id === a.parent_account_id)?.account_name ?? "" },
+              }, exportValue: (a) => accts.data?.accounts?.find((x) => x.id === a.parent_account_id)?.account_name ?? "" },
               { key: "account_type", label: "Type", sortable: true },
               { key: "account_subtype", label: "Detail type", sortable: true, render: (a) => a.account_subtype ?? DASH },
               { key: "roles", label: "Poster role", sortable: true, render: (a) => (a.roles.length ? a.roles.join(", ") : DASH) },
