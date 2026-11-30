@@ -460,3 +460,11 @@ Branch: claude/l71-speed-cc1-fill-stock-contacts · 9836b34b76 · awaiting CI �
 
 ---
 2026-11-30T22:30Z CC-1 L72.1 SPEED — Claiming migration 202617650100 (perfume schema RLS once per query)
+
+---
+2026-11-30T23:35Z CC-1 L72.1 SPEED — fill-missing deploy LIVE · 0e364009b449
+
+P1 #30370 (LEAD) deployed: `0e364009b449` confirmed on healthz.
+Fix: identify() cache with generation reset (identifyGeneration) + 60K cap — safe cross-request dedup.
+CC-1 #30371 (string-keyed Map without generation check) was unsafe — superseded by P1 #30370.
+Baseline: 1,733/1,328/1,324 ms (pre-fix, authenticated). Live ms awaiting owner measurement.
