@@ -450,3 +450,13 @@ READER PLEASE Settlements-Deductions 38d6ed61 — PR #29634 auto-merge enabled, 
 - READER PLEASE Settlements-Company 522b201b — PR #29635 auto-merge enabled, CI running
 - READER PLEASE Settlements-Escrow 9c7d8950 — PR #29636 auto-merge enabled, CI running
 - READER PLEASE Settlements-Close 8d608ac0 — PR #29637 auto-merge enabled, CI running
+
+---
+2026-11-30T21:38Z CC-1 L71.6 SPEED — PR #30354 open, auto-merge armed
+- fill-missing 1,452 ms → 1 combined query (was 4 sequential) — expected < 400 ms
+- stock-linkage 1,333 ms → 1 merged counts + 1 LATERAL page + 2 aggregate-CTE candidates — expected < 600 ms
+- contacts/view 1,026 ms → undo_event_id LATERAL — expected < 600 ms
+Branch: claude/l71-speed-cc1-fill-stock-contacts · 9836b34b76 · awaiting CI → auto-merge
+
+---
+2026-11-30T22:30Z CC-1 L72.1 SPEED — Claiming migration 202617650100 (perfume schema RLS once per query)
