@@ -18,7 +18,7 @@ import {
 } from "./contacts.service.js";
 import { applyNameFixes, applyNameFixesSchema, previewNameFixes } from "./company-names.service.js";
 import { deleteContacts, deleteContactsSchema, restoreContacts } from "./contact-delete.service.js";
-import { approveCompanies, approveSchema, unapproveCompanies, unapproveSchema } from "./lead-approval.service.js";
+import { approveCompanies, approveSchema, DirectBrandAsCustomerError, unapproveCompanies, unapproveSchema } from "./lead-approval.service.js";
 import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./contact-enrich.service.js";
 import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
@@ -199,7 +199,8 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/approve", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = approveSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, (c) => approveCompanies(c, uid, b.data.ids, b.data.role));
+    try { return await withCurrentUser(uid, (c) => approveCompanies(c, uid, b.data.ids, b.data.role)); }
+    catch (e) { if (e instanceof DirectBrandAsCustomerError) return reply.code(400).send({ error: "direct_brand_vendor_only", message: e.message }); throw e; }
   });
   app.post("/api/v1/perfume/contacts/unapprove", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

@@ -15,7 +15,15 @@ type Q = pg.PoolClient;
 export const approveSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500), role: z.enum(["customer", "vendor", "both"]) });
 export const unapproveSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) });
 
+export class DirectBrandAsCustomerError extends Error { constructor() { super("Direct brands are vendors only"); this.name = "DirectBrandAsCustomerError"; } }
+
 export async function approveCompanies(c: Q, uid: string, ids: string[], role: "customer" | "vendor" | "both") {
+  // L.70.2: Brand direct companies may never be approved as customer or both.
+  if (role === "customer" || role === "both") {
+    const blocked = (await c.query<{ id: string }>(
+      `SELECT id::text FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) AND vendor_type = 'Brand direct' AND archived_at IS NULL`, [[...new Set(ids)]])).rows;
+    if (blocked.length) throw new DirectBrandAsCustomerError();
+  }
   const r = await c.query<{ id: string; before_role: string | null; was_approved: boolean }>(
     `WITH prev AS (SELECT id, role, approved_at FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) AND archived_at IS NULL FOR UPDATE)
      UPDATE perfume.contact_companies co SET role = $2, approved_at = coalesce(co.approved_at, now()), approved_by = coalesce(co.approved_by, $3::uuid), updated_at = now()

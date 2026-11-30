@@ -15,6 +15,7 @@ import { SelectCombobox } from "../../components/Combobox";
 
 type Role = "vendor" | "customer" | "both" | "";
 const ROLE_TEXT: Record<Exclude<Role, "">, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
+const ROLE_TEXT_VENDOR_ONLY: Record<Exclude<Role, "">, string> = { vendor: "Vendor", customer: "Customer (not allowed for direct brands)", both: "Vendor + customer (not allowed for direct brands)" };
 
 export function CompanyRoleEditor({ company }: { company: PerfumeProfileCompany }) {
   const { pushToast } = useToast();
@@ -29,6 +30,8 @@ export function CompanyRoleEditor({ company }: { company: PerfumeProfileCompany 
   const isVendor = role === "vendor" || role === "both";
   const isCustomer = role === "customer" || role === "both";
   const dirty = role !== ((company.role as Role) ?? "") || vt !== (company.vendor_type ?? "") || ct !== (company.customer_type ?? "");
+  // L.70.2: a Brand direct company is always vendor-only.
+  const isDirectBrand = company.vendor_type === "Brand direct";
   const save = async () => {
     setBusy(true);
     try {
@@ -44,8 +47,11 @@ export function CompanyRoleEditor({ company }: { company: PerfumeProfileCompany 
       <span className="text-[#64748B]">{tr("perfume.role.is", "This company is a")}</span>
       <SelectCombobox className={ctl} value={role} aria-label={tr("perfume.role.role", "Vendor or customer")} onChange={(e) => setRole(e.target.value as Role)} data-testid="perfume-company-role-role">
         <option value="">{tr("perfume.role.none", "Not set (lead)")}</option>
-        {(Object.keys(ROLE_TEXT) as Array<Exclude<Role, "">>).map((r) => <option key={r} value={r}>{ROLE_TEXT[r]}</option>)}
+        {(Object.keys(ROLE_TEXT) as Array<Exclude<Role, "">>).map((r) => (
+          <option key={r} value={r} disabled={isDirectBrand && (r === "customer" || r === "both")}>{isDirectBrand ? ROLE_TEXT_VENDOR_ONLY[r] : ROLE_TEXT[r]}</option>
+        ))}
       </SelectCombobox>
+      {isDirectBrand ? <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700" data-testid="perfume-direct-brand-badge">{tr("perfume.role.direct_brand_badge", "Direct brand — vendor only")}</span> : null}
       {isVendor ? (
         <SelectCombobox className={ctl} value={vt} aria-label={tr("perfume.role.vendor_type", "Vendor type")} onChange={(e) => setVt(e.target.value)} data-testid="perfume-company-role-vendor-type">
           <option value="">{tr("perfume.role.vendor_type", "Vendor type")}…</option>

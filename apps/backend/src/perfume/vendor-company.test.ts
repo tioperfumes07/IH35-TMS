@@ -87,6 +87,12 @@ describeIntegration("price-list vendors → one company in Contacts (real Postgr
     await applyVendorLinks(db as never, TEST_OWNER_USER_ID, { decisions: [{ vendor_id: v, company_id: co }] });
     expect((await db.query(`SELECT role FROM perfume.contact_companies WHERE id = $1`, [co])).rows[0].role).toBe("both");
     await expect(setCompanyRole(db as never, TEST_OWNER_USER_ID, co, { role: "customer" })).rejects.toThrow(/stays a vendor/);
+    // Owner 2026-11-30 08:15 CT: a direct brand is a vendor only — never customer or both, and a "both" company cannot be made Brand direct.
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value) VALUES ('vendor_type', 'Brand direct') ON CONFLICT DO NOTHING`);
+    await expect(setCompanyRole(db as never, TEST_OWNER_USER_ID, co, { vendor_type: "Brand direct" })).rejects.toThrow(/Direct brands are vendors only/);
+    expect((await setCompanyRole(db as never, TEST_OWNER_USER_ID, co, { role: "vendor", vendor_type: "Brand direct" })).role).toBe("vendor");
+    await expect(setCompanyRole(db as never, TEST_OWNER_USER_ID, co, { role: "customer" })).rejects.toThrow(/vendors only|stays a vendor/);
+    await expect(setCompanyRole(db as never, TEST_OWNER_USER_ID, co, { role: "both" })).rejects.toThrow(/Direct brands are vendors only/);
   });
 
   it("ranks the owner's own note and the company-name start above a busier look-alike (live preview 11-27: Esperanza, Premier)", async () => {

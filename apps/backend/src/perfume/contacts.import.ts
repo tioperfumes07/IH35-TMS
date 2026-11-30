@@ -14,6 +14,7 @@ import { isFreeMail } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
 import { ContactMatcher, nameKeys, phone10 } from "./contacts.matcher.js";
+import { activeBrandDomainSet } from "./brand-domains.service.js";
 
 const str = z.string().trim().max(2000).nullable().optional();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
@@ -95,9 +96,30 @@ export function splitImportedCategories(main: string | null | undefined, cats: s
   return { main: mainOut, categories: [...new Set(out)], tags: [...tags] };
 }
 
-async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nameKey: string | null, owner: string, t: ImportTally, onCompany?: OnCompany) {
+/** Returns the domain that matched a brand domain, or null. Checks company domain then each person email domain. */
+function brandDomainHit(rec: ImportRecord, brandDomains: Set<string>): string | null {
+  const co = rec.company;
+  if (co.domain && brandDomains.has(co.domain.toLowerCase())) return co.domain.toLowerCase();
+  for (const p of rec.people) {
+    if (!p.email) continue;
+    const d = p.email.split("@")[1]?.toLowerCase();
+    if (d && !isFreeMail(d) && brandDomains.has(d)) return d;
+  }
+  return null;
+}
+
+async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nameKey: string | null, owner: string, t: ImportTally, brandDomains: Set<string>, onCompany?: OnCompany) {
   const split = splitImportedCategories(rec0.company.main_category, rec0.company.categories ?? []);
-  const rec: ImportRecord = { ...rec0, company: { ...rec0.company, main_category: split.main, categories: split.categories } };
+  // L.70.2: if the company domain or any person email domain is in the brand domains catalog → vendor + Brand direct.
+  const brandHit = brandDomainHit(rec0, brandDomains);
+  const rec: ImportRecord = {
+    ...rec0,
+    company: {
+      ...rec0.company,
+      main_category: split.main, categories: split.categories,
+      ...(brandHit ? { role: "vendor", vendor_type: "Brand direct" } : {}),
+    },
+  };
   const co = rec.company;
   // A contact the owner deleted (owner 2026-11-28: Echo, Multisys, insurance, funding came back from a later import) is never
   // brought back: when every email on the record belongs only to deleted people, the record is left out.
@@ -123,6 +145,8 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
         WHERE id = $1`,
       [id, ...sets.map((k) => (k === "external_ref" && co[k] != null ? JSON.stringify(co[k]) : co[k] ?? null)), ROLE_MERGE(cur.role, (co.role as string | null) ?? null), co.categories ?? [], co.brands ?? [],
         co.first_contact_on ?? null, co.last_email_on ?? null, co.external_source ?? null, co.external_directory_id ?? null]);
+    // L.70.2: brand domain match always forces vendor + Brand direct, regardless of current type.
+    if (brandHit) await c.query(`UPDATE perfume.contact_companies SET role = 'vendor', vendor_type = 'Brand direct', updated_at = now() WHERE id = $1`, [id]);
   } else {
     const cols = COMPANY_COLS.filter((k) => co[k] != null);
     const r = await c.query<{ id: string }>(
@@ -188,6 +212,7 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
 export async function importRecords(c: pg.PoolClient, records: ImportRecord[], ownerUid: string, t: ImportTally = emptyTally(), onCompany?: OnCompany): Promise<ImportTally> {
   const m = await ContactMatcher.load(c);
   const keys = await nameKeys(c, records.map((r) => r.company.name));
-  for (const [i, rec] of records.entries()) { await load(c, m, rec, keys[i] || null, ownerUid, t, onCompany); t.records += 1; }
+  const brandDomains = await activeBrandDomainSet(c);
+  for (const [i, rec] of records.entries()) { await load(c, m, rec, keys[i] || null, ownerUid, t, brandDomains, onCompany); t.records += 1; }
   return t;
 }

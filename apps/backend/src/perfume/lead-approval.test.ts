@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { approveCompanies, unapproveCompanies } from "./lead-approval.service.js";
+import { approveCompanies, unapproveCompanies, DirectBrandAsCustomerError } from "./lead-approval.service.js";
 import { contactCounts, listContacts } from "./contacts.service.js";
 import { companyHistory } from "./leads.events.js";
 
@@ -45,5 +45,14 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("lead approval (real Post
     expect(await inList("lead", a)).toBe(true);
     const acts = (await companyHistory(db as never, a)).map((e: { action: string }) => e.action);
     expect(acts).toEqual(expect.arrayContaining(["approved", "unapproved"]));
+  });
+
+  it("L.70.2: approving a Brand direct company as customer or both throws DirectBrandAsCustomerError", async () => {
+    const bd = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_companies (name, source, vendor_type) VALUES ('ZZ BD Block Test', 'test', 'Brand direct') RETURNING id::text`)).rows[0]!.id;
+    await expect(approveCompanies(db as never, TEST_OWNER_USER_ID, [bd], "customer")).rejects.toBeInstanceOf(DirectBrandAsCustomerError);
+    await expect(approveCompanies(db as never, TEST_OWNER_USER_ID, [bd], "both")).rejects.toBeInstanceOf(DirectBrandAsCustomerError);
+    // vendor is allowed
+    await expect(approveCompanies(db as never, TEST_OWNER_USER_ID, [bd], "vendor")).resolves.toMatchObject({ approved: 1 });
   });
 });

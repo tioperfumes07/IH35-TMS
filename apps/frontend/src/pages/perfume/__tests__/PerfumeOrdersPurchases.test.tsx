@@ -7,6 +7,7 @@ import { ToastProvider } from "../../../components/Toast";
 import { PerfumeOrdersPanel } from "../PerfumeOrdersPanel";
 import { PerfumePurchasesPanel } from "../PerfumePurchasesPanel";
 import { PerfumeItemProfilesPanel, PerfumeSupplierProfilesPanel } from "../PerfumeProfilesPanel";
+import { CompanyRoleEditor } from "../PerfumeCompanyRole";
 import type { PerfumeItemProfile, PerfumeOrder, PerfumeOrderRow, PerfumePo, PerfumePoRow, PerfumeVendorProfile } from "../../../api/perfume";
 import { changeOrPick, optionLabels, optionValues, selectedValue } from "./pickOption";
 
@@ -281,5 +282,26 @@ describe("profiles", () => {
     expect(within(p).getAllByText("SO-000001").length).toBeGreaterThan(0);
     // Its stock: each lot with its vendor and the PO that brought it in.
     await waitFor(() => expect(within(p).getAllByText("4 of 10").length).toBeGreaterThan(0));
+  });
+});
+
+// Owner 2026-11-30 08:15 / 08:16 CT: direct brands are vendors only (CC3 L.70.2, landed by P1).
+describe("company role — Brand direct is vendor only", () => {
+  const co = (vendor_type: string | null) => ({ id: "co9", name: "Coty Inc", role: "vendor", vendor_type, customer_type: null, vendor_type_id: null, phone: null, website: null,
+    address: null, city: null, state: null, country: null, status: "active", people: 1, email: null }) as unknown as Parameters<typeof CompanyRoleEditor>[0]["company"];
+  const mountRole = (vt: string | null) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+    <CompanyRoleEditor company={co(vt)} /></ToastProvider></QueryClientProvider>);
+  it("a normal company offers Customer and Vendor + customer", () => {
+    mountRole(null);
+    expect(optionValues(screen.getByTestId("perfume-company-role-role"))).toEqual(expect.arrayContaining(["vendor", "customer", "both"]));
+    expect(screen.queryByTestId("perfume-direct-brand-badge")).toBeNull();
+  });
+  it("a Brand direct company: the picker offers Vendor only (Customer and Vendor + customer are not offered), the badge says vendor only", () => {
+    mountRole("Brand direct");
+    const offered = optionValues(screen.getByTestId("perfume-company-role-role"));
+    expect(offered).toContain("vendor");
+    expect(offered).not.toContain("customer");
+    expect(offered).not.toContain("both");
+    expect(screen.getByTestId("perfume-direct-brand-badge").textContent).toContain("vendor only");
   });
 });

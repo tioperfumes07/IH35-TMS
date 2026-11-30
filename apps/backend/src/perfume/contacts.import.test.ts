@@ -102,4 +102,20 @@ describeIntegration("import into the contacts database (real Postgres, rolled ba
     expect([t.skipped_deleted, t.inserted, t.matched]).toEqual([1, 0, 0]);
     expect((await db.query(`SELECT 1 FROM perfume.contact_companies WHERE name = 'imptest-echo.com'`)).rowCount).toBe(0);
   });
+
+  it("L.70.2: a company whose domain is in direct_brand_domains is classified vendor + Brand direct on insert; email domain also works; matched company is forced", async () => {
+    // seed a test domain
+    await db.query(`INSERT INTO perfume.catalog_values (kind, value, created_by) VALUES ('direct_brand_domain', 'imptest-brand.com', $1::uuid)`, [TEST_OWNER_USER_ID]);
+    // new company: classified by co.domain
+    await importRecords(db as never, [rec({ company: { name: "IMPTEST Brand Co", domain: "imptest-brand.com" } })], TEST_OWNER_USER_ID);
+    const co = (await db.query(`SELECT role, vendor_type FROM perfume.contact_companies WHERE domain = 'imptest-brand.com'`)).rows[0];
+    expect(co).toMatchObject({ role: "vendor", vendor_type: "Brand direct" });
+    // existing company without vendor_type, then re-imported: forced by email domain
+    // an existing company (matched on name + city, as a real import matches) that a person's brand email makes Brand direct
+    const eid = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, city, role, source) VALUES ('IMPTEST Email Brand', 'Miami', 'both', 'test') RETURNING id::text`)).rows[0]!.id;
+    await importRecords(db as never, [rec({ company: { name: "IMPTEST Email Brand", city: "Miami" }, people: [{ email: "buyer@imptest-brand.com" }] })], TEST_OWNER_USER_ID);
+    expect((await db.query(`SELECT count(*)::int AS n FROM perfume.contact_companies WHERE name = 'IMPTEST Email Brand' AND archived_at IS NULL`)).rows[0]!.n).toBe(1);
+    const ec = (await db.query(`SELECT role, vendor_type FROM perfume.contact_companies WHERE id = $1`, [eid])).rows[0];
+    expect(ec).toMatchObject({ role: "vendor", vendor_type: "Brand direct" });
+  });
 });
