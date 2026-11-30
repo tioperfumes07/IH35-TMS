@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, splitMergedItem, listItemFile, listQuery,
+  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemMergeHistory, splitMergedItem, listItemFile, listQuery,
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
@@ -232,6 +232,30 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
     if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => splitMergedItem(c, uid, id.data)); } catch (e) { return fail(reply, e); }
+  });
+  // L.60.4: Items › Merge history — every merged / split event with from, into, lines, cost, who/when.
+  app.get("/api/v1/perfume/items/merge-history", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listItemMergeHistory(c));
+  });
+  app.get("/api/v1/perfume/items/merge-history.xlsx", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const { rows } = await withCurrentUser(uid, (c) => listItemMergeHistory(c));
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Merge history");
+    ws.columns = [
+      { header: "Event", key: "event_type", width: 10 },
+      { header: "From item", key: "from_item_name", width: 40 },
+      { header: "Into item", key: "into_item_name", width: 40 },
+      { header: "Lines moved", key: "lines_moved", width: 14 },
+      { header: "Cost carried", key: "cost_carried", width: 14 },
+      { header: "When", key: "created_at", width: 22 },
+      { header: "By", key: "by_name", width: 24 },
+      { header: "From item ID", key: "from_item_id", width: 36 },
+      { header: "Into item ID", key: "into_item_id", width: 36 },
+    ];
+    for (const r of rows) ws.addRow({ ...r, cost_carried: r.cost_carried ? "Yes" : "No", created_at: new Date(r.created_at).toLocaleString("en-US") });
+    return reply.header("Content-Type", XLSX).header("Content-Disposition", `attachment; filename="Item merge history.xlsx"`).send(Buffer.from(await wb.xlsx.writeBuffer()));
   });
   app.get("/api/v1/perfume/stock-linkage/strict", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

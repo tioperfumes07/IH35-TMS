@@ -34,7 +34,6 @@ const F = {
   lineRoutes: `${B}/accounting/invoice-lines.routes.ts`,
   resync: `${B}/accounting/resync-proforma-from-load-rate.ts`,
   cmRoutes: `${B}/accounting/credit-memos.routes.ts`,
-  // #29947 moved the create handler inline to a service (credit-memo-create.service.ts); check that file, not the route.
   cmCreate: `${B}/accounting/credit-memo-create.service.ts`,
   cmFromInvoice: `${B}/accounting/credit-memo-from-invoice.service.ts`,
   cmApply: `${B}/accounting/credit-memo-apply.service.ts`,
@@ -88,18 +87,17 @@ export function failures(read, writerFiles) {
   }
   // 3
   if (!/i\.status IN \('draft', 'proforma'\)/.test(src("resync"))) f.push("the load-rate re-sync must stay limited to draft / proforma");
-  // 4
+  // 4 — checks span cmRoutes (schema) and cmCreate (the extracted create service)
   const cm = src("cmRoutes");
-  // #29947 moved the inline create handler to credit-memo-create.service.ts; check the service directly.
-  const create = src("cmCreate");
-  if (!/related_invoice_id: z\.string\(\)\.trim\(\)\.uuid\(\)\.optional\(\)/.test(cm)) f.push("credit memo create must accept related_invoice_id");
-  const refuseAt = create.indexOf("creditMemoTargetInvoiceRefusal(");
-  const insertAt = create.indexOf("INSERT INTO accounting.credit_memos");
+  const createSvc = src("cmCreate");
+  if (!/related_invoice_id: z\.string\(\)\.trim\(\)\.uuid\(\)\.optional\(\)/.test(cm + createSvc)) f.push("credit memo create must accept related_invoice_id");
+  const refuseAt = createSvc.indexOf("creditMemoTargetInvoiceRefusal(");
+  const insertAt = createSvc.indexOf("INSERT INTO accounting.credit_memos");
   if (refuseAt < 0 || insertAt < 0 || refuseAt > insertAt) f.push("credit memo create must refuse a bad target invoice BEFORE the INSERT");
-  if (!/account_id, related_invoice_id\)/.test(create)) f.push("credit memo create must write related_invoice_id");
-  if (!/postSourceTransactionInClientTx\(/.test(create)) f.push("credit memo create must post through the posting engine");
-  if (!/applyCreditMemoToInvoicesInClientTx\(/.test(create)) f.push("credit memo create must apply through THE apply service");
-  if (!/recordFactoredInvoiceCreditMemoLink\(/.test(create)) f.push("credit memo create must link a factored invoice to its Faro purchase");
+  if (!/account_id, related_invoice_id\)/.test(createSvc)) f.push("credit memo create must write related_invoice_id");
+  if (!/postSourceTransactionInClientTx\(/.test(createSvc)) f.push("credit memo create must post through the posting engine");
+  if (!/applyCreditMemoToInvoicesInClientTx\(/.test(createSvc)) f.push("credit memo create must apply through THE apply service");
+  if (!/recordFactoredInvoiceCreditMemoLink\(/.test(createSvc)) f.push("credit memo create must link a factored invoice to its Faro purchase");
   if (!/FOR UPDATE/.test(src("cmApply"))) f.push("the apply service must lock the credit memo FOR UPDATE");
   // 5
   if (/createJournalEntry|INSERT INTO accounting\.(journal_entr|faro_reserve|factoring)/.test(msgSvc)) f.push("credit-memo-from-invoice.service.ts must not post: no journal entry / Faro / factoring row is invented");

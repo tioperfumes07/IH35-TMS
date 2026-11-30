@@ -94,7 +94,7 @@ function PerfumeItemMovesTable({ itemId }: { itemId: string }) {
         { key: "qty", sortable: true, kind: "number", label: "Qty", cellClass: "text-right tabular-nums", render: (m) => (m.qty > 0 ? `+${m.qty}` : String(m.qty)), exportValue: (m) => m.qty },
         { key: "unit_cost_cents", sortable: true, kind: "number", label: "Cost", cellClass: "text-right tabular-nums", render: (m) => money(m.unit_cost_cents), exportValue: (m) => Number(m.unit_cost_cents) / 100 },
         { key: "qty_after", sortable: true, kind: "number", label: "On hand after", cellClass: "text-right tabular-nums", render: (m) => m.qty_after.toLocaleString("en-US") },
-        { key: "doc", label: "Document", render: docOf, exportValue: (m) => m.po_number ?? m.so_number ?? m.transfer_number ?? m.count_number ?? m.reason ?? "" },
+        { key: "doc", sortable: true, label: "Document", render: docOf, exportValue: (m) => m.po_number ?? m.so_number ?? m.transfer_number ?? m.count_number ?? m.reason ?? "" },
       ]} />
   );
 }

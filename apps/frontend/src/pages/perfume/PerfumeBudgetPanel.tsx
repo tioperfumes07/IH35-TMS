@@ -239,7 +239,7 @@ function BudgetEntryGrid({ budgetId, onVoided }: { budgetId: string; onVoided: (
               ),
               exportValue: (a) => Number(getCell(a.account_id, i + 1)) || 0,
             })),
-            { key: "total", label: "Total", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (a) => money(yearTotalOf(a)), exportValue: (a) => yearTotalOf(a) / 100 },
+            { key: "total", sortable: true, label: "Total", kind: "number", cellClass: "text-right tabular-nums font-semibold", render: (a) => money(yearTotalOf(a)), exportValue: (a) => yearTotalOf(a) / 100 },
             { key: "spread", label: "Spread", render: (a) => (
               <button type="button" className="text-section-header text-[#14314F] underline" onClick={(e) => { e.stopPropagation(); void doSpreadEvenly(a.account_id); }}
                 title="Spread current total evenly across 12 months" data-testid={`budget-spread-${a.account_id}`}>÷12</button>

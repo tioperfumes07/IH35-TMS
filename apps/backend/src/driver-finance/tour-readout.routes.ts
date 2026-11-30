@@ -827,6 +827,7 @@ export async function listTours(client: Db, companyId: string, state: "open" | "
   if (state === "closed") {
     const odoRes = await client.query<{ ok: boolean }>(`SELECT to_regclass('telematics.load_odometer_segments') IS NOT NULL AS ok`);
     const hasOdo = Boolean(odoRes.rows[0]?.ok);
+    if (!hasOdo) console.warn("[tour-readout:batch] telematics_load_odometer_segments_unavailable -- miles_real degrades to null for closed tours");
     const rows = await batchBuildClosedTourRows(client, companyId, ids.rows.map((r) => r.id), hasOdo);
     return { rows, total_count };
   }

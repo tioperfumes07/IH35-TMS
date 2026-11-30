@@ -870,3 +870,46 @@ export async function strictLinkApply(c: pg.PoolClient, uid: string) {
   for (const p of pairs) { await linkItemTo(c, uid, p.mine_id, p.vend_id); linked++; }
   return { linked };
 }
+
+export type ItemMergeHistoryRow = {
+  id: string;
+  event_type: "merged" | "split";
+  from_item_id: string;
+  from_item_name: string;
+  into_item_id: string;
+  into_item_name: string;
+  lines_moved: number;
+  cost_carried: boolean;
+  created_at: string;
+  by_name: string | null;
+};
+
+/** All merge/split events: one canonical row per operation (the item that was retired for merges, the item that was revived for splits). */
+export async function listItemMergeHistory(c: Pick<pg.PoolClient, "query">): Promise<{ rows: ItemMergeHistoryRow[] }> {
+  const r = await c.query<ItemMergeHistoryRow>(`
+    SELECT
+      e.id::text,
+      CASE WHEN e.kind = 'line_linked' THEN 'merged' ELSE 'split' END AS event_type,
+      e.item_id::text AS from_item_id,
+      COALESCE(fi.display_name, e.detail->>'into') AS from_item_name,
+      CASE WHEN e.kind = 'line_linked' THEN e.detail->>'merged_into_item_id'
+           ELSE e.detail->>'split_from_item_id' END AS into_item_id,
+      CASE WHEN e.kind = 'line_linked' THEN COALESCE(ii.display_name, e.detail->>'into')
+           ELSE COALESCE(ii.display_name, e.detail->>'from') END AS into_item_name,
+      COALESCE((e.detail->>'lines')::int, 0) AS lines_moved,
+      EXISTS (SELECT 1 FROM perfume.item_costs ic WHERE ic.item_id = e.item_id AND ic.avg_cost_cents IS NOT NULL) AS cost_carried,
+      e.created_at,
+      COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''), u.email) AS by_name
+    FROM perfume.item_events e
+    LEFT JOIN perfume.items fi ON fi.id = e.item_id
+    LEFT JOIN perfume.items ii ON ii.id =
+      (CASE WHEN e.kind = 'line_linked' THEN e.detail->>'merged_into_item_id'
+            ELSE e.detail->>'split_from_item_id' END)::uuid
+    LEFT JOIN identity.users u ON u.id = e.created_by
+    WHERE (e.kind = 'line_linked' AND e.detail ? 'merged_into_item_id')
+       OR (e.kind = 'split' AND e.detail ? 'split_from_item_id')
+    ORDER BY e.created_at DESC
+    LIMIT 500
+  `);
+  return { rows: r.rows };
+}

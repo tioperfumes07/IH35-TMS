@@ -89,7 +89,7 @@ function RegisterModal({ companyId, onClose, onDone }: { companyId: string; onCl
   const [cost, setCost] = useState<number | null>(null);
   const [salvage, setSalvage] = useState<number | null>(0);
   const [busy, setBusy] = useState(false);
-  const cls = classes.data?.classes.find((c) => c.id === v.class_id);
+  const cls = classes.data?.classes?.find((c) => c.id === v.class_id);
   const ok = v.class_id && v.name.trim() && (cost ?? 0) > 0 && (salvage ?? 0) <= (cost ?? 0) && v.in_service_date >= v.purchase_date;
   const save = async () => {
     setBusy(true);

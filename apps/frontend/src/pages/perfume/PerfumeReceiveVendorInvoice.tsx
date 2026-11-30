@@ -120,8 +120,8 @@ export function PerfumeReceiveVendorInvoice() {
             <ParityTable<Row & { i: number }> selectable rows={rows.map((r, i) => ({ ...r, i }))} rowKey={(r) => r.key} storageKey="perfume-rvi-grid-v1"
               emptyText="Type or scan the first item code from the vendor's invoice."
               columns={[
-                { key: "code", label: "Item code", className: "text-left", cellClass: "text-left font-mono", render: (r) => r.code },
-                { key: "description", label: "Description", className: "text-left", cellClass: "text-left", render: (r) => r.description },
+                { key: "code", label: "Item code", sortable: true, className: "text-left", cellClass: "text-left font-mono", render: (r) => r.code },
+                { key: "description", label: "Description", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => r.description },
                 { key: "qty", label: "Quantity", kind: "number", cellClass: "text-right", render: (r) => (
                   <input className={`${ctl} w-[90px] text-right`} inputMode="numeric" value={r.qty} aria-label={`Quantity line ${r.i + 1}`} onClick={(e) => e.stopPropagation()} onChange={(e) => set(r.i, "qty", e.target.value)} data-testid={`rvi-qty-${r.i}`} />
                 ) },
@@ -129,7 +129,7 @@ export function PerfumeReceiveVendorInvoice() {
                   <input className={`${ctl} w-[110px] text-right`} inputMode="decimal" value={r.cost} placeholder="0.00" aria-label={`Rec. cost line ${r.i + 1}`} onClick={(e) => e.stopPropagation()} onChange={(e) => set(r.i, "cost", e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); codeRef.current?.focus(); } }} data-testid={`rvi-cost-${r.i}`} />
                 ) },
-                { key: "total", label: "Line total", kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(lineTotal(r)) },
+                { key: "total", label: "Line total", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => money(lineTotal(r)) },
                 { key: "remove", label: "", render: (r) => <button type="button" className="text-[#9B2C2C] underline" aria-label={`Remove line ${r.i + 1}`} onClick={(e) => { e.stopPropagation(); setRows((p) => p.filter((_, j) => j !== r.i)); }}>×</button> },
               ]}
             />

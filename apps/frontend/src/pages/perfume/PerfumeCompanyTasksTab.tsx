@@ -64,7 +64,7 @@ export function PerfumeCompanyTasksTab({ companyId }: { companyId: string }) {
           emptyText="No tasks yet. Add a follow-up above."
           columns={[
             { className: "text-left", cellClass: "text-left font-semibold", key: "title", label: "Task", sortable: true, render: (t) => t.title, exportValue: (t) => t.title },
-            { className: "text-left", cellClass: "text-left", key: "note", label: "Note", render: (t) => t.note ?? DASH, exportValue: (t) => t.note ?? "" },
+            { className: "text-left", cellClass: "text-left", key: "note", sortable: true, label: "Note", render: (t) => t.note ?? DASH, exportValue: (t) => t.note ?? "" },
             { key: "due_on", label: "Due", sortable: true, cellClass: "text-right tabular-nums", render: (t) => (t.due_on ? usDate(t.due_on) : DASH), exportValue: (t) => t.due_on ?? "" },
             { className: "text-left", cellClass: "text-left", key: "done_at", label: "Status", sortable: true, render: (t) => (t.done_at ? `Done ${usDate(t.done_at.slice(0, 10))}` : "Open"), exportValue: (t) => (t.done_at ? "Done" : "Open") },
             { key: "actions", label: "", render: (t) => (
