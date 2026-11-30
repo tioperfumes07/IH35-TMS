@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeContactsPanel } from "../PerfumeContactsPanel";
+import { PerfumeLeadsSplit } from "../PerfumeLeadsSplit";
 import type { PerfumeContactList, PerfumeGooglePlan } from "../../../api/perfume";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
@@ -55,6 +56,8 @@ beforeEach(() => {
     if (opts?.method === "POST" && path === "/api/v1/perfume/contacts/unapprove") { posts.push([path, opts.body]); return { sent_back: 1, kept: [] }; }
     if (opts?.method === "POST" && path === "/api/v1/perfume/contacts/restore") { posts.push([path, opts.body]); return { restored: 1 }; }
     if (opts?.method === "POST") { posts.push([path, opts.body]); return { run_id: "run-1" }; }
+    if (path === "/api/v1/perfume/assigned") return { rows: [], counts: { phone: 276, email: 0, person: 0 } };
+    if (path === "/api/v1/perfume/contacts/view?only=leaked") return { counts: { all: 0, pending: 0, lead: 0, approved: 0, placed: 0 }, rows: [] };
     throw new Error(`unexpected ${path}`);
   });
 });
@@ -230,5 +233,42 @@ describe("Contacts", () => {
     expect(screen.queryByTestId("perfume-leads-sections")).toBeNull();
     expect(screen.queryByText(/Make ScentsX customer/i)).toBeNull();
     expect(screen.queryByText(/Duplicate recommendations/i)).toBeNull();
+  });
+  it("owner 2026-11-30 08:13 CT: Leads split Approval — Pending lists stage=lead (Approve visible) and after approve the POST body is correct; switching to Approved lists stage=approved (Send back visible)", async () => {
+    gets.length = 0;
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+      <MemoryRouter initialEntries={["/perfume?tab=approval"]}><PerfumeLeadsSplit tab="approval" /></MemoryRouter>
+    </ToastProvider></QueryClientProvider>);
+    const panel = await screen.findByTestId("perfume-contacts-panel");
+    await waitFor(() => expect(within(panel).getAllByText("Perfume Center").length).toBeGreaterThan(0));
+    // Pending side: stage=lead fetched (approved rows excluded from server query), Approve action visible
+    await waitFor(() => expect(gets.some((g) => g.includes("stage=lead"))).toBe(true));
+    expect(screen.getByTestId("perfume-contacts-approve-customer")).toBeTruthy();
+    expect(screen.queryByTestId("perfume-contacts-sendback")).toBeNull();
+    // Approve a row — POST body carries the correct ids
+    const row = (name: string) => within(panel).getAllByText(name).map((el) => el.closest("tr")).find(Boolean)!;
+    fireEvent.click(within(row("Perfume Center")).getByRole("checkbox"));
+    fireEvent.click(screen.getByTestId("perfume-contacts-approve-customer"));
+    fireEvent.click(await screen.findByTestId("perfume-contacts-approve-confirm"));
+    await waitFor(() => expect(posts.some(([p, b]) => p === "/api/v1/perfume/contacts/approve" && (b as { ids: string[] }).ids.includes("c1"))).toBe(true));
+    // Switch to Approved sub-tab — stage=approved, Send back replaces Approve
+    fireEvent.click(screen.getByTestId("perfume-split-approval-approved"));
+    await screen.findByTestId("perfume-contacts-panel");
+    await waitFor(() => expect(gets.some((g) => g.includes("stage=approved"))).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("perfume-contacts-sendback")).toBeTruthy());
+    expect(screen.queryByTestId("perfume-contacts-approve-customer")).toBeNull();
+  });
+  it("Leads split Tel contacts — Pending panel shows unassigned phone contacts (excluded from Assigned); switching to Assigned shows the placed contacts list", async () => {
+    gets.length = 0;
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+      <MemoryRouter initialEntries={["/perfume?tab=assigntel"]}><PerfumeLeadsSplit tab="assigntel" /></MemoryRouter>
+    </ToastProvider></QueryClientProvider>);
+    // Pending: phone contacts panel (unassigned), no Assigned list
+    await screen.findByTestId("perfume-contacts-panel");
+    expect(screen.queryByTestId("perfume-assigned")).toBeNull();
+    // Switch to Assigned: PerfumeAssignedList renders with phone contacts, Pending panel unmounts
+    fireEvent.click(screen.getByTestId("perfume-split-assigntel-assigned"));
+    await screen.findByTestId("perfume-assigned");
+    expect(screen.queryByTestId("perfume-contacts-panel")).toBeNull();
   });
 });
