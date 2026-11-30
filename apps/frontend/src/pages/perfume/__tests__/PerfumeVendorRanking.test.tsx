@@ -23,6 +23,8 @@ describe("TIO vendor ranking", () => {
     render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PerfumeVendorRankingPanel /></QueryClientProvider></MemoryRouter>);
     expect(await screen.findByText("Big Distributor")).toBeTruthy();
     expect(screen.getAllByText("$9,000.00").length).toBeGreaterThan(0);
+    // The bills count drills into the Bills list filtered to that vendor.
+    expect(screen.getByTestId("perfume-vrank-bills-v1").getAttribute("href")).toBe("/perfume?tab=bills&perfume_vendor=v1");
     fireEvent.click(screen.getByText("Not bought from yet"));
     await waitFor(() => expect(screen.queryByText("Big Distributor")).toBeNull());
     expect(screen.getByText("Never Bought")).toBeTruthy();
