@@ -153,12 +153,10 @@ export function ScentsxCompliancePanel() {
             {editFacts && (
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-1 text-[#64748B]">Fiscal year end (MM-DD):
-                  <input className="ml-1 h-[28px] rounded border border-[#D1D5DB] px-2 text-xs text-[#1B2333]" placeholder="12-31" value={fyEnd}
-                    onChange={(e) => setFyEnd(e.target.value)} aria-label="Fiscal year end" data-testid="scentsx-fy-end-input" />
+                  <input aria-label="Fiscal year end" className="ml-1 h-8.5 rounded border border-[#D1D5DB] px-2 text-xs text-[#1B2333]" placeholder="12-31" value={fyEnd} onChange={(e) => setFyEnd(e.target.value)} data-testid="scentsx-fy-end-input" />
                 </label>
                 <label className="flex items-center gap-1 text-[#64748B]">Formed on (YYYY-MM-DD):
-                  <input className="ml-1 h-[28px] rounded border border-[#D1D5DB] px-2 text-xs text-[#1B2333]" placeholder="2005-04-01" value={formedOn}
-                    onChange={(e) => setFormedOn(e.target.value)} aria-label="Formed on" data-testid="scentsx-formed-on-input" />
+                  <input aria-label="Formed on" className="ml-1 h-8.5 rounded border border-[#D1D5DB] px-2 text-xs text-[#1B2333]" placeholder="2005-04-01" value={formedOn} onChange={(e) => setFormedOn(e.target.value)} data-testid="scentsx-formed-on-input" />
                 </label>
                 <Button type="button" className="h-[28px] px-3 text-xs" disabled={factsMut.isPending}
                   onClick={() => factsMut.mutate({ fiscal_year_end: fyEnd || null, formed_on: formedOn || null })}>Save</Button>
