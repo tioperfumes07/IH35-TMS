@@ -1048,6 +1048,7 @@ export function WriteCheckForm({ open, operatingCompanyId, onClose, onSaved, onS
       savedAt: new Date().toISOString(),
     };
     try {
+      // codeql[js/clear-text-storage-of-sensitive-data] — reviewed false positive: the draft holds only payee kind/id, date, check number, print-later, tags, class, settlement no and location (no bank account, no memo, no card or account number); CodeQL's name heuristic traces "medical" from the safety expiry filter through the shared combobox.
       localStorage.setItem(checkDraftStorageKey(operatingCompanyId), JSON.stringify(payload));
     } catch {
       /* ignore */
