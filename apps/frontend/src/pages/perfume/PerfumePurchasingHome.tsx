@@ -9,6 +9,7 @@ import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { getPerfumePurchasingHome } from "../../api/perfume";
+import { DocLink } from "./perfumeDocParts";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -53,14 +54,14 @@ export function PerfumePurchasingHome() {
         <ParityTable selectable
           cardTitle title="Top vendors (open POs)"
           rows={q.data?.by_vendor ?? []}
-          rowKey={(r) => r.vendor_name}
+          rowKey={(r) => r.vendor_id}
           loading={q.isLoading}
           storageKey="perfume-purchasing-home-vendors-v1"
           exportFilename="Purchasing by vendor"
           exportExcel
           emptyText="No purchase orders on file."
           columns={[
-            { key: "vendor_name", label: "Vendor", sortable: true, render: (r) => r.vendor_name },
+            { key: "vendor_name", label: "Vendor", sortable: true, render: (r) => <DocLink tab="suppliers" id={r.vendor_id}>{r.vendor_name}</DocLink>, exportValue: (r) => r.vendor_name },
             { key: "open", label: "Open POs", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n(r.open) },
             { key: "total_cents", label: "Open value", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.total_cents), exportValue: (r) => r.total_cents / 100 },
           ]}
@@ -76,8 +77,8 @@ export function PerfumePurchasingHome() {
         exportExcel
         emptyText="No purchase orders on file."
         columns={[
-          { key: "number", label: "PO #", sortable: true, render: (r) => r.number },
-          { key: "vendor_name", label: "Vendor", sortable: true, render: (r) => r.vendor_name ?? "—" },
+          { key: "number", label: "PO #", sortable: true, render: (r) => <DocLink tab="purchases" id={r.id}>{r.number}</DocLink>, exportValue: (r) => r.number },
+          { key: "vendor_name", label: "Vendor", sortable: true, render: (r) => (r.vendor_id && r.vendor_name ? <DocLink tab="suppliers" id={r.vendor_id}>{r.vendor_name}</DocLink> : (r.vendor_name ?? "—")), exportValue: (r) => r.vendor_name ?? "" },
           { key: "order_date", label: "Date", sortable: true, render: (r) => usDate(r.order_date) },
           { key: "status", label: "Status", sortable: true, render: (r) => r.status },
           { key: "total_cents", label: "Value", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.total_cents), exportValue: (r) => r.total_cents / 100 },

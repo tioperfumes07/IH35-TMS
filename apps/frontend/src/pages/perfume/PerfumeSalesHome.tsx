@@ -9,6 +9,7 @@ import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { getPerfumeSalesHome } from "../../api/perfume";
+import { DocLink } from "./perfumeDocParts";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -54,14 +55,14 @@ export function PerfumeSalesHome() {
         <ParityTable selectable
           cardTitle title="Top customers by value"
           rows={q.data?.top_customers ?? []}
-          rowKey={(r) => r.customer_name}
+          rowKey={(r) => r.company_id ?? r.customer_name}
           loading={q.isLoading}
           storageKey="perfume-sales-home-customers-v1"
           exportFilename="Top customers"
           exportExcel
           emptyText="No orders on file."
           columns={[
-            { key: "customer_name", label: "Customer", sortable: true, render: (r) => r.customer_name },
+            { key: "customer_name", label: "Customer", sortable: true, render: (r) => (r.company_id ? <DocLink tab="customers" id={r.company_id}>{r.customer_name}</DocLink> : r.customer_name), exportValue: (r) => r.customer_name },
             { key: "orders", label: "Orders", sortable: true, cellClass: "text-right tabular-nums", render: (r) => n(r.orders) },
             { key: "total_cents", label: "Total value", sortable: true, cellClass: "text-right tabular-nums", render: (r) => money(r.total_cents), exportValue: (r) => r.total_cents / 100 },
           ]}

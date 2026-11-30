@@ -20,7 +20,11 @@ export async function salesHome(c: Q) {
              WHERE o.archived_at IS NULL AND l.archived_at IS NULL AND o.status <> 'cancelled' AND date_trunc('month', o.order_date) = date_trunc('month', current_date)) AS shipped_this_month_cents,
            (SELECT coalesce(sum(greatest(l.qty - l.qty_shipped, 0) * l.unit_price_cents), 0)::bigint FROM perfume.sales_order_lines l JOIN perfume.sales_orders o ON o.id = l.order_id
              WHERE o.archived_at IS NULL AND l.archived_at IS NULL AND o.status = 'open') AS open_orders_cents,
-           (SELECT count(*)::int FROM accounting.invoices i JOIN perfume.contact_companies cc ON cc.id = i.customer_id WHERE i.status NOT IN ('proforma','void') AND cc.source = 'walk_in_store' AND cc.archived_at IS NULL AND i.created_at >= current_date) AS pos_today`)).rows[0]!;
+           (SELECT count(*)::int FROM accounting.invoices i
+              JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
+              JOIN perfume.contact_companies cc ON cc.id = l.contact_company_id
+             WHERE i.status NOT IN ('proforma','void') AND cc.source = 'walk_in_store' AND cc.archived_at IS NULL
+               AND (i.created_at AT TIME ZONE 'America/Chicago')::date = (now() AT TIME ZONE 'America/Chicago')::date) AS pos_today`)).rows[0]!;
   const byMonth = (await c.query<{ month: string; quotes: number; orders: number; ordered_cents: string }>(`
     WITH m AS (SELECT generate_series(date_trunc('month', current_date) - interval '11 months', date_trunc('month', current_date), interval '1 month') AS mo)
     SELECT to_char(m.mo, 'YYYY-MM') AS month,
@@ -29,10 +33,15 @@ export async function salesHome(c: Q) {
            (SELECT coalesce(sum(l.qty * l.unit_price_cents), 0)::bigint FROM perfume.sales_order_lines l JOIN perfume.sales_orders o ON o.id = l.order_id
              WHERE o.archived_at IS NULL AND l.archived_at IS NULL AND o.status <> 'cancelled' AND date_trunc('month', o.order_date) = m.mo) AS ordered_cents
       FROM m ORDER BY m.mo`)).rows;
-  const top = (await c.query<{ customer_name: string; orders: number; total_cents: string }>(`
-    SELECT coalesce(o.customer_name, 'No name') AS customer_name, count(DISTINCT o.id)::int AS orders, coalesce(sum(l.qty * l.unit_price_cents), 0)::bigint AS total_cents
+  // Grouped by the linked contact company (so the row opens that customer's card); a typed name with no contact groups by name.
+  const top = (await c.query<{ company_id: string | null; customer_name: string; orders: number; total_cents: string }>(`
+    SELECT max(o.company_id::text) AS company_id, coalesce(max(cc.name), max(o.customer_name), 'No name') AS customer_name,
+           count(DISTINCT o.id)::int AS orders, coalesce(sum(l.qty * l.unit_price_cents), 0)::bigint AS total_cents
       FROM perfume.sales_orders o LEFT JOIN perfume.sales_order_lines l ON l.order_id = o.id AND l.archived_at IS NULL
-     WHERE o.archived_at IS NULL AND o.status <> 'cancelled' GROUP BY 1 ORDER BY total_cents DESC LIMIT 10`)).rows;
+      LEFT JOIN perfume.contact_companies cc ON cc.id = o.company_id
+     WHERE o.archived_at IS NULL AND o.status <> 'cancelled'
+     GROUP BY coalesce(o.company_id::text, 'name:' || lower(btrim(o.customer_name)))
+     ORDER BY total_cents DESC LIMIT 10`)).rows;
   return {
     as_of: new Date().toISOString(),
     kpis: { quotes_open: k.quotes_open, quotes_total: k.quotes_total, orders_open: k.orders_open, orders_total: k.orders_total,
