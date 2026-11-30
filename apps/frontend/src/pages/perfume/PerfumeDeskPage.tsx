@@ -1037,7 +1037,9 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
         hidePager
         suppressToolbarSearch
         stickyHeader
-        stickyLeftCount={view === "trade" || view === "buy" ? 2 : 0}
+        // Owner 2026-11-30 09:49 CT "autoadjust": every desk grid keeps the item on screen while the vendor / competitor columns
+        // scroll inside the box — Brand + Name pinned (List analysis: UPC, SKU, Brand, Description, the owner's own format).
+        stickyLeftCount={view === "analysis" ? 4 : view === "trade" || view === "buy" || view === "comp" || view === "wholesale" ? 2 : 0}
         scrollMaxHeight="calc(100vh - 230px)"
         gearExtra={columnPanel}
         enableColumnReorder

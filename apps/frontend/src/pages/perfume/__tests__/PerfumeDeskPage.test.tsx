@@ -140,6 +140,19 @@ describe("PERFUME-DESK page", () => {
     expect(paths.every((p) => p === "/api/v1/perfume/access")).toBe(true);
   });
 
+  // Owner 2026-11-30 09:49 CT "autoadjust": Brand + Name stay on screen while the competitor / vendor columns scroll in the box.
+  it("Competition and Trading pin Brand + Name to the left", async () => {
+    for (const tab of ["comp", "trade"]) {
+      const { unmount } = renderPage(`/perfume?tab=${tab}`);
+      await waitFor(() => expect(screen.getAllByRole("columnheader").some((h) => h.textContent?.startsWith("Name"))).toBe(true));
+      for (const label of ["Brand", "Name"]) {
+        const th = screen.getAllByRole("columnheader").find((h) => h.textContent?.startsWith(label));
+        expect(th?.style.position).toBe("sticky");
+      }
+      unmount();
+    }
+  });
+
   it("every tab renders without crashing", async () => {
     for (const tab of ["trade", "wholesale", "all", "lists", "review", "rules"]) {
       const { unmount } = renderPage(`/perfume?tab=${tab}`);
