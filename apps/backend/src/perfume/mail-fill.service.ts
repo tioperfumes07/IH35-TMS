@@ -95,23 +95,25 @@ export type NoNameRec = { id: string; person_id: string | null; rec_company_id: 
  *  emails are still pending) is cheap and reloads after every Add; the recommended company per email (a trigram look-up over every
  *  company — ~8 s, RLS keeps it off the index) loads once on its own and is not recomputed when one email is placed. */
 export async function listNoCompanyNameRecommendations(c: pg.PoolClient): Promise<{ rows: NoNameRec[] }> {
-  // Only matches of 0.5 or more are shown, so the % operator may skip everything under it (same answer, less work).
-  await c.query(`SELECT set_config('pg_trgm.similarity_threshold', '0.5', true)`);
+  // Owner 2026-11-30 10:24 CT ("continue do not pause") — the per-email `%` look-up ran ~11 s: under RLS the non-leakproof `%` cannot use
+  // the trigram index, so every pending email scanned every company. The same pg_trgm similarity is computed set-wise instead: each key's
+  // and each company's distinct trigrams (show_trgm) are joined on plain text equality, and similarity = shared / (a + b - shared) — exactly
+  // pg_trgm's formula, in float4 like similarity(). Prod 2026-11-30: 88 of 88 identical picks, score difference 0, 10.7 s → 1.9 s.
   const rows = (await c.query<NoNameRec>(
-    `WITH base AS (${NO_NAME_BASE})
-     SELECT b.id, b.person_id, rec.id::text AS rec_company_id, rec.name AS rec_company, rec.sim::float8 AS rec_score
-       FROM base b
-       JOIN LATERAL (
-         SELECT id, name, sim FROM (
-           SELECT cc.id, cc.name, greatest(similarity(cc.name_key, k.person_key), similarity(cc.name_key, k.box_key)) AS sim
-             FROM (SELECT lower(coalesce(b.person, '')) AS person_key,
-                          lower(regexp_replace(split_part(coalesce(b.email, ''), '@', 1), '[^A-Za-z]+', ' ', 'g')) AS box_key) k
-             JOIN perfume.contact_companies cc ON cc.archived_at IS NULL AND cc.id::text <> b.id AND cc.name NOT LIKE '%@%'
-                  AND (cc.name_key % k.person_key OR cc.name_key % k.box_key)
-                  AND lower(regexp_replace(cc.name, '[^A-Za-z]', '', 'g')) <> ALL ($1::text[])
-                  -- a one-word generic name ("Perfumes", "Parfum", "Dutyfree") matches every perfume mailbox: never recommended.
-                  AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$') cand
-          WHERE sim >= 0.5 ORDER BY sim DESC, name LIMIT 1) rec ON true`, [noNameProviders()])).rows;
+    `WITH base AS (${NO_NAME_BASE}),
+     keys AS (SELECT DISTINCT b.id, b.person_id, k.key FROM base b CROSS JOIN LATERAL (VALUES (lower(coalesce(b.person, ''))),
+                (lower(regexp_replace(split_part(coalesce(b.email, ''), '@', 1), '[^A-Za-z]+', ' ', 'g')))) k(key)),
+     kt AS (SELECT k.id, k.person_id, k.key, t, count(*) OVER (PARTITION BY k.id, k.person_id, k.key) AS nk FROM keys k, unnest(show_trgm(k.key)) t),
+     ct AS (SELECT cc.id, cc.name, t, count(*) OVER (PARTITION BY cc.id) AS nc
+              FROM perfume.contact_companies cc, unnest(show_trgm(cc.name_key)) t
+             WHERE cc.archived_at IS NULL AND cc.name NOT LIKE '%@%'
+               AND lower(regexp_replace(cc.name, '[^A-Za-z]', '', 'g')) <> ALL ($1::text[])
+               -- a one-word generic name ("Perfumes", "Parfum", "Dutyfree") matches every perfume mailbox: never recommended.
+               AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$'),
+     m AS (SELECT kt.id, kt.person_id, ct.id AS cid, ct.name, (count(*)::float4 / (max(kt.nk) + max(ct.nc) - count(*))::float4) AS sim
+             FROM kt JOIN ct ON ct.t = kt.t AND ct.id::text <> kt.id GROUP BY kt.id, kt.person_id, kt.key, ct.id, ct.name)
+     SELECT DISTINCT ON (id, person_id) id, person_id, cid::text AS rec_company_id, name AS rec_company, sim::float8 AS rec_score
+       FROM m WHERE sim >= 0.5 ORDER BY id, person_id, sim DESC, name`, [noNameProviders()])).rows;
   return { rows };
 }
 

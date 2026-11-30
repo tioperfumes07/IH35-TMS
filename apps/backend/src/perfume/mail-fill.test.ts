@@ -68,4 +68,17 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("fill from mail (real Pos
     expect(r.rows.find((x: { id: string }) => x.id === id)).toMatchObject({ email: "zz-only@zzmailfill-gmail.com", role: "vendor" });
     expect(r.rows.every((x: { name: string }) => x.name.includes("@"))).toBe(true);
   });
+
+  // Owner 2026-11-30 10:24 CT: the recommendation is computed set-wise (no per-email `%` scan) — it must pick the same company with the
+  // same score pg_trgm's similarity() gives.
+  it("recommends the closest company with exactly pg_trgm's similarity score", async () => {
+    const target = await co("Zzqvx Fragrance House");
+    await co("Zzqvx Fragrance Housewares Supply");
+    const id = await co("zzqvx.fragrance.house@gmail.com");
+    await person(id, "zzqvx.fragrance.house@gmail.com");
+    const r = await listNoCompanyName(db as never);
+    const row = r.rows.find((x: { id: string }) => x.id === id) as { rec_company_id: string; rec_score: number } | undefined;
+    const want = (await db.query<{ s: number }>(`SELECT similarity(name_key, 'zzqvx fragrance house')::float8 AS s FROM perfume.contact_companies WHERE id = $1`, [target])).rows[0]!.s;
+    expect(row).toMatchObject({ rec_company_id: target, rec_score: want });
+  });
 });
