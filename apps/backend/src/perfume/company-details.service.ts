@@ -30,6 +30,9 @@ export class CompanyDetailsError extends Error {
 }
 
 const LIST_KIND: Record<string, string> = { categories: "industry", review_tags: "review_tag" };
+/** The columns this form may write — taken from the schema itself. The update loops over THIS list, never over the request's
+ *  keys, so a key name can only ever be one of these columns (it is also the SQL column name; CodeQL js/remote-property-injection). */
+const DETAIL_COLUMNS = Object.keys(companyDetailsSchema.shape) as Array<keyof CompanyDetails>;
 
 export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: string, x: CompanyDetails) {
   const cur = (await c.query<Record<string, unknown>>(
@@ -50,7 +53,8 @@ export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: st
   }
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   const sets: string[] = []; const args: unknown[] = [id];
-  for (const [k, v] of Object.entries(x)) {
+  for (const k of DETAIL_COLUMNS) {
+    const v = x[k];
     if (v === undefined) continue;
     const next = Array.isArray(v) ? [...new Set(v)] : v;
     const before = cur[k];

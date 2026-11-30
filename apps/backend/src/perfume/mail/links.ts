@@ -16,8 +16,11 @@ export const MAX_LINKS_PER_EMAIL = 3;
 export const LINK_TIMEOUT_MS = 30_000;
 export type DownloadLink = { label: string; url: string; kind: "excel" | "csv" | "pdf" };
 
-const decodeEntities = (s: string) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-  .replace(/&nbsp;|&#160;|&#xa0;/gi, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)));
+// &amp; is decoded LAST: decoding it first turned "&amp;lt;" (a literal "&lt;" in the mail) into "<" — a double unescape
+// (CodeQL js/double-escaping).
+const decodeEntities = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  .replace(/&nbsp;|&#160;|&#xa0;/gi, " ").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/&amp;/g, "&");
 
 /** The HTML body of a Gmail message (all text/html parts, nested multiparts included). */
 export function htmlOf(m: GmailMessage): string {

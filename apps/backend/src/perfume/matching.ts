@@ -70,6 +70,7 @@ export type LineMatch = {
   suggestions: Suggestion[];
 };
 
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 export function emptyIndex(brandAliases: Record<string, string> = {}): MatchIndex {
   return { items: new Map(), byUpc: new Map(), byKey: new Map(), byCompact: new Map(), byBrand: new Map(), byLoose: new Map(), byName: new Map(), vendorSku: new Map(), vendorText: new Map(), vendorTextAuto: new Set(), brandAliases };
 }
@@ -86,7 +87,11 @@ export function addItem(ix: MatchIndex, it: IndexItem) {
   const nk = nameKeyOfIdentityKey(it.identityKey);
   if (nk) { const n = ix.byName.get(nk) ?? []; if (!n.includes(it.id)) n.push(it.id); ix.byName.set(nk, n); }
   // A spelling the built-in list already maps (NINA → NINA RICCI, ARDEN → ELIZABETH ARDEN) keeps its mapping.
-  if (it.brand && !ix.brandAliases[it.brand] && !BUILTIN_BRAND_ALIASES[it.brand]) ix.brandAliases[it.brand] = it.brand; // every known brand is detectable in brand-less lines
+  // every known brand is detectable in brand-less lines. Own-property checks + no prototype keys: a brand typed "__proto__" in a
+  // vendor file must never reach Object.prototype (CodeQL js/remote-property-injection).
+  if (it.brand && !UNSAFE_KEYS.has(it.brand) && !Object.hasOwn(ix.brandAliases, it.brand) && !Object.hasOwn(BUILTIN_BRAND_ALIASES, it.brand)) {
+    ix.brandAliases[it.brand] = it.brand;
+  }
 }
 
 /** identity key = brand|name|size|type|gender|flags[|contents]. Sets with listed contents never name-match. */
