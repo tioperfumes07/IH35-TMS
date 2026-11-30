@@ -17,6 +17,8 @@ export type CompanyDocRow = {
   mime_type: string;
   size_bytes: number;
   created_at: string;
+  voided_at: string | null;
+  voided_by_name: string | null;
 };
 
 export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Promise<CompanyDocRow[]> {
@@ -36,7 +38,7 @@ export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Prom
   for (const [col, label] of kycCols) {
     const r = await c.query<CompanyDocRow>(
       `SELECT f.id::text, $2 AS source, $2 AS label, f.original_filename, f.mime_type,
-              f.size_bytes, f.created_at::text
+              f.size_bytes, f.created_at::text, NULL::text AS voided_at, NULL::text AS voided_by_name
          FROM scentsx.party_kyc k
          JOIN docs.files f ON f.id = k.${col} AND f.deleted_at IS NULL
         WHERE k.contact_company_id = $1::uuid AND k.voided_at IS NULL AND k.${col} IS NOT NULL`,
@@ -47,7 +49,7 @@ export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Prom
   // 2. Signed pagarés.
   const pagares = await c.query<CompanyDocRow>(
     `SELECT f.id::text, 'Pagaré' AS source, 'Pagaré – signed' AS label, f.original_filename, f.mime_type,
-            f.size_bytes, f.created_at::text
+            f.size_bytes, f.created_at::text, NULL::text AS voided_at, NULL::text AS voided_by_name
        FROM scentsx.pagares p
        JOIN scentsx.party_kyc k ON k.id = p.party_kyc_id
        JOIN docs.files f ON f.id = p.signed_file_id AND f.deleted_at IS NULL
@@ -58,7 +60,7 @@ export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Prom
   // 3. Tax forms (W-9, W-8BEN, W-8BEN-E, etc.).
   const taxForms = await c.query<CompanyDocRow>(
     `SELECT f.id::text, 'Tax form' AS source, concat('Tax form – ', t.form_kind) AS label,
-            f.original_filename, f.mime_type, f.size_bytes, f.created_at::text
+            f.original_filename, f.mime_type, f.size_bytes, f.created_at::text, NULL::text AS voided_at, NULL::text AS voided_by_name
        FROM scentsx.tax_forms t
        JOIN scentsx.party_kyc k ON k.id = t.party_kyc_id
        JOIN docs.files f ON f.id = t.file_id AND f.deleted_at IS NULL
@@ -69,19 +71,21 @@ export async function listCompanyDocs(c: pg.PoolClient, companyId: string): Prom
   // 3b. AML declarations (owner 2026-11-28 21:58 CT) — the company's own and every perfume vendor profile tied to it.
   const aml = await c.query<CompanyDocRow>(
     `SELECT f.id::text, 'AML declaration' AS source, 'AML declaration — signed by ' || a.signed_by_name AS label, f.original_filename, f.mime_type,
-            f.size_bytes, f.created_at::text
+            f.size_bytes, f.created_at::text, NULL::text AS voided_at, NULL::text AS voided_by_name
        FROM scentsx.aml_declarations a JOIN docs.files f ON f.id = a.file_id AND f.deleted_at IS NULL
       WHERE a.voided_at IS NULL AND (a.contact_company_id = $1::uuid OR a.perfume_vendor_id IN (SELECT v.id FROM perfume.vendors v WHERE v.company_id = $1::uuid))`,
     [companyId]);
   rows.push(...aml.rows);
 
-  // 4. General company documents (uploaded via company docs tab).
+  // 4. General company documents (uploaded via company docs tab) — includes voided rows so voided_by is visible.
   const general = await c.query<CompanyDocRow>(
     `SELECT f.id::text, 'Document' AS source, coalesce(d.label, f.original_filename) AS label,
-            f.original_filename, f.mime_type, f.size_bytes, f.created_at::text
+            f.original_filename, f.mime_type, f.size_bytes, f.created_at::text,
+            d.voided_at::text, COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), u.email) AS voided_by_name
        FROM perfume.company_documents d
        JOIN docs.files f ON f.id = d.file_id AND f.deleted_at IS NULL
-      WHERE d.company_id = $1::uuid AND d.voided_at IS NULL`,
+       LEFT JOIN identity.users u ON u.id = d.voided_by
+      WHERE d.company_id = $1::uuid`,
     [companyId]);
   rows.push(...general.rows);
 

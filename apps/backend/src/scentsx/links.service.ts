@@ -32,8 +32,10 @@ export async function scentsxSummary(c: Q) {
   const r = await c.query<{
     id: string; code: string; legal_name: string; short_name: string | null; company_type: string;
     tax_id: string | null; accounts: number; roles: number; periods: number; customers_linked: number; vendors_linked: number;
+    fiscal_year_end: string | null; formed_on: string | null;
   }>(
     `SELECT c.id::text, c.code, c.legal_name, c.short_name, c.company_type::text, c.tax_id,
+            c.fiscal_year_end, c.formed_on::text,
             (SELECT count(*)::int FROM catalogs.accounts a WHERE a.operating_company_id = c.id AND a.deactivated_at IS NULL) AS accounts,
             (SELECT count(*)::int FROM accounting.chart_of_accounts_roles r WHERE r.operating_company_id = c.id AND r.is_active) AS roles,
             (SELECT count(*)::int FROM accounting.periods p WHERE p.operating_company_id = c.id) AS periods,
@@ -43,6 +45,13 @@ export async function scentsxSummary(c: Q) {
     [id]
   );
   return r.rows[0];
+}
+
+export async function updateCompanyFacts(c: Q, id: string, data: { fiscal_year_end?: string | null; formed_on?: string | null }) {
+  await c.query(
+    `UPDATE org.companies SET fiscal_year_end = COALESCE($2, fiscal_year_end), formed_on = COALESCE($3::date, formed_on), updated_at = now() WHERE id = $1::uuid`,
+    [id, data.fiscal_year_end ?? null, data.formed_on ?? null]
+  );
 }
 
 export type LinkKind = "customer" | "vendor";

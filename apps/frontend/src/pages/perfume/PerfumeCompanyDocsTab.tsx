@@ -55,7 +55,8 @@ export function PerfumeCompanyDocsTab({ companyId }: { companyId: string }) {
             { className: "text-left", cellClass: "text-left", key: "source", label: "Source", sortable: true, render: (d) => d.source, exportValue: (d) => d.source },
             { key: "size_bytes", label: "Size", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (d) => fmtBytes(Number(d.size_bytes)), exportValue: (d) => Number(d.size_bytes) },
             { key: "created_at", label: "Added", sortable: true, cellClass: "text-right tabular-nums", render: (d) => usDate(d.created_at.slice(0, 10)), exportValue: (d) => d.created_at },
-            { key: "open", label: "", render: (d) => <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={(e) => { e.stopPropagation(); void open(d); }}>Open</Button> },
+            { className: "text-left", cellClass: "text-left", key: "voided_by_name", label: "Voided by", sortable: true, render: (d) => d.voided_by_name ? <span className="text-[#B91C1C]" data-testid="doc-voided-by">{d.voided_by_name}</span> : null, exportValue: (d) => d.voided_by_name ?? "" },
+            { key: "open", label: "", render: (d) => d.voided_at ? null : <Button type="button" variant="secondary" className="h-[28px] px-2 text-xs" onClick={(e) => { e.stopPropagation(); void open(d); }}>Open</Button> },
           ]}
         />
       )}

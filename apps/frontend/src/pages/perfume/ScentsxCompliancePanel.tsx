@@ -6,7 +6,7 @@
  * Full SSN / ITIN / ID numbers are never typed here — last 4 and a copy of the ID only.
  */
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
@@ -18,7 +18,7 @@ import { VoidReasonModal } from "../../components/accounting/VoidReasonModal";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { uploadSourceDocumentFromFile } from "../../api/docs";
 import {
-  createScentsxCashPayer, getScentsxCompany, getScentsxCompliance, markScentsx8300Filed, markScentsx8300StatementSent, markScentsxReceiptSuspicious,
+  createScentsxCashPayer, getScentsxCompany, updateScentsxCompanyFacts, getScentsxCompliance, markScentsx8300Filed, markScentsx8300StatementSent, markScentsxReceiptSuspicious,
   recordScentsxCashReceipt, reviewScentsxStructuringAlert, addScentsxCmirDeclaration, voidScentsxCmirDeclaration, updateScentsxCashPayer, voidScentsxCashReceipt,
   clearScentsxScreening, confirmScentsxMatch, getScentsxSanctions, loadScentsxSanctionsList, type ScentsxScreening, getScentsxKycDesk, type ScentsxKycDesk,
   type Scentsx8300Case, type ScentsxCashReceipt, type ScentsxPayerInput, type ScentsxPaymentForm, type ScentsxStructuringAlert, type ScentsxUnloggedCash,
@@ -88,8 +88,17 @@ function AmlDeskTab({ companyId: _companyId }: { companyId: string | null }) {
 export function ScentsxCompliancePanel() {
   const [compTab, setCompTab] = useState<ComplianceTab>("home");
   const { pushToast } = useToast();
+  const qc = useQueryClient();
   const desk = useQuery({ queryKey: ["scentsx", "compliance"], queryFn: getScentsxCompliance });
   const co = useQuery({ queryKey: ["scentsx", "company"], queryFn: getScentsxCompany });
+  const [editFacts, setEditFacts] = useState(false);
+  const [fyEnd, setFyEnd] = useState("");
+  const [formedOn, setFormedOn] = useState("");
+  const factsMut = useMutation({
+    mutationFn: updateScentsxCompanyFacts,
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["scentsx", "company"] }); setEditFacts(false); pushToast("Company facts saved"); },
+    onError: (e) => pushToast(userFacingApiError(e, "Not saved"), "error"),
+  });
 
   // Notes for the three non-void actions (suspicious reason, BSA confirmation, alert review). A VOID goes through VoidReasonModal.
   const [noteFor, setNoteFor] = useState<{ id: string; action: "suspicious" | "filed" | "review" } | null>(null);
@@ -128,8 +137,41 @@ export function ScentsxCompliancePanel() {
       className={`h-[34px] border-b-2 px-3 text-xs whitespace-nowrap ${compTab === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent text-[#64748B] hover:text-[#14314F]"}`}>{label}</button>
   );
 
+  const c = co.data?.company;
   return (
     <section className="space-y-3" data-testid="scentsx-compliance">
+      <div className="rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-xs" data-testid="scentsx-company-facts">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-card-title">{c?.legal_name ?? "ScentsX LLC"}</div>
+            {!editFacts && (
+              <div className="mt-1 flex flex-wrap gap-4 text-[#64748B]">
+                <span>Fiscal year end: <span className="font-semibold text-[#1B2333]" data-testid="scentsx-fiscal-year-end">{c?.fiscal_year_end ?? "—"}</span></span>
+                <span>Formed on: <span className="font-semibold text-[#1B2333]" data-testid="scentsx-formed-on">{c?.formed_on ?? "—"}</span></span>
+              </div>
+            )}
+            {editFacts && (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-1 text-[#64748B]">Fiscal year end (MM-DD):
+                  <input className="ml-1 h-[28px] rounded border border-[#D1D5DB] px-2 text-xs text-[#1B2333]" placeholder="12-31" value={fyEnd}
+                    onChange={(e) => setFyEnd(e.target.value)} aria-label="Fiscal year end" data-testid="scentsx-fy-end-input" />
+                </label>
+                <label className="flex items-center gap-1 text-[#64748B]">Formed on (YYYY-MM-DD):
+                  <input className="ml-1 h-[28px] rounded border border-[#D1D5DB] px-2 text-xs text-[#1B2333]" placeholder="2005-04-01" value={formedOn}
+                    onChange={(e) => setFormedOn(e.target.value)} aria-label="Formed on" data-testid="scentsx-formed-on-input" />
+                </label>
+                <Button type="button" className="h-[28px] px-3 text-xs" disabled={factsMut.isPending}
+                  onClick={() => factsMut.mutate({ fiscal_year_end: fyEnd || null, formed_on: formedOn || null })}>Save</Button>
+                <button type="button" className="text-xs underline" onClick={() => setEditFacts(false)}>Cancel</button>
+              </div>
+            )}
+          </div>
+          {!editFacts && (
+            <button type="button" className="text-xs underline text-[#64748B]"
+              onClick={() => { setFyEnd(c?.fiscal_year_end ?? ""); setFormedOn(c?.formed_on ?? ""); setEditFacts(true); }}>Edit</button>
+          )}
+        </div>
+      </div>
       <nav className="flex flex-wrap gap-1 border-b border-[#D8E0E8] overflow-x-auto" role="tablist" aria-label="Compliance tabs">
         {compTabBtn("home", "Home")}
         {compTabBtn("kyc", "KYC & documents")}
@@ -434,7 +476,7 @@ function SanctionsBlock() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-card-title">{tr("scentsx.ofac.title", "OFAC sanctions screening")}</div>
-          <div className="text-[#64748B]">{list ? `List loaded ${day(list.loaded_at)} · ${list.sdn_rows.toLocaleString("en-US")} names + ${list.alt_rows.toLocaleString("en-US")} aliases · refreshed daily` : tr("scentsx.ofac.none", "No OFAC list loaded yet — nobody can be cleared to buy or sell until it is.")}</div>
+          <div className="text-[#64748B]">{list ? `${list.source} · loaded ${day(list.loaded_at)} · ${list.sdn_rows.toLocaleString("en-US")} names + ${list.alt_rows.toLocaleString("en-US")} aliases · refreshed daily` : tr("scentsx.ofac.none", "No OFAC list loaded yet — nobody can be cleared to buy or sell until it is.")}</div>
         </div>
         <Button type="button" className="h-[30px] px-3 text-xs" disabled={busy} onClick={() => void load()} data-testid="scentsx-ofac-load">{tr("scentsx.ofac.load", "Load the newest list")}</Button>
       </div>

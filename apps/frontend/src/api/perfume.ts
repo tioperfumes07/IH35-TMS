@@ -952,7 +952,7 @@ export const reopenPerfumeTask = (taskId: string) => apiRequest<{ updated: numbe
 export const voidPerfumeTask = (taskId: string, void_reason: string) => apiRequest<{ updated: number }>(`/api/v1/perfume/tasks/${taskId}/void`, { method: "POST", body: { void_reason } });
 export const getPerfumeMyTasks = () => apiRequest<PerfumeMyTask[]>(`/api/v1/perfume/tasks/mine`);
 /* ------------------------------------------------------------------ L.58.6 company documents */
-export type PerfumeCompanyDoc = { id: string; source: string; label: string; original_filename: string; mime_type: string; size_bytes: number; created_at: string };
+export type PerfumeCompanyDoc = { id: string; source: string; label: string; original_filename: string; mime_type: string; size_bytes: number; created_at: string; voided_at: string | null; voided_by_name: string | null };
 export const getPerfumeCompanyDocs = (companyId: string) => apiRequest<PerfumeCompanyDoc[]>(`/api/v1/perfume/companies/${companyId}/docs`);
 export const linkPerfumeCompanyDoc = (companyId: string, file_id: string, label?: string | null) =>
   apiRequest<{ id: string }>(`/api/v1/perfume/companies/${companyId}/docs`, { method: "POST", body: { file_id, label: label ?? null } });
