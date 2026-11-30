@@ -86,15 +86,17 @@ describeIntegration("contacts filter boxes (real Postgres, rolled back)", () => 
   it("L.71.1: batched facets pre-aggregate reach/how/kind via MATERIALIZED JOIN — same values as correlated subqueries", async () => {
     // Insert a company with an origin row so the `how` and `kind` facets have data.
     const id = (await db.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (name, source, role, source_kind) VALUES ('ZZL71 HowTest', 'L71TEST', 'vendor', 'Trade show') RETURNING id::text`)).rows[0]!.id;
-    await db.query(`INSERT INTO perfume.contact_origins (company_id, how, source_kind) VALUES ($1, 'Trade show', 'Trade show')`, [id]);
+      `INSERT INTO perfume.contact_companies (name, source, role) VALUES ('ZZL71 HowTest', 'L71TEST', 'vendor') RETURNING id::text`)).rows[0]!.id;
+    // source_kind is a GENERATED column (perfume.lead_source_kind(how, source)) on both tables — never written.
+    await db.query(`INSERT INTO perfume.contact_origins (company_id, how, source) VALUES ($1, 'Trade show', 'L71TEST')`, [id]);
+    const kindOf = (await db.query<{ k: string }>(`SELECT source_kind AS k FROM perfume.contact_origins WHERE company_id = $1`, [id])).rows[0]!.k;
     const f = await contactFacets(db as never, { sources: [] });
     // reach: pre-aggregated from contact_people; this company has no people → 'No email or phone'
     expect(f.reach.map((x) => x.value)).toContain("No email or phone");
     // how: pre-aggregated from contact_origins (array_agg(how ORDER BY occurred_on NULLS LAST, created_at)[1])
     expect(f.how.map((x) => x.value)).toContain("Trade show");
     // kind: pre-aggregated as array_agg(DISTINCT source_kind) from contact_origins ∪ contact_companies.source_kind
-    expect(f.kind.map((x) => x.value)).toContain("Trade show");
+    expect(f.kind.map((x) => x.value)).toContain(kindOf);
   });
 });
 

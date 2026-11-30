@@ -49,7 +49,7 @@ describeIntegration("company center (real Postgres, rolled back)", () => {
     const by = Object.fromEntries(c1.transactions.map((t) => [t.type, t]));
     expect(by["Quote"]).toMatchObject({ id: q, tab: "quotes", amount_cents: 3000 });
     expect(by["Sales order"]).toMatchObject({ id: so, tab: "orders", amount_cents: 10000 });
-    expect(by["Invoice"]).toMatchObject({ id: inv.invoice_id, path: `/accounting/invoices/${inv.invoice_id}`, amount_cents: 10825 }); // $100.00 + Texas sales tax 8.25 % at the TX test store (no out-of-state address on file)
+    expect(by["Invoice"]).toMatchObject({ id: inv.invoice_id, tab: "invoices", path: null, amount_cents: 10825 }); // opens in the perfume Invoices tab (L.70.1b), never /accounting/* // $100.00 + Texas sales tax 8.25 % at the TX test store (no out-of-state address on file)
     expect(by["Purchase order"]).toMatchObject({ id: po, tab: "purchases" });
     expect(c1.customer_ids).toEqual([cust]);
     // A draft invoice is not on the books' aging yet: the open balance is the aging's, never a sum made here.
