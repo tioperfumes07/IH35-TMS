@@ -22,6 +22,7 @@ beforeEach(() => {
       posts.push([path, opts.body]);
       if (path.startsWith("/api/v1/accounting/bills?")) return { bill: { id: "bNEW" } };
       if (path === "/api/v1/mdata/vendors") return { id: "vNEW" };
+      if (path.startsWith("/api/v1/accounting/vendor-credits?")) return { id: "vc1" };
       return { ok: true };
     }
     gets.push(path);
@@ -106,5 +107,22 @@ describe("ScentsX Bills", () => {
     expect(posts.map((p) => p[0])).toEqual(["/api/v1/checks/pay-bills", "/api/v1/checks/pay-bills"]);
     expect(posts[0]![1]).toMatchObject({ operating_company_id: "sx1", payee_kind: "vendor", payee_id: "v1", bank_account_id: "bk1", check_number: "8100", applications: [{ bill_id: "b1", amount_cents: 10000 }] });
     expect(posts[1]![1]).toMatchObject({ payee_id: "v2", check_number: "8101", applications: [{ bill_id: "b2", amount_cents: 2500 }] });
+  });
+  it("Vendor credit: vendor + account comboboxes, POSTs one credit to the vendor-credit engine, then opens the vendor's Payables to apply it", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId("perfume-bills-credit"));
+    const d = await screen.findByTestId("perfume-vendor-credit");
+    await waitFor(() => expect(gets).toContain("/api/v1/scentsx/bill-accounts"));
+    changeOrPick(within(d).getByTestId("perfume-vendor-credit-vendor"), { target: { value: "v1" } });
+    changeOrPick(within(d).getByTestId("perfume-vendor-credit-account"), { target: { value: "a5100" } });
+    fireEvent.change(within(d).getByLabelText("Credit amount"), { target: { value: "45.00" } });
+    fireEvent.blur(within(d).getByLabelText("Credit amount"));
+    fireEvent.change(within(d).getByTestId("perfume-vendor-credit-notes"), { target: { value: "PCA credit memo 8812 — 3 damaged testers" } });
+    await waitFor(() => expect((within(d).getByTestId("perfume-vendor-credit-save") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(d).getByTestId("perfume-vendor-credit-save"));
+    await waitFor(() => expect(posts.map((p) => p[0].split("?")[0])).toEqual(["/api/v1/accounting/vendor-credits"]));
+    expect(posts[0]![0]).toContain("operating_company_id=sx1");
+    expect(posts[0]![1]).toMatchObject({ vendor_id: "v1", amount_cents: 4500, coa_account_id: "a5100", notes: "PCA credit memo 8812 — 3 damaged testers" });
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("?tab=payables&open=v1"));
   });
 });

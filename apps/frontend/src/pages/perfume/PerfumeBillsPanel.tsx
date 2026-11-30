@@ -27,6 +27,7 @@ import { formatUsdCents } from "../../lib/money";
 import { formatAccountDisplayLabel } from "../../lib/show-account-numbers";
 import { createVendorBill, payVendorBill, voidVendorBill, type BillPaymentMethod } from "../../api/accounting";
 import { payCheckBills } from "../../api/checks";
+import { createVendorCredit } from "../../api/vendor-credits";
 import {
   createScentsxVendor, getScentsxBill, getScentsxCompany, listScentsxBankAccounts, listScentsxBillAccounts, listScentsxBills, listScentsxBillVendors,
   type ScentsxBillRow, type ScentsxBillStatusFilter,
@@ -49,19 +50,21 @@ export function PerfumeBillsPanel() {
   const { openId, open } = useOpenDoc();
   const [creating, setCreating] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [crediting, setCrediting] = useState(false);
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ["scentsx", "bills"] });
   return (
     <div className="space-y-3" data-testid="perfume-bills-panel">
       {openId ? <BillPage key={openId} id={openId} onBack={() => open("bills", "")} onChanged={refresh} />
-        : <BillsList onEnter={() => setCreating(true)} onPay={() => setPaying(true)} onOpen={(id) => open("bills", id)} />}
+        : <BillsList onEnter={() => setCreating(true)} onPay={() => setPaying(true)} onCredit={() => setCrediting(true)} onOpen={(id) => open("bills", id)} />}
       {creating ? <EnterBill onClose={() => setCreating(false)} onSaved={(id) => { setCreating(false); void refresh(); open("bills", id); }} /> : null}
       {paying ? <PayBills onClose={() => setPaying(false)} onDone={() => { setPaying(false); void refresh(); }} /> : null}
+      {crediting ? <EnterVendorCredit onClose={() => setCrediting(false)} onSaved={(vendorId) => { setCrediting(false); void refresh(); open("payables", vendorId); }} /> : null}
     </div>
   );
 }
 
-function BillsList({ onEnter, onPay, onOpen }: { onEnter: () => void; onPay: () => void; onOpen: (id: string) => void }) {
+function BillsList({ onEnter, onPay, onCredit, onOpen }: { onEnter: () => void; onPay: () => void; onCredit: () => void; onOpen: (id: string) => void }) {
   const [status, setStatus] = useState<ScentsxBillStatusFilter>("all");
   const [vendorIds, setVendorIds] = useState<string[]>([]);
   const [from, setFrom] = useState("");
@@ -77,6 +80,7 @@ function BillsList({ onEnter, onPay, onOpen }: { onEnter: () => void; onPay: () 
         <div className="text-card-title mr-2">{tr("perfume.bills.title", "Bills")}</div>
         <Button type="button" className="h-[32px] px-3 text-xs" onClick={onEnter} data-testid="perfume-bills-enter">{tr("perfume.bills.enter", "+ Enter bill")}</Button>
         <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onPay} data-testid="perfume-bills-pay">{tr("perfume.bills.pay", "Pay bills")}</Button>
+        <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onCredit} data-testid="perfume-bills-credit">{tr("perfume.bills.credit", "+ Vendor credit")}</Button>
       </div>
       <div className="grid grid-cols-2 gap-[10px] md:grid-cols-5">
         <KpiCard label={tr("perfume.bills.k_all", "All bills")} number={String(k?.all ?? 0)} onClick={() => setStatus("all")} />
@@ -424,6 +428,58 @@ function PayBills({ onClose, onDone }: { onClose: () => void; onDone: () => void
           <span className="font-semibold" data-testid="perfume-pay-bills-total">{`${chosen.length} bills · ${byVendor.size} vendor${byVendor.size === 1 ? "" : "s"} · ${money(total)}${method === "check" ? ` · ${byVendor.size} check${byVendor.size === 1 ? "" : "s"}` : ""}`}</span>
           <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onClose}>Cancel</Button>
           <Button type="button" className="h-[32px] px-3 text-xs" disabled={busy || !ok} onClick={() => void go()} data-testid="perfume-pay-bills-save">{`Pay ${ok ? money(total) : ""}`}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** QuickBooks Vendors › Vendor credit: a credit from a vendor (return, price adjustment, overcharge) coded to one account; applied to a bill
+ *  from the vendor's Payables account (the one vendor-credit apply engine). Posts Dr A/P / Cr the account through POST /accounting/vendor-credits. */
+function EnterVendorCredit({ onClose, onSaved }: { onClose: () => void; onSaved: (vendorId: string) => void }) {
+  const { pushToast } = useToast();
+  const co = useScentsxCompanyId();
+  const vendors = useQuery({ queryKey: ["scentsx", "bill-vendors"], queryFn: listScentsxBillVendors, staleTime: 60_000 });
+  const accounts = useQuery({ queryKey: ["scentsx", "bill-accounts"], queryFn: listScentsxBillAccounts, staleTime: 300_000 });
+  const [vendorId, setVendorId] = useState("");
+  const [date, setDate] = useState(todayCT());
+  const [accountId, setAccountId] = useState("");
+  const [cents, setCents] = useState<number | null>(null);
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ok = Boolean(co.id) && Boolean(vendorId) && Boolean(accountId) && (cents ?? 0) > 0 && notes.trim().length >= 3;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await createVendorCredit(co.id, { vendor_id: vendorId, issue_date: date, amount_cents: cents!, coa_account_id: accountId, notes: notes.trim() });
+      pushToast(`Vendor credit ${money(cents!)} saved — apply it to a bill from the vendor's account`, "success"); onSaved(vendorId);
+    } catch (e) { pushToast(userFacingApiError(e, "Vendor credit not saved"), "error"); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title={tr("perfume.vcredit.title", "Vendor credit")} size="md" variant="drawer" drawerWidth="wide" data-testid="perfume-vendor-credit">
+      <div className="space-y-3 text-xs text-left">
+        <label className="block">{tr("perfume.vcredit.vendor", "Vendor *")}
+          <SelectCombobox className={`${ctl} block w-[300px]`} value={vendorId} onChange={(e) => setVendorId(e.target.value)} aria-label={tr("perfume.vcredit.vendor_aria", "Vendor")} data-testid="perfume-vendor-credit-vendor">
+            <option value="">{tr("perfume.vcredit.pick_vendor", "Select the vendor…")}</option>
+            {(vendors.data?.vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </SelectCombobox>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <label className="block">{tr("perfume.vcredit.date", "Date")}<DatePicker aria-label={tr("perfume.vcredit.date_aria", "Credit date")} value={date} onChange={(v) => setDate(v || todayCT())} /></label>
+          <label className="block">{tr("perfume.vcredit.amount", "Amount *")}<MoneyInput className="block w-[150px]" ariaLabel="Credit amount" valueCents={cents} onChangeCents={setCents} /></label>
+        </div>
+        <label className="block">{tr("perfume.vcredit.account", "Account credited * (the return / adjustment)")}
+          <SelectCombobox className={`${ctl} block w-[320px]`} value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label={tr("perfume.vcredit.account_aria", "Account credited")} data-testid="perfume-vendor-credit-account">
+            <option value="">{tr("perfume.vcredit.pick_account", "Select the account…")}</option>
+            {(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{formatAccountDisplayLabel({ account_number: a.account_number, account_name: a.account_name })}</option>)}
+          </SelectCombobox>
+        </label>
+        <label className="block">{tr("perfume.vcredit.reason", "What it is for * (their credit memo no., return, price adjustment)")}
+          <input className={`${ctl} block w-full`} aria-label={tr("perfume.vcredit.reason_aria", "Credit reason")} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="perfume-vendor-credit-notes" />
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onClose}>{tr("perfume.vcredit.cancel", "Cancel")}</Button>
+          <Button type="button" className="h-[32px] px-3 text-xs" disabled={busy || !ok} onClick={() => void save()} data-testid="perfume-vendor-credit-save">{`Save credit ${ok ? money(cents!) : ""}`}</Button>
         </div>
       </div>
     </Modal>
