@@ -897,6 +897,12 @@ export const getPerfumePhoneReview = (q: { status: "unassigned" | "assigned" | "
 };
 export const deletePerfumePhoneContacts = (ids: string[], reason?: string) =>
   apiRequest<{ deleted: number }>("/api/v1/perfume/phone-contacts/delete", { method: "POST", body: { ids, reason } });
+/** Leads › Assigned (owner 2026-11-29 17:19 CT): every phone contact, email and person already placed on a company; Undo for a phone contact. */
+export type PerfumeAssignedRow = { key: string; kind: "phone" | "email" | "person"; phone_contact_id: string | null; who: string | null; phones: string | null; emails: string | null;
+  company_id: string | null; company: string | null; company_role: PerfumeContactRole | null; assigned_at: string | null; assigned_by: string | null; how: string };
+export const getPerfumeAssigned = () => apiRequest<{ rows: PerfumeAssignedRow[]; counts: { phone: number; email: number; person: number } }>("/api/v1/perfume/assigned");
+export const unassignPerfumePhoneContacts = (ids: string[]) =>
+  apiRequest<{ unassigned: number; people_removed: number }>("/api/v1/perfume/phone-contacts/unassign", { method: "POST", body: { ids } });
 export const restorePerfumePhoneContacts = (ids: string[]) =>
   apiRequest<{ restored: number }>("/api/v1/perfume/phone-contacts/restore", { method: "POST", body: { ids } });
 export const assignPerfumePhoneContacts = (ids: string[], companyId: string, as?: { title_id: string | null; division: string | null }) =>

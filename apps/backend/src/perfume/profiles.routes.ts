@@ -8,6 +8,7 @@ import { completeTask, createTask, createTaskSchema, listCompanyTasks, myOpenTas
 import { linkCompanyDocument, listCompanyDocs } from "./company-docs.service.js";
 import { CompanyDetailsError, companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { leadsHome } from "./leads-home.service.js";
+import { listAssigned, unassignPhoneContacts, unassignSchema } from "./assigned.service.js";
 import { deskHome } from "./desk-home.service.js";
 import { purchasingHome } from "./purchasing-home.service.js";
 import { itemsHome } from "./items-home.service.js";
@@ -214,6 +215,16 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/phone-contacts/merge-duplicates", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => mergeDuplicatePhoneContacts(c, uid));
+  });
+  // Leads › Assigned (owner 2026-11-29 17:19 CT): everything already placed on a company, and Undo for a phone contact.
+  app.get("/api/v1/perfume/assigned", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listAssigned(c));
+  });
+  app.post("/api/v1/perfume/phone-contacts/unassign", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = unassignSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => unassignPhoneContacts(c, uid, b.data.ids));
   });
   app.post("/api/v1/perfume/phone-contacts/restore", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

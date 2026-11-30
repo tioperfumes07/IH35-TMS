@@ -19,7 +19,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   // inside each the sub tabs (hover), "this way we assign correctly".
   { id: "leads", label: "Leads", Icon: Users, tabs: ["leadshome", "contacts", "approval", "leakedemails", "assigntel", "assignemail", "excel"],
     subtabs: {
-      contacts: [["allcontacts", "All contacts A–Z"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"], ["all", "All leads"], ["similar", "Similar names"], ["tools", "Import & research tools"], ["deleted", "Deleted"]],
+      contacts: [["allcontacts", "All contacts A–Z"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"], ["all", "All leads"], ["similar", "Similar names"], ["assigned", "Assigned"], ["tools", "Import & research tools"], ["deleted", "Deleted"]],
       approval: [["all", "All leads"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"]],
       leakedemails: [["leakedemails", "Leaked emails (one row per email)"], ["leaked", "Leaked companies"]],
     } },

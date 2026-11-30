@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { ParityTable } from "../../components/parity/ParityTable";
+import { createPlacedCompany, PerfumeBulkPlace } from "./PerfumeBulkPlace";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
@@ -122,7 +123,22 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName });
   const [q, setQ] = useState("");
-  const done = () => { void qc.invalidateQueries({ queryKey: ["perfume", "no-company-name"] }); onChanged(); };
+  const [checked, setChecked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const { pushToast } = useToast();
+  const done = () => { setChecked([]); void qc.invalidateQueries({ queryKey: ["perfume", "no-company-name"] }); onChanged(); };
+  const keyOf = (r: PerfumeNoNameRow) => `${r.id}-${r.person_id ?? ""}`;
+  // A provider-named company never moves whole: only the row's person goes (same rule as the row's own Add).
+  const attachAll = async (companyId: string) => {
+    const picked = (list.data?.rows ?? []).filter((r) => checked.includes(keyOf(r)));
+    let n = 0;
+    for (const r of picked) { if (r.shared_provider && r.person_id) await movePerfumePerson(r.person_id, companyId); else await mergeOnePerfumeDuplicate(companyId, [r.id]); n += 1; }
+    return n;
+  };
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true);
+    try { pushToast(await fn(), "success"); done(); } catch (e) { pushToast(userFacingApiError(e, "Not done"), "error"); } finally { setBusy(false); }
+  };
   if (list.error) return <ListErrorState title="Couldn't load the emails without a company name" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
   const ql = q.trim().toLowerCase();
   const rows = (list.data?.rows ?? []).filter((r) => !ql || [r.email, r.person, r.name, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)));
@@ -133,9 +149,16 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
       </p>
       <input type="search" className={`${ctl} w-full max-w-[420px]`} placeholder="Search email, name or phone" value={q} onChange={(e) => setQ(e.target.value)}
         aria-label="Search emails without a company name" data-testid="perfume-noname-search" />
-      <ParityTable<PerfumeNoNameRow> selectable
+      <PerfumeBulkPlace count={checked.length} busy={busy} testId="perfume-noname-place"
+        onAssign={(companyId, companyName) => void run(async () => `${(await attachAll(companyId)).toLocaleString("en-US")} added to ${companyName}`)}
+        onCreate={(name, role) => void run(async () => {
+          const co = await createPlacedCompany(name, role, "Leads · Emails without a company name");
+          const n = await attachAll(co.id);
+          return `${co.existed ? `${name} is already on file — ` : `Created ${name} — `}${n.toLocaleString("en-US")} added`;
+        })} />
+      <ParityTable<PerfumeNoNameRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
         rows={rows}
-        rowKey={(r) => `${r.id}-${r.person_id ?? ""}`}
+        rowKey={keyOf}
         loading={list.isLoading}
         storageKey="perfume-noname-v1"
         exportFilename="TIO emails without a company name"
