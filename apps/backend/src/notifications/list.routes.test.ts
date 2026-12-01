@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerNotificationListRoutes } from "./list.routes.js";
+import { resetNotificationsTableReadyForTests } from "./table-ready.js";
 
 const mockQuery = vi.fn();
 
@@ -20,9 +21,10 @@ describe("notification list routes (AUDIT-FIX-9)", () => {
 
   beforeEach(async () => {
     mockQuery.mockReset();
+    resetNotificationsTableReadyForTests();
     mockRequireAuth.mockReset();
     mockRequireAuth.mockReturnValue(true);
-    mockQuery.mockResolvedValue({
+    mockQuery.mockImplementation(async (sql: string) => sql.includes("to_regclass") ? { rows: [{ ok: true }] } : ({
       rows: [
         {
           id: "11111111-1111-4111-8111-111111111111",
@@ -39,7 +41,7 @@ describe("notification list routes (AUDIT-FIX-9)", () => {
           created_at: "2026-06-04T12:00:00.000Z",
         },
       ],
-    });
+    }));
 
     app = Fastify({ logger: false });
     app.decorateRequest("user", null);
@@ -65,13 +67,28 @@ describe("notification list routes (AUDIT-FIX-9)", () => {
     expect(body.notifications).toHaveLength(1);
   });
 
-  it("degrades to empty list when notifications schema is missing", async () => {
-    // No to_regclass check any more — the schema-missing path is detected via the query error.
-    mockQuery.mockRejectedValue(new Error("relation notifications.user_notifications does not exist"));
-
+  it("degrades to empty list when the notifications table does not exist (to_regclass false)", async () => {
+    mockQuery.mockImplementation(async (sql: string) => (sql.includes("to_regclass") ? { rows: [{ ok: false }] } : { rows: [] }));
     const res = await app.inject({ method: "GET", url: "/api/v1/notifications?limit=20" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ notifications: [] });
+  });
+
+  it("asks to_regclass once per process — the second poll goes straight to the list query", async () => {
+    await app.inject({ method: "GET", url: "/api/v1/notifications?limit=20" });
+    await app.inject({ method: "GET", url: "/api/v1/notifications?limit=20" });
+    const checks = mockQuery.mock.calls.filter(([sql]) => String(sql).includes("to_regclass"));
+    expect(checks).toHaveLength(1);
+    expect(mockQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it("a 'relation does not exist' error after the check is a 500, never 200 { notifications: [] }", async () => {
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes("to_regclass")) return { rows: [{ ok: true }] };
+      throw new Error("relation notifications.user_notifications does not exist");
+    });
+    const res = await app.inject({ method: "GET", url: "/api/v1/notifications?limit=20" });
+    expect(res.statusCode).toBe(500);
   });
 
   it("LEAD 443.219 G-ERR — an SQL error is a 500, never 200 { notifications: [] }", async () => {

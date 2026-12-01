@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { withCurrentUser } from "../auth/db.js";
 import { requireAuth } from "../auth/session-middleware.js";
+import { notificationsTableReady } from "./table-ready.js";
 
 const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -28,6 +29,9 @@ export async function registerNotificationListRoutes(app: FastifyInstance) {
 
     try {
       const notifications = await withCurrentUser(user.uuid, async (client) => {
+        // Once per process (table-ready.ts): a database without the notifications schema shows an empty bell.
+        if (!(await notificationsTableReady(client))) return [];
+
         const filters = ["user_id = $1::uuid", "dismissed_at IS NULL"];
         const values: unknown[] = [user.uuid];
         if (query.data.type) {
@@ -56,11 +60,6 @@ export async function registerNotificationListRoutes(app: FastifyInstance) {
       });
       return reply.send({ notifications });
     } catch (error) {
-      // Postgres 42P01 = "relation does not exist" — notifications schema not yet migrated on this environment.
-      // Return empty list so the bell shows blank instead of an error during deployment.
-      if (error instanceof Error && /relation .* does not exist/i.test(error.message)) {
-        return reply.send({ notifications: [] });
-      }
       // LEAD 443.219 G-ERR (audit F23a): never a 2xx from a catch — a failed read is an error, not "no notifications".
       req.log.error({ err: error }, "notifications list failed");
       return reply.code(500).send({ error: "notifications_list_failed" });

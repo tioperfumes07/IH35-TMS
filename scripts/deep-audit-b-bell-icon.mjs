@@ -60,10 +60,10 @@ assertIncludes(hook, "withCredentials: true", "Hook must open the SSE stream wit
 assertIncludes(stream, "text/event-stream", "SSE route must set event-stream content type");
 assertIncludes(stream, "applySseCorsHeaders", "SSE route must apply CORS headers (AUDIT-FIX-9)");
 assertIncludes(stream, "setInterval", "SSE route must poll for new notifications");
-// L.72.8 (#30386, 2026-12-01): the list route no longer pre-checks with to_regclass on every request; it degrades by catching
-// Postgres "relation ... does not exist" and answering an empty list. Assert that exact degrade path (and only for that error).
-assertIncludes(listRoutes, "/relation .* does not exist/i.test(error.message)", "List route must degrade when table missing");
-assertIncludes(listRoutes, "return reply.send({ notifications: [] });", "List route must answer an empty list when the table is missing");
+// #30397 (2026-12-01): the list route asks notificationsTableReady() once per process — a missing table is an empty bell —
+// and every SQL error after that is a 500 (never a 2xx from a catch). Assert both halves.
+assertIncludes(listRoutes, "if (!(await notificationsTableReady(client))) return [];", "List route must degrade when table missing");
+assertIncludes(listRoutes, "notifications_list_failed", "List route must answer a failed read with an error status");
 
 const notificationTypes = [
   "compliance_expiring",
