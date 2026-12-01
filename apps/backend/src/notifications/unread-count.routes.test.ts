@@ -54,4 +54,12 @@ describe("notification unread-count routes (AUDIT-FIX-9)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ unread_count: 0 });
   });
+
+  it("any other failure is a 500, never a silent 0", async () => {
+    mockQuery.mockRejectedValue(new Error("connection terminated unexpectedly"));
+
+    const res = await app.inject({ method: "GET", url: "/api/v1/notifications/unread-count" });
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ error: "notifications_unread_count_failed" });
+  });
 });
