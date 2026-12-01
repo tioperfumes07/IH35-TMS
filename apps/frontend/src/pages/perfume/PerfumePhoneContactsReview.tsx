@@ -20,6 +20,7 @@ import { assignPerfumePhoneContacts, deletePerfumePhoneContacts, getPerfumeConta
   type PerfumePhoneReviewRow } from "../../api/perfume";
 import { ctl, DASH } from "./perfumeDocParts";
 import { createPlacedCompany, PerfumeBulkPlace } from "./PerfumeBulkPlace";
+import { SetupStep, type SetupStepProps } from "./PerfumeCreateCompany";
 
 type Status = "unassigned" | "assigned" | "deleted";
 
@@ -34,6 +35,7 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const [askAssign, setAskAssign] = useState(false);
+  const [setupProps, setSetupProps] = useState<SetupStepProps | null>(null);
   const list = useQuery({ queryKey: ["perfume", "phone-review", status, section, q], queryFn: () => getPerfumePhoneReview({ status, section: section || undefined, q: q || undefined, limit: 500 }) });
   // Owner 2026-11-28 19:19 CT: "I AM SEARCHING FOR SHABBIR … IF THE CONTACT EXISTS AND IS ASSIGNED" — a search also says where that
   // name already is: people on a company, and phone contacts already assigned (never an empty answer when he is on file).
@@ -84,6 +86,7 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
           onCreate={(name, role) => void act(async () => {
             const co = await createPlacedCompany(name, role, "Leads · Phone contacts to assign");
             const r = await assignPerfumePhoneContacts([...checked], co.id);
+            if (!co.existed && (role === "vendor" || role === "customer")) setSetupProps({ id: co.id, name, role, email: null, phone: null });
             return `${co.existed ? `${name} is already on file — ` : `Created ${name} — `}${r.assigned.toLocaleString("en-US")} phone contact${r.assigned === 1 ? "" : "s"} assigned`;
           })} />
       ) : null}
@@ -143,6 +146,7 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
           const kept = r.email_kept.length ? ` · ${r.email_kept.length} email(s) already belong to another company and were left off (${r.email_kept.slice(0, 2).map((k) => `${k.email} at ${k.at}`).join(", ")})` : "";
           return `${r.assigned.toLocaleString("en-US")} assigned to ${companyName}${kept}`;
         }); }} /> : null}
+      {setupProps ? <SetupStep s={setupProps} onDone={() => setSetupProps(null)} /> : null}
     </div>
   );
 }

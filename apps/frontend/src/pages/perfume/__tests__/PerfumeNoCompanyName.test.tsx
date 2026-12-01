@@ -12,7 +12,8 @@ vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOrig
 // Owner 2026-11-28 16:40 CT: "as leads put only those emails without company name … the filter combobox must already be wired.
 // this way if i begin typing a vendor and it already exists i add to that company."
 const row = { id: "n1", name: "sonali@gmail.com", role: "customer", approved: true, first_contact_on: null, last_email_on: "2026-11-01", city: null, country: null,
-  person: null, email: "sonali@gmail.com", phones: ["+1 (908) 538-6464"], found_in: null, how_started: "Email" };
+  person: null, email: "sonali@gmail.com", phones: ["+1 (908) 538-6464"], found_in: null, how_started: "Email",
+  person_id: null, shared_provider: false, rec_company_id: null, rec_company: null, rec_score: null };
 const calls: Array<[string, string | undefined, unknown]> = [];
 let merged = false;
 beforeEach(() => {
@@ -27,6 +28,7 @@ beforeEach(() => {
         ? [{ id: "c9", name: "Haz International Inc.", role: "vendor", city: "South Plainfield", state: "NJ", country: "US" }, { id: "x", name: "haz@x.com", role: null }] : [] };
     }
     if (path === "/api/v1/perfume/contacts/duplicates/merge-one") { merged = true; return { merged: 1 }; }
+    if (path === "/api/v1/perfume/contacts/no-company-name/delete") { merged = true; return { deleted: 1 }; }
     if (path.endsWith("/name")) return { changed: true, name: (opts!.body as { name: string }).name };
     if (path.endsWith("/role")) return { changed: true, role: "vendor", vendor_type: null, customer_type: null };
     throw new Error(`unexpected ${path}`);
@@ -73,5 +75,17 @@ describe("Leads › No company name", () => {
       && JSON.stringify(b) === JSON.stringify({ keep: "c9", ids: ["n1"] }))).toBe(true));
     await waitFor(() => expect(screen.queryByText("sonali@gmail.com")).toBeNull());
     expect(calls.filter(([p]) => p === "/api/v1/perfume/contacts/no-company-name/recommendations")).toHaveLength(1);
+  });
+  // L.72.5 item 1b: Delete button appears when rows are selected and calls the delete endpoint.
+  it("Delete button sends entries to the delete endpoint and the row leaves the list", async () => {
+    mount();
+    await screen.findByText("sonali@gmail.com");
+    const rowChk = screen.getByLabelText("Select row");
+    fireEvent.click(rowChk);
+    const del = await screen.findByTestId("perfume-noname-delete");
+    fireEvent.click(del);
+    await waitFor(() => expect(calls.some(([p, m, b]) => p === "/api/v1/perfume/contacts/no-company-name/delete" && m === "POST"
+      && JSON.stringify((b as { entries: unknown[] }).entries) === JSON.stringify([{ id: "n1", person_id: null }]))).toBe(true));
+    await waitFor(() => expect(screen.queryByText("sonali@gmail.com")).toBeNull());
   });
 });

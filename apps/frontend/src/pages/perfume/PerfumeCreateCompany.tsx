@@ -164,11 +164,14 @@ function CreateModal({ role, onClose, onCreated, onOpen }: { role: Entry; onClos
   );
 }
 
+/** Props for the setup step (owner 2026-11-29 17:14 CT: "when i created new company the creator did not bring the vendor or customer creator wizard"). */
+export type SetupStepProps = { id: string; name: string; role: "vendor" | "customer" | "both"; email: string | null; phone: string | null };
+
 /** Step 2 of the creator — the vendor / customer setup (owner 2026-11-29 17:14 CT). Every action runs an existing engine:
  *  customer → ScentsxCustomerLink (canonical customer route + link + OFAC, resale certificate, credit) and the price level;
  *  vendor → a supplier profile for this company (POST /perfume/vendors, linked with PATCH /vendors/:id/company — one company
  *  record) and ScentsxVendorLink (canonical vendor route + A/P link + OFAC, W-9 / W-8). Skip opens the profile; nothing is forced. */
-function SetupStep({ s, onDone }: { s: { id: string; name: string; role: "vendor" | "customer" | "both"; email: string | null; phone: string | null }; onDone: () => void }) {
+export function SetupStep({ s, onDone }: { s: SetupStepProps; onDone: () => void }) {
   const { pushToast } = useToast();
   const isVendor = s.role === "vendor" || s.role === "both";
   const isCustomer = s.role === "customer" || s.role === "both";

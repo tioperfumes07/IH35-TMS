@@ -171,7 +171,7 @@ export default function PerfumeDeskPage() {
         <BackButton firstTab={mod.tabs[0]!} />
         <TioLogo />
         <div className="min-w-0">
-          <h1 className="text-page-title font-semibold text-[#1F2A44]">{`TIO Perfumes · ${tr(`perfume.module.${mod.id}`, mod.label)}`}</h1>
+          <p className="text-page-title font-semibold text-[#1F2A44]">{`TIO Perfumes · ${tr(`perfume.module.${mod.id}`, mod.label)}`}</p>
           <div className="text-xs text-gray-500">{tr("perfume.desk.3", "ScentsX LLC dba TIO Perfumes · owner only · separate from every carrier · never posts to accounting")}</div>
         </div>
       </div>
@@ -204,7 +204,7 @@ export default function PerfumeDeskPage() {
       {/* Owner 2026-11-12: "each tab should have its header so I can make sure I am in the correct one." Owner 2026-11-29 17:19 CT:
           "each page or tab must have the header name of the tab we clicked on ... i clicik on assign tel contact the header sohuld be
           larger" — the clicked tab's name is the large page header (22px / 600), with the open sub tab after it; "Home" names its module. */}
-      <h2 className="border-b-2 border-[#1F2A44] pb-1 text-page-title font-semibold text-[#1F2A44]" data-testid="perfume-tab-header">
+      <h1 className="border-b-2 border-[#1F2A44] pb-1 text-page-title font-semibold text-[#1F2A44]" data-testid="perfume-tab-header">
         {(() => {
           const label = TABS.find(([k]) => k === tab)?.[1] ?? "";
           const head = label === "Home" ? `${tr(`perfume.module.${mod.id}`, mod.label)} home` : label;
@@ -212,7 +212,7 @@ export default function PerfumeDeskPage() {
           const subLabel = subKey ? mod.subtabs?.[tab]?.find(([k]) => k === subKey)?.[1] : undefined;
           return subLabel ? `${head} › ${subLabel}` : head;
         })()}
-      </h2>
+      </h1>
       {mod.id !== "desk" || tab === "rules" ? null : <PerfumeSavedListsBar />}
       {!priceTab || tab === "analysis" ? null : (
         <div className="flex flex-wrap items-center gap-2 rounded-sm border border-gray-200 bg-white px-2 py-1.5" role="group" aria-label={tr("perfume.desk.mine.aria", "Show items")} data-testid="perfume-mine-filter">

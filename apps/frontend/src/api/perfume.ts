@@ -1441,6 +1441,8 @@ export type PerfumeNoNameRow = { id: string; name: string; role: "vendor" | "cus
 export const getPerfumeNoCompanyName = () => apiRequest<{ total: number; rows: PerfumeNoNameRow[] }>("/api/v1/perfume/contacts/no-company-name?recs=0");
 export type PerfumeNoNameRec = { id: string; person_id: string | null; rec_company_id: string | null; rec_company: string | null; rec_score: number | null };
 export const getPerfumeNoCompanyNameRecs = () => apiRequest<{ rows: PerfumeNoNameRec[] }>("/api/v1/perfume/contacts/no-company-name/recommendations");
+export const deletePerfumeNoCompanyName = (entries: Array<{ id: string; person_id: string | null }>) =>
+  apiRequest<{ deleted: number }>("/api/v1/perfume/contacts/no-company-name/delete", { method: "POST", body: { entries } });
 
 /** Owner 2026-11-28 20:04 / 20:05 CT: one row per contact (person or phone card) — All contacts A–Z, Leaked emails — and assign to a company. */
 export type PerfumeContactViewStatus = "pending" | "lead" | "approved" | "removed";

@@ -14,10 +14,11 @@ import { Button } from "../../components/Button";
 import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { createPlacedCompany, PerfumeBulkPlace } from "./PerfumeBulkPlace";
+import { SetupStep, type SetupStepProps } from "./PerfumeCreateCompany";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { approvePerfumeContacts, createPerfumeCompany, getPerfumeNoCompanyName, getPerfumeNoCompanyNameRecs, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson, renamePerfumeCompany, setPerfumeCompanyRole,
+import { approvePerfumeContacts, createPerfumeCompany, deletePerfumeNoCompanyName, getPerfumeNoCompanyName, getPerfumeNoCompanyNameRecs, listPerfumeContacts, mergeOnePerfumeDuplicate, movePerfumePerson, renamePerfumeCompany, setPerfumeCompanyRole,
   type PerfumeNoNameRow } from "../../api/perfume";
 
 const DASH = "—";
@@ -134,6 +135,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
   const [q, setQ] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [setupProps, setSetupProps] = useState<SetupStepProps | null>(null);
   const { pushToast } = useToast();
   const keyOf = (r: { id: string; person_id: string | null }) => `${r.id}-${r.person_id ?? ""}`;
   // The rows just placed leave Pending at once (the server already moved them); the list then reloads in the background to confirm.
@@ -173,8 +175,19 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
         onCreate={(name, role) => void run(async () => {
           const co = await createPlacedCompany(name, role, "Leads · Emails without a company name");
           const n = await attachAll(co.id);
+          if (!co.existed && (role === "vendor" || role === "customer")) setSetupProps({ id: co.id, name, role, email: null, phone: null });
           return `${co.existed ? `${name} is already on file — ` : `Created ${name} — `}${n.toLocaleString("en-US")} added`;
         })} />
+      {checked.length ? (
+        <Button type="button" variant="danger" className="h-[34px] px-3 text-xs" disabled={busy}
+          onClick={() => void run(async () => {
+            const entries = rows.filter((r) => checked.includes(keyOf(r))).map((r) => ({ id: r.id, person_id: r.person_id }));
+            const r = await deletePerfumeNoCompanyName(entries);
+            return `${r.deleted.toLocaleString("en-US")} deleted`;
+          })} data-testid="perfume-noname-delete">
+          {`Delete ${checked.length.toLocaleString("en-US")} selected`}
+        </Button>
+      ) : null}
       <ParityTable<PerfumeNoNameRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
         rows={rows}
         rowKey={keyOf}
@@ -197,6 +210,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
           { key: "company", label: "Company", sortable: false, minWidth: 250, cellClass: "whitespace-normal", render: (r) => <CompanyCell row={r} onDone={() => done([keyOf(r)])} />, exportValue: () => "" },
         ]}
       />
+      {setupProps ? <SetupStep s={setupProps} onDone={() => setSetupProps(null)} /> : null}
     </div>
   );
 }
