@@ -3,6 +3,7 @@ import "./dispatch/load-transition-bootstrap.js";
 import { collectGetRoutes, injectGetSweepEnabled, runInjectGetSweepAndExit } from "./lib/inject-get-sweep.js";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
+import { registerResponseCompression } from "./config/response-compression.js";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import { CLOUDFLARE_IP_RANGES, resolveClientIp, type IpResolvable } from "./config/client-ip.js";
@@ -850,6 +851,8 @@ async function main() {
     // Downloads read their file name from Content-Disposition; cross-origin, the browser hides it unless exposed.
     exposedHeaders: ["Content-Disposition"],
   });
+  // Before any route plugin so the onSend hook reaches every route (cuts Render egress ~8x on JSON).
+  await registerResponseCompression(app);
   await app.register(cookie);
   // Multipart body limits (G3-3 hardening). Without explicit caps @fastify/multipart
   // defaults fileSize/files to Infinity, so a single request can stream unbounded bytes
