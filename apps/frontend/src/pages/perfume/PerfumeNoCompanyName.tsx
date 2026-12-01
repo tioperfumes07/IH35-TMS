@@ -175,7 +175,7 @@ export function PerfumeNoCompanyName({ onChanged }: { onChanged: () => void }) {
         onCreate={(name, role) => void run(async () => {
           const co = await createPlacedCompany(name, role, "Leads · Emails without a company name");
           const n = await attachAll(co.id);
-          if (!co.existed && (role === "vendor" || role === "customer" || role === "both")) setSetupProps({ id: co.id, name, role, email: null, phone: null });
+          if (!co.existed && (role === "vendor" || role === "customer")) setSetupProps({ id: co.id, name, role, email: null, phone: null });
           return `${co.existed ? `${name} is already on file — ` : `Created ${name} — `}${n.toLocaleString("en-US")} added`;
         })} />
       {checked.length ? (
