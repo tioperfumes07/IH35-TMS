@@ -737,11 +737,15 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
     args
   )).rows[0]!;
   args.push(f.limit, f.offset);
-  // Page: replace 2 per-row correlated subqueries (hk + my_desc) with one LATERAL scan.
-  const page = (await c.query<{ id: string; display_name: string; upcs: string[] | null; hk: string | null; my_desc: string | null }>(`${UNLINKED_MINE}
+  // Page first, then decorate (2026-11-30 19:00 CT, prod 1,952 unlinked items): the page's 50 ids are picked and sorted over items
+  // alone, and the UPC list + our own SKU / description are read for those 50 rows only — the per-row LATERAL used to run for all
+  // 1,952 candidates before the LIMIT threw 1,902 of them away. Same columns, same order (display_name, id).
+  const page = (await c.query<{ id: string; display_name: string; upcs: string[] | null; hk: string | null; my_desc: string | null }>(`${UNLINKED_MINE},
+    pg AS MATERIALIZED (SELECT i.id, i.display_name FROM perfume.items i
+                         WHERE ${where.join(" AND ")} ORDER BY i.display_name, i.id LIMIT $${args.length - 1} OFFSET $${args.length})
     SELECT i.id, i.display_name, (SELECT array_agg(u.upc) FROM perfume.item_upcs u WHERE u.item_id = i.id) AS upcs,
            md.hk, md.my_desc
-      FROM perfume.items i
+      FROM pg i
       LEFT JOIN LATERAL (
         SELECT min(r.sku) AS hk, min(r.description) AS my_desc
           FROM perfume.price_list_rows r
@@ -749,7 +753,7 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
           JOIN perfume.vendors v ON v.id = l.vendor_id
          WHERE r.item_id = i.id AND v.kind IN ${MINE_KINDS}
       ) md ON true
-     WHERE ${where.join(" AND ")} ORDER BY i.display_name, i.id LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
+     ORDER BY i.display_name, i.id`, args)).rows;
   const ids = page.map((p) => p.id);
   // Candidates: replace 4 per-row correlated subqueries (lists, best_cents, upcs, sample) with 2 aggregate CTEs.
   const cands = ids.length ? (await c.query<{ mine_id: string; id: string; display_name: string; score: number; same_brand: boolean; lists: number; best_cents: number | null;
