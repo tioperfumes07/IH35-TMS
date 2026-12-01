@@ -131,7 +131,7 @@ export function PerfumeSendListPanel() {
           </Button>
         </div>
         <ParityTable<PerfumeSendRow> selectable
-          cardTitle title={tr("perfume.send.preview", "Preview (first 300 lines)")} rows={p?.rows ?? []} rowKey={(r) => r.item_id} loading={preview.isLoading} storageKey="perfume-sendlist-v1"
+          cardTitle title={tr("perfume.send.preview", "Preview (first 300 lines)")} rows={p?.rows ?? []} rowKey={(r) => r.item_id} loading={preview.isLoading} storageKey="perfume-sendlist-v2"
           exportFilename={title || "TIO price list"} exportExcel emptyText="Nothing on the list with these choices."
           columns={[
             { key: "as_of", sortable: true, label: "As of", className: "text-left", render: () => asOf, exportValue: () => asOf },

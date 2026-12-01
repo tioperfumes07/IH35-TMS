@@ -173,7 +173,7 @@ export function PerfumeItemFilePanel() {
         {picked.length ? <BulkEdit ids={picked} onDone={() => { setPicked([]); void list.refetch(); }} onClear={() => setPicked([])} /> : null}
         <ParityTable<PerfumeItemFileRow>
           selectable selectedKeys={picked} onSelectionChange={setPicked} maxSelectable={500}
-          rows={list.data?.rows ?? []} rowKey={(r) => r.id} loading={list.isLoading} storageKey="perfume-itemfile-v3"
+          rows={list.data?.rows ?? []} rowKey={(r) => r.id} loading={list.isLoading} storageKey="perfume-itemfile-v4"
           exportFilename="TIO item file (this page)" exportExcel emptyText="No items match." onRowClick={(r) => open("items", r.id)}
           columns={[
             { className: "text-left", key: "display_name", label: "Item", sortable: true, render: (r) => <DocLink tab="items" id={r.id}>{r.display_name}</DocLink>, exportValue: (r) => r.display_name },
