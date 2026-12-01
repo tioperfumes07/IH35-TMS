@@ -131,6 +131,7 @@ function VendorAccount({ vendorId, asOf, onChanged }: { vendorId: string; asOf: 
       <ParityTable<ScentsxApOpenBill> selectable
         cardTitle title={tr("perfume.ap.open_bills", "Open bills")} rows={a.open_bills} rowKey={(r) => `${r.id}-${r.open_cents}`} storageKey="perfume-ap-open-v1" exportFilename={`TIO open bills ${a.vendor.name}`} exportExcel
         emptyText="Nothing owed to this vendor."
+        selectedKeys={selectedBillKeys}
         onSelectionChange={setSelectedBillKeys}
         columns={[
           { className: "text-left", key: "display_id", label: "Bill", render: (r) => <DocLink tab="bills" id={r.id}>{r.display_id ?? "Bill"}</DocLink>, exportValue: (r) => r.display_id ?? "" },
