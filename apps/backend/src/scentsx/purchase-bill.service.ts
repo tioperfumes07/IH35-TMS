@@ -31,7 +31,11 @@ const LIVE_BILL = `b.status NOT IN ('void', 'voided') AND b.revoked_at IS NULL`;
 const LIVE_CREDIT = `vc.status <> 'voided' AND vc.voided_at IS NULL`;
 
 export type BillablePoLine = {
-  po_line_id: string; line_no: number; item_id: string | null; description: string; ordered: number; received: number;
+  po_line_id: string; line_no: number; item_id: string | null;
+  /** The line's goods went into stock (an item that is a stock item). False for a line with no item AND for a non-stock item
+   *  (Stock item? N — owner 2026-11-30 21:01 CT, L5): neither booked GRNI, both bill to an expense account. */
+  stocked: boolean;
+  description: string; ordered: number; received: number;
   received_value_cents: number; billed: number; billed_received_value_cents: number; billed_value_cents: number;
   credited: number; credited_received_value_cents: number; credited_value_cents: number; to_bill: number; to_credit: number; unit_cost_cents: number;
 };
@@ -40,10 +44,10 @@ export type BillablePoLine = {
 export async function billablePoLines(c: Q, poId: string): Promise<BillablePoLine[]> {
   await scopeToScentsx(c);
   if (!(await c.query(`SELECT 1 FROM perfume.purchase_orders WHERE id = $1::uuid AND archived_at IS NULL`, [poId])).rowCount) throw new ScentsxLinkNotFound();
-  const r = await c.query<{ po_line_id: string; line_no: number; item_id: string | null; description: string; ordered: number; received: number;
+  const r = await c.query<{ po_line_id: string; line_no: number; item_id: string | null; stocked: boolean; description: string; ordered: number; received: number;
     moved_qty: string | null; moved_value: string | null; billed: number; billed_value: string; billed_vendor_value: string;
     credited: number; credited_value: string; credited_vendor_value: string; unit_cost_cents: string }>(
-    `SELECT l.id::text AS po_line_id, l.line_no, l.item_id::text,
+    `SELECT l.id::text AS po_line_id, l.line_no, l.item_id::text, (l.item_id IS NOT NULL AND coalesce(i.is_stock_item, true)) AS stocked,
             coalesce(nullif(l.description, ''), i.display_name, 'Line ' || l.line_no) AS description,
             l.qty AS ordered, l.qty_received AS received,
             (SELECT sum(m.qty) FROM perfume.stock_moves m WHERE m.po_line_id = l.id AND m.kind IN ('receipt', 'return'))::text AS moved_qty,
@@ -67,16 +71,16 @@ export async function billablePoLines(c: Q, poId: string): Promise<BillablePoLin
     [poId]
   );
   return r.rows.map((x) => {
-    // A stocked line's received value is what its receipt moves put into GRNI; a line with no item (a service, a fee) moved no
-    // stock and booked nothing to GRNI — its received value is qty × the PO cost and it is billed to the account picked for it.
-    const stocked = x.item_id != null;
+    // A stocked line's received value is what its receipt moves put into GRNI; a line with no item (a service, a fee) or a non-stock
+    // item moved no stock and booked nothing to GRNI — its received value is qty × the PO cost and it is billed to an expense account.
+    const stocked = x.stocked;
     const received = stocked ? Number(x.moved_qty ?? 0) : x.received;
     const value = stocked ? Math.round(Number(x.moved_value ?? 0)) : received * Number(x.unit_cost_cents);
     // Units still owed to TIO by the vendor = billed units that came back and were not credited yet; units still to bill = received
     // units beyond what the vendor billed net of its credits.
     const netBilled = x.billed - x.credited;
     return {
-      po_line_id: x.po_line_id, line_no: x.line_no, item_id: x.item_id, description: x.description, ordered: x.ordered, received,
+      po_line_id: x.po_line_id, line_no: x.line_no, item_id: x.item_id, stocked, description: x.description, ordered: x.ordered, received,
       received_value_cents: value, billed: x.billed, billed_received_value_cents: Number(x.billed_value), billed_value_cents: Number(x.billed_vendor_value),
       credited: x.credited, credited_received_value_cents: Number(x.credited_value), credited_value_cents: Number(x.credited_vendor_value),
       to_bill: Math.max(0, received - netBilled), to_credit: Math.max(0, netBilled - received), unit_cost_cents: Number(x.unit_cost_cents),
@@ -95,7 +99,8 @@ export const purchaseBillSchema = z.object({
     qty: z.number().int().min(1).max(10_000_000),
     /** The vendor's price per unit on their invoice; absent = the price the units were received at. */
     unit_price_cents: z.number().int().min(0).max(100_000_000_00).optional(),
-    /** Only for a line with no item (no GRNI was booked): the ScentsX account it is an expense / asset of. */
+    /** Only for a line with no item or a non-stock item (no GRNI was booked): the ScentsX account it is an expense / asset of.
+     *  A non-stock item left without one bills to its own COGS account (item mapping), else the Cost of Goods Sold role. */
     account_id: z.string().uuid().optional(),
   })).min(1).max(2000),
   charges: z.array(z.object({
@@ -167,17 +172,20 @@ export async function billPurchaseOrder(c: Q, uid: string, poId: string, x: Purc
     const received = w.qty === l.to_bill ? leftValue : Math.round((w.qty * l.received_value_cents) / Math.max(1, l.received));
     const billed = w.unit_price_cents === undefined ? received : w.qty * w.unit_price_cents;
     if (billed <= 0) throw new ScentsxLinkInvalid(`${po.number} line ${l.line_no}: a bill line must be above $0`);
-    const account = l.item_id ? grni : w.account_id ? await scentsxAccount(c, co, w.account_id) : null;
+    const account = l.stocked ? grni
+      : w.account_id ? await scentsxAccount(c, co, w.account_id)
+      : l.item_id ? ((await itemPostingAccounts(c, l.item_id)).cogs_account_id ?? cogs)
+      : null;
     if (!account) throw new ScentsxLinkInvalid(`${po.number} line ${l.line_no} has no item — pick the account it is billed to`);
-    if (l.item_id) variance += received - billed;
-    const product = l.item_id ? await productOf(l.item_id) : null;
+    if (l.stocked) variance += received - billed;
+    const product = l.stocked && l.item_id ? await productOf(l.item_id) : null;
     const rate = Math.round((billed / w.qty) * 10000) / 10000;
     // Received goods are billed against GRNI, not the product's COGS account — recorded as the line's reason (line-categorization.ts).
     const itemFields = product && Math.round(w.qty * rate) === billed
       ? { itemId: product, quantity: w.qty, rateCents: rate, unitOfMeasure: "each", itemAccountOverrideReason: "received inventory billed against Goods Received Not Billed" }
       : {};
     billLines.push({ amountCents: billed, accountId: account, description: `${po.number} L${l.line_no} · ${w.qty} × ${l.description}`.slice(0, 400), ...itemFields });
-    rows.push({ line: l, qty: w.qty, received: l.item_id ? received : billed, billed });
+    rows.push({ line: l, qty: w.qty, received: l.stocked ? received : billed, billed });
   }
   const landedAcct = new Map<"freight_in" | "customs", string>();
   for (const ch of x.charges) {
@@ -189,7 +197,7 @@ export async function billPurchaseOrder(c: Q, uid: string, poId: string, x: Purc
     } else acct = await scentsxAccount(c, co, ch.account_id!);
     billLines.push({ amountCents: ch.amount_cents, accountId: acct, description: `${po.number} · ${ch.landed ? `${LANDED_LABEL[ch.landed]}: ` : ""}${ch.description}`.slice(0, 400) });
   }
-  if (x.charges.some((ch) => ch.landed) && !rows.some((r) => r.line.item_id)) {
+  if (x.charges.some((ch) => ch.landed) && !rows.some((r) => r.line.stocked)) {
     throw new ScentsxLinkInvalid("a landed cost needs at least one stocked (item) line on the bill to spread over");
   }
   const total = billLines.reduce((s, l) => s + l.amountCents, 0);
@@ -270,7 +278,7 @@ async function capitalizeLandedCost(c: Q, uid: string, co: string, a: {
   charges: PurchaseBillInput["charges"]; accounts: Record<"freight_in" | "customs", string | null>;
   rows: { line: BillablePoLine; qty: number; billed: number }[];
 }) {
-  const stocked = a.rows.filter((r) => r.line.item_id);
+  const stocked = a.rows.filter((r) => r.line.stocked);
   const out = { allocated_cents: 0, capitalized_cents: 0, expensed_cents: 0, journal_entry_id: null as string | null };
   const pending: Array<{ kind: "freight_in" | "customs"; r: (typeof stocked)[number]; alloc: number; lots: Array<{ id: string; qty: number; cost: string; take: number; cap: number }> }> = [];
   const dr = new Map<string, number>(), cr = new Map<string, number>();
@@ -395,6 +403,9 @@ export async function creditVendorReturn(c: Q, uid: string, poId: string, x: z.i
     if (!l) throw new ScentsxLinkInvalid(`that line is not on ${po.number}`);
     if (rows.some((r) => r.l.po_line_id === l.po_line_id)) throw new ScentsxLinkInvalid("a PO line is on this credit twice");
     if (w.qty > l.to_credit) throw new ScentsxLinkInvalid(`${po.number} line ${l.line_no}: ${l.to_credit} billed and returned and not credited yet — ${w.qty} asked`);
+    // This credit writes Cr GRNI; a line that never booked GRNI (no item, or Stock item? N) was billed to an expense account, so its
+    // credit belongs there — Payables' own vendor credit, where that account is picked.
+    if (!l.stocked) throw new ScentsxLinkInvalid(`${po.number} line ${l.line_no} is not a stock line — credit it from Payables (Vendor credit) to the account it was billed to`);
     const netUnits = Math.max(1, l.billed - l.credited);
     // The returned units left stock at their lot cost, which includes any landed cost capitalized into them (M15): that share is
     // part of what the return move put on GRNI, so it is part of `received` here — else it stays on GRNI after the credit.

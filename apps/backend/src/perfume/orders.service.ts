@@ -14,7 +14,7 @@ import ExcelJS from "exceljs";
 import { bestCostOf, customerOf, esc, getQuote, money, quoteEvent, QuoteNotFound, usDate } from "./quotes.service.js";
 import { getRules } from "./desk.service.js";
 import { roundRule, sellingPrice } from "./selling-price.js";
-import { InvInvalid, stockIn, stockOut } from "./inventory.service.js";
+import { InvInvalid, isStockItem, stockIn, stockOut } from "./inventory.service.js";
 import { AcctInvalid, assertCanShip, levelPriceFor } from "./accounts.service.js";
 
 export const ORDER_STATUSES = ["open", "shipped", "cancelled"] as const;
@@ -307,7 +307,8 @@ export async function shipOrder(c: pg.PoolClient, uid: string, orderId: string, 
     if (!l) throw new OrderInvalid("That line is not on this order.");
     if (l.qty_shipped + w.qty > l.qty) throw new OrderInvalid(`Line ${l.line_no}: only ${l.qty - l.qty_shipped} still to ship.`);
     let lineCost = 0;
-    if (l.item_id) {
+    // A non-stock item ships without touching stock (no on-hand check, no COGS move): QuickBooks' non-inventory item.
+    if (l.item_id && (await isStockItem(c, l.item_id))) {
       if (!loc) throw new OrderInvalid("Pick the site the order ships from.");
       try {
         const slices = await stockOut(c, uid, { kind: "shipment", item_id: l.item_id, location_code: loc, qty: w.qty, sales_order_id: orderId, so_line_id: l.id });
@@ -330,7 +331,7 @@ export async function customerReturn(c: pg.PoolClient, uid: string, lineId: stri
       WHERE l.id = $1 AND l.archived_at IS NULL FOR UPDATE OF l`, [lineId])).rows[0];
   if (!l) throw new OrderNotFound();
   if (qty > l.qty_shipped) throw new OrderInvalid(`Only ${l.qty_shipped} were shipped on line ${l.line_no}.`);
-  if (l.item_id) {
+  if (l.item_id && (await isStockItem(c, l.item_id))) {
     const out = (await c.query<{ loc: string | null; units: number; cost: string | null }>(
       `SELECT max(location_code) AS loc, coalesce(-sum(qty), 0)::int AS units, sum(-qty * unit_cost_cents)::text AS cost
          FROM perfume.stock_moves WHERE so_line_id = $1 AND kind = 'shipment'`, [lineId])).rows[0]!;

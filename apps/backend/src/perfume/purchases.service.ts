@@ -18,7 +18,7 @@ import { z } from "zod";
 import ExcelJS from "exceljs";
 import { esc, money, usDate } from "./quotes.service.js";
 import { getOrder, OrderNotFound } from "./orders.service.js";
-import { InvInvalid, stockIn, stockOut } from "./inventory.service.js";
+import { InvInvalid, isStockItem, stockIn, stockOut } from "./inventory.service.js";
 
 export const PO_STATUSES = ["open", "received", "cancelled"] as const;
 export type PoStatus = typeof PO_STATUSES[number];
@@ -383,7 +383,8 @@ export async function receivePurchase(c: pg.PoolClient, uid: string, poId: strin
     const l = open.find((o) => o.id === w.line_id);
     if (!l) throw new PoInvalid("That line is not on this PO.");
     if (l.qty_received + w.qty > l.qty) throw new PoInvalid(`Line ${l.line_no}: only ${l.qty - l.qty_received} still to receive.`);
-    if (l.item_id) {
+    // A non-stock item (Stock item? N) is received like a line with no item: no lot, no move; its bill goes to an expense account.
+    if (l.item_id && (await isStockItem(c, l.item_id))) {
       if (!loc) throw new PoInvalid("Pick the site the goods arrive at.");
       try {
         await stockIn(c, uid, { kind: "receipt", item_id: l.item_id, location_code: loc, qty: w.qty, unit_cost_cents: Number(l.unit_cost_cents), source: "receipt",
@@ -405,7 +406,7 @@ export async function returnToVendor(c: pg.PoolClient, uid: string, lineId: stri
     `SELECT po_id, line_no, item_id, qty_received FROM perfume.purchase_order_lines WHERE id = $1 AND archived_at IS NULL FOR UPDATE`, [lineId])).rows[0];
   if (!l) throw new PoNotFound();
   if (qty > l.qty_received) throw new PoInvalid(`Only ${l.qty_received} were received on line ${l.line_no}.`);
-  if (l.item_id) {
+  if (l.item_id && (await isStockItem(c, l.item_id))) {
     const lots = (await c.query<{ id: string; location_code: string; qty_left: number }>(
       `SELECT id, location_code, qty_left FROM perfume.inventory_lots WHERE po_line_id = $1 AND qty_left > 0 ORDER BY received_on DESC, created_at DESC`, [lineId])).rows;
     let need = qty;

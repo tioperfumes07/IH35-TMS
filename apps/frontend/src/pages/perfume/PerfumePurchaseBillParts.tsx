@@ -51,7 +51,7 @@ export function PurchaseBillForm({ poId, poNumber, onDone }: { poId: string; poN
   const linesTotal = picked.reduce((s, l) => s + qtyOf(l) * (priceOf(l) ?? 0), 0);
   const chargeCents = charges.map((c) => c.amount_cents);
   const total = linesTotal + chargeCents.reduce<number>((s, c) => s + (c ?? 0), 0);
-  const variance = picked.filter((l) => l.item_id).reduce((s, l) => s + qtyOf(l) * ((priceOf(l) ?? 0) - receivedUnit(l)), 0);
+  const variance = picked.filter((l) => l.stocked).reduce((s, l) => s + qtyOf(l) * ((priceOf(l) ?? 0) - receivedUnit(l)), 0);
   const problem = !invoiceNo.trim() ? tr("perfume.pbill.need_no", "Type the vendor's invoice number")
     : !picked.length ? tr("perfume.pbill.need_line", "Nothing to bill")
     : picked.find((l) => qtyOf(l) > l.to_bill) ? tr("perfume.pbill.too_many", "More units than received and not billed")
@@ -66,7 +66,9 @@ export function PurchaseBillForm({ poId, poNumber, onDone }: { poId: string; poN
         lines: picked.map((l) => {
           const typed = price[l.po_line_id];
           return { po_line_id: l.po_line_id, qty: qtyOf(l), ...(typed != null ? { unit_price_cents: typed } : {}),
-            ...(l.item_id ? {} : { account_id: lineAcct[l.po_line_id] }) };
+            // Stocked lines bill against GRNI; a no-item line sends its picked account; a non-stock item sends one only when picked
+            // (left blank, the server bills it to the item's own COGS / expense account).
+            ...(l.stocked || !lineAcct[l.po_line_id] ? {} : { account_id: lineAcct[l.po_line_id] }) };
         }),
         // M15: a landed cost (freight in / customs) is spread over the stocked lines into the on-hand units' cost.
         charges: charges.map((c, i) => (c.account_id.startsWith("landed:")
@@ -119,10 +121,10 @@ export function PurchaseBillForm({ poId, poNumber, onDone }: { poId: string; poN
               { key: "price", label: "Vendor price", render: (l) => (
                 <span data-testid={`perfume-po-bill-price-${l.line_no}`}><MoneyInput className="w-[96px]" ariaLabel={`Vendor price line ${l.line_no}`} disabled={l.to_bill <= 0}
                   placeholder={(receivedUnit(l) / 100).toFixed(2)} valueCents={price[l.po_line_id] ?? null} onChangeCents={(v) => setPrice({ ...price, [l.po_line_id]: v })} /></span>) },
-              { key: "account", label: "Account", render: (l) => l.item_id ? <span className="text-[#64748B]">{tr("perfume.pbill.grni", "2050 Goods Received Not Billed")}</span> : (
+              { key: "account", label: "Account", render: (l) => l.stocked ? <span className="text-[#64748B]">{tr("perfume.pbill.grni", "2050 Goods Received Not Billed")}</span> : (
                 <SelectCombobox className={`${ctl} w-[220px]`} aria-label={`Account line ${l.line_no}`} value={lineAcct[l.po_line_id] ?? ""} onChange={(e) => setLineAcct({ ...lineAcct, [l.po_line_id]: e.target.value })}
                   data-testid={`perfume-po-bill-acct-${l.line_no}`}>
-                  <option value="">{tr("perfume.pbill.pick", "Pick account")}</option>
+                  <option value="">{l.item_id ? tr("perfume.pbill.item_expense", "Item's expense account (not a stock item)") : tr("perfume.pbill.pick", "Pick account")}</option>
                   {postable.map((a) => <option key={a.id} value={a.id}>{`${a.account_number} ${a.account_name}`}</option>)}
                 </SelectCombobox>) },
               { key: "total", sortable: true, label: "Line total", kind: "number", cellClass: "text-right tabular-nums", render: (l) => l.to_bill > 0 ? money(qtyOf(l) * (priceOf(l) ?? 0)) : DASH },

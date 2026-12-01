@@ -13,6 +13,8 @@ import { createLink } from "./links.service.js";
 import { loadSanctionsList, screenParty } from "./sanctions.service.js";
 import { fixtureFetcher } from "./__fixtures__/ofac-fixture.js";
 import { receivePurchase, returnToVendor } from "../perfume/purchases.service.js";
+import { addOrderLine, createOrder, shipAll } from "../perfume/orders.service.js";
+import { addTransferLine, createTransfer, stockIn } from "../perfume/inventory.service.js";
 import { postPendingStockMoves } from "./stock-move-poster.service.js";
 import { billablePoLines, billPurchaseOrder, creditVendorReturn, purchaseOrderBills } from "./purchase-bill.service.js";
 
@@ -125,5 +127,53 @@ describeIntegration("ScentsX purchase bills (real Postgres, rolled back)", () =>
     const l2 = (await billablePoLines(db as never, po.id)).find((l) => l.line_no === 2)!;
     await expect(billPurchaseOrder(db as never, u, po.id, { vendor_invoice_number: "PB-1004", bill_date: "2026-11-27", lines: [{ po_line_id: l2.po_line_id, qty: 1 }], charges: [] }))
       .rejects.toThrow(/has no item — pick the account/);
+  });
+
+  it("L5 Stock item? N (QuickBooks non-inventory item): received with no stock move, billed straight to the item's COGS / expense, never GRNI; ships without stock; the stock ledger refuses it", async () => {
+    await db.query(`INSERT INTO perfume.locations (code, name, sort_order, active, kind, own) VALUES ('ZZNS', 'ZZ NS', 996, true, 'warehouse', true) ON CONFLICT (code) DO NOTHING`);
+    const pv = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('NS test vendor', 'buy') RETURNING id::text`)).rows[0]!.id;
+    const mv = (await db.query<{ id: string }>(`INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type) VALUES ($1::uuid, 'NS test vendor', 'Other') RETURNING id::text`, [co])).rows[0]!.id;
+    await createLink(db, u, "vendor", pv, mv);
+    await screenParty(db, u, { kind: "vendor", id: mv });
+    const bag = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key, is_stock_item) VALUES ('NS-BAG-1', 'TIO', 'GIFT BAG', 'TIO GIFT BAG', 'ns-gift-bag-test', 'ns-gift-bag-test', false) RETURNING id::text`)).rows[0]!.id;
+    const po = (await db.query<{ id: string; number: string }>(
+      `INSERT INTO perfume.purchase_orders (vendor_id, location_code, terms) VALUES ($1::uuid, 'ZZNS', 'Net 30') RETURNING id::text, number`, [pv])).rows[0]!;
+    const line = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.purchase_order_lines (po_id, line_no, item_id, description, qty, unit_cost_cents) VALUES ($1::uuid, 1, $2::uuid, 'TIO GIFT BAG', 100, 50) RETURNING id::text`,
+      [po.id, bag])).rows[0]!.id;
+
+    // Receiving: the PO line counts 100 received, but no lot, no move, no on hand.
+    await receivePurchase(db as never, u, po.id, {});
+    const ledger = async () => (await db.query<{ moves: number; lots: number; onhand: number }>(
+      `SELECT (SELECT count(*)::int FROM perfume.stock_moves WHERE item_id = $1::uuid) AS moves, (SELECT count(*)::int FROM perfume.inventory_lots WHERE item_id = $1::uuid) AS lots,
+              (SELECT coalesce(sum(qty), 0)::int FROM perfume.item_stock WHERE item_id = $1::uuid) AS onhand`, [bag])).rows[0]!;
+    expect(await ledger()).toEqual({ moves: 0, lots: 0, onhand: 0 });
+    expect((await billablePoLines(db as never, po.id))[0]).toMatchObject({ stocked: false, received: 100, received_value_cents: 5000, to_bill: 100 });
+
+    // Bill with no account picked: Dr the item's COGS / expense (role 5000) / Cr A/P — GRNI untouched, no price-variance entry.
+    const b = await billPurchaseOrder(db as never, u, po.id, { vendor_invoice_number: "NS-1", bill_date: "2026-11-30", lines: [{ po_line_id: line, qty: 100, unit_price_cents: 55 }], charges: [] });
+    expect(b).toMatchObject({ amount_cents: 5500, variance_cents: 0, variance_journal_entry_id: null });
+    expect(await net("2000", [b.bill_id])).toBe(-5500);
+    expect(await net("5000", [b.bill_id])).toBe(5500);
+    expect(await net("2050", [b.bill_id])).toBe(0);
+
+    // Sent back: the line drops to 99 received, still no stock; the PO vendor credit (Cr GRNI) refuses it — Payables credits it.
+    await returnToVendor(db as never, u, line, 1);
+    expect(await ledger()).toEqual({ moves: 0, lots: 0, onhand: 0 });
+    await expect(creditVendorReturn(db as never, u, po.id, { credit_date: "2026-11-30", lines: [{ po_line_id: line, qty: 1 }] }))
+      .rejects.toThrow(/is not a stock line — credit it from Payables/);
+
+    // Selling it: ships with nothing on hand (a stock item would be refused "Only 0 on hand"), no shipment move, no COGS.
+    const o = await createOrder(db as never, u, { customer_name: "ZZ NS buyer", location_code: "ZZNS" } as never);
+    await addOrderLine(db as never, u, o.id, { item_id: bag, qty: 5, unit_price_cents: 200 } as never);
+    await shipAll(db as never, u, o.id, "ZZNS");
+    expect(await ledger()).toEqual({ moves: 0, lots: 0, onhand: 0 });
+
+    // The stock ledger itself refuses it — stock in, transfer lines.
+    await expect(stockIn(db as never, u, { kind: "adjustment", item_id: bag, location_code: "ZZNS", qty: 1, unit_cost_cents: 50, source: "adjustment" }))
+      .rejects.toThrow(/is not a stock item \(Stock item\? N\)/);
+    const t = await createTransfer(db as never, u, { from_code: "ZZNS", to_code: "ZZPB" } as never);
+    await expect(addTransferLine(db as never, t.id, bag, 1)).rejects.toThrow(/is not a stock item/);
   });
 });
