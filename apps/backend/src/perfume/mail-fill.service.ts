@@ -121,11 +121,16 @@ export async function listNoCompanyNameRecommendations(c: pg.PoolClient): Promis
          AND cc.name_key !~ '^(perfumes?|parfums?|perfumeria|perfumerie|fragrances?|cosmetics?|beauty|dutyfree|trading|wholesale|store|shop)$'
          AND show_trgm(cc.name_key) && key_trgm_set.arr),
      ct AS (SELECT cand.ci, t, count(*) OVER (PARTITION BY cand.ci) AS nc FROM cc_candidates cand, unnest(show_trgm(cand.name_key)) t),
-     g AS (SELECT kt.ki, ct.ci, count(*) AS s, max(kt.nk) AS nk, max(ct.nc) AS nc
-             FROM kt JOIN ct ON ct.t = kt.t AND ct.nc <= 2 * kt.nk AND kt.nk <= 2 * ct.nc GROUP BY kt.ki, ct.ci),
-     m AS (SELECT kd.id, kd.person_id, cand.id AS cid, cand.name, (g.s::float4 / (g.nk + g.nc - g.s)::float4) AS sim
-             FROM g JOIN kd ON kd.ki = g.ki JOIN cc_candidates cand ON cand.ci = g.ci
-            WHERE cand.id::text <> kd.id AND 3 * g.s >= g.nk + g.nc)
+     -- 2026-12-01 01:50 UTC, prod 731 → 478 ms, same 88 rows (md5 a67e97780bacc635cd21c088633b891f): the candidate's id + name are read
+     -- by position from one array (ci is row_number 1..n) instead of a join the planner ran as a 1,058,444-comparison nested loop; the
+     -- pair key is one bigint (ki · 10⁶ + ci) so 512,958 trigram matches hash-group instead of a 40 MB sort; the 3s ≥ nk + nc test
+     -- (= similarity ≥ 0.5) drops non-matches before the join. ci < 10⁶: the candidates are a subset of contact_companies (5,310 rows).
+     ca AS MATERIALIZED (SELECT array_agg(id ORDER BY ci) AS ids, array_agg(name ORDER BY ci) AS names FROM cc_candidates),
+     g AS MATERIALIZED (SELECT kt.ki::bigint * 1000000 + ct.ci AS k, count(*) AS s, max(kt.nk) AS nk, max(ct.nc) AS nc
+             FROM kt JOIN ct ON ct.t = kt.t AND ct.nc <= 2 * kt.nk AND kt.nk <= 2 * ct.nc GROUP BY 1 HAVING 3 * count(*) >= max(kt.nk) + max(ct.nc)),
+     m AS (SELECT kd.id, kd.person_id, ca.ids[(g.k % 1000000)::int] AS cid, ca.names[(g.k % 1000000)::int] AS name, (g.s::float4 / (g.nk + g.nc - g.s)::float4) AS sim
+             FROM g JOIN kd ON kd.ki = g.k / 1000000, ca
+            WHERE ca.ids[(g.k % 1000000)::int]::text <> kd.id)
      SELECT DISTINCT ON (id, person_id) id, person_id, cid::text AS rec_company_id, name AS rec_company, sim::float8 AS rec_score
        FROM m WHERE sim >= 0.5 ORDER BY id, person_id, sim DESC, name`, [noNameProviders()])).rows;
   return { rows };
