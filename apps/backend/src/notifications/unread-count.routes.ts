@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { withCurrentUser } from "../auth/db.js";
 import { requireAuth } from "../auth/session-middleware.js";
+import { notificationsTableReady } from "./table-ready.js";
 
 function authUser(req: FastifyRequest, reply: FastifyReply) {
   if (!requireAuth(req, reply)) return null;
@@ -14,6 +15,8 @@ export async function registerNotificationUnreadCountRoutes(app: FastifyInstance
 
     try {
       const count = await withCurrentUser(user.uuid, async (client) => {
+        if (!(await notificationsTableReady(client))) return 0;
+
         const res = await client.query<{ count: string }>(
           `
             SELECT COUNT(*)::text AS count
