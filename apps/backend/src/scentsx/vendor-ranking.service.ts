@@ -14,7 +14,7 @@ import { scopeToScentsx } from "./links.service.js";
 type Q = Pick<pg.PoolClient, "query">;
 
 export type VendorRankRow = { vendor_id: string; vendor: string; company_id: string | null; billed_cents: number; billed12_cents: number; bills: number;
-  ordered_cents: number; received_cents: number; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
+  ordered_cents: number; received_cents: number; units_ordered: number; units_received: number; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
   brands_carried: number; cheapest_at_count: number; last_list_date: string | null;
   tier: Tier | null; rank: number | null; share: number };
 
@@ -23,7 +23,7 @@ export async function vendorRanking(c: Q) {
   const co = await scopeToScentsx(c);
   const today = (await c.query<{ d: string }>(`SELECT (now() AT TIME ZONE 'America/Chicago')::date::text AS d`)).rows[0]!.d;
   const rows = (await c.query<{ vendor_id: string; vendor: string; company_id: string | null; billed: string; billed12: string; bills: number;
-    ordered: string; received: string; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
+    ordered: string; received: string; units_ordered: number; units_received: number; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
     brands_carried: number; cheapest_at_count: number; last_list_date: string | null }>(
     // L.71.7: pre-aggregate per vendor to eliminate correlated subqueries (each ran once per vendor per bill/list row scan)
     `WITH bl AS (
@@ -40,7 +40,9 @@ export async function vendorRanking(c: Q) {
      po AS (
        SELECT p.vendor_id, count(DISTINCT p.id)::int AS pos, max(p.order_date) AS last_po_date,
               coalesce(sum(pl.qty::bigint * coalesce(pl.unit_cost_cents, 0)), 0) AS ordered,
-              coalesce(sum(pl.qty_received::bigint * coalesce(pl.unit_cost_cents, 0)), 0) AS received
+              coalesce(sum(pl.qty_received::bigint * coalesce(pl.unit_cost_cents, 0)), 0) AS received,
+              coalesce(sum(pl.qty), 0)::int AS units_ordered,
+              coalesce(sum(pl.qty_received), 0)::int AS units_received
          FROM perfume.purchase_orders p LEFT JOIN perfume.purchase_order_lines pl ON pl.po_id = p.id AND pl.archived_at IS NULL
         WHERE p.archived_at IS NULL AND p.status <> 'cancelled' GROUP BY p.vendor_id),
      pr AS (
@@ -78,7 +80,9 @@ export async function vendorRanking(c: Q) {
             coalesce(vbl.billed12, 0)::text AS billed12,
             coalesce(vbl.bills, 0) AS bills,
             vbl.last_bill_date,
-            coalesce(po.ordered, 0)::text AS ordered, coalesce(po.received, 0)::text AS received, coalesce(po.pos, 0) AS pos, po.last_po_date::text,
+            coalesce(po.ordered, 0)::text AS ordered, coalesce(po.received, 0)::text AS received,
+            coalesce(po.units_ordered, 0) AS units_ordered, coalesce(po.units_received, 0) AS units_received,
+            coalesce(po.pos, 0) AS pos, po.last_po_date::text,
             coalesce(pr.rows_saved, 0)::int AS price_rows,
             coalesce(vpr.brands_carried, 0) AS brands_carried,
             coalesce(vcheap.cheapest_at_count, 0) AS cheapest_at_count,
@@ -98,7 +102,8 @@ export async function vendorRanking(c: Q) {
   const out: VendorRankRow[] = rows.map((r) => {
     const i = bought.indexOf(r);
     return { vendor_id: r.vendor_id, vendor: r.vendor, company_id: r.company_id, billed_cents: Number(r.billed), billed12_cents: Number(r.billed12), bills: r.bills,
-      ordered_cents: Number(r.ordered), received_cents: Number(r.received), pos: r.pos, last_po_date: r.last_po_date, last_bill_date: r.last_bill_date, price_rows: r.price_rows,
+      ordered_cents: Number(r.ordered), received_cents: Number(r.received), units_ordered: r.units_ordered ?? 0, units_received: r.units_received ?? 0,
+      pos: r.pos, last_po_date: r.last_po_date, last_bill_date: r.last_bill_date, price_rows: r.price_rows,
       brands_carried: r.brands_carried ?? 0, cheapest_at_count: r.cheapest_at_count ?? 0, last_list_date: r.last_list_date ?? null,
       tier: i >= 0 ? tiers[i]! : null, rank: i >= 0 ? i + 1 : null, share: i >= 0 && total > 0 ? Number(r.billed) / total : 0 };
   });

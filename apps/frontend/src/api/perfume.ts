@@ -1333,10 +1333,14 @@ export const getPerfumeVendorTiers = (q: { min_items?: number; low_below?: numbe
 
 /** ROUND P1.31 L1: customers ranked A/B/C on purchases (old systems' history + ScentsX invoices), per currency. */
 export type PerfumeRankRow = { key: string; company_id: string | null; customer: string; role: string | null; linked: boolean; sources: string[];
-  lifetime_cents: number; last12_cents: number; invoices: number; months: number; first_period: string | null; last_period: string | null; tier: "A" | "B" | "C"; rank: number; share: number };
+  lifetime_cents: number; last12_cents: number; invoices: number; months: number; first_period: string | null; last_period: string | null; units: number; tier: "A" | "B" | "C"; rank: number; share: number };
 export const getPerfumeCustomerRanking = (currency: "USD" | "MXN") =>
   apiRequest<{ currency: string; total_cents: number; customers: number; tiers: { A: number; B: number; C: number }; linked: number; rows: PerfumeRankRow[] }>(
     `/api/v1/perfume/customers/ranking?currency=${currency}`);
+
+export type PerfumeContactTierResult = Record<string, { tier: "A" | "B" | "C"; rank: number; of: number; lifetime_cents: number; last12_cents: number } | null>;
+export const getPerfumeContactTier = (id: string) =>
+  apiRequest<PerfumeContactTierResult>(`/api/v1/perfume/contacts/${encodeURIComponent(id)}/tier`);
 
 /** L.43.1 — sales by customer by month / year. */
 export type PerfumeByMonthRow = { key: string; company_id: string | null; customer: string; amounts: Record<string, number>; books: Record<string, number>; total: number; total_books: number; last_period?: string | null };
@@ -1350,7 +1354,7 @@ export const getPerfumeSalesByYear = (currency: "USD" | "MXN") =>
 
 /** ROUND L.31 M27 — vendor ranking: ScentsX bills per buying vendor (the books), POs ordered / received, ABC on billed. */
 export type PerfumeVendorRankRow = { vendor_id: string; vendor: string; company_id: string | null; billed_cents: number; billed12_cents: number; bills: number;
-  ordered_cents: number; received_cents: number; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
+  ordered_cents: number; received_cents: number; units_ordered: number; units_received: number; pos: number; last_po_date: string | null; last_bill_date: string | null; price_rows: number;
   brands_carried: number; cheapest_at_count: number; last_list_date: string | null;
   tier: "A" | "B" | "C" | null; rank: number | null; share: number };
 export const getPerfumeVendorRanking = () =>

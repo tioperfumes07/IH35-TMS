@@ -20,7 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
-import { getPerfumeCompanyActivity, getPerfumeCompanyCenter, getPerfumeCompanyLocations, getPerfumeContact, getPerfumeCompanyCampaigns, getPerfumeCompanyPhoneContacts, perfumeContactHistory, getPerfumeCustomerAccount, listPerfumePriceLevels, savePerfumeCustomerAccount, type PerfumeContactProfile, type PerfumeContactRole } from "../../api/perfume";
+import { getPerfumeCompanyActivity, getPerfumeCompanyCenter, getPerfumeCompanyLocations, getPerfumeContact, getPerfumeCompanyCampaigns, getPerfumeCompanyPhoneContacts, perfumeContactHistory, getPerfumeCustomerAccount, listPerfumePriceLevels, savePerfumeCustomerAccount, getPerfumeContactTier, type PerfumeContactProfile, type PerfumeContactRole } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { PerfumeCompanyEdit } from "./PerfumeCompanyEdit";
 import { PerfumeCompanyCenter } from "./PerfumeCompanyCenter";
@@ -39,6 +39,7 @@ import { SOCIAL_FIELDS, socialHref } from "./PerfumeCompanyForm";
 const DASH = "—";
 const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const ROLE_TEXT: Record<PerfumeContactRole, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
+const TIER_CLASS: Record<string, string> = { A: "bg-[#DCFCE7] text-[#166534]", B: "bg-[#FEF9C3] text-[#854D0E]", C: "bg-[#F1F5F9] text-[#475569]" };
 type Person = PerfumeContactProfile["people"][number] & { title?: string | null; title_id?: string | null; division?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null };
 type EmailRow = { email: string; person: string; title: string | null; primary: boolean; status: string; last: string | null; count: number | null };
 
@@ -68,10 +69,12 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
   const [editPerson, setEditPerson] = useState<EditablePerson | "new" | null>(null);
   const [removing, setRemoving] = useState<EditablePerson | null>(null);
   const center = useQuery({ queryKey: ["perfume", "company-center", id], queryFn: () => getPerfumeCompanyCenter(id) });
+  const tierData = useQuery({ queryKey: ["perfume", "contact-tier", id], queryFn: () => getPerfumeContactTier(id), staleTime: 5 * 60_000 });
   if (p.isError) return <ListErrorState title={tr("perfume.profile.error", "Couldn't load the company")} status={0} message={(p.error as Error)?.message} onRetry={() => void p.refetch()} />;
   const co = p.data?.company;
   const s = (k: string) => { const v = co?.[k]; return v == null || v === "" ? null : Array.isArray(v) ? (v.length ? v.join(" · ") : null) : String(v); };
   const role = (co?.["role"] as PerfumeContactRole | null) ?? null;
+  const usdTier = tierData.data?.["USD"];
   const cityLine = [s("city"), [s("state"), s("zip")].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   const people = (p.data?.people ?? []) as Person[];
   const emails = companyEmails(people);
@@ -102,6 +105,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             <h2 className="text-page-title break-words text-[#14314F]" data-testid="perfume-profile-name">{co?.name ?? "…"}</h2>
             <div className="text-xs text-[#334155]" data-testid="perfume-profile-kind">
               {[role ? ROLE_TEXT[role] : "Lead (not a customer or vendor yet)", s("customer_type"), s("vendor_type")].filter(Boolean).join(" · ")}
+              {usdTier ? <span className={`ml-2 rounded-sm px-2 py-[1px] text-xs font-semibold ${TIER_CLASS[usdTier.tier]}`} data-testid="perfume-profile-tier">{`Tier ${usdTier.tier} (USD)`}</span> : null}
             </div>
             <div className="text-xs text-[#64748B]" data-testid="perfume-profile-books-since">
               {center.data?.scentsx_books_since
