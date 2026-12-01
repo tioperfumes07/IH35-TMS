@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumePayablesPanel } from "../PerfumePayablesPanel";
+import { PayMultipleBills } from "../PerfumePayablesPanel";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
@@ -51,6 +52,46 @@ describe("payables", () => {
       amount_cents: 20000, payment_method: "check", from_bank_account_id: "bk1", check_number: "1042" })]));
     expect(calls[0]![0]).toContain("operating_company_id=sx");
     expect(screen.getByTestId("perfume-ap-statement").textContent).toContain("Vendor statement");
+  });
+  it("L.72.6: PayMultipleBills form lists 2 bills, shows combined total, is disabled until check# entered, POSTs pay-bills with correct applications", async () => {
+    const bills = [
+      { id: "bla", display_id: "BILL-2026-00010", bill_number: "INV-10", vendor_id: "v2", bill_date: "2026-11-01", due_date: "2026-11-30", past_due: 0, amount_cents: 15000, settled_cents: 0, open_cents: 15000, bucket: "current" as const },
+      { id: "blb", display_id: "BILL-2026-00011", bill_number: "INV-11", vendor_id: "v2", bill_date: "2026-11-05", due_date: "2026-12-05", past_due: 0, amount_cents: 20000, settled_cents: 0, open_cents: 20000, bucket: "current" as const },
+    ];
+    vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
+      if (opts?.method) calls.push([path, opts.body]);
+      if (path.startsWith("/api/v1/checks/pay-bills")) return { payment_batch_id: "pb1", bill_payment_ids: ["bpa", "bpb"] };
+      throw new Error(`unexpected ${path}`);
+    });
+    const onClose = vi.fn();
+    const onDone = vi.fn().mockResolvedValue(undefined);
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+      <PayMultipleBills bills={bills as never} vendorId="v2" companyId="sx"
+        banks={[{ id: "bk1", name: "Operating Checking", account_type: "checking", account_number: "1000" }] as never}
+        onClose={onClose} onDone={onDone} />
+    </ToastProvider></QueryClientProvider></MemoryRouter>);
+
+    const form = screen.getByTestId("perfume-ap-multi-pay-form");
+    // Shows both bills and correct total ($150.00 + $200.00 = $350.00)
+    expect(form.textContent).toContain("BILL-2026-00010");
+    expect(form.textContent).toContain("BILL-2026-00011");
+    expect(form.textContent).toContain("$350.00");
+
+    // Save is disabled until check number is entered
+    expect((screen.getByTestId("perfume-ap-multi-pay-save") as HTMLButtonElement).disabled).toBe(true);
+
+    // Fill check number and submit — the POST body must include both applications
+    fireEvent.change(screen.getByTestId("perfume-ap-multi-check"), { target: { value: "2001" } });
+    fireEvent.click(screen.getByTestId("perfume-ap-multi-pay-save"));
+
+    await waitFor(() => expect(calls).toContainEqual([expect.stringContaining("/api/v1/checks/pay-bills"), expect.objectContaining({
+      check_number: "2001",
+      applications: expect.arrayContaining([
+        expect.objectContaining({ bill_id: "bla", amount_cents: 15000 }),
+        expect.objectContaining({ bill_id: "blb", amount_cents: 20000 }),
+      ]),
+    })]));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
   it("a supplier that is not a ScentsX vendor yet: says so and points to Make ScentsX vendor (no red error)", async () => {
     mount("/perfume?tab=payables&open=pv9");
