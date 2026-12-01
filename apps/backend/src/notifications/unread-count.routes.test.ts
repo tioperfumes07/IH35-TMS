@@ -22,12 +22,7 @@ describe("notification unread-count routes (AUDIT-FIX-9)", () => {
     mockQuery.mockReset();
     mockRequireAuth.mockReset();
     mockRequireAuth.mockReturnValue(true);
-    mockQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("to_regclass('notifications.user_notifications')")) {
-        return { rows: [{ ok: true }] };
-      }
-      return { rows: [{ count: "3" }] };
-    });
+    mockQuery.mockResolvedValue({ rows: [{ count: "3" }] });
 
     app = Fastify({ logger: false });
     app.decorateRequest("user", null);
@@ -53,12 +48,7 @@ describe("notification unread-count routes (AUDIT-FIX-9)", () => {
   });
 
   it("degrades to zero when notifications schema is missing", async () => {
-    mockQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("to_regclass('notifications.user_notifications')")) {
-        return { rows: [{ ok: false }] };
-      }
-      throw new Error("relation notifications.user_notifications does not exist");
-    });
+    mockQuery.mockRejectedValue(new Error("relation notifications.user_notifications does not exist"));
 
     const res = await app.inject({ method: "GET", url: "/api/v1/notifications/unread-count" });
     expect(res.statusCode).toBe(200);
