@@ -21,7 +21,16 @@ Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17
 | List analysis | 2008 | 2008 | 0 | ✓ PASS |
 | Competition | 2008 | 2008 | 0 | ✓ PASS |
 
-**Post-deploy re-verify pending** (deploy not yet live as of ~03:52 UTC 2026-12-01). After deploy: 3 vendors instead of 6 → narrower tables, same 0-overflow result expected.
+**Post-deploy measurement (deploy SHA `0fb61f2`, built 03:52 UTC, verified 03:54 UTC):**
+
+| View | vendor count (after) | container cw | table sw | overflow | Fits? |
+|------|---------------------|-------------|----------|----------|-------|
+| Trading (trade) | 3 (HAZ, POTW, Perfumes Plus BF) | 2008 | 2008 | 0 | ✓ PASS |
+| Purchase (buy) | 3 (HAZ, POTW, Perfumes Plus BF) | 2008 | 2008 | 0 | ✓ PASS |
+| List analysis | 3 (cheapest 3 by default) | 2008 | 2008 | 0 | ✓ PASS |
+| Competition (comp) | 3 (Broadway, La Esperanza, Omni) | 2008 | 2008 | 0 | ✓ PASS |
+
+**L.72.13 COMPLETE.** All 4 CC-3 desk grids: 3 vendors by default, 0 overflow at 2160 CSS px (1440 physical). Viewport: 2160 CSS px (device has DPR=0.667; outerWidth=1440 physical).
 
 ## 2026-12-01 L.72.11 — All 93 perfume tabs fit 1024px — CLEAN, ZERO FIXES
 
