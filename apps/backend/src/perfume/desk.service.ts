@@ -763,35 +763,15 @@ export class ListRestoreError extends Error {}
 export type VoidedList = { id: string; vendor_id: string; vendor_name: string; list_date: string; label: string | null; file_name: string;
   rows_saved: number; voided_at: string; void_reason: string; linked: number; vendor_has_current: boolean };
 export async function listVoidedLists(c: PoolClient, limit = 200): Promise<VoidedList[]> {
-  // CTE replaces two correlated N+1 subqueries per row (count + exists) with single-pass aggregations.
+  // One indexed count per list (idx_price_list_rows_list_item, index-only): prod 106 ms for 200 lists. The CTE that replaced it
+  // (#30404) hashed every price_list_rows row (529,445 → 350k kept) — 324 ms in the database, 767–878 ms live; restored 2026-12-01.
   return (await c.query<VoidedList>(
-    `WITH base AS (
-       SELECT l.id, l.vendor_id, v.name AS vendor_name, l.list_date::text, l.label, l.file_name,
-              l.rows_saved, l.voided_at, l.void_reason
-         FROM perfume.price_lists l JOIN perfume.vendors v ON v.id = l.vendor_id
-        WHERE l.voided_at IS NOT NULL AND v.archived_at IS NULL
-        ORDER BY l.voided_at DESC LIMIT $1
-     ),
-     linked AS (
-       SELECT r.list_id, count(*) FILTER (WHERE r.item_id IS NOT NULL)::int AS cnt
-         FROM perfume.price_list_rows r
-        WHERE r.list_id IN (SELECT id FROM base)
-        GROUP BY r.list_id
-     ),
-     has_current AS (
-       SELECT DISTINCT vendor_id
-         FROM perfume.price_lists
-        WHERE voided_at IS NULL AND is_current
-          AND vendor_id IN (SELECT vendor_id FROM base)
-     )
-     SELECT b.id, b.vendor_id, b.vendor_name, b.list_date, b.label, b.file_name,
-            b.rows_saved, b.voided_at, b.void_reason,
-            coalesce(lk.cnt, 0) AS linked,
-            (hc.vendor_id IS NOT NULL) AS vendor_has_current
-       FROM base b
-       LEFT JOIN linked lk ON lk.list_id = b.id
-       LEFT JOIN has_current hc ON hc.vendor_id = b.vendor_id
-      ORDER BY b.voided_at DESC`, [limit])).rows;
+    `SELECT l.id, l.vendor_id, v.name AS vendor_name, l.list_date::text, l.label, l.file_name,
+            l.rows_saved, l.voided_at, l.void_reason,
+            (SELECT count(*)::int FROM perfume.price_list_rows r WHERE r.list_id = l.id AND r.item_id IS NOT NULL) AS linked,
+            EXISTS (SELECT 1 FROM perfume.price_lists o WHERE o.vendor_id = l.vendor_id AND o.voided_at IS NULL AND o.is_current) AS vendor_has_current
+       FROM perfume.price_lists l JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE l.voided_at IS NOT NULL AND v.archived_at IS NULL ORDER BY l.voided_at DESC LIMIT $1`, [limit])).rows;
 }
 
 export async function voidList(c: PoolClient, listId: string, reason: string, uid: string | null = null) {

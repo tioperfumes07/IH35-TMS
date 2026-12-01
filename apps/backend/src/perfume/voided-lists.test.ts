@@ -4,7 +4,11 @@ import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { listVoidedLists } from "./desk.service.js";
 
-describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("listVoidedLists — CTE replaces N+1 (real Postgres, rolled back)", () => {
+/**
+ * Voided lists (Lists tab): each voided list with how many of its lines are linked to an item and whether its vendor still has a
+ * current list. One indexed count per list (prod 106 ms for 200 lists); real Postgres, rolled back.
+ */
+describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("listVoidedLists — one indexed count per voided list (real Postgres, rolled back)", () => {
   let db: pg.Client;
   beforeAll(async () => {
     await ensureIntegrationPrerequisites();
@@ -15,50 +19,37 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("listVoidedLists — CTE 
   });
   afterAll(async () => { await db?.query("ROLLBACK").catch(() => {}); await db?.end().catch(() => {}); });
 
-  it("returns VoidedList[] with linked count and vendor_has_current flag", async () => {
-    const vendorId = "00000000-1234-0000-0000-000000000001";
-    const listId = "00000000-1234-0000-0000-000000000002";
-    const listId2 = "00000000-1234-0000-0000-000000000003";
-    // minimal vendor
-    await db.query(`INSERT INTO perfume.vendors (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [vendorId, "ZZ Test Vendor"]);
-    // voided list
-    await db.query(
-      `INSERT INTO perfume.price_lists (id, vendor_id, list_date, rows_saved, voided_at, void_reason, is_current)
-       VALUES ($1, $2, current_date, 5, now(), 'replaced', false) ON CONFLICT DO NOTHING`,
-      [listId, vendorId]);
-    // 3 rows — 2 with item_id, 1 without
-    const itemId = "00000000-1234-0000-0000-000000000004";
-    const itemId2 = "00000000-1234-0000-0000-000000000005";
-    await db.query(`INSERT INTO perfume.items (id, display_name) VALUES ($1, 'ZZ Item A'), ($2, 'ZZ Item B') ON CONFLICT DO NOTHING`, [itemId, itemId2]);
-    await db.query(`INSERT INTO perfume.price_list_rows (list_id, item_id, vendor_sku, price_cents) VALUES ($1, $2, 'ZZ-A', 100), ($1, $3, 'ZZ-B', 200), ($1, NULL, 'ZZ-C', 300) ON CONFLICT DO NOTHING`, [listId, itemId, itemId2]);
-    // current list for the same vendor (vendor_has_current = true)
-    await db.query(
-      `INSERT INTO perfume.price_lists (id, vendor_id, list_date, rows_saved, is_current)
-       VALUES ($1, $2, current_date, 3, true) ON CONFLICT DO NOTHING`,
-      [listId2, vendorId]);
+  const vendor = async (name: string) => (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ($1, 'buy') RETURNING id::text`, [name])).rows[0]!.id;
+  const list = async (vendorId: string, label: string, current: boolean, voided: boolean) => (await db.query<{ id: string }>(
+    `INSERT INTO perfume.price_lists (vendor_id, label, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents,
+       is_current, imported_at, voided_at, void_reason)
+     VALUES ($1::uuid, $2, '2026-11-01', $2, 'manual', 3, 3, 0, 0, 0, $3, now(), CASE WHEN $4::boolean THEN now() END, CASE WHEN $4::boolean THEN 'replaced' END) RETURNING id::text`,
+    [vendorId, label, current, voided])).rows[0]!.id;
+  const item = async (key: string) => (await db.query<{ id: string }>(
+    `INSERT INTO perfume.items (internal_code, brand, name, display_name, identity_key, loose_key) VALUES ($1, 'ZZ VOID', $1, $1, $1, $1) RETURNING id::text`, [key])).rows[0]!.id;
+  const row = (listId: string, n: number, itemId: string | null) => db.query(
+    `INSERT INTO perfume.price_list_rows (list_id, row_no, item_id, brand, description, raw, identity_key, loose_key, match_status, suggestions, price_cents)
+     VALUES ($1::uuid, $2::int, $3::uuid, 'ZZ VOID', 'line', '{"d":"line"}'::jsonb, 'zz-void-' || $2::text, 'zz-void-' || $2::text, CASE WHEN $3::uuid IS NULL THEN 'unmatched' ELSE 'matched' END, '[]'::jsonb, 100)`,
+    [listId, n, itemId]);
 
-    const rows = await listVoidedLists(db as never, 50);
-    const r = rows.find((x) => x.id === listId);
-    expect(r).toBeTruthy();
-    expect(r!.linked).toBe(2);
-    expect(r!.vendor_has_current).toBe(true);
-    expect(r!.vendor_name).toBe("ZZ Test Vendor");
-    expect(typeof r!.rows_saved).toBe("number");
-    expect(r!.voided_at).toBeTruthy();
+  it("counts only the linked lines of each voided list; the vendor still having a current list is flagged", async () => {
+    const v = await vendor("ZZ Void Vendor A");
+    const voided = await list(v, "zz-voided-a.xlsx", false, true);
+    const [a, b] = [await item("ZZ-VOID-ITEM-A"), await item("ZZ-VOID-ITEM-B")];
+    await row(voided, 1, a); await row(voided, 2, b); await row(voided, 3, null);
+    const current = await list(v, "zz-current-a.xlsx", true, false);
+    await row(current, 1, a); // a current list's lines are not counted on the voided one
+
+    const r = (await listVoidedLists(db as never, 200)).find((x) => x.id === voided)!;
+    expect(r).toMatchObject({ linked: 2, vendor_has_current: true, vendor_name: "ZZ Void Vendor A", void_reason: "replaced" });
+    expect((await listVoidedLists(db as never, 200)).some((x) => x.id === current)).toBe(false); // a current list is never on the voided list
   });
 
-  it("vendor_has_current is false when no active list", async () => {
-    const vendorId = "00000000-9999-0000-0000-000000000001";
-    const listId = "00000000-9999-0000-0000-000000000002";
-    await db.query(`INSERT INTO perfume.vendors (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [vendorId, "ZZ Test Vendor 2"]);
-    await db.query(
-      `INSERT INTO perfume.price_lists (id, vendor_id, list_date, rows_saved, voided_at, void_reason, is_current)
-       VALUES ($1, $2, current_date, 0, now(), 'test', false) ON CONFLICT DO NOTHING`,
-      [listId, vendorId]);
-    const rows = await listVoidedLists(db as never, 50);
-    const r = rows.find((x) => x.id === listId);
-    expect(r).toBeTruthy();
-    expect(r!.linked).toBe(0);
-    expect(r!.vendor_has_current).toBe(false);
+  it("a vendor with no current list → vendor_has_current false; a voided list with no linked lines → 0", async () => {
+    const v = await vendor("ZZ Void Vendor B");
+    const voided = await list(v, "zz-voided-b.xlsx", false, true);
+    await row(voided, 1, null);
+    const r = (await listVoidedLists(db as never, 200)).find((x) => x.id === voided)!;
+    expect(r).toMatchObject({ linked: 0, vendor_has_current: false });
   });
 });
