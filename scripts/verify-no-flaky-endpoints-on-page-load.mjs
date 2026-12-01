@@ -18,13 +18,15 @@ const FLAKY_ENDPOINTS = [
     path: "/api/v1/notifications",
     query: "limit=20",
     routeFile: "apps/backend/src/notifications/list.routes.ts",
-    resilienceNeedles: ["notificationsTableReady", ["notifications: []", "notifications_list_failed"]],
+    // #30397: the missing-table check runs once per process (table-ready.ts); every SQL error after it is a 500.
+    resilienceNeedles: ["notificationsTableReady", "notifications_list_failed"],
   },
   {
     path: "/api/v1/notifications/unread-count",
     query: "",
     routeFile: "apps/backend/src/notifications/unread-count.routes.ts",
-    resilienceNeedles: ["notificationsTableReady", "unread_count: 0"],
+    // Missing table → 0 via notificationsTableReady (once per process); any SQL failure → 500 (#30395/#30397), never a silent 0.
+    resilienceNeedles: ["notificationsTableReady", "notifications_unread_count_failed"],
   },
   {
     path: "/api/v1/notifications/stream",

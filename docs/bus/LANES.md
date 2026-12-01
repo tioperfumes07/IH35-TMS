@@ -86,6 +86,11 @@ apps/backend/src/maintenance/fuel-integrity.service.ts
 apps/backend/src/telematics/stop-events.reads.ts
 apps/backend/src/telematics/unit-lock-order.ts
 **/*.db.test.ts
+# L.72.8 (CC-1, 2026-12-01) — notifications routes UNASSIGNED → CC-1 (backend infra, no prior seat owner):
+apps/backend/src/notifications/list.routes.ts
+apps/backend/src/notifications/list.routes.test.ts
+apps/backend/src/notifications/unread-count.routes.ts
+apps/backend/src/notifications/unread-count.routes.test.ts
 TABLES: accounting.company_settlements · driver_finance.driver_bills · mdata.drivers · identity.*
         mdata.loads
 

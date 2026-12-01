@@ -31,8 +31,9 @@ export async function registerNotificationUnreadCountRoutes(app: FastifyInstance
       });
       return reply.send({ unread_count: count });
     } catch (error) {
-      req.log.warn({ err: error }, "notifications unread-count degraded to zero");
-      return reply.send({ unread_count: 0 });
+      // A missing table is answered above (table-ready.ts, once per process). Same rule as the list route (LEAD 443.219 G-ERR): a failed read is an error, never a 2xx "0 unread" that hides it.
+      req.log.error({ err: error }, "notifications unread-count failed");
+      return reply.code(500).send({ error: "notifications_unread_count_failed" });
     }
   });
 }
