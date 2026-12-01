@@ -2,6 +2,36 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-01 L.72.13 — 3 cheapest vendor columns by default — MERGED #30406
+
+**Merged:** 2026-12-01 03:48 UTC · SHA `0fb61f2cf5637758719b2bfa3ce29e7792a5c179`
+
+**Changes:**
+- `useCompPicks`: storeKey v2→v3, `slice(0,3)` (was 6), allSelected guard ≤3 → Competition + List analysis tabs default to 3 wholesaler columns
+- Buy/trade vendor picker: `vendorPickKey` v1→v2, sort by avg price ascending (cheapest first), `slice(0,3)` (was 6) → Trading + Purchase tabs default to 3 cheapest vendor columns
+- 3 rendered tests PASS (buy default=3 cheapest, 4th vendor via saved picker, comp default=3 from vendor list)
+- No columns removed; exports unchanged; user gear choice still wins
+
+**Live scrollWidth (pre-deploy, 6 vendors, 2160 CSS px viewport / 1440 physical):**
+
+| View | container cw | table sw | overflow | Fits? |
+|------|-------------|----------|----------|-------|
+| Trading (trade) | 2008 | 2008 | 0 | ✓ PASS |
+| Purchase (buy) | 2008 | 2008 | 0 | ✓ PASS |
+| List analysis | 2008 | 2008 | 0 | ✓ PASS |
+| Competition | 2008 | 2008 | 0 | ✓ PASS |
+
+**Post-deploy measurement (deploy SHA `0fb61f2`, built 03:52 UTC, verified 03:54 UTC):**
+
+| View | vendor count (after) | container cw | table sw | overflow | Fits? |
+|------|---------------------|-------------|----------|----------|-------|
+| Trading (trade) | 3 (HAZ, POTW, Perfumes Plus BF) | 2008 | 2008 | 0 | ✓ PASS |
+| Purchase (buy) | 3 (HAZ, POTW, Perfumes Plus BF) | 2008 | 2008 | 0 | ✓ PASS |
+| List analysis | 3 (cheapest 3 by default) | 2008 | 2008 | 0 | ✓ PASS |
+| Competition (comp) | 3 (Broadway, La Esperanza, Omni) | 2008 | 2008 | 0 | ✓ PASS |
+
+**L.72.13 COMPLETE.** All 4 CC-3 desk grids: 3 vendors by default, 0 overflow at 2160 CSS px (1440 physical). Viewport: 2160 CSS px (device has DPR=0.667; outerWidth=1440 physical).
+
 ## 2026-12-01 L.72.11 — All 93 perfume tabs fit 1024px — CLEAN, ZERO FIXES
 
 **Method:** Same-origin iframe 1024×700px; SPA booted once; all 93 tabs cycled via pushState+popstate (320ms settle/tab); `frame.contentWindow.innerWidth = 1024` confirmed.
