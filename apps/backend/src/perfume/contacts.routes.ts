@@ -17,7 +17,7 @@ import {
   batchPlan, batchRunning, contactCounts, roleCountsInView, contactFacets, FIRST_RUN_CITY, getContact, listContacts, listRuns, singleSearch, startBatch, stopBatch,
 } from "./contacts.service.js";
 import { applyNameFixes, applyNameFixesSchema, previewNameFixes } from "./company-names.service.js";
-import { deleteContacts, deleteContactsSchema, restoreContacts } from "./contact-delete.service.js";
+import { deleteContacts, deleteContactsSchema, deleteNoCompanyNameEntries, deleteNoNameSchema, restoreContacts } from "./contact-delete.service.js";
 import { approveCompanies, approveSchema, DirectBrandAsCustomerError, unapproveCompanies, unapproveSchema } from "./lead-approval.service.js";
 import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./contact-enrich.service.js";
 import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
@@ -248,6 +248,11 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/contacts/no-company-name/recommendations", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => listNoCompanyNameRecommendations(c));
+  });
+  app.post("/api/v1/perfume/contacts/no-company-name/delete", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = deleteNoNameSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => deleteNoCompanyNameEntries(c, uid, b.data.entries));
   });
 
   app.get("/api/v1/perfume/contacts/unassigned-suggest", RL_READ, async (req, reply) => {
