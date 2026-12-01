@@ -330,6 +330,7 @@ TABLES: none. No SHARED grant: a dependabot branch that touches anything else (a
         fails verify-lane-ownership like any out-of-lane change.
 
 ## SHARED — any seat, but say so in the PR body
+apps/backend/src/lib/**   (shared backend utilities — declare the file in the PR body)
 docs/**
 scripts/ops/**            (one-shot ops scripts, named for the round)
 apps/frontend/**          (declare the screen in the PR body)

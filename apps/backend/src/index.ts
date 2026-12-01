@@ -632,6 +632,7 @@ import { runStartupEnvironmentChecks } from "./lib/env-validation.js";
 import { verifyMigrationsOnStartup } from "./lib/migration-verification.js";
 import { registerHealthRoutes } from "./health/health.routes.js";
 import { setAppReady } from "./lib/startup-ready.js";
+import { warmupPoolBeforeReady } from "./lib/startup-warm.js";
 import { assertNoDuplicateFastifyRoutes } from "./lib/fastify-route-duplicates.js";
 import { assertMigrationDriftBootGuard } from "./lib/migration-status.js";
 import { attachHttpErrorMonitor } from "./lib/error-monitor-hooks.js";
@@ -835,7 +836,8 @@ async function main() {
       "[STARTUP] migration verification failed or timed out — continuing without it"
     );
   }
-  setAppReady(true);
+  // setAppReady is now deferred to after pool warmup (post-listen). healthz/readyz
+  // returns 503 until warmupPoolBeforeReady + setAppReady(true) run below.
 
   await registerSecurityHeaders(app);
   await registerIdempotencyMiddleware(app);
@@ -1563,6 +1565,17 @@ async function main() {
     } finally {
       conn.release();
     }
+
+    // L.72.14 — warm the pool before Render's healthz/readyz returns 200.
+    // Opens all pool slots (SET ROLE done by the connect handler on each) and
+    // runs cheap plan-cache reads on the hot perfume tables. The 15 s cap ensures
+    // a slow DB never stalls the deploy. setAppReady(true) is intentionally here,
+    // not earlier, so readyz returns 503 until connections are pre-established.
+    if (!bootApiSmoke) {
+      await warmupPoolBeforeReady(pool, app.log);
+    }
+    setAppReady(true);
+
     if (!bootApiSmoke) {
     try {
       initializeAccountingCrons(app);
