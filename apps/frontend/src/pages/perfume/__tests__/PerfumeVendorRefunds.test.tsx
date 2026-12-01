@@ -39,6 +39,30 @@ describe("vendor refunds", () => {
     expect(bank.getAttribute("href")).toContain("/perfume?tab=gl&account_id=a1000");
   });
 
+  it("L.72.6b: apply credit to bill — modal opens from Apply button, shows Left-to-apply, pre-selects the bill, POSTs correct body to vendor-credits/:id/apply", async () => {
+    const bill = { id: "bl1", display_id: "BILL-2026-00005", bill_number: "INV-5", vendor_id: "v1", bill_date: "2026-11-01", due_date: "2026-11-30", past_due: 0, amount_cents: 30000, settled_cents: 0, open_cents: 30000, bucket: "current" as const };
+    const onDone = vi.fn().mockResolvedValue(undefined);
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider>
+      <PerfumeVendorCredits companyId="sx1" vendorId="v1" openBills={[bill] as never} onDone={onDone}
+        credits={[{ id: "vc1", display_id: "VC-2026-0001", issue_date: "2026-11-05", status: "open", notes: "returned 4 units", amount_cents: 12000, applied_cents: 0, unapplied_cents: 12000, journal_entry_id: "jeVC1" }]}
+        banks={[{ id: "b1", name: "Operating Checking", account_type: "checking", account_number: "1000" }] as never} />
+    </ToastProvider></QueryClientProvider></MemoryRouter>);
+
+    // "Apply to a bill" button is present (credit has unapplied_cents > 0 and openBills.length > 0)
+    fireEvent.click(await screen.findByTestId("perfume-ap-apply-credit-vc1"));
+    const modal = await screen.findByTestId("perfume-ap-apply-modal");
+    expect(modal.textContent).toContain("Left to apply");
+    expect(modal.textContent).toContain("$120.00");
+
+    // Confirm button POSTs to the apply endpoint with the correct body
+    fireEvent.click(screen.getByTestId("perfume-ap-apply-confirm"));
+    await waitFor(() => expect(posts).toContainEqual([
+      expect.stringContaining("/api/v1/accounting/vendor-credits/vc1/apply?operating_company_id=sx1"),
+      expect.objectContaining({ applications: expect.arrayContaining([expect.objectContaining({ bill_id: "bl1", applied_cents: 12000 })]) }),
+    ]));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
   // Owner 2026-11-28 21:41 CT: native <select> → SelectCombobox; this case drove the old <select> — skipped, not rewritten.
   it("refund received: into a bank or cash account (never the card), capped at the credit left; refunds listed and voidable", async () => {
     mount();
