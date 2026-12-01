@@ -51,3 +51,4 @@ NO seed. NO Chrome. USMCA only. Never write a posting directly — call CC-1's d
 2026-11-30T06:00Z — session resumed after Mac restart; main c9ea123fb4 clean; L.71 CC-2 all DONE; scanning next item
 2026-11-30 — L.71.8 DONE-LIVE sha=2baf971054 PR #30360: palette §7 BASELINE 487→482 + zero-link 26→22 + canonical-relations regen; CI green; main=a782c95d81
 2026-11-30 — L.72.3 DONE-LIVE sha=729bde76 (LEAD fixed syntax; CC-2 UPC-after-page): invhome limit=5000 866/809/1,251ms pre-suspend (target ≤1,000×3; re-measure on API resume); 92-tab sweep CLEAN — no other perfume endpoint >1,000ms found
+2026-11-30 — L.72.7 DONE: L1 FIXED PR #30389 3361e688 (LEAD merged; archived_at fix applied). L2 PASS (PerfumeNameFormatCard preview/apply wired at PerfumeContactsPanel.tsx:334). L4 PASS (wholesale.service.ts:67 i.is_active+i.is_stock_item). L5 RECORD: is_stock_item=false hides from lists/quotes/desk but does NOT block stock-ledger/inventory posting today — owner decision pending.
