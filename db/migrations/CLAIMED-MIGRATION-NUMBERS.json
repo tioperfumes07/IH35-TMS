@@ -1159,6 +1159,11 @@
     "claimed_by": "claude",
     "purpose": "PERFUME schema RLS: identity.current_user_role/is_lucia_bypass/current_user_id evaluated once per query (same fix as 202617640100 for catalogs+scentsx)"
   },
+  "202617660100": {
+    "claimed_at": "2026-11-30",
+    "claimed_by": "claude",
+    "purpose": "A/P one check paying several bills: the TMS-native check-number guard on accounting.bill_payments becomes an exclusion constraint that allows the same check number inside ONE payment batch and still refuses it across batches"
+  },
   "_band": {
     "claude": "HH 00\u201311 (morning)",
     "cursor": "HH 12\u201323 (afternoon)",
@@ -1788,6 +1793,7 @@
     "202617600100",
     "202617600200",
     "202617610100",
-    "202617610200"
+    "202617610200",
+    "202617660100"
   ]
 }
