@@ -3,10 +3,7 @@ import { withCurrentUser } from "../auth/db.js";
 import { requireAuth } from "../auth/session-middleware.js";
 import { getCorsAllowedOrigins } from "../config/cors-allowed-origins.js";
 import { onLoadChanged, type LoadChangedEvent } from "../realtime/load-change-bus.js";
-
-type Queryable = {
-  query: <R = Record<string, unknown>>(sql: string, values?: unknown[]) => Promise<{ rows: R[] }>;
-};
+import { notificationsTableReady } from "./table-ready.js";
 
 function authUser(req: FastifyRequest, reply: FastifyReply) {
   if (!requireAuth(req, reply)) return null;
@@ -20,13 +17,6 @@ function applySseCorsHeaders(req: FastifyRequest, reply: FastifyReply) {
   reply.raw.setHeader("Access-Control-Allow-Origin", origin);
   reply.raw.setHeader("Access-Control-Allow-Credentials", "true");
   reply.raw.setHeader("Vary", "Origin");
-}
-
-async function notificationsTableReady(client: Queryable): Promise<boolean> {
-  const res = await client.query<{ ok: boolean }>(
-    `SELECT to_regclass('notifications.user_notifications') IS NOT NULL AS ok`
-  );
-  return Boolean(res.rows[0]?.ok);
 }
 
 /** LEAD 443.208R — pure: fold load-change events (250ms window) into one payload per company the user may see. */
