@@ -358,18 +358,18 @@ function useCompPicks(view: PerfumeGridView) {
   const wholesalers = (vendors.data?.vendors ?? []).filter((v) => (v.roles ?? []).includes("wholesale"));
   // List analysis also compares with suppliers (owner 2026-11-27 15:40 CT "select if vendor, or competition").
   const suppliers = view === "analysis" ? (vendors.data?.vendors ?? []).filter((v) => (v.roles ?? []).includes("purchase") && !(v.roles ?? []).includes("wholesale")) : [];
-  const storeKey = `perfume-comps-${view}-v2`;
+  const storeKey = `perfume-comps-${view}-v3`;
   type Stored = { ids: string[]; explicit: boolean };
   const readStored = (): Stored => { try { const raw = window.localStorage.getItem(storeKey); if (raw === null) return { ids: [], explicit: false }; const v = JSON.parse(raw); return { ids: Array.isArray(v) ? v.map(String) : [], explicit: true }; } catch { return { ids: [], explicit: false }; } };
   const [stored, setStored] = useState<Stored & { key: string }>(() => ({ key: storeKey, ...readStored() }));
   if (stored.key !== storeKey) setStored({ key: storeKey, ...readStored() });
   const allVendors = [...wholesalers, ...suppliers];
-  const autoIds = allVendors.length > 6 ? allVendors.slice(0, 6).map((w) => w.id) : allVendors.map((w) => w.id);
+  const autoIds = allVendors.length > 3 ? allVendors.slice(0, 3).map((w) => w.id) : allVendors.map((w) => w.id);
   const effectiveIds = stored.explicit ? stored.ids : autoIds;
   const valid = effectiveIds.filter((id) => allVendors.some((w) => w.id === id));
   const save = (ids: string[]) => { try { window.localStorage.setItem(storeKey, JSON.stringify(ids)); } catch { /* storage blocked: this visit only */ } setStored({ key: storeKey, ids, explicit: true }); };
-  // "All wholesalers" is pressed when explicitly chosen OR when auto-6 already shows every vendor (≤6 total).
-  const allSelected = (stored.explicit && stored.ids.length === 0) || (!stored.explicit && allVendors.length <= 6);
+  // "All wholesalers" is pressed when explicitly chosen OR when auto-3 already shows every vendor (≤3 total).
+  const allSelected = (stored.explicit && stored.ids.length === 0) || (!stored.explicit && allVendors.length <= 3);
   return { wholesalers, suppliers, picked: valid, save, allSelected, isExplicit: stored.explicit };
 }
 
@@ -707,28 +707,33 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
     return seen;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cols, view]);
-  // L.71.2 follow-up: sort vendor IDs by match count in first page so the 6 most-matched vendors show by default.
-  const vendorMatchCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    if (!vendorRe || vendorIds.length === 0) return counts;
+  // L.72.13: sort vendor IDs by average price (ascending) so the 3 cheapest vendors show by default.
+  const vendorAvgPrice = useMemo(() => {
+    const avg = new Map<string, number>();
+    if (!vendorRe || vendorIds.length === 0) return avg;
     const suffix = view === "trade" ? ":list" : ":price";
     const prefix = view === "trade" ? "t:" : "v:";
+    const sums = new Map<string, number>(); const cnts = new Map<string, number>();
     for (const row of (query.data?.rows ?? [])) {
       for (const id of vendorIds) {
-        const val = (row as Record<string, unknown>)[prefix + id + suffix];
-        if (val != null) counts.set(id, (counts.get(id) ?? 0) + 1);
+        const val = Number((row as Record<string, unknown>)[prefix + id + suffix]);
+        if (Number.isFinite(val) && val > 0) { sums.set(id, (sums.get(id) ?? 0) + val); cnts.set(id, (cnts.get(id) ?? 0) + 1); }
       }
     }
-    return counts;
+    for (const id of vendorIds) { const s = sums.get(id), c = cnts.get(id); if (s != null && c) avg.set(id, s / c); }
+    return avg;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data?.rows, vendorIds, view]);
-  const sortedVendorIds = useMemo(() => [...vendorIds].sort((a, b) => (vendorMatchCounts.get(b) ?? 0) - (vendorMatchCounts.get(a) ?? 0)), [vendorIds, vendorMatchCounts]);
-  const vendorPickKey = `perfume-vendor-pick-${view}-v1`;
+  const sortedVendorIds = useMemo(() => [...vendorIds].sort((a, b) => {
+    const pa = vendorAvgPrice.get(a), pb = vendorAvgPrice.get(b);
+    if (pa == null && pb == null) return 0; if (pa == null) return 1; if (pb == null) return -1; return pa - pb;
+  }), [vendorIds, vendorAvgPrice]);
+  const vendorPickKey = `perfume-vendor-pick-${view}-v2`;
   type VendorPick = { ids: string[]; explicit: boolean };
   const readVendorPick = (): VendorPick => { try { const raw = window.localStorage.getItem(vendorPickKey); if (raw === null) return { ids: [], explicit: false }; const v = JSON.parse(raw); return { ids: Array.isArray(v) ? v.map(String) : [], explicit: true }; } catch { return { ids: [], explicit: false }; } };
   const [vendorPick, setVendorPick] = useState<VendorPick & { key: string }>(() => ({ key: vendorPickKey, ...readVendorPick() }));
   if (vendorPick.key !== vendorPickKey) setVendorPick({ key: vendorPickKey, ...readVendorPick() });
-  const defaultVendors = sortedVendorIds.slice(0, 6);
+  const defaultVendors = sortedVendorIds.slice(0, 3);
   const effectiveVendors = vendorPick.explicit ? vendorPick.ids.filter((id) => vendorIds.includes(id)) : defaultVendors;
   // codeql[js/clear-text-storage-of-sensitive-data] — reviewed false positive: stores only the list of perfume vendor ids picked for this view; "fGender" is the perfume's product gender filter (M/W/U), not personal data.
   const saveVendorPick = (ids: string[]) => { try { window.localStorage.setItem(vendorPickKey, JSON.stringify(ids)); } catch { /* storage blocked */ } setVendorPick({ key: vendorPickKey, ids, explicit: true }); };
