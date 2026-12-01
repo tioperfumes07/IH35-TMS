@@ -18,13 +18,15 @@ const FLAKY_ENDPOINTS = [
     path: "/api/v1/notifications",
     query: "limit=20",
     routeFile: "apps/backend/src/notifications/list.routes.ts",
-    resilienceNeedles: ["notificationsTableReady", ["notifications: []", "notifications_list_failed"]],
+    // L.72.8 (#30386): no per-request to_regclass pre-check — the route degrades by catching "relation ... does not exist".
+    resilienceNeedles: ["relation .* does not exist", "notifications: []", "notifications_list_failed"],
   },
   {
     path: "/api/v1/notifications/unread-count",
     query: "",
     routeFile: "apps/backend/src/notifications/unread-count.routes.ts",
-    resilienceNeedles: ["notificationsTableReady", "unread_count: 0"],
+    // Missing table → 0; any other failure → 500 (#30395), never a silent 0.
+    resilienceNeedles: ["relation .* does not exist", "unread_count: 0", "notifications_unread_count_failed"],
   },
   {
     path: "/api/v1/notifications/stream",
