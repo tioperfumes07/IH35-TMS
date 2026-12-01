@@ -728,32 +728,34 @@ export async function stockLinkQueue(c: pg.PoolClient, f: z.infer<typeof stockQu
   // Owner 2026-11-27 07:50 CT: "Skincare and cosmetics are their own category" — they are not perfumes waiting for a vendor match.
   if (f.perfumes_only) where.push(`i.size_ml IS NOT NULL AND NOT ('VARIOUS' = ANY(coalesce(i.flags, '{}'))) AND coalesce(i.category, '') NOT IN ${NOT_PERFUME}`);
   if (f.q) { args.push(`%${f.q.toLowerCase()}%`); where.push(`lower(i.display_name) LIKE $${args.length}`); }
-  // One counts query instead of two: total unlinked + mine + linked in a single UNLINKED_MINE scan.
-  const { total, mine: mineCount, linked: linkedCount } = (await c.query<{ total: number; mine: number; linked: number }>(
-    `${UNLINKED_MINE}
-     SELECT (SELECT count(*)::int FROM perfume.items i WHERE ${where.join(" AND ")}) AS total,
-            (SELECT count(*)::int FROM mine) AS mine,
-            (SELECT count(*)::int FROM mine WHERE item_id IN (SELECT item_id FROM vend)) AS linked`,
-    args
-  )).rows[0]!;
   args.push(f.limit, f.offset);
-  // Page first, then decorate (2026-11-30 19:00 CT, prod 1,952 unlinked items): the page's 50 ids are picked and sorted over items
-  // alone, and the UPC list + our own SKU / description are read for those 50 rows only — the per-row LATERAL used to run for all
-  // 1,952 candidates before the LIMIT threw 1,902 of them away. Same columns, same order (display_name, id).
-  const page = (await c.query<{ id: string; display_name: string; upcs: string[] | null; hk: string | null; my_desc: string | null }>(`${UNLINKED_MINE},
-    pg AS MATERIALIZED (SELECT i.id, i.display_name FROM perfume.items i
-                         WHERE ${where.join(" AND ")} ORDER BY i.display_name, i.id LIMIT $${args.length - 1} OFFSET $${args.length})
-    SELECT i.id, i.display_name, (SELECT array_agg(u.upc) FROM perfume.item_upcs u WHERE u.item_id = i.id) AS upcs,
-           md.hk, md.my_desc
-      FROM pg i
-      LEFT JOIN LATERAL (
-        SELECT min(r.sku) AS hk, min(r.description) AS my_desc
-          FROM perfume.price_list_rows r
-          JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
-          JOIN perfume.vendors v ON v.id = l.vendor_id
-         WHERE r.item_id = i.id AND v.kind IN ${MINE_KINDS}
-      ) md ON true
-     ORDER BY i.display_name, i.id`, args)).rows;
+  // One query for the counts AND the page (2026-12-01 01:15 UTC, prod): the counts and the page each ran UNLINKED_MINE on their own,
+  // so the 52,340 current price-list lines were read twice per request. Here they are read once; the counts row is LEFT JOINed to
+  // the page so an empty page still returns the counts.
+  // Page first, then decorate (2026-11-30 19:00 CT, prod 1,952 unlinked items): the page's ids are picked and sorted over items
+  // alone, and the UPC list + our own SKU / description are read for those rows only. Same columns, same order (display_name, id).
+  const res = (await c.query<{ total: number; mine: number; linked: number; id: string | null; display_name: string | null; upcs: string[] | null;
+    hk: string | null; my_desc: string | null }>(`${UNLINKED_MINE},
+    un AS MATERIALIZED (SELECT i.id, i.display_name FROM perfume.items i WHERE ${where.join(" AND ")}),
+    k AS (SELECT (SELECT count(*)::int FROM un) AS total,
+                 (SELECT count(*)::int FROM mine) AS mine,
+                 (SELECT count(*)::int FROM mine WHERE item_id IN (SELECT item_id FROM vend)) AS linked),
+    pg AS MATERIALIZED (SELECT id, display_name FROM un ORDER BY display_name, id LIMIT $${args.length - 1} OFFSET $${args.length}),
+    d AS (SELECT i.id, i.display_name, (SELECT array_agg(u.upc) FROM perfume.item_upcs u WHERE u.item_id = i.id) AS upcs,
+                 md.hk, md.my_desc
+            FROM pg i
+            LEFT JOIN LATERAL (
+              SELECT min(r.sku) AS hk, min(r.description) AS my_desc
+                FROM perfume.price_list_rows r
+                JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+                JOIN perfume.vendors v ON v.id = l.vendor_id
+               WHERE r.item_id = i.id AND v.kind IN ${MINE_KINDS}
+            ) md ON true)
+    SELECT k.total, k.mine, k.linked, d.id, d.display_name, d.upcs, d.hk, d.my_desc
+      FROM k LEFT JOIN d ON true
+     ORDER BY d.display_name, d.id`, args)).rows;
+  const { total, mine: mineCount, linked: linkedCount } = res[0]!;
+  const page = res.filter((r) => r.id != null).map((r) => ({ id: r.id!, display_name: r.display_name!, upcs: r.upcs, hk: r.hk, my_desc: r.my_desc }));
   const ids = page.map((p) => p.id);
   // Candidates: replace 4 per-row correlated subqueries (lists, best_cents, upcs, sample) with 2 aggregate CTEs.
   const cands = ids.length ? (await c.query<{ mine_id: string; id: string; display_name: string; score: number; same_brand: boolean; lists: number; best_cents: number | null;
