@@ -1,3 +1,12 @@
+## 2026-12-01T00:30Z CC-1 L.72.6 — Payables multi-bill tests + multi-select bug fix
+
+- PR #30379 · SHA b5cccc4dfb927a2565d66e0c51bde86e01c68a07
+- FINDING: PAYABLES-MULTI-SELECT-MISSING-SELECTEDKEYS (UI bug: 2+ bills could never be selected simultaneously)
+- FIX: selectedKeys={selectedBillKeys} added to open-bills ParityTable
+- Backend test (CI): "L.72.6: 2 bills paid by one check → both bills closed, every JE balanced; duplicate check number on same bank refused"
+- Frontend test (4/4 local pass): "L.72.6: PayMultipleBills form lists 2 bills, shows combined total, is disabled until check# entered, POSTs pay-bills with correct applications"
+- Live proof: after prod resumes from Render billing suspension
+
 ## 2026-11-30T23:55Z CC-1 BOARD CLEANUP — register rows 289+309 corrected; stale PR closed
 
 - Register row 289 (ENG-44): CODED → DONE-LIVE · PRs #29237/#29308/#29524 all merged 11-13
