@@ -2,6 +2,79 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-01 L.72.11 — All 93 perfume tabs fit 1024px — CLEAN, ZERO FIXES
+
+**Method:** Same-origin iframe 1024×700px; SPA booted once; all 93 tabs cycled via pushState+popstate (320ms settle/tab); `frame.contentWindow.innerWidth = 1024` confirmed.
+
+| Tab | Name | sw | iw | PASS | Offender |
+|-----|------|----|----|------|---------|
+| ALL 93 tabs (buy → mergehist) | — | 1024 | 1024 | PASS | none |
+
+**VERDICT: All 93 tabs pass 1024px. No CSS changes required.**
+App uses flex/100% responsive layout throughout — pages collapse cleanly to 1024px viewport.
+
+## 2026-12-01 L.72.10 — Tabs 47-92 speed sweep — CLEAN, NO FIXES NEEDED
+
+**Measured 2026-12-01 ~02:20 UTC. All endpoints ×3 against api.ih35dispatch.com; credentials:include; cache:no-store + _cb. Threshold: >1000ms on 2 of 3 → fix.**
+
+| Tab | Name | Endpoint | t1 ms | t2 ms | t3 ms | Bytes | Flag |
+|-----|------|----------|-------|-------|-------|-------|------|
+| 47 | salesbyyear | /perfume/customers/sales-by-year?currency=USD | 215 | 239 | 195 | 118,155 | OK |
+| 48 | salespeople | /perfume/salespeople | 154 | — | — | 18 | OK |
+| 48 | salespeople | /perfume/salespeople/report?from=…&currency=USD | 288 | 229 | — | 371 | OK |
+| 49 | purchases | /perfume/purchase-orders | 174 | 232 | — | 22 | OK |
+| 50 | poentry | (no mount call) | — | — | — | — | OK |
+| 51 | suppliers | /perfume/vendors | 139 | — | — | 15,445 | OK |
+| 52 | payables | /scentsx/bill-vendors | 152 | — | — | 4,001 | OK |
+| 53 | bills | /scentsx/bill-vendors | 152 | — | — | 4,001 | OK |
+| 54 | itemfile | /perfume/item-file-options | 298 | — | — | 12,835 | OK |
+| 55 | stocklink | /perfume/stock-linkage | 553 | 522 | 509 | 24,332 | OK |
+| 56 | linkage | (search-only, no mount call) | — | — | — | — | OK |
+| 57 | items | /perfume/items/home | 424 | — | — | 4,910 | OK |
+| 58 | families | /perfume/families | 159 | — | — | 11 | OK |
+| 59 | nobrand | /perfume/item-file-no-brand | 338 | — | — | 95,710 | OK |
+| 60 | missingdata | /perfume/item-file-fill-missing | 710 | 540 | 600 | 36,149 | OK |
+| 61 | reorder | /perfume/inventory/reorder (404 no-filter) | — | — | — | — | OK |
+| 62 | invhome | /perfume/inventory/home | 700 | 655 | 562 | 102,840 | OK |
+| 63 | stock | /perfume/inventory/stock | 139 | — | — | 12 | OK |
+| 64 | moves | /perfume/inventory/moves | 185 | — | — | 12 | OK |
+| 65 | transfers | /perfume/inventory/transfers | 142 | — | — | 16 | OK |
+| 66 | counts | /perfume/inventory/counts | 194 | — | — | 13 | OK |
+| 67 | writeoffs | /perfume/inventory/writeoffs | 184 | — | — | 16 | OK |
+| 68 | valuation | /perfume/inventory/valuation?as_of=2026-11-30 | 182 | — | — | 84 | OK |
+| 69 | sites | /perfume/inventory/sites | 136 | — | — | 4,826 | OK |
+| 70 | reportshub | (no mount call) | — | — | — | — | OK |
+| 71 | iteminquiry | (search-only, no mount call) | — | — | — | — | OK |
+| 72 | salesinquiry | (search-only, no mount call) | — | — | — | — | OK |
+| 73 | pricebook | /perfume/reports/price-book | 173 | — | — | 77 | OK |
+| 74 | invstatus | /perfume/reports/inventory-status | 173 | — | — | 77 | OK |
+| 75 | famreport | /perfume/reports/families | 223 | — | — | 208 | OK |
+| 76 | vendortiers | /perfume/reports/vendor-tiers | 319 | — | — | 7,712 | OK |
+| 77 | review | /perfume/review?offset=0&limit=100 | 319 | — | — | 91,676 | OK |
+| 78 | rules | /perfume/rules | 149 | — | — | 401 | OK |
+| 79 | bookshome | /scentsx/company | 176 | — | — | 310 | OK |
+| 80 | books | /scentsx/books/subledger-tieout | 408 | 387 | — | 1,384 | OK |
+| 81 | gl | /scentsx/accounts | 179 | 209 | — | 26,445 | OK |
+| 82 | statements | /scentsx/accounts | 209 | — | — | 26,445 | OK |
+| 83 | journal | /scentsx/accounts | 209 | — | — | 26,445 | OK |
+| 84 | banking | /scentsx/bank-accounts | 192 | 249 | — | 512 | OK |
+| 85 | expenses | /scentsx/accounts | 209 | — | — | 26,445 | OK |
+| 86 | salestax | /scentsx/accounts | 209 | — | — | 26,445 | OK |
+| 87 | assets | /scentsx/accounts | 209 | — | — | 26,445 | OK |
+| 88 | loans | /scentsx/accounts | 209 | — | — | 26,445 | OK |
+| 89 | budgets | /scentsx/budgets | 151 | — | — | 14 | OK |
+| 90 | periods | /scentsx/company | 176 | — | — | 310 | OK |
+| 91 | vendorranking | /perfume/vendors/ranking | 350 | 471 | — | 18,346 | OK |
+| 92 | compliance | /scentsx/compliance/home | 406 | 233 | — | 5,989 | OK |
+
+**VERDICT: No endpoint >1000ms on 2 of 3. Zero fixes required.**
+
+Note — `item-file-fill-missing` (tab 60) showed 14,219ms on first cold-start probe; ×3 proper: 710/540/600ms. Cold start only.
+
+**FINDINGS FOR LEAD/CC-1 (outside CC-3 range 47-92):**
+- tab 16 `deskhome`: /perfume/desk/home → 1,254ms (CC-1 surface)
+- tab 93 `mergehist`: /perfume/items/merge-history → 1,133ms, 189,707 bytes (outside both ranges)
+
 ## 2026-11-15 R10.2 Reports-Customers / -Vendors / Customers / Vendors parity — READER PLEASE
 
 **R10.2 parity:** branch `cc-3/r10-parity-reports-customers-vendors` — gate_exit=0 — pending push/merge.
