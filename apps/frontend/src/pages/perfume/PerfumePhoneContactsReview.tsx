@@ -86,7 +86,7 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
           onCreate={(name, role) => void act(async () => {
             const co = await createPlacedCompany(name, role, "Leads · Phone contacts to assign");
             const r = await assignPerfumePhoneContacts([...checked], co.id);
-            if (!co.existed && (role === "vendor" || role === "customer" || role === "both")) setSetupProps({ id: co.id, name, role, email: null, phone: null });
+            if (!co.existed && (role === "vendor" || role === "customer")) setSetupProps({ id: co.id, name, role, email: null, phone: null });
             return `${co.existed ? `${name} is already on file — ` : `Created ${name} — `}${r.assigned.toLocaleString("en-US")} phone contact${r.assigned === 1 ? "" : "s"} assigned`;
           })} />
       ) : null}
