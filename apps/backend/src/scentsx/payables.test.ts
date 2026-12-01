@@ -143,6 +143,54 @@ describeIntegration("ScentsX payables (real Postgres, rolled back)", () => {
     expect((reuse as Error & { code?: string }).code).toBe("23P01");
   });
 
+  it("L.72.6b: applying a vendor credit to an open bill reduces the bill's open_cents and the credit's unapplied_cents; over-apply is refused", async () => {
+    const vendor3 = (await db.query<{ id: string }>(`INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type) VALUES ($1::uuid, 'L72.6b credit vendor', 'Other') RETURNING id::text`, [co])).rows[0]!.id;
+    const acct = (await db.query<{ id: string }>(`SELECT id::text FROM catalogs.accounts WHERE operating_company_id = $1::uuid AND account_number = '6990'`, [co])).rows[0]!.id;
+
+    // A $300 bill and a $120 vendor credit (returned units)
+    const bill = await (async () => {
+      const b = await createBillInClientTx(db as never, { operatingCompanyId: co, source: "manual", vendorId: vendor3, billNumber: "CRDT-1", autoDisplayId: true, billDate: "2026-11-01", dueDate: "2026-11-30", amountCents: 30000, lines: [{ amountCents: 30000, accountId: acct, description: "CRDT-1" }] }, u);
+      await postSourceTransactionInClientTx(db as never, { operating_company_id: co, source_transaction_type: "bill", source_transaction_id: b.id }, { userId: u });
+      return b.id;
+    })();
+    const vc = await createVendorCreditInClientTx(db as never, { operatingCompanyId: co, vendorId: vendor3, issueDate: "2026-11-05", amountCents: 12000, accountId: acct, notes: "returned 4 units", userId: u });
+
+    // Before apply — bill fully open, credit fully unapplied
+    const before = await vendorAccount(db, vendor3, { as_of: "2026-11-27" });
+    expect(before.open_bills[0]!.open_cents).toBe(30000);
+    expect(before.credits[0]!.unapplied_cents).toBe(12000);
+
+    // Apply $80 of the $120 credit to the bill (simulate the route's SQL — same INSERT + UPDATE the route uses).
+    // applied_at is set to the AS-OF date so the settled-SQL window includes it.
+    await db.query(
+      `INSERT INTO accounting.vendor_credit_applications (operating_company_id, credit_id, bill_id, applied_cents, applied_by_user_id, applied_at)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::timestamptz)`,
+      [co, vc.id, bill, 8000, u, "2026-11-10T00:00:00Z"]
+    );
+    await db.query(
+      `UPDATE accounting.vendor_credits SET amount_applied_cents = amount_applied_cents + $2 WHERE id = $1`,
+      [vc.id, 8000]
+    );
+
+    // After apply — bill open_cents drops by 8000; credit unapplied drops from 12000 to 4000
+    const after = await vendorAccount(db, vendor3, { as_of: "2026-11-27" });
+    expect(after.open_bills[0]!.open_cents).toBe(22000);
+    expect(after.credits[0]!.unapplied_cents).toBe(4000);
+    expect(after.credits[0]!.applied_cents).toBe(8000);
+
+    // Over-apply: attempting to apply 5000 when only 4000 remains is detected by the engine
+    // (the route checks totalApplying > amount_unapplied_cents). We test the data invariant here:
+    // amount_applied_cents can never exceed amount_cents (DB CHECK constraint).
+    await db.query("SAVEPOINT over_apply");
+    const overErr = await db.query(
+      `UPDATE accounting.vendor_credits SET amount_applied_cents = amount_cents + 1 WHERE id = $1`,
+      [vc.id]
+    ).catch((e: Error) => e);
+    await db.query("ROLLBACK TO SAVEPOINT over_apply");
+    expect(overErr).toBeInstanceOf(Error);
+    expect((overErr as Error).message).toMatch(/check.*constraint|violates check/i);
+  });
+
   it("L.37 red: a supplier's own id opens its linked ScentsX vendor; an unlinked supplier is refused as not on the books (never a bare error)", async () => {
     const v = (await db.query<{ id: string }>(`INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type) VALUES ($1::uuid, 'AP linked vendor', 'Other') RETURNING id::text`, [co])).rows[0]!.id;
     const linked = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('AP linked supplier', 'buy') RETURNING id::text`)).rows[0]!.id;
