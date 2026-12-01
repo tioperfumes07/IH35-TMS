@@ -1,3 +1,12 @@
+## 2026-12-01T00:36Z CC-1 L.72.6b — vendor credit apply tests (backend real-PG + rendered)
+
+- PR #30383 · SHA 71dbee62427337aec8d29bffb72f5ef47656316e
+- FINDING: PAYABLES-VENDOR-CREDIT-APPLY-UNTESTED
+- Backend test (5/5 local real-PG): "L.72.6b: applying a vendor credit to an open bill reduces the bill's open_cents and the credit's unapplied_cents; over-apply is refused"
+- Frontend test (3/3 local): "L.72.6b: apply credit to bill — modal opens from Apply button, shows Left-to-apply, pre-selects the bill, POSTs correct body to vendor-credits/:id/apply"
+- LIVE PROOF: 5/5 real-PG (ih35_verify local), 3/3 vitest frontend, tsc -b exit 0, gate exit 0
+- Live UI proof: after prod resumes
+
 ## 2026-11-30T23:55Z CC-1 BOARD CLEANUP — register rows 289+309 corrected; stale PR closed
 
 - Register row 289 (ENG-44): CODED → DONE-LIVE · PRs #29237/#29308/#29524 all merged 11-13
