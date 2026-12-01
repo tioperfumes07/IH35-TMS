@@ -13,6 +13,8 @@ import { AP_AGING_OPEN_BILLS_SQL } from "../accounting/ap-aging.service.js";
 import { postSourceTransactionInClientTx } from "../accounting/posting-engine.service.js";
 import { createVendorCreditInClientTx } from "../accounting/vendor-credits.service.js";
 import { apBucketOf, payablesAging, ScentsxVendorNotOnBooks, vendorAccount } from "./payables.service.js";
+import { isBillPaymentGlPostingEnabled } from "../accounting/bill-payment-gl.service.js";
+import { applyVendorBillPaymentBatch } from "../accounting/vendor-bill-payments.routes.js";
 
 describe("A/P bucket (the books' ladder: days past due)", () => {
   it("not yet due is Current; 1–30, 31–60, 61–90, 90+", () => {
@@ -76,6 +78,69 @@ describeIntegration("ScentsX payables (real Postgres, rolled back)", () => {
     const vc = await createVendorCreditInClientTx(db as never, { operatingCompanyId: co, vendorId: vendor, issueDate: "2026-11-26", amountCents: 4000, accountId: acct, notes: "returned 2 units", userId: u });
     const withCredit = await vendorAccount(db, vendor, { as_of: asOf });
     expect(withCredit.credits).toEqual([expect.objectContaining({ id: String(vc.id), amount_cents: 4000, applied_cents: 0, unapplied_cents: 4000, notes: "returned 2 units" })]);
+  });
+
+  it("L.72.6: 2 bills paid by one check → both bills closed, every JE balanced; duplicate check number on same bank refused", async () => {
+    const vendor2 = (await db.query<{ id: string }>(`INSERT INTO mdata.vendors (operating_company_id, vendor_name, vendor_type) VALUES ($1::uuid, 'L72.6 multi-bill vendor', 'Other') RETURNING id::text`, [co])).rows[0]!.id;
+    const acct = (await db.query<{ id: string }>(`SELECT id::text FROM catalogs.accounts WHERE operating_company_id = $1::uuid AND account_number = '6990'`, [co])).rows[0]!.id;
+    const bank = (await db.query<{ id: string }>(
+      `SELECT b.id::text FROM banking.bank_accounts b JOIN catalogs.accounts a ON a.id = b.ledger_account_id WHERE b.operating_company_id = $1::uuid AND a.account_number = '1000'`, [co])).rows[0]!.id;
+    const mk2 = async (no: string, billDate: string, due: string, cents: number) => (await createBillInClientTx(db as never, {
+      operatingCompanyId: co, source: "manual", vendorId: vendor2, billNumber: no, autoDisplayId: true, billDate, dueDate: due, amountCents: cents,
+      lines: [{ amountCents: cents, accountId: acct, description: no }] }, u)).id;
+    const post2 = async (billId: string) => { await postSourceTransactionInClientTx(db as never, { operating_company_id: co, source_transaction_type: "bill", source_transaction_id: billId }, { userId: u }); return billId; };
+    const b1 = await post2(await mk2("MULTI-1", "2026-11-01", "2026-11-30", 15000));
+    const b2 = await post2(await mk2("MULTI-2", "2026-11-05", "2026-12-05", 20000));
+
+    const result = await applyVendorBillPaymentBatch(db as never, co, vendor2, u, {
+      paid_at: "2026-11-27", amount_cents: 35000, payment_method: "check",
+      bank_account_id: bank, check_number: "2099",
+      applications: [{ bill_id: b1, amount_cents: 15000 }, { bill_id: b2, amount_cents: 20000 }],
+    });
+    expect(result).toMatchObject({ code: 201 });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.data.bill_payment_ids).toHaveLength(2);
+
+    // Both bills fully paid — vendor has no open balance
+    const acc2 = await vendorAccount(db, vendor2, { as_of: "2026-11-27" });
+    expect(acc2.open_bills).toHaveLength(0);
+    expect(acc2.payments.reduce((s, p) => s + p.amount_cents, 0)).toBe(35000);
+
+    // Every JE posted for these bill payments exists and balances (Dr = Cr) — the postings carry the source document.
+    const jes = await db.query<{ je: string; dr: string; cr: string }>(
+      `SELECT p.journal_entry_uuid::text AS je,
+              sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'debit')::text AS dr,
+              sum(p.amount_cents) FILTER (WHERE p.debit_or_credit = 'credit')::text AS cr
+         FROM accounting.journal_entry_postings p
+        WHERE p.operating_company_id = $1::uuid AND p.source_transaction_type = 'bill_payment' AND p.source_transaction_id = ANY($2::text[])
+        GROUP BY p.journal_entry_uuid`, [co, result.data.bill_payment_ids]);
+    // Posting follows the entity's BILL_PAYMENT_GL_POSTING_ENABLED (ON for ScentsX on prod): when on, both payments post and tie
+    // to the check; either way nothing unbalanced is ever written.
+    if (await isBillPaymentGlPostingEnabled(co, u)) {
+      expect(jes.rows.length).toBe(2);
+      expect(jes.rows.reduce((t, r) => t + Number(r.dr), 0)).toBe(35000);
+    }
+    expect(jes.rows.every((r) => r.dr === r.cr)).toBe(true);
+    const unbalanced = { rows: jes.rows.filter((r) => r.dr !== r.cr) };
+    expect(unbalanced.rows).toHaveLength(0);
+
+    // One check, two bills: both rows carry check 2099 and the same batch (migration 202617660100).
+    const rowsOfCheck = await db.query<{ n: string; batches: string }>(
+      `SELECT count(*)::text AS n, count(DISTINCT payment_batch_id)::text AS batches FROM accounting.bill_payments
+        WHERE operating_company_id = $1::uuid AND from_bank_account_id = $2::uuid AND check_number = '2099' AND revoked_at IS NULL`, [co, bank]);
+    expect(rowsOfCheck.rows[0]).toEqual({ n: "2", batches: "1" });
+
+    // The same check number on the same bank in ANOTHER payment is refused by the engine's table (exclusion constraint) —
+    // a check number cannot be issued twice. Savepoint so the refusal does not abort the test transaction.
+    const b3 = await post2(await mk2("MULTI-3", "2026-11-10", "2026-12-10", 5000));
+    await db.query("SAVEPOINT reuse");
+    const reuse = await applyVendorBillPaymentBatch(db as never, co, vendor2, u, {
+      paid_at: "2026-11-28", amount_cents: 5000, payment_method: "check", bank_account_id: bank, check_number: "2099",
+      applications: [{ bill_id: b3, amount_cents: 5000 }],
+    }).catch((e: Error & { code?: string }) => e);
+    await db.query("ROLLBACK TO SAVEPOINT reuse");
+    expect(reuse).toBeInstanceOf(Error);
+    expect((reuse as Error & { code?: string }).code).toBe("23P01");
   });
 
   it("L.37 red: a supplier's own id opens its linked ScentsX vendor; an unlinked supplier is refused as not on the books (never a bare error)", async () => {
