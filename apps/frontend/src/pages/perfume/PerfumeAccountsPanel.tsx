@@ -17,6 +17,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import {
   decidePerfumeCreditApplication, getPerfumeCustomerAccount, listPerfumeContacts, listPerfumeCreditApplications, listPerfumeCustomerAccounts, listPerfumeLevelItems,
   listPerfumePriceLevels, savePerfumeCustomerAccount, savePerfumePriceLevel, setPerfumeCustomerHold, setPerfumeLevelItem, submitPerfumeCreditApplication,
+  getPerfumeCustomerRanking,
   type PerfumeAccountType, type PerfumeCreditApplication, type PerfumeCustomerAccount, type PerfumeLevelItem, type PerfumePriceLevel,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
@@ -24,6 +25,7 @@ import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell,
 import { SelectCombobox } from "../../components/Combobox";
 
 const TYPE_TEXT: Record<PerfumeAccountType, string> = { cash: "Cash and carry", prepaid: "Prepaid", credit: "Credit account", export: "Export Mexico" };
+const TIER_CLASS: Record<string, string> = { A: "bg-[#DCFCE7] text-[#166534]", B: "bg-[#FEF9C3] text-[#854D0E]", C: "bg-[#F1F5F9] text-[#475569]" };
 const APP_TEXT = { submitted: "Waiting for me", approved: "Approved", rejected: "Rejected", withdrawn: "Withdrawn" } as const;
 const APP_CLASS = { submitted: "bg-[#8A4208]", approved: "bg-[#1F6B32]", rejected: "bg-[#9B2C2C]", withdrawn: "bg-[#64748B]" } as const;
 const err = (push: (m: string, k: "error") => void) => (e: unknown) => push(userFacingApiError(e, "Not saved"), "error");
@@ -122,6 +124,8 @@ export function PerfumeAccountsPanel() {
   const { openId } = useOpenDoc();
   const accounts = useQuery({ queryKey: ["perfume", "customer-accounts"], queryFn: listPerfumeCustomerAccounts });
   const waiting = useQuery({ queryKey: ["perfume", "credit-applications", "submitted"], queryFn: () => listPerfumeCreditApplications("submitted") });
+  const rankUsd = useQuery({ queryKey: ["perfume", "ranking", "USD"], queryFn: () => getPerfumeCustomerRanking("USD"), staleTime: 10 * 60_000 });
+  const tierByCompany: Record<string, "A" | "B" | "C"> = Object.fromEntries(rankUsd.data?.rows.filter((r) => r.company_id).map((r) => [r.company_id!, r.tier]) ?? []);
   const [filter, setFilter] = useState<"" | "credit" | "hold" | "waiting">("");
   const [selected, setSelected] = useState<string | null>(openId);
   const [find, setFind] = useState("");
@@ -160,6 +164,9 @@ export function PerfumeAccountsPanel() {
           emptyText={filter ? "No account matches." : "No customer accounts yet — open one above."} onRowClick={(a) => setSelected(a.company_id)}
           columns={[
             { key: "company_name", label: "Customer", sortable: true, render: (a) => <span className="font-semibold">{a.company_name}</span> },
+            { key: "tier", label: "Tier", sortable: true, sortValue: (a) => tierByCompany[a.company_id] ?? "",
+              render: (a) => { const tierVal = tierByCompany[a.company_id]; return tierVal ? <span className={`rounded-sm px-2 py-[1px] text-xs font-semibold ${TIER_CLASS[tierVal]}`}>{tierVal}</span> : <span className="text-[#64748B]">—</span>; },
+              exportValue: (a) => tierByCompany[a.company_id] ?? "" },
             { key: "account_type", label: "Pays by", sortable: true, render: (a) => TYPE_TEXT[a.account_type], exportValue: (a) => TYPE_TEXT[a.account_type] },
             { key: "price_level", label: "Price level", sortable: true, render: (a) => a.price_level ?? DASH, exportValue: (a) => a.price_level ?? "" },
             { key: "terms_days", label: "Terms", sortable: true, render: (a) => (a.terms_days == null ? DASH : `Net ${a.terms_days}`), exportValue: (a) => a.terms_days ?? "" },

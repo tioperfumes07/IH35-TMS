@@ -136,6 +136,7 @@ export function PerfumeRankingPanel() {
             { key: "share", label: "Share", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => `${(r.share * 100).toFixed(1)}%`, exportValue: (r) => r.share },
             { key: "last12_cents", label: "Last 12 months", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => fmt(r.last12_cents, cur), exportValue: (r) => r.last12_cents / 100 },
             { key: "invoices", label: "Invoices", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.invoices ? r.invoices.toLocaleString("en-US") : DASH) },
+            { key: "units", label: "Units", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.units ? r.units.toLocaleString("en-US") : DASH), exportValue: (r) => r.units },
             { key: "months", label: cur === "MXN" ? "Years bought" : "Months bought", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => r.months.toLocaleString("en-US") },
             { key: "last_period_date", label: "Last purchase", sortable: true, cellClass: "text-right tabular-nums", render: (r) => (r.last_period ? usDate(r.last_period) : DASH), exportValue: (r) => r.last_period ?? "" },
           ]}

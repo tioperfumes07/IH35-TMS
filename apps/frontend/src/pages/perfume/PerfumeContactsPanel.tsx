@@ -26,7 +26,7 @@ import {
   deletePerfumeContacts, restorePerfumeContacts, mergeOnePerfumeDuplicate, approvePerfumeContacts, unapprovePerfumeContacts, type PerfumeContactDeleteResult,
   getPerfumeGooglePlan, importPerfumeContacts, listPerfumeContacts, perfumeGoogleSearch, startPerfumeGoogleRun, stopPerfumeGoogleRun,
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
-  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations, getPerfumeContact,
+  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations, getPerfumeContact, getPerfumeCustomerRanking,
 } from "../../api/perfume";
 import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact, getScentsxKycDesk } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
@@ -44,6 +44,7 @@ import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
 const ROLE_TEXT: Record<PerfumeContactRole, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
+const TIER_CLASS: Record<string, string> = { A: "bg-[#DCFCE7] text-[#166534]", B: "bg-[#FEF9C3] text-[#854D0E]", C: "bg-[#F1F5F9] text-[#475569]" };
 const ROLE_CLASS: Record<PerfumeContactRole, string> = { vendor: "bg-[#14314F]", customer: "bg-[#1F6B32]", both: "bg-[#8A4208]" };
 const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const n = (v: number | null | undefined) => (v == null ? DASH : v.toLocaleString("en-US"));
@@ -150,6 +151,8 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
     void splitQc.invalidateQueries({ queryKey: ["perfume", "contacts-view"] });
   }, [list.dataUpdatedAt, splitQc]);
   const kycByContactId = new Map((kycDesk.data?.parties ?? []).map((p) => [p.party_id, p] as const));
+  const rankUsd = useQuery({ queryKey: ["perfume", "ranking", "USD"], queryFn: () => getPerfumeCustomerRanking("USD"), staleTime: 10 * 60_000 });
+  const tierByCompany: Record<string, "A" | "B" | "C"> = Object.fromEntries(rankUsd.data?.rows.filter((r) => r.company_id).map((r) => [r.company_id!, r.tier]) ?? []);
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
   const { pushToast } = useToast();
@@ -438,6 +441,9 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
               exportValue: (r) => domainOf(r) ?? "" },
             { key: "main_phone", label: "Phone", sortable: true, render: (r) => r.main_phone ?? DASH, exportValue: (r) => r.main_phone ?? "" },
             { key: "role", label: "Role", sortable: true, render: (r) => <RoleBadge role={r.role} /> },
+            { key: "tier", label: "Tier", sortable: true, defaultHidden: true, sortValue: (r) => tierByCompany[r.id] ?? "",
+              render: (r) => { const tierVal = tierByCompany[r.id]; return tierVal ? <span className={`rounded-sm px-2 py-[1px] text-xs font-semibold ${TIER_CLASS[tierVal]}`}>{tierVal}</span> : <span className="text-[#64748B]">—</span>; },
+              exportValue: (r) => tierByCompany[r.id] ?? "" },
             { key: "city", label: "City · state · country", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => [r.city, r.state, r.country].filter(Boolean).join(" · ") || DASH },
             { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
             { key: "compliance", label: "Compliance", sortable: true, render: (r) => {

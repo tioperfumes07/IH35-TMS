@@ -36,7 +36,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("customer ranking (real P
     const r = await customerRanking(db, { currency: "USD" });
     expect(r.rows.map((x) => [x.customer, x.tier, x.lifetime_cents])).toEqual([["ZZ Rank Big LLC", "A", 900000], ["ZZ Mid", "B", 60000], ["ZZ Small", "C", 40000]]);
     expect(r).toMatchObject({ total_cents: 1000000, tiers: { A: 1, B: 1, C: 1 }, linked: 1 });
-    expect(r.rows[0]).toMatchObject({ company_id: big, invoices: 7, months: 2 });
+    expect(r.rows[0]).toMatchObject({ company_id: big, invoices: 7, months: 2, units: 0 }); // L.72.7: units = ScentsX invoiced units (none here)
     const t = await companyTier(db, big);
     expect(t.USD).toMatchObject({ tier: "A", rank: 1, of: 3 });
     expect(t.MXN).toMatchObject({ tier: "A", rank: 1, of: 1, lifetime_cents: 5000000 });

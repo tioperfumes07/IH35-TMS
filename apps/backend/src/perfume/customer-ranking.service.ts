@@ -74,12 +74,12 @@ export function abcTiers(amounts: number[]): Tier[] {
 export const rankingQuery = z.object({ currency: z.enum(["USD", "MXN"]).default("USD") });
 
 export type RankRow = { key: string; company_id: string | null; customer: string; role: string | null; linked: boolean; sources: string[];
-  lifetime_cents: number; last12_cents: number; invoices: number; months: number; first_period: string | null; last_period: string | null; tier: Tier; rank: number; share: number };
+  lifetime_cents: number; last12_cents: number; invoices: number; months: number; first_period: string | null; last_period: string | null; units: number; tier: Tier; rank: number; share: number };
 
 /** Every customer with purchases in the currency, ranked, with its ABC tier. */
 export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
   const rows = (await c.query<{ key: string; company_id: string | null; customer: string; role: string | null; sources: string[]; lifetime: string; last12: string;
-    invoices: number; months: number; first_period: string | null; last_period: string | null }>(
+    invoices: number; months: number; first_period: string | null; last_period: string | null; units: number }>(
     `WITH hist AS (
        SELECT coalesce(h.company_id::text, h.source || ':' || h.customer_no) AS key, h.company_id, h.customer_name, h.source, h.period_start, h.period_kind,
               h.invoices, h.amount_cents
@@ -90,14 +90,25 @@ export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
          FROM accounting.invoices i JOIN mdata.customers cu ON cu.id = i.customer_id
          JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
         WHERE $1 = 'USD' AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
-          AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.voided_at IS NULL AND i.is_sample_data = false)
+          AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.voided_at IS NULL AND i.is_sample_data = false),
+     su AS (
+       SELECT l.contact_company_id::text AS company_key, coalesce(sum(sl.qty), 0)::int AS units
+         FROM scentsx.sales_order_invoice_lines sl
+         JOIN accounting.invoices i ON i.id = sl.invoice_id AND i.voided_at IS NULL
+         JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
+        WHERE $1 = 'USD'
+          AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
+          AND i.status NOT IN ('void', 'voided', 'draft', 'proforma') AND i.is_sample_data = false
+        GROUP BY l.contact_company_id::text)
      SELECT hist.key, (array_agg(hist.company_id) FILTER (WHERE hist.company_id IS NOT NULL))[1]::text AS company_id,
             coalesce(max(cc.name), (array_agg(hist.customer_name ORDER BY hist.period_start DESC))[1]) AS customer, max(cc.role) AS role,
             array_agg(DISTINCT hist.source) AS sources, sum(hist.amount_cents)::text AS lifetime,
             coalesce(sum(hist.amount_cents) FILTER (WHERE hist.period_start >= (date_trunc('month', now() AT TIME ZONE 'America/Chicago') - interval '12 months')::date), 0)::text AS last12,
             coalesce(sum(hist.invoices), 0)::int AS invoices, count(DISTINCT hist.period_start)::int AS months,
-            min(hist.period_start)::text AS first_period, max(hist.period_start)::text AS last_period
+            min(hist.period_start)::text AS first_period, max(hist.period_start)::text AS last_period,
+            coalesce(max(su.units), 0) AS units
        FROM hist LEFT JOIN perfume.contact_companies cc ON cc.id = hist.company_id
+                 LEFT JOIN su ON su.company_key = hist.key
       GROUP BY hist.key
      HAVING sum(hist.amount_cents) > 0
       ORDER BY sum(hist.amount_cents) DESC, hist.key`, [f.currency])).rows;
@@ -106,7 +117,7 @@ export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
   const total = amounts.reduce((s, a) => s + a, 0);
   const out: RankRow[] = rows.map((r, i) => ({ key: r.key, company_id: r.company_id, customer: r.customer, role: r.role, linked: r.company_id != null, sources: r.sources,
     lifetime_cents: Number(r.lifetime), last12_cents: Number(r.last12), invoices: r.invoices, months: r.months, first_period: r.first_period, last_period: r.last_period,
-    tier: tiers[i]!, rank: i + 1, share: total > 0 ? Number(r.lifetime) / total : 0 }));
+    units: r.units, tier: tiers[i]!, rank: i + 1, share: total > 0 ? Number(r.lifetime) / total : 0 }));
   const count = (t: Tier) => out.filter((r) => r.tier === t).length;
   return { currency: f.currency, total_cents: total, customers: out.length, tiers: { A: count("A"), B: count("B"), C: count("C") }, linked: out.filter((r) => r.linked).length, rows: out };
 }
