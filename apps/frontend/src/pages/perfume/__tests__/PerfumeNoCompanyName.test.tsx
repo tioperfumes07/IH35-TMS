@@ -85,7 +85,7 @@ describe("Leads › No company name", () => {
     const del = await screen.findByTestId("perfume-noname-delete");
     fireEvent.click(del);
     await waitFor(() => expect(calls.some(([p, m, b]) => p === "/api/v1/perfume/contacts/no-company-name/delete" && m === "POST"
-      && JSON.stringify((b as { entries: unknown[] }).entries) === JSON.stringify([{ id: "n1", person_id: null }]))).toBe(true));
+      && JSON.stringify((b as { entries: unknown[] }).entries) === JSON.stringify([{ id: "n1", person_id: null, shared_provider: false }]))).toBe(true));
     await waitFor(() => expect(screen.queryByText("sonali@gmail.com")).toBeNull());
   });
 });

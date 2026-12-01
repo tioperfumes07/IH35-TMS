@@ -49,14 +49,18 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("contact delete (real Pos
     const person = (await db.query<{ id: string }>(
       `INSERT INTO perfume.contact_people (company_id, name) VALUES ($1::uuid, 'ZZ NM Person') RETURNING id::text`, [provider])).rows[0]!.id;
 
+    // The email-only row carries its top person's id too (that is what the list returns) — the whole email-only company still goes.
+    const emailPerson = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.contact_people (company_id, name, email) VALUES ($1::uuid, 'ZZ NM Email', 'zznoname@test.com') RETURNING id::text`, [emailCo])).rows[0]!.id;
     const r = await deleteNoCompanyNameEntries(db, TEST_OWNER_USER_ID, [
-      { id: emailCo, person_id: null },
-      { id: provider, person_id: person },
+      { id: emailCo, person_id: emailPerson, shared_provider: false },
+      { id: provider, person_id: person, shared_provider: true },
     ]);
     expect(r).toEqual({ deleted: 2 });
     expect((await db.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`, [emailCo])).rowCount).toBe(0);
     expect((await db.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL`, [provider])).rowCount).toBe(1);
     expect((await db.query(`SELECT 1 FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [person])).rowCount).toBe(0);
     expect((await db.query(`SELECT 1 FROM perfume.lead_events WHERE company_id = $1::uuid AND action = 'deleted'`, [emailCo])).rowCount).toBe(1);
+    expect((await db.query(`SELECT 1 FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [emailPerson])).rowCount).toBe(0);
   });
 });

@@ -14,7 +14,7 @@ import { z } from "zod";
 type Q = Pick<pg.PoolClient, "query">;
 
 export const deleteContactsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) });
-export const deleteNoNameSchema = z.object({ entries: z.array(z.object({ id: z.string().uuid(), person_id: z.string().uuid().nullable() })).min(1).max(500) });
+export const deleteNoNameSchema = z.object({ entries: z.array(z.object({ id: z.string().uuid(), person_id: z.string().uuid().nullable(), shared_provider: z.boolean() })).min(1).max(500) });
 
 /** The business already on file for each company (empty = safe to delete). */
 const ON_FILE = `
@@ -77,11 +77,16 @@ export async function restoreContacts(c: Q, uid: string, ids: string[]) {
 }
 
 /** Delete entries from the "emails without a company name" list.
- *  shared_provider rows (person_id present): archive only the person — the shared domain company (Bellsouth, etc.) must stay.
- *  standalone email rows (person_id absent): archive the contact_company (email-only entry) the same way deleteContacts does. */
-export async function deleteNoCompanyNameEntries(c: Q, uid: string, entries: Array<{ id: string; person_id: string | null }>) {
-  const companyIds = [...new Set(entries.filter((e) => !e.person_id).map((e) => e.id))];
-  const personIds  = [...new Set(entries.filter((e) =>  e.person_id).map((e) => e.person_id!))];
+ *  shared_provider rows (a provider-named company such as "Bellsouth", one row PER PERSON): archive only that person — the company
+ *  stays for its other people. Every other row is a company named only by an email address (it also carries its top person's id):
+ *  archive that email-only company and its people, the same way deleteContacts does — archiving only the person would leave the
+ *  empty email-only company in the list. The server re-reads which kind each id is; the client flag is not trusted. */
+export async function deleteNoCompanyNameEntries(c: Q, uid: string, entries: Array<{ id: string; person_id: string | null; shared_provider: boolean }>) {
+  const ids = [...new Set(entries.map((e) => e.id))];
+  const emailOnly = new Set((await c.query<{ id: string }>(
+    `SELECT id::text FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) AND name LIKE '%@%'`, [ids])).rows.map((r) => r.id));
+  const companyIds = ids.filter((id) => emailOnly.has(id));
+  const personIds  = [...new Set(entries.filter((e) => !emailOnly.has(e.id) && e.person_id).map((e) => e.person_id!))];
   let deleted = 0;
   if (personIds.length) {
     const r = await c.query<{ id: string; company_id: string }>(
