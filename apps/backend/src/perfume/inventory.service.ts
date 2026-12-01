@@ -22,6 +22,24 @@ export type Slice = { lot_id: string; qty: number; unit_cost_cents: number };
 
 const ADJUST_SECOND_PERSON_CENTS = 50_000; // owner 20:28 CT: over $500 needs a second person
 
+/**
+ * "Stock item? N" (owner 2026-11-30 21:01 CT, rule L5 — QuickBooks' non-inventory item): the item is bought and sold but keeps no
+ * stock — no lots, no moves, no on hand, no Inventory / COGS entries. Its PO lines bill straight to an expense account (the
+ * same path a PO line with no item already takes); shipping it moves nothing. A missing item reads as a stock item (the caller's
+ * own not-found handling stays in charge).
+ */
+export async function isStockItem(c: Pick<pg.PoolClient, "query">, itemId: string): Promise<boolean> {
+  const r = (await c.query<{ s: boolean }>(`SELECT is_stock_item AS s FROM perfume.items WHERE id = $1`, [itemId])).rows[0];
+  return r ? r.s !== false : true;
+}
+
+/** The stock ledger refuses a non-stock item outright: counts, transfers and write-downs have nothing to move for it. */
+export async function assertStockItem(c: Pick<pg.PoolClient, "query">, itemId: string): Promise<void> {
+  if (await isStockItem(c, itemId)) return;
+  const name = (await c.query<{ display_name: string }>(`SELECT display_name FROM perfume.items WHERE id = $1`, [itemId])).rows[0]?.display_name ?? "This item";
+  throw new InvInvalid(`${name} is not a stock item (Stock item? N) — it keeps no stock to move, count or write off.`);
+}
+
 async function stockRow(c: pg.PoolClient, itemId: string, loc: string) {
   await c.query(`INSERT INTO perfume.item_stock (item_id, location_code) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [itemId, loc]);
   return (await c.query<{ qty: number; avg: string }>(
@@ -42,6 +60,7 @@ export async function stockIn(c: pg.PoolClient, uid: string | null, x: {
 } & MoveLinks): Promise<{ lot_id: string; move_id: string }> {
   if (!Number.isInteger(x.qty) || x.qty <= 0) throw new InvInvalid("Quantity in must be a whole number above 0.");
   if (!(x.unit_cost_cents >= 0)) throw new InvInvalid("Cost cannot be negative.");
+  await assertStockItem(c, x.item_id);
   await assertSite(c, x.location_code, x.allowTransit);
   const s = await stockRow(c, x.item_id, x.location_code);
   const qtyAfter = s.qty + x.qty;
@@ -61,6 +80,7 @@ export async function stockOut(c: pg.PoolClient, uid: string | null, x: {
   kind: MoveKind; item_id: string; location_code: string; qty: number; lot_ids?: string[]; allowTransit?: boolean;
 } & MoveLinks): Promise<Slice[]> {
   if (!Number.isInteger(x.qty) || x.qty <= 0) throw new InvInvalid("Quantity out must be a whole number above 0.");
+  await assertStockItem(c, x.item_id);
   await assertSite(c, x.location_code, x.allowTransit);
   if (x.kind === "shipment" && (await c.query(`SELECT 1 FROM perfume.locations WHERE code = $1 AND kind = 'quarantine'`, [x.location_code])).rowCount) {
     throw new InvInvalid(`${x.location_code} is a quarantine site — its stock is not sold or shipped. Transfer it to a selling site first.`);
@@ -241,6 +261,7 @@ export async function addTransferLine(c: pg.PoolClient, id: string, itemId: stri
   const t = await transferHead(c, id);
   if (t.status !== "draft") throw new InvInvalid("Only a draft transfer takes lines.");
   if (!Number.isInteger(qty) || qty < 1) throw new InvInvalid("Quantity must be a whole number above 0.");
+  await assertStockItem(c, itemId);
   return (await c.query<{ id: string }>(`INSERT INTO perfume.stock_transfer_lines (transfer_id, item_id, qty) VALUES ($1,$2,$3) RETURNING id`, [id, itemId, qty])).rows[0]!;
 }
 export async function removeTransferLine(c: pg.PoolClient, lineId: string) {
@@ -331,7 +352,7 @@ export async function createCount(c: pg.PoolClient, uid: string, loc: string, op
     await c.query(
       `INSERT INTO perfume.stock_count_lines (count_id, item_id, expected_qty, counted_qty, unit_cost_cents)
        SELECT $1, s.item_id, s.qty, NULL, s.avg_cost_cents
-         FROM perfume.item_stock s JOIN perfume.items i ON i.id = s.item_id AND i.merged_into_id IS NULL
+         FROM perfume.item_stock s JOIN perfume.items i ON i.id = s.item_id AND i.merged_into_id IS NULL AND i.is_stock_item
         WHERE s.location_code = $2 AND (s.qty > 0 OR $7::boolean)
           AND ($3::text IS NULL OR lower(btrim(i.category)) = lower(btrim($3)))
           AND ($4::text IS NULL OR lower(btrim(i.brand)) = lower(btrim($4)))
@@ -351,6 +372,7 @@ export async function setCountLine(c: pg.PoolClient, countId: string, itemId: st
   const h = await countHead(c, countId);
   if (h.status !== "draft") throw new InvInvalid("Only a draft count is typed into.");
   if (!Number.isInteger(counted) || counted < 0) throw new InvInvalid("Counted must be a whole number, 0 or more.");
+  await assertStockItem(c, itemId);
   const s = (await c.query<{ qty: number; avg: string }>(`SELECT qty, avg_cost_cents::text AS avg FROM perfume.item_stock WHERE item_id = $1 AND location_code = $2`, [itemId, h.location_code])).rows[0];
   await c.query(
     `INSERT INTO perfume.stock_count_lines (count_id, item_id, expected_qty, counted_qty, unit_cost_cents, counted_at, counted_by) VALUES ($1,$2,$3,$4,$5, now(), $6)
@@ -468,6 +490,7 @@ export async function addWriteoffLine(c: pg.PoolClient, id: string, itemId: stri
   const h = await writeoffHead(c, id);
   if (h.status !== "draft") throw new InvInvalid("Only a draft write-off takes lines.");
   if (!Number.isInteger(qty) || qty <= 0) throw new InvInvalid("Quantity must be a whole number above 0.");
+  await assertStockItem(c, itemId);
   if (lotId && !(await c.query(`SELECT 1 FROM perfume.inventory_lots WHERE id = $1 AND item_id = $2 AND location_code = $3`, [lotId, itemId, h.location_code])).rowCount) {
     throw new InvInvalid("That lot is not this item at this site.");
   }
@@ -584,7 +607,7 @@ export async function openingPreview(c: pg.PoolClient) {
   const rows = (await c.query<{ list_id: string; file_name: string; list_date: string; item_id: string; display_name: string; loc: string; qty: number; cost: number | null }>(
     `SELECT l.id AS list_id, l.file_name, l.list_date::text, r.item_id, i.display_name, k.key AS loc, (k.value)::int AS qty, r.price_cents AS cost
        FROM perfume.price_lists l JOIN perfume.vendors v ON v.id = l.vendor_id
-       JOIN perfume.price_list_rows r ON r.list_id = l.id JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL
+       JOIN perfume.price_list_rows r ON r.list_id = l.id JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL AND i.is_stock_item
        CROSS JOIN LATERAL jsonb_each_text(coalesce(r.qty_by_location, '{}'::jsonb)) k
       WHERE v.kind = 'inventory' AND l.is_current AND l.voided_at IS NULL AND r.item_id IS NOT NULL AND k.value ~ '^[0-9]+$' AND (k.value)::int > 0`)).rows;
   const sites = new Set((await c.query<{ code: string }>(`SELECT code FROM perfume.locations WHERE own AND active AND coalesce(kind, '') <> 'transit'`)).rows.map((r) => r.code));
@@ -608,7 +631,7 @@ export async function openingApply(c: pg.PoolClient, uid: string, onDate: string
   // per item and site, then on hand. Same rules as stockIn, in one statement each.
   const src = `SELECT r.item_id, k.key AS loc, (k.value)::int AS qty, r.price_cents::numeric AS cost
        FROM perfume.price_lists l JOIN perfume.vendors v ON v.id = l.vendor_id
-       JOIN perfume.price_list_rows r ON r.list_id = l.id JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL
+       JOIN perfume.price_list_rows r ON r.list_id = l.id JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL AND i.is_stock_item
        CROSS JOIN LATERAL jsonb_each_text(coalesce(r.qty_by_location, '{}'::jsonb)) k
        JOIN perfume.locations lc ON lc.code = k.key AND lc.own AND lc.active AND coalesce(lc.kind, '') <> 'transit'
       WHERE v.kind = 'inventory' AND l.is_current AND l.voided_at IS NULL AND k.value ~ '^[0-9]+$' AND (k.value)::int > 0 AND r.price_cents > 0`;

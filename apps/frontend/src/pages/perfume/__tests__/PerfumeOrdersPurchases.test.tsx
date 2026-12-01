@@ -45,9 +45,12 @@ beforeEach(() => {
     if (path === "/api/v1/perfume/purchase-orders") return { purchase_orders: [prow("p1", "PO-000001", "open"), prow("p2", "PO-000002", "received")] };
     if (path === "/api/v1/perfume/purchase-orders/p1") return po;
     if (path === "/api/v1/perfume/purchase-orders/p1/receive-all") return { lines: 1 };
-    if (path === "/api/v1/scentsx/purchase-orders/p1/billable") return { lines: [{ po_line_id: "pl1", line_no: 1, item_id: "i1", description: "ZZO NIGHT EDP 3.4OZ M", ordered: 10,
+    if (path === "/api/v1/scentsx/purchase-orders/p1/billable") return { lines: [{ po_line_id: "pl1", line_no: 1, item_id: "i1", stocked: true, description: "ZZO NIGHT EDP 3.4OZ M", ordered: 10,
       received: 10, received_value_cents: 10000, billed: 4, billed_received_value_cents: 4000, billed_value_cents: 4000, credited: 0, credited_received_value_cents: 0,
-      credited_value_cents: 0, to_bill: 6, to_credit: 0, unit_cost_cents: 1000 }], bills: [] };
+      credited_value_cents: 0, to_bill: 6, to_credit: 0, unit_cost_cents: 1000 },
+      // L5: a non-stock item (Stock item? N), already billed — bills to an expense account, never GRNI.
+      { po_line_id: "pl2", line_no: 2, item_id: "i2", stocked: false, description: "TIO GIFT BAG", ordered: 50, received: 50, received_value_cents: 2500, billed: 50,
+      billed_received_value_cents: 2500, billed_value_cents: 2500, credited: 0, credited_received_value_cents: 0, credited_value_cents: 0, to_bill: 0, to_credit: 0, unit_cost_cents: 50 }], bills: [] };
     if (path === "/api/v1/scentsx/accounts") return { accounts: [{ id: "a5000", account_number: "5000", account_name: "Cost of Goods Sold", account_type: "cogs", account_subtype: null, roles: [], debit_cents: "0", credit_cents: "0" }] };
     if (path === "/api/v1/scentsx/purchase-orders/p1/bill") return { bill_id: "b1", display_id: "BILL-2026-00001", amount_cents: 7850, journal_entry_id: "j1", variance_cents: -600,
       variance_journal_entry_id: "j2", units: 6 };
@@ -158,6 +161,16 @@ describe("vendor bill from a received PO", () => {
     fireEvent.click(within(f).getByTestId("perfume-po-bill-save"));
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/scentsx/purchase-orders/p1/bill", expect.objectContaining({ vendor_invoice_number: "INV-77",
       lines: [{ po_line_id: "pl1", qty: 6, unit_price_cents: 1100 }], charges: [{ account_id: "a5000", description: "Freight in", amount_cents: 1200 }] })]));
+  });
+  it("L5: a stock line bills against GRNI; a non-stock item line offers an account, blank = the item's own expense account", async () => {
+    mount(<PerfumePurchasesPanel />, "/perfume?tab=purchases&open=p1");
+    const box = await screen.findByTestId("perfume-po-bills");
+    await waitFor(() => expect(box.textContent).toContain("6 units received and not billed"));
+    fireEvent.click(within(box).getByTestId("perfume-po-bill-open"));
+    const f = await within(box).findByTestId("perfume-po-bill-form");
+    expect(within(f).queryByTestId("perfume-po-bill-acct-1")).toBeNull();
+    const pick = within(f).getByTestId("perfume-po-bill-acct-2");
+    expect(pick.getAttribute("placeholder") ?? pick.querySelector("input")?.getAttribute("placeholder")).toBe("Item's expense account (not a stock item)");
   });
   it("M15: a landed-cost charge (customs) goes as a landed kind with no account, so the server spreads it into item cost", async () => {
     mount(<PerfumePurchasesPanel />, "/perfume?tab=purchases&open=p1");

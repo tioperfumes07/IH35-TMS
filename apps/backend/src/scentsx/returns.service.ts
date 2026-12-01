@@ -15,7 +15,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { scopeToScentsx, ScentsxLinkInvalid, ScentsxLinkNotFound } from "./links.service.js";
 import { createCreditMemoInClientTx } from "../accounting/credit-memo-create.service.js";
-import { stockIn, InvInvalid } from "../perfume/inventory.service.js";
+import { stockIn, InvInvalid, isStockItem } from "../perfume/inventory.service.js";
 
 export const RETURN_REASONS = ["damaged", "wrong_item", "not_ordered", "overshipped", "customer_changed_mind", "billing_error", "other"] as const;
 export const returnSchema = z.object({
@@ -127,7 +127,7 @@ export async function createReturn(c: pg.PoolClient, uid: string, x: z.infer<typ
 
   for (const p of picked) {
     let moveId: string | null = null, loc: string | null = null, unit: number | null = null;
-    if (p.restock && p.l.item_id) {
+    if (p.restock && p.l.item_id && (await isStockItem(c, p.l.item_id))) {
       const out = (await c.query<{ loc: string | null; units: number; cost: string | null }>(
         `SELECT max(location_code) AS loc, coalesce(-sum(qty), 0)::int AS units, sum(-qty * unit_cost_cents)::text AS cost
            FROM perfume.stock_moves WHERE so_line_id = $1::uuid AND kind = 'shipment'`, [p.so_line_id])).rows[0]!;

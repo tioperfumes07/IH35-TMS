@@ -255,7 +255,9 @@ export const shipperExportInvoice = (invoiceId: string, b: {
   `/api/v1/scentsx/invoices/${encodeURIComponent(invoiceId)}/shipper-export`, { method: "POST", body: b });
 
 /** Purchase bills (migration 202617120100): a received perfume PO billed through the one bill writer + poster (GRNI -> A/P). */
-export type ScentsxBillablePoLine = { po_line_id: string; line_no: number; item_id: string | null; description: string; ordered: number; received: number;
+export type ScentsxBillablePoLine = { po_line_id: string; line_no: number; item_id: string | null;
+  /** Goods went into stock (false: no item, or Stock item? N) — only stocked lines bill against GRNI. */
+  stocked: boolean; description: string; ordered: number; received: number;
   received_value_cents: number; billed: number; billed_received_value_cents: number; billed_value_cents: number; credited: number; credited_received_value_cents: number;
   credited_value_cents: number; to_bill: number; to_credit: number; unit_cost_cents: number };
 export type ScentsxPoBill = { id: string; display_id: string | null; bill_number: string | null; bill_date: string; due_date: string | null; status: string;
