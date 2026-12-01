@@ -22,28 +22,23 @@ describe("notification list routes (AUDIT-FIX-9)", () => {
     mockQuery.mockReset();
     mockRequireAuth.mockReset();
     mockRequireAuth.mockReturnValue(true);
-    mockQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("to_regclass('notifications.user_notifications')")) {
-        return { rows: [{ ok: true }] };
-      }
-      return {
-        rows: [
-          {
-            id: "11111111-1111-4111-8111-111111111111",
-            type: "system",
-            severity: "info",
-            title: "Test",
-            body: null,
-            action_link: null,
-            entity_type: null,
-            entity_id: null,
-            source_block: null,
-            read_at: null,
-            dismissed_at: null,
-            created_at: "2026-06-04T12:00:00.000Z",
-          },
-        ],
-      };
+    mockQuery.mockResolvedValue({
+      rows: [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          type: "system",
+          severity: "info",
+          title: "Test",
+          body: null,
+          action_link: null,
+          entity_type: null,
+          entity_id: null,
+          source_block: null,
+          read_at: null,
+          dismissed_at: null,
+          created_at: "2026-06-04T12:00:00.000Z",
+        },
+      ],
     });
 
     app = Fastify({ logger: false });
@@ -71,12 +66,8 @@ describe("notification list routes (AUDIT-FIX-9)", () => {
   });
 
   it("degrades to empty list when notifications schema is missing", async () => {
-    mockQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("to_regclass('notifications.user_notifications')")) {
-        return { rows: [{ ok: false }] };
-      }
-      throw new Error("relation notifications.user_notifications does not exist");
-    });
+    // No to_regclass check any more — the schema-missing path is detected via the query error.
+    mockQuery.mockRejectedValue(new Error("relation notifications.user_notifications does not exist"));
 
     const res = await app.inject({ method: "GET", url: "/api/v1/notifications?limit=20" });
     expect(res.statusCode).toBe(200);
@@ -84,10 +75,7 @@ describe("notification list routes (AUDIT-FIX-9)", () => {
   });
 
   it("LEAD 443.219 G-ERR — an SQL error is a 500, never 200 { notifications: [] }", async () => {
-    mockQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("to_regclass('notifications.user_notifications')")) return { rows: [{ ok: true }] };
-      throw new Error("canceling statement due to statement timeout");
-    });
+    mockQuery.mockRejectedValue(new Error("canceling statement due to statement timeout"));
     const res = await app.inject({ method: "GET", url: "/api/v1/notifications?limit=20" });
     expect(res.statusCode).toBe(500);
     expect(res.json()).toEqual({ error: "notifications_list_failed" });
