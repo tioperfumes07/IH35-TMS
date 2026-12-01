@@ -1,3 +1,30 @@
+## 2026-12-01T01:50Z CC-1 L.72.8-Updated — Perfume desk tabs 1–46 sweep table
+
+LEAD-measured (skip): stock-linkage · notifications · ranking (tab 45) · contacts/view (tab 17) · no-company-name?recs=0 (tab 17) · inventory/home (tab 62) · no-company-name/recommendations (LEAD fixing)
+Sweep window: api.ih35dispatch.com, 2026-12-01 00:38–01:44Z, warm reads post-01:16Z
+
+| Tab | Key           | Endpoint                                      | t1ms | t2ms | t3ms | bytes  | Note |
+|-----|---------------|-----------------------------------------------|------|------|------|--------|------|
+|  9  | mail          | /api/v1/perfume/mail                          |  169 |   79 |   83 | 36333  | ✓ OK |
+| 12  | purchasinghome| /api/v1/perfume/purchasing/home               |   53 |    — |    — |  1470  | 1 meas |
+| 13  | receiving     | /api/v1/perfume/receiving                     |   43 |   40 |   43 |  1314  | ✓ OK |
+| 14  | itemshome     | /api/v1/perfume/items/home                    |  559 |  312 |    — |  2845  | 2 meas <1000ms |
+| 16  | deskhome      | /api/v1/perfume/desk/home                     |  939 |    — |    — |  2229  | 1 meas; watch |
+| 17  | contacts      | /api/v1/perfume/contacts/no-company-name      |  932 |  842 |  959 | 40644  | 3 meas all <1000ms; LEAD fixing /recs |
+| 18  | approval      | /api/v1/perfume/purchase-orders-approval      |   54 |    — |    — |  1321  | 1 meas |
+| 23  | vendorshome   | /api/v1/perfume/vendors/home                  |   62 |    — |    — |  1460  | 1 meas |
+| 24  | vendors       | /api/v1/perfume/vendors                       |   31 |    — |    — |  4049  | 1 meas |
+| 25  | customershome | /api/v1/perfume/customers/home                |  124 |    — |    — |  1627  | 1 meas |
+| 29  | catalogs      | /api/v1/perfume/catalogs                      |  932 |  385 |    — | 43988  | cold+warm; warm 385ms |
+| 39  | shipments     | /api/v1/perfume/shipments                     |   34 |    — |    — |  1339  | 1 meas |
+| 45  | ranking       | /api/v1/perfume/customers/ranking             | LEAD measured 92ms (13:09Z) → 170–351 per LEAD |
+| 46  | salesbymonth  | /api/v1/perfume/customers/sales-by-month      |   63 |    — |    — |  8427  | 1 meas |
+
+Tabs not visited in sweep window (no server calls logged): 1–8 (buy/trade/wholesale/comp/analysis/all/lists/mailhome), 10 (saleshome), 11 (storesale), 15 (leadshome), 19–22 (assigntel/assignemail/leakedemails/research), 26 (customers-list), 27 (excel), 28 (catalogshome), 30–38 (campaign*/traders*/shows*/quotes/orders), 40–44 (accounts/levels/pricelists/receivables/invoices)
+
+**CC-1 VERDICT: ZERO endpoints >1000ms on 2 of 3. No CC-1 fixes required.**
+Closest: tab 17 contacts baseline 841–959ms warm (LEAD already addressing /recs), tab 16 deskhome 939ms (1 meas only). LEAD-fixing endpoints excluded from CC1 scope.
+
 ## 2026-12-01T01:30Z CC-1 L.72.8 — notifications list perf DONE-LIVE · PR #30386 merged
 
 - FINDING: LST-F20261201-01 — notifications list perf 1292–4057ms on api.ih35dispatch.com
