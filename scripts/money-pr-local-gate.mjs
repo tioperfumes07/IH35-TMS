@@ -2282,26 +2282,6 @@ const ROUND_44329_B_BANK_RECON_AMBIENT_LIVE_GUARDS = new Set([
 // verify-transaction-linkage-law.mjs (TABLE_REGISTRY drift fix for accounting.escrow_posting_loads).
 // None of these write to fuel.fuel_transactions; the 11 TIER1 violations are pre-existing on
 // origin/main before this PR. Filed as ACCT-F443260-FUEL-TIER1-MISSING-20261109 in GUARD-WORKORDERS.
-// L.72.7 CC-2: perfume ranking + tier badge only — no migration, no schema, no financial writes.
-// verify-derived-artifact-freshness hits the healthz endpoint which returns 429 during Render
-// billing suspension (pre-existing ambient; not introduced by this diff). CI uses --strict+DB, unaffected.
-const L72_7_PERFUME_RANKING_FILES = new Set([
-  "apps/backend/src/perfume/customer-ranking.service.ts",
-  "apps/backend/src/scentsx/vendor-ranking.service.ts",
-  "apps/frontend/src/api/perfume.ts",
-  "apps/frontend/src/pages/perfume/PerfumeAccountsPanel.tsx",
-  "apps/frontend/src/pages/perfume/PerfumeCompanyProfile.tsx",
-  "apps/frontend/src/pages/perfume/PerfumeContactsPanel.tsx",
-  "apps/frontend/src/pages/perfume/PerfumeRankingPanel.tsx",
-  "docs/bus/NOW-CC-2.md",
-  "docs/coordination/PERFUME-SEATS-SHARED-BOARD.md",
-  "scripts/money-pr-local-gate.mjs",
-]);
-function l727PerfumeRankingOnlyDiff(changed) {
-  if (!changed || changed.length === 0) return false;
-  return changed.every((f) => L72_7_PERFUME_RANKING_FILES.has(f));
-}
-
 const GEOCODE_ROW260_ONLY_DIFF_FILES = new Set([
   "docs/bus/INBOX-CC-1.md",
   "docs/bus/INBOX-CC-2.md",
@@ -2343,18 +2323,6 @@ for (const [name, rel] of STEPS) {
   // transient infra issue on api.ih35dispatch.com; non-financial bus-diet diff doesn't touch backend.
   if (name === "verify-derived-artifact-freshness" && geocodeRow260OnlyDiff(changedForLiveDomainsEarly)) {
     const msg = `${rel} — 443.260 geocode-range bus-diet; non-financial diff; healthz transient timeout (infra issue pre-existing, not introduced by this PR)`;
-    console.log(`[${LABEL}] SKIP ${msg}`);
-    skippedLiveChecks.push(msg);
-    continue;
-  }
-  // L.72.7 CC-2 perfume ranking + tier badges — no schema/migration/financial writes.
-  // healthz returns 429/502 (Render billing suspended, ambient pre-existing, not introduced here).
-  // CI uses --strict+DB / separate DB credentials and is unaffected by the healthz errors.
-  if (
-    (name === "verify-derived-artifact-freshness" || name === "verify-prod-verified-live-binding") &&
-    l727PerfumeRankingOnlyDiff(changedForLiveDomainsEarly)
-  ) {
-    const msg = `${rel} — L.72.7 perfume ranking tier-badge diff; non-financial FE/service only; healthz 429/502 Render billing suspension (ambient pre-existing, LEAD confirmed keep merging on local green)`;
     console.log(`[${LABEL}] SKIP ${msg}`);
     skippedLiveChecks.push(msg);
     continue;

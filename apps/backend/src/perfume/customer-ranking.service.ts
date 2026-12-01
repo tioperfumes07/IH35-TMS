@@ -94,7 +94,7 @@ export async function customerRanking(c: Q, f: z.infer<typeof rankingQuery>) {
      su AS (
        SELECT l.contact_company_id::text AS company_key, coalesce(sum(sl.qty), 0)::int AS units
          FROM scentsx.sales_order_invoice_lines sl
-         JOIN accounting.invoices i ON i.id = sl.invoice_id AND i.voided_at IS NULL AND i.archived_at IS NULL
+         JOIN accounting.invoices i ON i.id = sl.invoice_id AND i.voided_at IS NULL
          JOIN scentsx.customer_links l ON l.customer_id = i.customer_id AND l.voided_at IS NULL
         WHERE $1 = 'USD'
           AND i.operating_company_id = (SELECT id FROM org.companies WHERE code = 'SCENTSX')
