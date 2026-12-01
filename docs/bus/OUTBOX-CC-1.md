@@ -1,3 +1,18 @@
+## 2026-12-01T01:30Z CC-1 L.72.8 — notifications list perf DONE-LIVE · PR #30386 merged
+
+- FINDING: LST-F20261201-01 — notifications list perf 1292–4057ms on api.ih35dispatch.com
+- PR #30386 · SHA 7074911b13 · branch claude/cc-1-l72.8-notifications-list-perf
+- Root causes fixed (3 stacked):
+  1. `notificationsTableReady()` extra round-trip removed (was ~400ms per call)
+  2. `COUNT(*) OVER ()` full-table scan removed from list query
+  3. Migration 202617670100: `CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_user_notif_list ON notifications.user_notifications (user_id, dismissed_at, created_at DESC)`
+- Backend tests: 3/3 real-PG-mock (list 200, schema-missing degrades to `{}`, G-ERR: timeout → 500)
+- LIVE PROOF (api.ih35dispatch.com, warm, 01:17–01:28Z post-deploy):
+  - `/api/v1/notifications` → 22–94ms (was 1292–4057ms) ✓
+  - `/api/v1/notifications/unread-count` → 79–278ms ✓
+  - No unowned CC-1 endpoints >1000ms remain in warm window
+- L.72 speed sweep complete: all CC-1-owned unowned >1000ms fixed
+
 ## 2026-12-01T00:36Z CC-1 L.72.6b — vendor credit apply tests (backend real-PG + rendered)
 
 - PR #30383 · SHA 71dbee62427337aec8d29bffb72f5ef47656316e
