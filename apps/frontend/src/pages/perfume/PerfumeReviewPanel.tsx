@@ -141,7 +141,7 @@ export function PerfumeReviewPanel({ mine = null }: { mine?: "offer" | null } = 
         rowClassName={(r) => (vendorStarts.has(r.id) ? "border-t-2 border-t-slate-500" : "")}
         loading={q.isLoading}
         key={mine ?? "all"}
-        storageKey={mine ? "perfume-desk-review-mine-v2" : "perfume-desk-review-v4"}
+        storageKey={mine ? "perfume-desk-review-mine-v3" : "perfume-desk-review-v5"}
           exportFilename="TIO review"
           exportExcel
         selectable

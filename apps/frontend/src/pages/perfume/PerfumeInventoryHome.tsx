@@ -250,7 +250,7 @@ export function PerfumeInventoryHome() {
         {sites.length ? <p className="text-xs text-[#5B6B7A]" data-testid="perfume-invhome-site-chips">{tr("perfume.invhome.sites_on", "Sites")}: {sites.join(", ")}</p> : null}
         <ParityTable<PerfumeInvHomeRow> selectable
           title={`${tr("perfume.invhome.items_title", "Items")} · ${d.total.toLocaleString("en-US")}${filtered ? ` ${tr("perfume.invhome.match", "match")}` : ""}`}
-          rows={d.rows} rowKey={(r) => r.item_number} loading={home.isFetching && !home.data} storageKey="perfume-invhome-items-v3" exportFilename="TIO inventory home" exportExcel
+          rows={d.rows} rowKey={(r) => r.item_number} loading={home.isFetching && !home.data} storageKey="perfume-invhome-items-v4" exportFilename="TIO inventory home" exportExcel
           initialPageSize={50} emptyText={filtered ? "Nothing matches these filters." : "The report has no lines."}
           columns={[
             { key: "name", label: "Item", sortable: true, minWidth: 260, render: (r) => (r.item_id ? <DocLink tab="items" id={r.item_id}>{r.name}</DocLink> : <span title="Not linked to an item profile yet">{r.name}</span>), exportValue: (r) => r.name },
