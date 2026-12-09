@@ -1522,3 +1522,59 @@ export async function downloadPerfumeItemMergeHistoryExcel() {
   document.body.appendChild(a); a.click();
   window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
 }
+
+// ---- UPC engine & barcode view (L.73.3) ----
+export type PerfumeUpcCollectPreview = {
+  to_add: number;
+  conflicts: number;
+  already_set: number;
+  sample_conflicts: Array<{ upc: string; item: string; conflict_item: string; vendor: string }>;
+};
+export type PerfumeUpcCollectResult = {
+  added: number;
+  conflicts: number;
+  already_set: number;
+  by_vendor: Array<{ vendor: string; added: number; conflicts: number }>;
+  conflict_rows: Array<{ upc: string; item: string; conflict_item: string; vendor: string }>;
+};
+export type PerfumeUpcReport = {
+  no_upc_offer: Array<{ item_id: string; display_name: string; brand: string; product_type: string | null; section: string }>;
+  no_upc_hk008: Array<{ item_id: string; display_name: string; brand: string; product_type: string | null; section: string }>;
+  total_no_upc: number;
+  conflicts: Array<{ upc: string; items: string[] }>;
+};
+export type PerfumeBarcodeRow = {
+  upc: string;
+  item_id: string;
+  tio_code: string | null;
+  display_name: string;
+  brand: string;
+  size_ml: number | null;
+  conc: string | null;
+  gender: string | null;
+  product_type: string | null;
+  section: string;
+  hk_code: string | null;
+};
+
+export const getPerfumeUpcCollectPreview = () => apiRequest<PerfumeUpcCollectPreview>("/api/v1/perfume/upc-collect/preview");
+export const applyPerfumeUpcCollect = () => apiRequest<PerfumeUpcCollectResult>("/api/v1/perfume/upc-collect/apply", { method: "POST" });
+export const getPerfumeUpcReport = () => apiRequest<PerfumeUpcReport>("/api/v1/perfume/upc-report");
+export const getPerfumeItemBarcodes = (q?: { q?: string; limit?: number; offset?: number }) => {
+  const p = new URLSearchParams();
+  if (q?.q) p.set("q", q.q);
+  if (q?.limit) p.set("limit", String(q.limit));
+  if (q?.offset) p.set("offset", String(q.offset));
+  return apiRequest<{ total: number; rows: PerfumeBarcodeRow[] }>(`/api/v1/perfume/item-barcodes${p.toString() ? `?${p}` : ""}`);
+};
+export async function downloadPerfumeItemBarcodesExcel() {
+  const res = await fetch(resolveApiUrl("/api/v1/perfume/item-barcodes.xlsx"), { credentials: "include" });
+  if (!res.ok) throw new Error(`Export failed (${res.status})`);
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "Items by barcode.xlsx";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+  document.body.appendChild(a); a.click();
+  window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
+}

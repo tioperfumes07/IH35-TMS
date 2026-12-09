@@ -23,6 +23,7 @@ import {
 import { tr } from "./perfumeI18n";
 import { Badge, ctl, DASH, DocLink, HistoryTable, ItemFinder, money, NumberCell, toCents, useOpenDoc, usDate } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
+import { MoneyCell } from "../../components/shared/MoneyCell";
 
 const TYPE_TEXT: Record<PerfumeAccountType, string> = { cash: "Cash and carry", prepaid: "Prepaid", credit: "Credit account", export: "Export Mexico" };
 const TIER_CLASS: Record<string, string> = { A: "bg-[#DCFCE7] text-[#166534]", B: "bg-[#FEF9C3] text-[#854D0E]", C: "bg-[#F1F5F9] text-[#475569]" };
@@ -125,7 +126,7 @@ export function PerfumeAccountsPanel() {
   const accounts = useQuery({ queryKey: ["perfume", "customer-accounts"], queryFn: listPerfumeCustomerAccounts });
   const waiting = useQuery({ queryKey: ["perfume", "credit-applications", "submitted"], queryFn: () => listPerfumeCreditApplications("submitted") });
   const rankUsd = useQuery({ queryKey: ["perfume", "ranking", "USD"], queryFn: () => getPerfumeCustomerRanking("USD"), staleTime: 10 * 60_000 });
-  const tierByCompany: Record<string, "A" | "B" | "C"> = Object.fromEntries(rankUsd.data?.rows.filter((r) => r.company_id).map((r) => [r.company_id!, r.tier]) ?? []);
+  const tierByCompany: Record<string, "A" | "B" | "C"> = Object.fromEntries(rankUsd.data?.rows?.filter((r) => r.company_id).map((r) => [r.company_id!, r.tier]) ?? []);
   const [filter, setFilter] = useState<"" | "credit" | "hold" | "waiting">("");
   const [selected, setSelected] = useState<string | null>(openId);
   const [find, setFind] = useState("");
@@ -170,8 +171,8 @@ export function PerfumeAccountsPanel() {
             { key: "account_type", label: "Pays by", sortable: true, render: (a) => TYPE_TEXT[a.account_type], exportValue: (a) => TYPE_TEXT[a.account_type] },
             { key: "price_level", label: "Price level", sortable: true, render: (a) => a.price_level ?? DASH, exportValue: (a) => a.price_level ?? "" },
             { key: "terms_days", label: "Terms", sortable: true, render: (a) => (a.terms_days == null ? DASH : `Net ${a.terms_days}`), exportValue: (a) => a.terms_days ?? "" },
-            { key: "credit_limit_cents", label: "Limit", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (a) => money(a.credit_limit_cents), exportValue: (a) => (a.credit_limit_cents == null ? "" : a.credit_limit_cents / 100) },
-            { key: "open_orders_cents", label: "Open orders", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (a) => money(a.open_orders_cents), exportValue: (a) => a.open_orders_cents / 100 },
+            { key: "credit_limit_cents", label: "Limit", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (a) => <MoneyCell cents={a.credit_limit_cents} drill={{ none: "Credit limit is a customer setting, not a transaction" }} />, exportValue: (a) => (a.credit_limit_cents == null ? "" : a.credit_limit_cents / 100) },
+            { key: "open_orders_cents", label: "Open orders", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (a) => <MoneyCell cents={a.open_orders_cents} drill={{ none: "Sum of open sales orders for this customer — no single linked record" }} />, exportValue: (a) => a.open_orders_cents / 100 },
             { key: "on_hold", label: "Hold", sortable: true, render: (a) => (a.on_hold ? <Badge text={tr("perfume.acct.on_hold", "On hold")} color="bg-[#9B2C2C]" /> : DASH), exportValue: (a) => (a.on_hold ? a.hold_reason ?? "on hold" : "") },
             { key: "review_on", label: "Review on", sortable: true, cellClass: "text-right tabular-nums", render: (a) => usDate(a.review_on) },
           ]}
@@ -253,9 +254,9 @@ function AccountEditor({ companyId, onChanged, onClose, push }: { companyId: str
         columns={[
           { key: "created_at", sortable: true, label: "Date", render: (x) => new Date(x.created_at).toLocaleDateString("en-US") },
           { key: "legal_name", sortable: true, label: "Legal name", render: (x) => x.legal_name },
-          { key: "requested_limit_cents", label: "Asked", kind: "number", cellClass: "text-right tabular-nums", render: (x) => `${money(x.requested_limit_cents)} · Net ${x.requested_terms_days}`, exportValue: (x) => x.requested_limit_cents / 100 },
+          { key: "requested_limit_cents", label: "Asked", kind: "number", cellClass: "text-right tabular-nums", render: (x) => <><MoneyCell cents={x.requested_limit_cents} drill={{ none: "Credit request — limit field, not a transaction" }} />{` · Net ${x.requested_terms_days}`}</>, exportValue: (x) => x.requested_limit_cents / 100 },
           { key: "status", label: "Status", render: (x) => <Badge text={APP_TEXT[x.status]} color={APP_CLASS[x.status]} />, exportValue: (x) => APP_TEXT[x.status] },
-          { key: "approved_limit_cents", label: "Approved", kind: "number", cellClass: "text-right tabular-nums", render: (x) => (x.approved_limit_cents == null ? DASH : `${money(x.approved_limit_cents)} · Net ${x.approved_terms_days}`), exportValue: (x) => (x.approved_limit_cents == null ? "" : x.approved_limit_cents / 100) },
+          { key: "approved_limit_cents", label: "Approved", kind: "number", cellClass: "text-right tabular-nums", render: (x) => (x.approved_limit_cents == null ? DASH : <><MoneyCell cents={x.approved_limit_cents} drill={{ none: "Approved credit limit — not a transaction" }} />{` · Net ${x.approved_terms_days}`}</>), exportValue: (x) => (x.approved_limit_cents == null ? "" : x.approved_limit_cents / 100) },
           { key: "decide", label: "", render: (x) => (x.status === "submitted" ? <Decide app={x} onDone={() => { void acct.refetch(); onChanged(); }} push={push} /> : (x.decided_by_email ?? DASH)) },
         ]}
       />

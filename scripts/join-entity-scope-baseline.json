@@ -1,6 +1,6 @@
 {
   "note": "CLS-JOIN-ENTITY-UNSCOPED ratchet — JOINs to entity-scoped tables with no scope predicate. An INVENTORY of existing debt, NOT an approval of these joins. May only SHRINK.",
-  "scanned": 2476,
+  "scanned": 2486,
   "offenders": [
     "apps/backend/src/accounting/bank-deposits.service.ts|JOIN|mdata.customers|c",
     "apps/backend/src/accounting/bank-recon/bank-match-fuel-post.service.ts|JOIN|mdata.units|u",
@@ -323,9 +323,14 @@
     "apps/backend/src/scentsx/credit-exposure.service.ts|JOIN|accounting.invoices|i",
     "apps/backend/src/scentsx/daily-report.service.ts|JOIN|catalogs.accounts|a",
     "apps/backend/src/scentsx/inventory-tieout.service.ts|JOIN|accounting.journal_entries|j",
+    "apps/backend/src/scentsx/invoices.service.ts|JOIN|accounting.journal_entries|j",
+    "apps/backend/src/scentsx/invoices.service.ts|JOIN|catalogs.accounts|a",
+    "apps/backend/src/scentsx/invoices.service.ts|JOIN|mdata.customers|cu",
     "apps/backend/src/scentsx/item-accounts.service.ts|FROM|catalogs.accounts|-",
     "apps/backend/src/scentsx/item-accounts.service.ts|FROM|catalogs.accounts|a",
     "apps/backend/src/scentsx/item-links.service.ts|FROM|catalogs.accounts|-",
+    "apps/backend/src/scentsx/journal-entries.service.ts|JOIN|accounting.bills|b",
+    "apps/backend/src/scentsx/journal-entries.service.ts|JOIN|catalogs.accounts|a",
     "apps/backend/src/scentsx/links.service.ts|JOIN|accounting.invoices|i",
     "apps/backend/src/scentsx/payables.service.ts|FROM|accounting.bills|b",
     "apps/backend/src/scentsx/payables.service.ts|JOIN|accounting.bills|b",

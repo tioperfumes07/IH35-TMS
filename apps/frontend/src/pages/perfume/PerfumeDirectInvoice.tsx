@@ -16,6 +16,7 @@ import { listPaymentTermOptions } from "../../api/mdata";
 import { createScentsxDirectInvoice, getStoreSalePrice, getStoreSaleTax } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
 import { ctl, ItemFinder, money, SitePicker } from "./perfumeDocParts";
+import { MoneyCell } from "../../components/shared/MoneyCell";
 import { MoneyInput } from "../../components/forms/MoneyInput";
 
 type Line = { key: string; item_id: string; name: string; qty: number; unit_price_cents: number; level: string; tax_exempt: boolean };
@@ -113,7 +114,7 @@ export function PerfumeDirectInvoice({ companyId, onClose, onSaved }: { companyI
                 <MoneyInput valueCents={l.unit_price_cents} className="w-[100px]" ariaLabel={`${l.name} ${tr("perfume.di.price", "price")}`}
                   onChangeCents={(cents) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, unit_price_cents: cents ?? 0 } : x)))} />
                 <span className="text-[#64748B]" title={tr("perfume.di.level_title", "Where the price came from")}>{l.level}</span>
-                <span className="w-[90px] text-right tabular-nums">{money(l.qty * l.unit_price_cents)}</span>
+                <MoneyCell cents={l.qty * l.unit_price_cents} className="w-[90px]" drill={{ none: "Computed line total (qty × unit price) — not a posted transaction" }} />
                 <Button type="button" variant="secondary" className="h-[26px] px-2 text-xs" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`${tr("perfume.di.remove", "Remove")} ${l.name}`}>×</Button>
               </div>
             ))}
@@ -122,10 +123,10 @@ export function PerfumeDirectInvoice({ companyId, onClose, onSaved }: { companyI
         <label className="block">{tr("perfume.di.memo", "Memo")}
           <input className={`${ctl} block w-full`} aria-label={tr("perfume.di.memo_aria", "Invoice memo")} value={memo} onChange={(e) => setMemo(e.target.value)} data-testid="perfume-di-memo" />
         </label>
-        <div className="space-y-0.5 text-right tabular-nums" data-testid="perfume-di-totals">
-          <div>{`${tr("perfume.di.subtotal", "Subtotal")} ${money(sub)}`}</div>
-          <div title={t?.reason ?? ""}>{`${tr("perfume.di.tax", "Sales tax")} ${money(taxCents)}${t ? ` · ${t.reason}` : ""}`}</div>
-          <div className="font-semibold">{`${tr("perfume.di.total", "Total")} ${money(sub + taxCents)}`}</div>
+        <div className="space-y-0.5 text-right" data-testid="perfume-di-totals">
+          <div>{tr("perfume.di.subtotal", "Subtotal")} <MoneyCell cents={sub} drill={{ none: "Invoice form subtotal — not a posted transaction; total is submitted as the invoice amount" }} /></div>
+          <div title={t?.reason ?? ""}>{tr("perfume.di.tax", "Sales tax")} <MoneyCell cents={taxCents} drill={{ none: "Invoice form sales tax — not a posted transaction" }} />{t ? ` · ${t.reason}` : ""}</div>
+          <div className="font-semibold">{tr("perfume.di.total", "Total")} <MoneyCell cents={sub + taxCents} drill={{ none: "Invoice form grand total — not a posted transaction" }} /></div>
         </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" className="h-[32px] px-3 text-xs" onClick={onClose}>{tr("perfume.di.cancel", "Cancel")}</Button>
