@@ -19,6 +19,7 @@ import { posCodesRun } from "./items-pos-codes.service.js";
 import { applyFillMissing, applyFillMissingSchema, preview as fillMissingPreview } from "./items-fill.service.js";
 import { healStrandedMergedCosts } from "./desk.service.js";
 import { archiveFamily, createFamily, FamilyInvalid, familyListQuery, FamilyNotFound, familyProfile, familySchema, listFamilies, updateFamily } from "./families.service.js";
+import { barcodeView, upcCollectApply, upcCollectPreview, upcReport } from "./upc-collect.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -266,5 +267,43 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const p = z.object({ confirm: z.literal(true) }).safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => strictLinkApply(c, uid)); } catch (e) { return fail(reply, e); }
+  });
+
+  // ---- UPC collect engine ----
+  app.get("/api/v1/perfume/upc-collect/preview", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => upcCollectPreview(c));
+  });
+  app.post("/api/v1/perfume/upc-collect/apply", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => upcCollectApply(c, uid));
+  });
+  app.get("/api/v1/perfume/upc-report", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => upcReport(c));
+  });
+
+  // ---- Items by barcode view ----
+  app.get("/api/v1/perfume/item-barcodes", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const qSchema = z.object({ q: z.string().trim().max(200).optional(), limit: z.coerce.number().int().min(1).max(500).default(500), offset: z.coerce.number().int().min(0).default(0) });
+    const q = qSchema.safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => barcodeView(c, q.data));
+  });
+  app.get("/api/v1/perfume/item-barcodes.xlsx", RL_FILE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const result = await withCurrentUser(uid, (c) => barcodeView(c, { limit: 5000 }));
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Items by barcode");
+    ws.columns = [
+      { header: "UPC", key: "upc", width: 16 }, { header: "Item", key: "display_name", width: 40 },
+      { header: "Brand", key: "brand", width: 20 }, { header: "Size ml", key: "size_ml", width: 10 },
+      { header: "Type", key: "conc", width: 10 }, { header: "Gender", key: "gender", width: 10 },
+      { header: "Kind", key: "product_type", width: 18 }, { header: "Section", key: "section", width: 20 },
+      { header: "TIO code", key: "tio_code", width: 14 }, { header: "HK code", key: "hk_code", width: 14 },
+    ];
+    for (const r of result.rows) ws.addRow(r);
+    return reply.header("Content-Type", XLSX).header("Content-Disposition", `attachment; filename="Items by barcode.xlsx"`).send(Buffer.from(await wb.xlsx.writeBuffer()));
   });
 }
