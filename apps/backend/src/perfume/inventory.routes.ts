@@ -13,6 +13,7 @@ import { reorderMakeSchema, reorderQuery, reorderReport, reorderToPurchaseOrders
 import { PoInvalid } from "./purchases.service.js";
 import { appendSnapshotLines, appendSnapshotSales, createSnapshot, finishSnapshot, inventoryHome, inventoryHomeQuery, InventoryHomeError,
   snapshotCreateSchema, snapshotLinesSchema, snapshotSalesSchema } from "./inventory-home.service.js";
+import { D365ImportError, importD365Onhand, importD365Schema } from "./inventory-import-d365.service.js";
 import {
   addTransferLine, cancelCount, cancelTransfer, countSelectionSchema, countSheetBody, createCount, createTransfer, getCount, getTransfer, InvInvalid, InvNotFound, itemLots, listCounts, listMoves,
   listSites, listTransfers, openingApply, openingPreview, postCount, receiveTransfer, removeTransferLine, setCountLine, setReorder, itemSites, shipTransfer, siteSchema,
@@ -74,6 +75,30 @@ export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
     const id = z.string().uuid().safeParse((req.params as { id?: string }).id); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
     try { return await withCurrentUser(uid, (c) => finishSnapshot(c, id.data)); } catch (e) { return homeFail(reply, e); }
   });
+
+  // L.73.1 — D365 on-hand .xlsb one-shot import (creates snapshot + loads all beauty lines).
+  // Owner 2026-12-09: "create efficient engines"; "only warehouse 008, consolidate the items ... i just need the quantities".
+  const RL_D365 = { bodyLimit: 32 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } } as const;
+  app.post("/api/v1/perfume/inventory/snapshots/import-d365", RL_D365, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const data = await req.file();
+    if (!data) return reply.code(400).send({ error: "no_file" });
+    const meta = importD365Schema.safeParse({
+      as_of: (req.query as Record<string, string>).as_of,
+      label: (req.query as Record<string, string>).label ?? data.filename,
+      source_file: data.filename,
+    });
+    if (!meta.success) return reply.code(400).send({ error: "validation_error", details: meta.error.issues.slice(0, 3) });
+    const buf = await data.toBuffer();
+    try {
+      const result = await withCurrentUser(uid, (c) => importD365Onhand(c, uid, buf, meta.data));
+      return reply.code(201).send(result);
+    } catch (e) {
+      if (e instanceof D365ImportError) return reply.code(400).send({ error: e.code, message: e.message });
+      throw e;
+    }
+  });
+
   app.get("/api/v1/perfume/inventory/sites", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, async (c) => ({ sites: await listSites(c) }));
