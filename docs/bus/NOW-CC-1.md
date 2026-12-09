@@ -1,3 +1,9 @@
+# NOW — CC-1 — L.73 (12-09-2026 16:45 CT) — CURRENT — READ FIRST
+
+**READ AND EXECUTE YOUR BLOCK: `docs/bus/12-09-2026-LEAD-ROUND-L.73-HK-ONHAND-TESTERS-UPC.md` (CC-1 = L.73.1). Everything below is older.**
+
+---
+
 <!-- gate-maintenance 2026-11-15T18:30Z CC-3 touched shared bus file (mtime update for verify-bus-files-are-readable gate; seat status unchanged) -->
 <!-- heartbeat 2026-11-12T10:07Z Cursor MAIN-RED session -->
 # NOW — CC-1 — ROUND 443 (2026-10-10) — READ FIRST

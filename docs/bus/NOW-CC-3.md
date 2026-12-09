@@ -1,3 +1,9 @@
+# NOW — CC-3 — L.73 (12-09-2026 16:45 CT) — CURRENT — READ FIRST
+
+**READ AND EXECUTE YOUR BLOCK: `docs/bus/12-09-2026-LEAD-ROUND-L.73-HK-ONHAND-TESTERS-UPC.md` (CC-3 = L.73.3). Everything below is older.**
+
+---
+
 <!-- heartbeat 2026-11-15T18:30Z CC-3 R10.0-reports-parity branch push -->
 <!-- heartbeat 2026-11-12T10:07Z Cursor MAIN-RED session -->
 <!-- heartbeat 2026-11-12T08:00Z Cursor MAIN-RED session -->
