@@ -1822,6 +1822,11 @@
     "claimed_by": "cc-1",
     "purpose": "L.73.1: extend perfume.inventory_snapshot_lines with HK D365 on-hand v2 columns (purchase_price_cents, sales_price_cents, price_10/20/30/40_cents, vendor_account, on_order_qty, last_received_date, aging_days, barcodes[], brand, category); extend perfume.inventory_snapshots with item_count_008 and total_qty_008 summary columns"
   },
+  "202617691100": {
+    "desc": "L.74.2 RC10: GS1 check-digit SQL function + repair invalid UPCs (429 items) with item_events audit",
+    "lane": "CC-2",
+    "round": "L.74.2"
+  },
   "202617700100": {
     "claimed_at": "2026-12-09",
     "claimed_by": "cc-1",

@@ -848,6 +848,16 @@ export function looseKey(id: Identity): string {
 }
 
 /** Normalized UPC: digits only, leading zeros dropped, at least 8 digits; anything else is not a UPC. */
+/** RC10: GS1 check-digit validation (EAN-8/13, UPC-A/GTIN-14). */
+function gs1ValidCheckDigit(code: string): boolean {
+  const n = code.length;
+  let sum = 0;
+  for (let i = 0; i < n - 1; i++) {
+    sum += Number(code[i]) * ((n - 1 - i) % 2 === 0 ? 1 : 3);
+  }
+  return (10 - (sum % 10)) % 10 === Number(code[n - 1]);
+}
+
 export function normalizeUpc(v: unknown): string {
   let s = String(v ?? "").trim();
   s = s.replace(/\.0+$/, "");
@@ -858,6 +868,10 @@ export function normalizeUpc(v: unknown): string {
   // whole B&S import (11-16) on item_upcs_upc_check.
   const d = s.replace(/\D/g, "").replace(/^0+/, "");
   if (d.length < 8 || d.length > 14) return "";
+  // RC10: 11-digit (after leading-0 strip) = UPC-A with dropped leading 0 → restore for GS1 validation.
+  // Validate GS1 check digit for standard lengths; 9/10-digit non-GS1 codes pass through unchanged.
+  const full = d.length === 11 ? "0" + d : d;
+  if ([8, 12, 13, 14].includes(full.length) && !gs1ValidCheckDigit(full)) return "";
   return d;
 }
 

@@ -268,3 +268,9 @@ DONE-LIVE sha=2baf971054 PR #30360 · palette §7 BASELINE 487→482 · zero-lin
 
 ## L.72.3 inventory/home cold-call fix — 2026-11-30 CC-2
 IN-FLIGHT · branch=cc-2/l72-3-inventory-home-cold-fix · fix: (1) upcs CTE replaces correlated subquery (4,012 × index seeks → 1 scan); (2) _page CTE in megaRes eliminates 2nd full base scan · warm: 530ms→312ms (218ms / 41% saved) · EXCEPT 0 rows both ways verified · local gate pending
+
+## L.73.2 TESTER ENGINE — 12-09-2026 20:25 CT (12-10 02:25 UTC)
+DID: PR #30424 merged SHA a8cd33ddf5. Migration 202617690700: tester_pct_override column, item_events kind widened, 68 unlinked testers relinked via regular_item_id. desk.testers.service.ts three-step recommended price (sold→vendor→tester_pct + 10%-under-competitor check). PerfumeTestersPanel (HK 008 qty/cost/aging, comp prices, recommended $, over-%, Excel export). M5 enforced: tester→regular via regular_item_id only; service reads tester's own item_upcs, never regular's; migration UPDATE touches only regular_item_id, not item_upcs.
+PROOF: PR #30424 merged · SHA a8cd33ddf5 · branch cc-2/l73-2-tester-engine · money-pr-local-gate gate_exit=0 · all static guards PASS · Migration 202617690700 on ih35_verify Docker Postgres 16 exit 0
+BLOCKED: migration 202617690700 not yet deployed to prod (Neon)
+NEXT: L.74.2 — RC9 (export item id + live UPCs), RC10 (GS1 validation + repair 429 items), RC11 (twin review before create_new), UPC integrity view — deadline 14:00 UTC 12-10
