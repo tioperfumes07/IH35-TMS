@@ -15,6 +15,7 @@ import {
   PerfumeExtractInputError,
 } from "./extract.service.js";
 import { listTesters, setTesterPctOverride, setTesterPctSchema } from "./desk.testers.service.js";
+import { listIntegritySnapshots } from "./integrity-snapshot.service.js";
 import { deskListRows,
   buildGrid, bulkReview, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
   canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
@@ -548,5 +549,17 @@ export async function registerTesterRoutes(app: FastifyInstance) {
     const body = setTesterPctSchema.safeParse(req.body); if (!body.success) return reply.status(400).send({ error: body.error.flatten() });
     await withCurrentUser(uid, (c) => setTesterPctOverride(c, uid, itemId, body.data.pct));
     return reply.status(204).send();
+  });
+}
+
+
+// ─── L.78 Gate 3 Integrity Snapshots ──────────────────────────────────────
+
+export async function registerIntegritySnapshotRoutes(app: FastifyInstance) {
+  app.get("/api/v1/perfume/desk/integrity-snapshots", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = z.object({ limit: z.coerce.number().min(1).max(90).optional() }).safeParse(req.query);
+    if (!q.success) return reply.status(400).send({ error: q.error.flatten() });
+    return withCurrentUser(uid, (c) => listIntegritySnapshots(c, q.data.limit ?? 30));
   });
 }

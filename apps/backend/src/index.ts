@@ -494,7 +494,7 @@ import { registerLegalContractRoutes } from "./legal/contracts.routes.js";
 import { registerLegalSignRoutes } from "./legal/sign.routes.js";
 import { registerLegalAttorneyReviewRoutes } from "./legal/attorney-review.routes.js";
 import { registerLegalMattersRoutes } from "./legal/matters.routes.js";
-import { registerPerfumeDeskRoutes, registerTesterRoutes } from "./perfume/desk.routes.js";
+import { registerPerfumeDeskRoutes, registerTesterRoutes, registerIntegritySnapshotRoutes } from "./perfume/desk.routes.js";
 import { registerPerfumeMailRoutes } from "./perfume/mail/mail.routes.js";
 import { registerPerfumeContactsRoutes } from "./perfume/contacts.routes.js";
 import { registerPerfumeTradeShowRoutes } from "./perfume/trade-shows.routes.js";
@@ -603,6 +603,7 @@ import { initializeQboAccountsPushScheduler, stopQboAccountsPushScheduler } from
 import { registerLovesSyncStatusRoutes } from "./sync/loves-status.routes.js";
 import { initializeLovesCardImportCron } from "./cron/loves-card-import.cron.js";
 import { initializePerfumeMailPriceListsCron } from "./cron/perfume-mail-price-lists.cron.js";
+import { initializePerfumeIntegritySnapshotWorker } from "./jobs/perfume-integrity-snapshot.js";
 import { initializeReconCron } from "./cron/recon.cron.js";
 import { initializeAuditChainVerifyCron } from "./cron/audit-chain-verify.cron.js";
 import { initializeRelayFuelIngestCron } from "./integrations/relay-payments/relay-fuel-ingest.cron.js";
@@ -1498,6 +1499,7 @@ async function main() {
   // PERFUME-DESK — owner-only TIO Perfumes price desk (isolated schema perfume.*; no carrier data).
   await registerPerfumeDeskRoutes(app);
   await registerTesterRoutes(app);
+  await registerIntegritySnapshotRoutes(app);
   await registerPerfumeMailRoutes(app);
   await registerPerfumeContactsRoutes(app);
   await registerPerfumeTradeShowRoutes(app);
@@ -1828,6 +1830,12 @@ async function main() {
       app.log.info("[STARTUP] perfume-mail-price-lists-cron initialized");
     } catch (error) {
       app.log.error({ err: error }, "[STARTUP] perfume-mail-price-lists-cron failed");
+    }
+    try {
+      initializePerfumeIntegritySnapshotWorker(app);
+      app.log.info("[STARTUP] perfume-integrity-snapshot-worker initialized");
+    } catch (error) {
+      app.log.error({ err: error }, "[STARTUP] perfume-integrity-snapshot-worker failed");
     }
 
     try {

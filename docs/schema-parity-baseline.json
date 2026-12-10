@@ -11634,6 +11634,19 @@
       "started_by",
       "status"
     ],
+    "perfume.integrity_snapshots": [
+      "attribute_wrong",
+      "created_at",
+      "id",
+      "multi_product_upc",
+      "not_linked",
+      "run_date",
+      "total_items",
+      "twin",
+      "upc_verified",
+      "verified_to_wrong_check",
+      "wrong_check"
+    ],
     "perfume.inventory_lots": [
       "created_at",
       "created_by",
