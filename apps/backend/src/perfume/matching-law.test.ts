@@ -198,7 +198,7 @@ describeIntegration("F21 — confirmRow does not move regular UPC to tester item
     testerItemId = tst.rows[0].id;
 
     // Create a vendor, price list, and tester row with the regular's UPC
-    const vendor = await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZF21-Vendor', 'vendor') RETURNING id`);
+    const vendor = await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZF21-Vendor', 'buy') RETURNING id`);
     const lst = await db.query<{ id: string }>(
       `INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current)
        VALUES ($1, current_date, 'zzf21.xlsx', 'xlsx', 1, 1, 0, 0, 0, false) RETURNING id`, [vendor.rows[0].id]);
@@ -255,7 +255,7 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
     existingItemId = ins.rows[0].id;
 
     // Create a vendor line with same loose_key (spelling variant)
-    const vendor = await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZRC11-Vendor', 'vendor') RETURNING id`);
+    const vendor = await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZRC11-Vendor', 'buy') RETURNING id`);
     const lst = await db.query<{ id: string }>(
       `INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current)
        VALUES ($1, current_date, 'zzrc11.xlsx', 'xlsx', 1, 1, 0, 0, 0, false) RETURNING id`, [vendor.rows[0].id]);
@@ -289,3 +289,5 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
     expect(result.action).toBe("linked");
     if (result.action !== "linked") return;
     expect(result.item_id).not.toBe(existingItemId);
+  });
+});

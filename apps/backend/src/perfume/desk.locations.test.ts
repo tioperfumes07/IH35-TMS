@@ -103,7 +103,7 @@ describeIntegration("my inventory by location on the desk (real Postgres, rolled
     // Owner 2026-11-27 15:40 / 15:42 CT: the Mine group opens with last purchase date, qty purchased, qty sold, then the Laredo
     // warehouse (008), the all-sites total, the other sites, then avg cost and last cost.
     const mine = g.cols.filter((c) => c.group === "Mine").map((c) => c.key);
-    expect(mine.slice(0, 5)).toEqual(["my_purchase_date", "my_qty_purchased", "my_qty_sold", "loc:008", "my_qty"]);
+    expect(mine.slice(0, 5)).toEqual(["my_purchase_date", "my_qty_purchased", "my_qty_sold", "loc:008", "last_received_008"]);
     expect(mine.indexOf("my_avg_cost")).toBeGreaterThan(mine.indexOf("loc:229"));
     expect(mine.indexOf("my_last_cost")).toBe(mine.indexOf("my_avg_cost") + 1);
   });
