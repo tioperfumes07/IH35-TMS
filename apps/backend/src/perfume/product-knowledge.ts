@@ -55,6 +55,10 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\bBLK\.?\s+ORCHID\b/g, "BLACK ORCHID"],
   // Kaloo "MINI PATPO(UF)" is the product name of a 100 ml eau de senteur — never a mini (HK on-hand 12-07, 5 lines).
   [/\bC?\.?\s*MINI\s+(PATPO(?:UF)?)\b/g, "$1"],
+  // L.108 (12-10, HK on-hand GWP lines): "_" joins words ("8.4OZ_LOTION"); "W/O POUCH" means no pouch; HK spellings of accessories.
+  [/_/g, " "],
+  [/\b(?:W\/O|WITHOUT)\s+POUCH\b/g, " "],
+  [/\bBELTAG\b/g, "BELT BAG"],
 ];
 
 export function applyNicknames(upper: string): string {

@@ -487,18 +487,18 @@ export function sizesFar(a: number | null | undefined, b: number | null | undefi
 const FLAG_RULES: Array<[RegExp, string]> = [
   // E-READ fix 1 (2026-12-10): UNBOX / UB / U/B → TESTER (owner M5: unboxed = tester).
   [/\bTESTERS?\b|\bTSTR?\b|\(T\)|\bUNBOX\w*\b|\bU\/B\b|\bUB\b/, "TESTER"],
-  [/\bLOTION\b|\bSHOWER GEL\b|\bBATH\b|\bDEO(DORANT)?\b|\bAFTER ?SHAVE\b|\bBALM\b|\bBODY SPRAY\b|\bBODY CREAM\b|\bHAIR\b|\bSOAP\b|\bSHAMPOO\b|\bLIPSTICK\b|\bLIP GLOSS\b|\bMASCARA\b|\bEYELINER\b|\bFOUNDATION\b|\bMAKE ?UP\b|\bNAIL POLISH\b|\bSKIN ?CARE\b|\bSERUM\b|\bSCRUB\b/, "BODY"],
+  [/\bLOTION\b|\bSHOWER GEL\b|\bBATH\b|\bDEO(DORANT)?\b|\bAFTER ?SHAVE\b|\bBALM\b|\bBODY SPRAY\b|\bBODY CREAM\b|\bHAIR\b|\bSOAP\b|\bSHAMPOO\b|\bLIPSTICK\b|\bLIP GLOSS\b|\bMASCARA\b|\bEYELINER\b|\bFOUNDATION\b|\bMAKE[ -]?UP\b(?!\s*(?:POUCH|BAG|CASE)\b)|\bNAIL POLISH\b|\bSKIN ?CARE\b|\bSERUM\b|\bSCRUB\b/, "BODY"],
   // L.93 (12-10): GOOD GIRL BLUSH EDP,
   // ANGEL BLUSH EDP, J ICE CREAM EDP, MONTALE POWDER FLOWERS EDP are perfumes (measured: 117 items filed as body products).
   // BLUSH alone is a perfume name in this trade (GOOD GIRL BLUSH, MOD BLUSH, CORAL BLUSH — 92 items), never a cosmetic;
   // CREAM / POWDER are a body piece inside a set ("+3.3oz HYDRATING CREAM") or on a line that names no fragrance type.
   [/^(?!.*\b(?:EDP|EDT|EDC|PARFUM|EXTRAIT|EAU DE|COLOGNE)\b).*(?:\bCREAM\b|\bPOWDER\b)|\+.*\b(?:CREAM|POWDER)\b/, "BODY"],
   // Not a fragrance and not a cosmetic: blotters, bags, backpacks and other store/gift items ("various").
-  [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b/, "VARIOUS"],
+  [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b|\bDOPP KIT\b|\bSHAKER\b|\bHAIR ?CLIPS?\b|\bREUSABLE BOTTLE\b/, "VARIOUS"],
   [/\bCONCENTRATED\b|\bPERFUME OIL\b|\bATTAR\b/, "OIL"],
   // A set is also a CANISTER, a TRIO, a COFFRET, "4X25ML" or any "<n>PCS" (owner 2026-11-14 18:23 CT: "you did not
   // extract some sets correctly" — 360 CORAL W CANISTER, 360 W TRIO, MARVEL 4X25ML COFFRET, GUESS 3PCS ET).
-  [/\b\d+\s*PCS?\b\s*SET\b|\bGIFT SET\b|\bSET\b|\b\d\s*PCS?\b|\bCANISTERS?\b|\bTRIO\b|\bCOF+R?FRETS?\b|\bCOFFRETS?\b|\b\d+\s*X\s*\d+(?:\.\d+)?\s*ML\b/, "SET"],
+  [/\b\d+\s*PCS?\b\s*SET\b|\bGIFT SET\b|\bSET\b|\b[2-9]\s*PCS?\b|\bDUO\s*(?:KIT|SET|\+)|\bPURSE SPRAY\s*\+|\+\s*SG\s*\d|\bCANISTERS?\b|\bTRIO\b|\bCOF+R?FRETS?\b|\bCOFFRETS?\b|\b\d+\s*X\s*\d+(?:\.\d+)?\s*ML\b/, "SET"],
   [/\bMINI\b|\bMINIATURE\b/, "MINI"],
   // E-READ fix 2 (2026-12-10): REFIL (vendor cut-off) → REFILL flag; \bREFILL?\b catches both spellings.
   [/\bREFILL?\b|\bRECARGA\b/, "REFILL"],
@@ -678,6 +678,8 @@ export function readSection(section: string | null | undefined): { gender: Gende
   if (/\bSETS?\b|\bGIFT\b(?!\s+WITH\s+PURCHASE)|\bESTUCHES?\b/.test(s)) flags.push("SET");
   if (/\bTESTERS?\b/.test(s)) flags.push("TESTER");
   if (/\bMINIS?\b|\bMINIATURES?\b/.test(s)) flags.push("MINI");
+  // L.108: HK's "TREATMENTS" and "BODY PRODUCTS" aisles are skin care / body — never a perfume bottle.
+  if (/\bTREATMENTS?\b|\bBODY\b|\bSKIN ?CARE\b/.test(s)) flags.push("BODY");
   return { gender, flags };
 }
 
