@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planHeal } from "./desk.service.js";
+import { planHeal, splitMoveAllowed } from "./desk.service.js";
 import { addItem, emptyIndex, type MatchIndex } from "./matching.js";
 import { identify, looseKey } from "./normalize.js";
 
@@ -48,5 +48,22 @@ describe("planHeal — a heal fills, it never changes the product", () => {
     ix.items.get("p")!.identityKey = "PRADA|LES INFUSIONS CEDRE|100|EDP|U|";
     const line = "PRADA IRIS CEDRE EDP 100ML";
     expect(planHeal(ix, ix.items.get("p")!, [read(line, "PRADA")], [line])).toBeNull();
+  });
+});
+
+describe("splitMoveAllowed — the split pass moves a line only to the same product (L.88)", () => {
+  const item = (flags: string[], conc = "EDP", gender = "U") => ({ id: "x", brand: "MICHAEL MALUL", name: "GINGER MIST", sizeMl: 100, conc, gender, flags, identityKey: "", looseKey: "", displayName: "" });
+  it("a tester item never goes to the regular bottle, even when the line itself prints no tester mark", () => {
+    expect(splitMoveAllowed(item(["TESTER"]), item([]), read("MALUL GINGER MIST EDP 100ML (U)", "MICHAEL MALUL"))).toBe(false);
+  });
+  it("UNBOXED is a tester (M5)", () => {
+    expect(splitMoveAllowed(item(["UNBOXED"]), item(["TESTER"]), read("MALUL GINGER MIST EDP 100ML TESTER", "MICHAEL MALUL"))).toBe(true);
+  });
+  it("a known type or gender never changes (M4)", () => {
+    expect(splitMoveAllowed(item(["TESTER"], "PARFUM"), item(["TESTER"], "EDP"), read("MALUL OCEAN NOIR EDP 100ML TESTER", "MICHAEL MALUL"))).toBe(false);
+    expect(splitMoveAllowed(item([], "EDP", "W"), item([], "EDP", "M"), read("MALUL X EDP 100ML", "MICHAEL MALUL"))).toBe(false);
+  });
+  it("the same bottle moves", () => {
+    expect(splitMoveAllowed(item([]), item([]), read("MALUL GINGER MIST EDP 100ML (U)", "MICHAEL MALUL"))).toBe(true);
   });
 });

@@ -1462,6 +1462,22 @@ export async function rematchReview(c: PoolClient, userId: string | null = null)
  * today's brand rules. When that reading is exactly an item another vendor carries — same identity key: brand, name,
  * size, type, gender, kind — the line moves to it, its barcodes follow, and the emptied item is merged into it.
  */
+/**
+ * L.88 (Lead 12-10): a split line moves only to the SAME product. Measured on the 12:30 UTC Rematch: this pass merged
+ * MICHAEL MALUL GINGER MIST 100 ml TESTER into the regular bottle and VICTORIA'S SECRET COCONUT MILK ROSE BODY LOTION TESTER
+ * into the regular lotion, because the line's tester mark came from the list's section header and only the KIND (set / mini
+ * / body) was compared. Now the item the line sits on and the target must be the same distinct product (tester / refill,
+ * UNBOXED = tester, owner M5) and must not differ in a known type or gender (M4).
+ */
+export function splitMoveAllowed(cur: IndexItem | undefined, target: IndexItem, line: Identity): boolean {
+  if (!cur) return false;
+  if (distinctProductOf(cur.flags) !== distinctProductOf(target.flags)) return false;
+  if (distinctProductOf(line.flags) !== distinctProductOf(target.flags)) return false;
+  if (cur.conc && target.conc && cur.conc !== target.conc) return false;
+  if (cur.gender && target.gender && cur.gender !== target.gender) return false;
+  return true;
+}
+
 export async function relinkSplitItems(c: PoolClient, ix: MatchIndex): Promise<{ split_lines_relinked: number; split_items_merged: number }> {
   const rows = (await c.query<{ id: string; item_id: string; vendor_id: string; brand: string | null; description: string; size_text: string | null; gender_override: string | null }>(
     `WITH cur AS (
@@ -1490,6 +1506,7 @@ export async function relinkSplitItems(c: PoolClient, ix: MatchIndex): Promise<{
     if (!others || ![...others].some((v) => v !== r.vendor_id)) continue;
     const t = ix.items.get(target);
     if (!t || productKind(t.flags) !== productKind(id.flags)) continue;
+    if (!splitMoveAllowed(ix.items.get(r.item_id), t, id)) continue;
     await c.query(`UPDATE perfume.price_list_rows SET item_id = $2, match_method = 'key', identity_key = $3, loose_key = $4 WHERE id = $1`,
       [r.id, target, id.key, looseKey(id)]);
     relinked++;
