@@ -11,3 +11,9 @@ Final proof: re-export 19:17 CT — N19 linked 2,072 / review 25 / unmatched 9; 
 | F18 | 429 rate limit hit at ~2 confirms/sec; create_new takes ~5–10 s each (reloads ~34k-item index per call). | desk.routes.ts RL_WRITE; confirmRow `loadIndex` | create_new reuses a cached index; confirm limit fits a 500-line review | CC-2 · same PR as F16 | 2026-12-10 20:00 |
 
 Evidence: Downloads/12-09-2026-ESPERANZA-N19-SONIA-LINE-FIXES.xlsx (every line, before → action → now).
+
+## Added 12-09-2026 19:35 CT (01:35 UTC 12-10)
+| # | Flaw (measured) | File / rule | Required value | Seat · guard | Due UTC |
+|---|---|---|---|---|---|
+| F19 | `POST item-file {brand:"DOLCE & GABBANA",name:"THE ONLY ONE",size_ml:100,conc:"EDP",gender:"W"}` → 400 "already the item THE ONE · 100 ml · EDP · Women". "ONLY" is in the stopword list (normalize.ts L290), so The Only One cannot exist apart from The One. | normalize.ts stopwords | drop "ONLY" from stopwords when not inside a vendor tail like "(ONLY USA)"; fixture: THE ONLY ONE ≠ THE ONE | CC-1 · guard `identity-keeps-only-in-name` | 2026-12-10 18:00 |
+| F20 | Brand words cut from item names on create/edit: "ARI 3PC SET" → "ARIANA GRANDE · 3PC SET BODY SET"; "COACH FOR MEN 3PC SET" → "COACH · 3PC SET SET"; "ELLEN TRACY 3PC SET" → "ELLEN TRACY · 3PC SET SET"; "OSCAR 3PC SET" → "OSCAR DE LA RENTA · 3PC SET SET" ("SET SET" doubled too). | normalize.ts brand-word strip + displayNameOf | a name that IS the product name (ARI, COACH, OSCAR) stays; "SET" never doubled | CC-1 · guard `display-name-keeps-product-word` | 2026-12-10 18:00 |
