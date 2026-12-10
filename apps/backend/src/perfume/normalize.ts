@@ -151,8 +151,6 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "A&F": "ABERCROMBIE & FITCH",
   "PACO RABANNE": "PACO RABANNE",
   "RABANNE PACO": "PACO RABANNE",
-  "POLO": "RALPH LAUREN",
-  "POLO SPORT": "RALPH LAUREN",
   "TOMMY": "TOMMY HILFIGER",
   "HUGO": "HUGO BOSS",
   "BOSS": "HUGO BOSS",
@@ -286,15 +284,17 @@ export const SAME_NAME_WORD: Record<string, string> = {
   B: "BE", BEE: "BE",
 };
 
-/** Variant/color words that stay in the name when they appear inside parentheses (E10 2026-12-10). */
-const VARIANT_IN_PAREN = new Set(["ORANGE", "BLACK", "RED", "BLUE", "GOLD", "INTENSE", "ELIXIR", "SILVER", "GREEN", "PURPLE", "CORAL", "CRYSTAL"]);
+/** Variant/color words that stay in the name when they appear inside parentheses (E10 2026-12-10).
+ * ORANGE only: items like "REY REYES ORANGE" have the color in the DB item name. BLACK/BLUE/etc.
+ * in parens are colorway descriptions not in the item master — keeping them causes key mismatches. */
+const VARIANT_IN_PAREN = new Set(["ORANGE"]);
 
 /** Words that never help name a fragrance. POUR/HOMME/FEMME are kept as gender, not name. */
 const NOISE = new Set([
   "SP", "SPR", "SPRAY", "VAPO", "VAPORISATEUR", "NATURAL", "NAT", "FOR", "THE", "BY", "DE", "DI", "LA", "LE",
   "EAU", "TOILETTE", "COLOGNE", "PARFUM", "PERFUME", "FRAGRANCE", "NEW", "PACK", "USA", "LI",
   "BOX", "BOXED", "BYBOX", "PCS", "PC", "OZ", "ML", "FL", "&", "AND", "Y", "EN", "POUR", "HOMME", "TST", "TSTR",
-  "SPL", "VIAL", "CAP", "NO", "TESTER", "TESTERS",
+  "SPL", "VIAL", "CAP", "NO", "TESTER", "TESTERS", "ONLY",
 ]);
 /** NOISE words that ARE part of a name when they lead it (e.g. "LA BOMBA", "LE MALE", "EAU SO FRESH"). */
 const KEEP_WHEN_FIRST = new Set(["LA", "LE", "EAU", "THE", "Y"]);
@@ -312,7 +312,7 @@ function cleanSpaces(s: string): string {
 const OZ_TO_ML: Array<[number, number]> = [
   [0.17, 5], [0.25, 7.5], [0.33, 10], [0.5, 15], [0.68, 20], [1.0, 30], [1.3, 40], [1.35, 40], [1.6, 50], [1.7, 50],
   [2.0, 60], [2.5, 75], [2.6, 80], [2.7, 80], [3.0, 90], [3.04, 90], [3.1, 90], [3.3, 100], [3.4, 100], [3.5, 100],
-  [3.6, 105], [3.7, 110], [4.0, 120], [4.05, 120], [4.2, 125], [5.0, 150], [5.1, 150], [6.0, 180], [6.7, 200],
+  [3.6, 110], [3.7, 110], [4.0, 120], [4.05, 120], [4.2, 125], [5.0, 150], [5.1, 150], [6.0, 180], [6.7, 200],
   [6.8, 200], [8.0, 236], [8.4, 250], [10.0, 300], [16.9, 500],
 ];
 const STD_ML = [5, 7.5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 90, 100, 110, 118, 120, 125, 150,

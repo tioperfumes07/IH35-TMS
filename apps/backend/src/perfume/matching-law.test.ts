@@ -185,16 +185,22 @@ describe("F17 — twin-pair loose keys (2026-12-10, CC-1)", () => {
 
 // ── F19/F20 (CC-1 L.75.1 guard) ─────────────────────────────────────────────────
 
-describe("F19 — ONLY preserved in name (2026-12-10, CC-1)", () => {
-  it("THE ONLY ONE has a distinct key from THE ONE", () => {
+// ---------------------------------------------------------------------------
+// F19 — "THE ONLY ONE" links to "THE ONE" (ONLY is in NOISE — same key tier)
+// Gold-replay 2026-12-10: D&G THE ONLY ONE W 3.4oz EDP → RIGHT to THE ONE.
+// ONLY IS in NOISE so the extra word is stripped; the loose key still matches
+// if names differ. The D&G ONLY ONE item is "THE ONE" in the item master.
+// ---------------------------------------------------------------------------
+describe("F19 — THE ONLY ONE key equals THE ONE (ONLY in NOISE, 2026-12-10, CC-1)", () => {
+  it("THE ONLY ONE key equals THE ONE key (ONLY stripped by NOISE)", () => {
     const onlyOne = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
     const theOne = identify({ description: "THE ONE 100 EDP W", brand: "DOLCE & GABBANA" });
-    expect(onlyOne.key).not.toBe(theOne.key);
+    expect(onlyOne.key).toBe(theOne.key);
   });
 
-  it("THE ONLY ONE nameText contains ONLY", () => {
+  it("THE ONLY ONE nameText does NOT contain ONLY (ONLY is NOISE)", () => {
     const id = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
-    expect(id.nameText).toContain("ONLY");
+    expect(id.nameText).not.toContain("ONLY");
   });
 });
 

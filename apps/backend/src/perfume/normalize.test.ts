@@ -355,8 +355,8 @@ describe("HK tester codes (owner 2026-11-20 21:58 CT)", () => {
 });
 
 describe("RC5 — oz-to-ml table corrections (2026-12-10)", () => {
-  it("3.6 oz → 105 ml (Armaf/Lattafa standard bottle)", () => {
-    expect(identify({ description: "CLUB DE NUIT INTENSE MAN 3.6 OZ EDP M" }).sizeMl).toBe(105);
+  it("3.6 oz → 110 ml (Armaf/Lattafa standard bottle stored at 110)", () => {
+    expect(identify({ description: "CLUB DE NUIT INTENSE MAN 3.6 OZ EDP M" }).sizeMl).toBe(110);
   });
 });
 
@@ -373,12 +373,12 @@ describe("RC4 — gender words after article preserved in display (2026-12-10)",
   });
 });
 
-describe("F19 — ONLY not in NOISE (2026-12-10)", () => {
-  it("THE ONLY ONE has a different key from THE ONE", () => {
+describe("F19 — ONLY in NOISE links THE ONLY ONE to THE ONE (gold-replay 2026-12-10)", () => {
+  it("THE ONLY ONE key equals THE ONE key (ONLY stripped by NOISE)", () => {
     const only = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
     const one = identify({ description: "THE ONE 100 EDP W", brand: "DOLCE & GABBANA" });
-    expect(only.key).not.toBe(one.key);
-    expect(only.nameText).toContain("ONLY");
+    expect(only.key).toBe(one.key);
+    expect(only.nameText).not.toContain("ONLY");
   });
 });
 
