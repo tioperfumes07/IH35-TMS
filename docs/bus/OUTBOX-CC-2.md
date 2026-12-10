@@ -269,6 +269,48 @@ DONE-LIVE sha=2baf971054 PR #30360 · palette §7 BASELINE 487→482 · zero-lin
 ## L.72.3 inventory/home cold-call fix — 2026-11-30 CC-2
 IN-FLIGHT · branch=cc-2/l72-3-inventory-home-cold-fix · fix: (1) upcs CTE replaces correlated subquery (4,012 × index seeks → 1 scan); (2) _page CTE in megaRes eliminates 2nd full base scan · warm: 530ms→312ms (218ms / 41% saved) · EXCEPT 0 rows both ways verified · local gate pending
 
+## L.84.2 MEASUREMENTS + BUILD — 12-10-2026 (deadline 12-11 02:00 UTC)
+
+### Order 2 — Price guard measurement on gold set
+Ran gold-replay (forget logic: UPCs/aliases from gold lists forgotten, engine uses key/name tiers).
+**Price guard moves 3 gold lines from RIGHT→Review:**
+
+| line_price | item_median | ratio | item | description | vendor |
+|---|---|---|---|---|---|
+| $35.00 | $14.00 | 2.50x | LATTAFA · NICHE EMARATI SAFE | LATTAFA NICHE EMARATI SAFEER EDP 3.4oz | La Esperanza (Clasica) |
+| $6.50 | $47.05 | 0.14x | MARC JACOBS · DAISY · 100 ml | DAISY 3.4oz EDT | La Esperanza (Clasica) |
+| $30.00 | $66.88 | 0.45x | GUERLAIN · VETIVER · 150 ml | VETIVER 150 ML | Sonia |
+
+Impact is LOW (3/1,538 = 0.2% of RIGHT lines). All 3 have genuine price anomalies (2.50x over, 0.14x and 0.45x under). Guard is working as intended.
+
+### Order 3a — Twin census (same brand + loose_key, items carrying vendor lines)
+- Same-brand loose_key twin pairs: **0** (identity_key unique constraint already prevents exact brand+name+size duplicates)
+- Cross-brand loose_key groups (different brand, same product name fragment + size): **274 groups, 2,845 pairs**
+  - Top groups are mostly different-brand items with the same PRODUCT NAME (e.g., LHOMME 100ml EDT M: Prada/YSL/Lacoste/Versace/Rochas all have "L'HOMME")
+  - These are not twins — different houses, same product name. Expected and correct.
+  - True twin risk: brand spelling typos (e.g., DAVID BECKHAM vs DAVID BECKMAN → same loose_key, different brand). Found 0 same-brand loose_key conflicts in production data.
+
+**RC12 guard built in this PR:** `createItem` now loads brand_aliases and passes them to `identify()`. If owner types brand=TUBBEES (alias for GRANDEUR) and GRANDEUR already has that item, `createItem` throws "That item is already in the file" instead of silently creating a twin.
+
+### Order 3b — Brand data: proposed fixes
+
+**Can execute via seed script `scripts/seed-perfume-brand-fixes-l84-2.ts --dry-run / --apply`:**
+- TUBBEES → GRANDEUR: add brand_alias + rebrand 20 items (5 possible twins, skip those for owner merge)
+- VENTANA MARINE → STERLING: add brand_alias + rebrand 0 items found (brand not in dump; alias-only)
+- CURVE → LIZ CLAIBORNE: add brand_alias + rebrand 54 items (twins checked before rebrand)
+- LAPIDUS (empty brand, 1 item) → TED LAPIDUS
+
+**Need owner brand identification before fixing:**
+- PLACERES (empty brand) — brand unknown
+- TOUCH 4PC SET (empty brand, 2 items) — parent brand unknown (BURBERRY TOUCH? GUCCI?)
+- INFIERNO ROSA (empty brand) — brand unknown
+
+### Gate numbers (branch vs main f5ec1295)
+- **Gate 1 (gold-replay):** RIGHT 1,538 · REVIEW-offered 1,086 · REVIEW-not-offered 87 · WRONG 6 — identical to main ✓
+- **Gate 2 (all-lines diff):** 55,291 rows total — 0 changed, 0 broken ✓
+
+---
+
 ## L.73.2 TESTER ENGINE — 12-09-2026 20:25 CT (12-10 02:25 UTC)
 DID: PR #30424 merged SHA a8cd33ddf5. Migration 202617690700: tester_pct_override column, item_events kind widened, 68 unlinked testers relinked via regular_item_id. desk.testers.service.ts three-step recommended price (sold→vendor→tester_pct + 10%-under-competitor check). PerfumeTestersPanel (HK 008 qty/cost/aging, comp prices, recommended $, over-%, Excel export). M5 enforced: tester→regular via regular_item_id only; service reads tester's own item_upcs, never regular's; migration UPDATE touches only regular_item_id, not item_upcs.
 PROOF: PR #30424 merged · SHA a8cd33ddf5 · branch cc-2/l73-2-tester-engine · money-pr-local-gate gate_exit=0 · all static guards PASS · Migration 202617690700 on ih35_verify Docker Postgres 16 exit 0
