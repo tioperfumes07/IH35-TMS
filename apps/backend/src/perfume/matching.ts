@@ -15,6 +15,7 @@
  * Owner rule: identified correctly or not at all — no fuzzy score ever links an item by itself.
  */
 import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, genderHintOf, identify, looseKey, normalizeUpc, productHouseOf, type Identity } from "./normalize.js";
+import { SISTER_HOUSES } from "./product-knowledge.js";
 import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
 
 export type IndexItem = {
@@ -356,6 +357,8 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   // (BAHARARA, D.G, MT BLANC, PARIS HIL). Never a house the line does not print.
   const houses = new Map<string, { guessed: boolean; used: Set<string> }>();
   if (readBrand) for (const b of ix.byBrand.keys()) if (sameHouse(readBrand, b)) houses.set(b, { guessed: b !== readBrand, used: new Set(rawWords(readBrand)) });
+  // L.91: one maker filed under two names (FRENCH AVENUE SPECTRE is FRAGRANCE WORLD · SPECTRE on the desk).
+  if (readBrand) for (const b of SISTER_HOUSES[readBrand] ?? []) if (ix.byBrand.has(b) && !houses.has(b)) houses.set(b, { guessed: true, used: new Set(rawWords(readBrand)) });
   // A product line filed under its maker: the line prints the LINE ("TUBBEES DREAMY TREATS", "ARMAF VENTANA MARINE") and the
   // item master files it under the house that makes it, with the line's words leading the item's name (GRANDEUR · TUBBEES
   // DREAMY TREATS, STERLING · ARMAF VENTANA MARINE). Measured 12-10: 12 owner-approved lines never offered their item.
