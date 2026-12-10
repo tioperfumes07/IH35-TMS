@@ -1329,5 +1329,14 @@
     "added": "2026-11-29",
     "type": "enforced",
     "source_file": "apps/backend/src/lib/company-business-date.ts"
+  },
+  {
+    "id": "PERFUME-F21-CONFIRM-KEEPS-REGULAR-UPC-ON-TESTER-RELINK",
+    "title": "confirmRow must not move a barcode onto a tester/set/mini/refill item when the regular item holds it",
+    "guard": "scripts/verify-confirm-keeps-regular-upc-on-tester-relink.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-10",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/desk.service.ts"
   }
 ]

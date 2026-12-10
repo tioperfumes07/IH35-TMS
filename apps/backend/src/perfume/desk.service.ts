@@ -708,8 +708,12 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
 export async function rememberVendorLinks(c: PoolClient, listId: string | null = null): Promise<{ upcs: number; codes: number; words: number }> {
   const scope = listId ? "AND l.id = $1" : "";
   const args = listId ? [listId] : [];
-  const linked = `perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL
-    WHERE r.match_status = 'matched' AND r.match_method IS NOT NULL AND r.match_method <> 'loose_key' AND l.voided_at IS NULL ${scope}`;
+  // RC1/RC2: only authoritative methods teach UPCs and aliases; HAZ is excluded (unreliable barcodes).
+  const linked = `perfume.price_list_rows r
+    JOIN perfume.price_lists l ON l.id = r.list_id
+    JOIN perfume.vendors v ON v.id = l.vendor_id AND COALESCE(v.short_name, '') <> 'HAZ'
+    JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL
+    WHERE r.match_status = 'matched' AND r.match_method IN ('upc', 'confirmed', 'key') AND l.voided_at IS NULL ${scope}`;
   // A barcode two different products carry inside ONE list (the import's shared-UPC rule) is never learned.
   const upcs = await c.query(
     `WITH shared AS (SELECT r2.list_id, r2.upc FROM perfume.price_list_rows r2 JOIN perfume.price_lists l2 ON l2.id = r2.list_id
@@ -1066,12 +1070,26 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
   // Only a real barcode is filed: lines stored before normalizeUpc checked its length after the zero strip (PCA "9188307",
   // 11-16) would break item_upcs_upc_check and roll back a whole bulk.
   const upc = normalizeUpc(row.upc);
+  let upcKeptOn: string | null = null;
   if (upc) {
-    await c.query(
-      target.create_new
-        ? `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id) VALUES ($1,$2,$3) ON CONFLICT (upc) DO NOTHING`
-        : `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id) VALUES ($1,$2,$3) ON CONFLICT (upc) DO UPDATE SET item_id = EXCLUDED.item_id`,
-      [upc, itemId, row.list_id]);
+    // F21 (confirm-keeps-regular-upc-on-tester-relink): when linking a tester/set/mini/refill item, the
+    // regular item's barcode must stay on the regular item. Only the row gets relinked; the UPC does not move.
+    if (!target.create_new) {
+      const targetPt = (await c.query<{ product_type: string | null }>(
+        `SELECT product_type FROM perfume.items WHERE id = $1`, [itemId])).rows[0]?.product_type ?? null;
+      if (targetPt && /tester|set|mini|refill/i.test(targetPt)) {
+        const holder = (await c.query<{ item_id: string }>(
+          `SELECT item_id::text FROM perfume.item_upcs WHERE upc = $1 AND item_id <> $2::uuid LIMIT 1`, [upc, itemId])).rows[0];
+        if (holder) upcKeptOn = holder.item_id;
+      }
+    }
+    if (!upcKeptOn) {
+      await c.query(
+        target.create_new
+          ? `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id) VALUES ($1,$2,$3) ON CONFLICT (upc) DO NOTHING`
+          : `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id) VALUES ($1,$2,$3) ON CONFLICT (upc) DO UPDATE SET item_id = EXCLUDED.item_id`,
+        [upc, itemId, row.list_id]);
+    }
   }
   // This line is relinked even when it was matched (a wrong match is corrected here); other lines with the same
   // text / SKU follow only when they are not matched yet.
@@ -1082,7 +1100,7 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
         AND (r.id = $3 OR r.match_status <> 'matched') AND (r.id = $3 OR (upper(regexp_replace(concat_ws(' ', coalesce(r.brand,''), r.description, coalesce(r.size_text,'')), '\\s+', ' ', 'g')) = $4)
              OR ($5::text IS NOT NULL AND r.sku = $5))`,
     [itemId, row.vendor_id, rowId, textKey, row.sku]);
-  return { item_id: itemId, rows_linked: applied.rowCount ?? 0 };
+  return { item_id: itemId, rows_linked: applied.rowCount ?? 0, ...(upcKeptOn ? { upc_kept_on: upcKeptOn } : {}) };
 }
 
 export type BulkAction =
