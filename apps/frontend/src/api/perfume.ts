@@ -1,4 +1,4 @@
-import { apiRequest, generateIdempotencyKey, resolveApiUrl } from "./client";
+import { apiRequest, apiRequestFormData, generateIdempotencyKey, resolveApiUrl } from "./client";
 
 /** PERFUME-DESK — owner-only TIO Perfumes price desk. Every amount is integer cents. */
 /** True only for the login listed in perfume.desk_users (other Owner-role users get false). */
@@ -1047,6 +1047,11 @@ export type PerfumeInvHomeFilters = { q?: string; sites?: string; bucket?: Perfu
   group?: string; movement?: "selling" | "no_sales" | "aged_no_sales" | "store_selling" | "wholesale_only";
   sort?: "value" | "aged_120" | "sold" | "sales" | "days_supply" | "name" | "qty" | "margin" | "store_sales" | "unit_cost"; dir?: "asc" | "desc"; limit?: number; offset?: number };
 export const getPerfumeInventoryHome = (f: PerfumeInvHomeFilters = {}) => apiRequest<PerfumeInvHome>(`/api/v1/perfume/inventory/home${qs(f)}`);
+export type HkSalesImportResult = { import_id: string; inserted: number; skipped_duplicate: number; linked: number; date_min: string; date_max: string };
+export const importPerfumeHkSalesLines = (file: File): Promise<HkSalesImportResult> => {
+  const fd = new FormData(); fd.append("file", file, file.name);
+  return apiRequestFormData<HkSalesImportResult>("/api/v1/perfume/hk-sales-lines/import", fd);
+};
 export const listPerfumeSites = () => apiRequest<{ sites: PerfumeSite[] }>("/api/v1/perfume/inventory/sites");
 export const updatePerfumeSite = (code: string, b: { name?: string; kind?: Exclude<PerfumeSiteKind, "transit"> | null; own?: boolean; active?: boolean; address?: string | null } & PerfumeSiteTaxIn) =>
   apiRequest<{ ok: true }>(`/api/v1/perfume/inventory/sites/${encodeURIComponent(code)}`, { method: "PATCH", body: b });

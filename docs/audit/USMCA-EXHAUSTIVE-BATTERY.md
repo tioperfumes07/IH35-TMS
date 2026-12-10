@@ -12,7 +12,7 @@
 |---|---:|---|
 | **create** (collection POST) | 451 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 353 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
-| action (NOT a create) | 326 | `/:id/approve`, `/scan` — operates on an existing row |
+| action (NOT a create) | 327 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
 | **TOTAL POST endpoints** | 1203 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |

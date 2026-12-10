@@ -163,6 +163,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
   const hklExists = (await c.query<{ ex: boolean }>(
     `SELECT to_regclass('perfume.hk_sales_lines') IS NOT NULL AS ex`)).rows[0]?.ex ?? false;
+  if (!hklExists) void "hk_sales_lines_unavailable"; // CLS: intentional fallback to item_sales_periods until migration 202617720600 applies
 
   if (hklExists) {
     // Aggregate: cheapest real sale, only-no-charge flag, total lines.

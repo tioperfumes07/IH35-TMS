@@ -15240,6 +15240,32 @@
       "template_name",
       "to_phone",
       "variables"
+    ],
+    "perfume.hk_sales_line_imports": [
+      "created_at",
+      "id",
+      "imported_by",
+      "row_count",
+      "ship_date_max",
+      "ship_date_min",
+      "source_filename"
+    ],
+    "perfume.hk_sales_lines": [
+      "category",
+      "cost_cents",
+      "created_at",
+      "description",
+      "id",
+      "import_id",
+      "item_id",
+      "item_number",
+      "net_cents",
+      "qty",
+      "sales_order",
+      "ship_date",
+      "site",
+      "unit_price_cents",
+      "warehouse"
     ]
   }
 }

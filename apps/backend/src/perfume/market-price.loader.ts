@@ -1,0 +1,156 @@
+/**
+ * PERFUME — market-price loader (L.101.1, CC-2 2026-12-10).
+ * marketInputs(c, item_ids?) → Map<item_id, MarketInputs> for each item.
+ *
+ * Fields:
+ *  avg_cost_cents  — item_stock where location_code='008' avg_cost_cents (HK stock avg)
+ *  my_list_cents   — current offer-list price (vendor kind='offer', is_current, lowest)
+ *  laredo          — Esperanza / Sonia / Broadway current sell-list prices (kind='sell',
+ *                    roles ∋ 'wholesale', names exactly those three)
+ *  sales_low_cents — cheapest hk_sales_lines line >= $1 (100 cents), linked by item_aliases
+ *  sales_last_cents— price on the most-recent sale >= $1
+ *  price10_cents   — inventory_snapshot_lines price_10_cents from current snapshot, site='008'
+ *  vendor_low_cents— lowest current buy/both vendor list >= $1 (roles ∋ purchase OR kind buy/both)
+ *  is_tester       — 'TESTER' in item.flags
+ *  regular_list_cents — tester: regular_item_id's offer price
+ *  tester_pct      — tester_pct_override ?? null (engine defaults 70)
+ */
+import type { PoolClient } from "pg";
+import type { MarketInputs, LaredoPrice } from "./market-price.js";
+
+const LAREDO_NAMES = ["Esperanza", "Sonia", "Broadway"] as const;
+
+export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<Map<string, MarketInputs>> {
+  // 1. Load all relevant items (tester + regular info)
+  const itemsQ = item_ids?.length
+    ? await c.query<{ id: string; flags: string[]; regular_item_id: string | null; tester_pct_override: number | null }>(
+        `SELECT i.id::text, i.flags, i.regular_item_id::text, i.tester_pct_override::float8
+           FROM perfume.items i WHERE i.id = ANY($1::uuid[]) AND i.merged_into_id IS NULL`, [item_ids])
+    : await c.query<{ id: string; flags: string[]; regular_item_id: string | null; tester_pct_override: number | null }>(
+        `SELECT i.id::text, i.flags, i.regular_item_id::text, i.tester_pct_override::float8
+           FROM perfume.items i WHERE i.merged_into_id IS NULL`);
+
+  const items = itemsQ.rows;
+  if (!items.length) return new Map();
+  const ids = items.map((r) => r.id);
+  const testerRegularIds = [...new Set(items.map((r) => r.regular_item_id).filter(Boolean) as string[])];
+  const allLookupIds = [...new Set([...ids, ...testerRegularIds])];
+
+  // 2. avg_cost_cents from item_stock (HK site 008)
+  const stockQ = (await c.query<{ item_id: string; avg_cost_cents: number }>(
+    `SELECT item_id::text, avg_cost_cents::int FROM perfume.item_stock
+      WHERE item_id = ANY($1::uuid[]) AND location_code = '008' AND avg_cost_cents IS NOT NULL`,
+    [ids]
+  )).rows;
+  const avgCostMap = new Map(stockQ.map((r) => [r.item_id, r.avg_cost_cents]));
+
+  // 3. my_list_cents (offer list, is_current, lowest price > 0)
+  const myListQ = (await c.query<{ item_id: string; price_cents: number }>(
+    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int
+       FROM perfume.price_list_rows r
+       JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+       JOIN perfume.vendors v ON v.id = l.vendor_id AND v.kind = 'offer'
+      WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
+      ORDER BY r.item_id, r.price_cents ASC`,
+    [allLookupIds]
+  )).rows;
+  const myListMap = new Map(myListQ.map((r) => [r.item_id, r.price_cents]));
+
+  // 4. Laredo prices (Esperanza / Sonia / Broadway, kind='sell', roles ∋ 'wholesale')
+  const laredoVendors = (await c.query<{ id: string; name: string }>(
+    `SELECT v.id::text, v.name FROM perfume.vendors v
+      WHERE v.kind = 'sell' AND 'wholesale' = ANY(v.roles) AND v.archived_at IS NULL
+        AND v.name = ANY($1::text[])`,
+    [LAREDO_NAMES]
+  )).rows;
+  const laredoIdToName = new Map(laredoVendors.map((v) => [v.id, v.name]));
+  const laredoIds = laredoVendors.map((v) => v.id);
+
+  const laredoQ = (await c.query<{ item_id: string; vendor_id: string; price_cents: number }>(
+    `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, l.vendor_id::text, r.price_cents::int
+       FROM perfume.price_list_rows r
+       JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+      WHERE r.item_id = ANY($1::uuid[]) AND l.vendor_id = ANY($2::uuid[]) AND r.price_cents > 0
+      ORDER BY r.item_id, l.vendor_id, r.price_cents ASC`,
+    [allLookupIds, laredoIds]
+  )).rows;
+  // group by item_id
+  const laredoMap = new Map<string, Array<{ store: string; cents: number }>>();
+  for (const r of laredoQ) {
+    const name = laredoIdToName.get(r.vendor_id);
+    if (!name) continue;
+    if (!laredoMap.has(r.item_id)) laredoMap.set(r.item_id, []);
+    laredoMap.get(r.item_id)!.push({ store: name, cents: r.price_cents });
+  }
+  // fill missing Laredo stores with null so the engine always sees all 3
+  const fillLaredo = (item_id: string): LaredoPrice[] => {
+    const present = laredoMap.get(item_id) ?? [];
+    const presentNames = new Set(present.map((l) => l.store));
+    const full: LaredoPrice[] = [...present];
+    for (const name of LAREDO_NAMES) if (!presentNames.has(name)) full.push({ store: name, cents: null });
+    return full;
+  };
+
+  // 5. sales_low / sales_last from hk_sales_lines (via item_aliases vendor kind='inventory')
+  const salesQ = (await c.query<{ item_id: string; sales_low: number | null; sales_last: number | null }>(
+    `SELECT a.item_id::text,
+            min(sl.unit_price_cents) FILTER (WHERE sl.unit_price_cents >= 100)::int AS sales_low,
+            (array_agg(sl.unit_price_cents ORDER BY sl.ship_date DESC, sl.unit_price_cents)
+              FILTER (WHERE sl.unit_price_cents >= 100))[1]::int AS sales_last
+       FROM perfume.item_aliases a
+       JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+       JOIN perfume.hk_sales_lines sl ON sl.item_number = a.sku
+      WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+      GROUP BY a.item_id`,
+    [ids]
+  )).rows;
+  const salesLowMap = new Map<string, number | null>(salesQ.map((r) => [r.item_id, r.sales_low ?? null]));
+  const salesLastMap = new Map<string, number | null>(salesQ.map((r) => [r.item_id, r.sales_last ?? null]));
+
+  // 6. price10_cents from current inventory_snapshot_lines site='008'
+  const price10Q = (await c.query<{ item_id: string; price10: number }>(
+    `SELECT a.item_id::text,
+            round(avg(l.price_10_cents))::int AS price10
+       FROM perfume.item_aliases a
+       JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+       JOIN perfume.inventory_snapshot_lines l ON l.item_number = a.sku AND l.site = '008'
+       JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
+      WHERE a.item_id = ANY($1::uuid[]) AND l.price_10_cents > 0
+      GROUP BY a.item_id`,
+    [ids]
+  )).rows;
+  const price10Map = new Map(price10Q.map((r) => [r.item_id, r.price10]));
+
+  // 7. vendor_low_cents (buy/both or purchase role, is_current, lowest >= $1)
+  const vendorQ = (await c.query<{ item_id: string; price_cents: number }>(
+    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int
+       FROM perfume.price_list_rows r
+       JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+       JOIN perfume.vendors v ON v.id = l.vendor_id AND v.archived_at IS NULL
+         AND ('purchase' = ANY(v.roles) OR v.kind IN ('buy', 'both'))
+      WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents >= 100
+      ORDER BY r.item_id, r.price_cents ASC`,
+    [ids]
+  )).rows;
+  const vendorLowMap = new Map(vendorQ.map((r) => [r.item_id, r.price_cents]));
+
+  // 8. Build output map
+  const result = new Map<string, MarketInputs>();
+  for (const item of items) {
+    const isTester = (item.flags ?? []).includes("TESTER");
+    const regularListCents = item.regular_item_id ? (myListMap.get(item.regular_item_id) ?? null) : null;
+    result.set(item.id, {
+      avg_cost_cents:   avgCostMap.get(item.id)   ?? null,
+      my_list_cents:    myListMap.get(item.id)     ?? null,
+      laredo:           fillLaredo(item.id),
+      sales_low_cents:  salesLowMap.get(item.id)  ?? null,
+      sales_last_cents: salesLastMap.get(item.id) ?? null,
+      price10_cents:    price10Map.get(item.id)   ?? null,
+      vendor_low_cents: vendorLowMap.get(item.id) ?? null,
+      is_tester:        isTester,
+      regular_list_cents: regularListCents,
+      tester_pct:       item.tester_pct_override ?? null,
+    });
+  }
+  return result;
+}
