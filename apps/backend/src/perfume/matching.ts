@@ -14,7 +14,7 @@
  *   7. anything else → "review" with up to 5 suggestions. Never counted in a price until confirmed.
  * Owner rule: identified correctly or not at all — no fuzzy score ever links an item by itself.
  */
-import { BUILTIN_BRAND_ALIASES, genderHintOf, identify, looseKey, normalizeUpc, type Identity } from "./normalize.js";
+import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, genderHintOf, identify, looseKey, normalizeUpc, type Identity } from "./normalize.js";
 import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
 
 export type IndexItem = {
@@ -218,7 +218,7 @@ const PRODUCT_WORD_BRANDS = new Set(["BODY", "MIST", "SPRAY", "SET", "TESTER", "
 export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   const lineIsSet = id.flags.includes("SET");
   const lineGender = id.gender || soniaGender(id.nameText);
-  const lineKind = offerKind(id.flags), lineExact = productKind(id.flags);
+  const lineKind = offerKind(id.flags, id.conc), lineExact = productKind(id.flags);
   const readBrand = PRODUCT_WORD_BRANDS.has(id.brand) ? "" : id.brand;
   const lineAll = nameTokens(id.nameText);
   // Which houses to look in: the line's own house and the same house spelled another way (LATTAFA PRIDE, MAISON
@@ -226,7 +226,16 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   // (BAHARARA, D.G, MT BLANC, PARIS HIL). Never a house the line does not print.
   const houses = new Map<string, { guessed: boolean; used: Set<string> }>();
   if (readBrand) for (const b of ix.byBrand.keys()) if (sameHouse(readBrand, b)) houses.set(b, { guessed: b !== readBrand, used: new Set(rawWords(readBrand)) });
-  if (!readBrand) for (const g of guessHouses(`${id.brand} ${id.nameText}`, ix.byBrand.keys())) houses.set(g.house, { guessed: true, used: new Set(g.used.flatMap((u) => [u, u.replace(/\./g, "")])) });
+  if (!readBrand) {
+    const text = `${id.brand} ${id.nameText}`;
+    for (const g of guessHouses(text, ix.byBrand.keys())) houses.set(g.house, { guessed: true, used: new Set(g.used.flatMap((u) => [u, u.replace(/\./g, "")])) });
+    // …or through a short form of the house on file ("POLO" = RALPH LAUREN, "MOS" = MOSCHINO), matched as a whole word.
+    const words = new Set(rawWords(text));
+    for (const [alias, house] of Object.entries({ ...NAME_BRAND_HINTS, ...BUILTIN_BRAND_ALIASES, ...ix.brandAliases })) {
+      if (!house || houses.has(house) || !ix.byBrand.has(house) || alias.length < 2) continue;
+      const aw = rawWords(alias); if (aw.length && aw.every((w) => words.has(w)) && aw.join("").length >= 3) houses.set(house, { guessed: true, used: new Set(aw) });
+    }
+  }
   type Cand = { it: IndexItem; guessed: boolean; used: Set<string> };
   const cands = new Map<string, Cand>();
   for (const [b, h] of houses) for (const iid of ix.byBrand.get(b) ?? []) { const it = ix.items.get(iid); if (it) cands.set(iid, { it, ...h }); }
@@ -241,21 +250,28 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
     if (lineGender && itGender && lineGender !== "U" && itGender !== "U" && lineGender !== itGender) continue;
     // A set is never offered for a single bottle (or the reverse), nor a tester for a boxed bottle, a mini for a full
     // bottle, a body product for a fragrance (owner 2026-11-12). A set with a body lotion and a set with a mini are both sets.
-    if (lineKind !== offerKind(it.flags)) continue;
+    if (lineKind !== offerKind(it.flags, it.conc)) continue;
     const gFactor = lineGender && itGender ? (lineGender === itGender ? 1 : 0.85) : 0.6;
     const f = itemFacts(it);
     const houseWords = new Set([...rawWords(it.brand), ...used]);
-    const lineToks = lineAll.filter((t) => !houseWords.has(t) && !used.has(t));
-    const itemToks = nameTokens(f.stripped || it.name).filter((t) => !houseWords.has(t));
+    const hw = [...houseWords];
+    const lineToks = lineAll.filter((t) => !houseWords.has(t) && !used.has(t) && !hw.some((h) => (t.length >= 4 && shortFormOf(t, h)) || (t.length === 1 && hw.length >= 2 && h[0] === t)));
+    const itemToks = nameTokens(it.name).filter((t) => !houseWords.has(t));
     const tri = Math.max(similarity(id.nameText, it.name), f.stripped ? similarity(id.nameText, f.stripped) : 0);
     const ws = wordScore(lineToks, itemToks);
     // A line that names only the house ("CALVIN KLEIN M 3.4oz", "TOUS MAN", "PARIS HILTON H.") is the house's own bottle.
     // … or its name is the house word again ("BURBERRY · BURBERRYS").
-    const houseAgain = itemToks.length > 0 && itemToks.every((t) => [...houseWords].some((h) => shortFormOf(h, t) || shortFormOf(t, h)));
-    const sig = !lineToks.length && (!itemToks.length || houseAgain || isSignatureName(nameTokens(f.stripped).join(" "))) ? 0.55 : 0;
-    let score = Math.max(tri, ws, sig);
+    const initials = rawWords(it.brand).filter((w) => w !== "&").map((w) => w[0]).join("");
+    const houseAgain = itemToks.length > 0 && itemToks.every((t) => t === initials || hw.some((h) => shortFormOf(h, t) || shortFormOf(t, h)));
+    const sig = !lineToks.length && (!itemToks.length || houseAgain || isSignatureName(itemToks.join(" "))) ? 0.55 : 0;
+    const houseOnly = !lineToks.length ? 0.35 : 0;
+    let score = Math.max(tri, ws, sig, houseOnly);
     if (score < 0.3) continue;
     if (guessed) score = Math.min(score, 0.9) * 0.95;
+    // 95 % and up is the owner's bulk-confirm line: only a suggestion with the same size (both printed), the same type and
+    // the same kind may reach it (measured 12-09: "ANDY WARHOL UNION SQRE EDP50" scored 100 % on the 100 ml bottle).
+    const sameSize = id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) <= 0.5;
+    if (!sameSize || id.conc !== it.conc || lineExact !== productKind(it.flags)) score = Math.min(score, 0.94);
     score *= gFactor;
     const why: string[] = [];
     if (!lineGender || !itGender) why.push(!lineGender && !itGender ? "GENDER NOT STATED — check" : !lineGender ? "GENDER NOT STATED on the line — check" : "GENDER NOT STATED on the item — check");
@@ -336,7 +352,10 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
     // (suggest() skips another kind of product). Its % alike is the words' own similarity (never a made-up 100%), so
     // the "95% and up" bulk confirm never takes a kind clash; the owner decides.
     const it = ix.items.get(upcItem!)!;
-    const words = Math.round(Math.max(similarity(identity.nameText, it.name), similarity(`${identity.brand} ${identity.nameText}`, `${it.brand} ${it.name}`)) * 100) / 100;
+    // Capped at 94 %: a kind clash (tester / refill vs bottle on one barcode) is never inside the owner's 95 % bulk confirm —
+    // measured 12-09 22:55 CT: "Hero EDP 100ml" offered BURBERRY HERO TESTER at 100 %, "TUSCAN LEATHER EDP 50ML Tester" the
+    // regular bottle at 100 % (owner M5: a tester never links to the regular item).
+    const words = Math.min(0.94, Math.round(Math.max(similarity(identity.nameText, it.name), similarity(`${identity.brand} ${identity.nameText}`, `${it.brand} ${it.name}`)) * 100) / 100);
     const kindLine = productKind(identity.flags) || "plain bottle", kindItem = productKind(it.flags) || "plain bottle";
     const upcSuggestion: Suggestion = { item_id: it.id, display_name: it.displayName, score: words, why: `same UPC ${upc} — line is ${kindLine}, item is ${kindItem}; check` };
     const s = suggest(ix, identity).filter((x) => x.item_id !== it.id);
