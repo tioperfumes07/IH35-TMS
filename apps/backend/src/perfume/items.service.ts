@@ -334,7 +334,9 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
   const before = { brand: b.brand, name: b.name, size_ml: b.size_ml == null ? null : Number(b.size_ml), conc: b.conc ?? "", gender: b.gender ?? "", flags: b.flags ?? [] };
   const want = { brand: x.brand ?? before.brand, name: x.name ?? before.name, size_ml: x.size_ml !== undefined ? x.size_ml : before.size_ml,
     conc: x.conc ?? before.conc, gender: x.gender ?? before.gender, flags: x.flags ?? before.flags };
-  const identityChanged = JSON.stringify(want) !== JSON.stringify(before);
+  // L.98: sending the flags re-reads the item even when they are unchanged — BODY / VARIOUS follow the name, so an item
+  // filed before a reading rule existed (a GWP bracelet filed as SET) is put right by saving its flags.
+  const identityChanged = JSON.stringify(want) !== JSON.stringify(before) || x.flags !== undefined;
   if (x.conc !== undefined) await assertConcentration(c, x.conc);
   if (identityChanged) {
     // L.96b (12-10, measured live): the flags used to be appended to the text that is read ("… 50ML EDP SET"), so a
@@ -355,6 +357,8 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     const key2 = [id0.brand || "?", id0.nameWords.join(" "), sizeMl ?? "?", id0.conc || "?", id0.gender || "?", flags2.join("+")].join("|");
     const id2 = { ...id0, sizeMl, flags: flags2, key: id0.contents ? `${key2}|${id0.contents}` : key2 };
     if (!id2.nameWords.length && !id2.brand) throw new ItemInvalid("The item needs a name.");
+    const noop = id2.key === b.identity_key && JSON.stringify(want) === JSON.stringify(before);
+    if (!noop) {
     const other = (await c.query<{ id: string; display_name: string }>(
       `SELECT id, display_name FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [id2.key, id])).rows[0];
     if (other) throw new ItemInvalid(`That is already the item "${other.display_name}". Move this item's UPCs / codes to it instead.`);
@@ -365,6 +369,7 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
       [id, id2.brand || want.brand, want.name, id2.sizeMl, concOut(want.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2)]);
     await noteSize(c, id2.sizeMl);
     await event(c, id, uid, "edited", { from: { ...before, display_name: b.display_name }, to: { ...want, display_name: displayNameOf(id2) } });
+    }
   }
   // Descriptive attributes: written as typed (blank = cleared), one event with every field that changed.
   const attrFrom: Record<string, string | null> = {}, attrTo: Record<string, string | null> = {};
