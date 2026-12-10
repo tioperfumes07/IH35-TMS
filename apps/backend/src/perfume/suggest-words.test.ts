@@ -171,3 +171,40 @@ describe("L.85 — the last gold wrong links (exact vendor lines)", () => {
     expect(matchLine(ix, "esp", { description: "ARMAF ODYSSEY MEGA 6.7oz" }, { allowNewItem: false }).itemId).toBeNull();
   });
 });
+
+describe("L.90 — offers the owner's approved lines never got (gold replay 12-10: 87 → 69 not offered)", () => {
+  const mk = (rows: Array<[string, string, string, number | null, string, string, string[]]>) => {
+    const ix = emptyIndex({});
+    for (const [id, brand, name, size, conc, gender, flags] of rows) {
+      const r = identify({ description: [name, size ? `${size}ML` : "", conc, flags.join(" ")].join(" "), brand, gender: gender === "W" ? "Women" : gender === "M" ? "Men" : gender === "U" ? "Unisex" : null });
+      addItem(ix, { id, brand, name, sizeMl: size, conc, gender, flags, identityKey: `${brand}|${name}|${size}|${conc}|${gender}|${flags.join("+")}`, looseKey: "", displayName: `${brand} · ${name}` });
+      void r;
+    }
+    return ix;
+  };
+  it("a product line filed under its maker is offered (TUBBEES … = GRANDEUR · TUBBEES …)", () => {
+    const rows: Array<[string, string, string, number | null, string, string, string[]]> = [];
+    for (const [i, n] of ["DREAMY TREATS", "SWEET CARAMEL", "CANDY POP", "PINK SUGAR", "BERRY BLAST", "COTTON CANDY"].entries()) rows.push([`g${i}`, "GRANDEUR", `TUBBEES ${n}`, 50, "EDP", "U", []]);
+    rows.push(["t1", "TUBBEES", "COOKIES CREAM", null, "", "", ["BODY"]]);
+    const ix = mk(rows);
+    const s = suggest(ix, identify({ description: "TUBBEES DREAMY TREAT", brand: "TUBBEES" }));
+    expect(s[0]?.item_id).toBe("g0");
+  });
+  it("a maker with fewer than 5 such names is not a maker — a JIMMY CHOO line never gets a JUICY COUTURE bottle", () => {
+    const rows: Array<[string, string, string, number | null, string, string, string[]]> = [];
+    for (let i = 0; i < 4; i++) rows.push([`j${i}`, "JUICY COUTURE", `JIMMY CHOO 3PC X${i}`, null, "", "W", ["SET"]]);
+    rows.push(["c1", "JIMMY CHOO", "JC EVENING BAG GOLD BLACK GWP", null, "", "W", ["VARIOUS"]]);
+    const ix = mk(rows);
+    const s = suggest(ix, identify({ description: "JC EVENING BAG -GOLD & BLACK- GWP (W)", brand: "JIMMY CHOO" }));
+    expect(s.every((x) => !x.display_name.startsWith("JUICY COUTURE"))).toBe(true);
+  });
+  it("Sonia's leading BODY is the kind: BODY ARI offers the body mist, not the perfume", () => {
+    const ix = mk([["p", "ARIANA GRANDE", "ARI", 100, "EDP", "W", []], ["m", "ARIANA GRANDE", "ARI", 236, "MIST", "W", ["BODY"]]]);
+    const s = suggest(ix, identify({ description: "BODY ARIANA GDE ARI", brand: null }));
+    expect(s.map((x) => x.item_id)).toContain("m");
+    expect(s.map((x) => x.item_id)).not.toContain("p");
+  });
+  it("3PZ / 4PCS written together are set words", () => {
+    expect(nameTokens("ONE MILLION 3PZ")).toEqual(["1", "MILLION"]);
+  });
+});
