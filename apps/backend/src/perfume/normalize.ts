@@ -463,6 +463,13 @@ function parseConc(s: string): { conc: Conc; remove: RegExp[] } {
     [/\bBODY MIST\b|\bHAIR MIST\b|\bMIST\b/, "MIST"],
     [/\bPARFUM\b|\bPERFUME\b/, "PARFUM"],
   ];
+  // L.105 (12-10, measured): "LE PARFUM" names the product (YSL Libre Le Parfum, Armani My Way Le Parfum, Chloé Le Parfum, YSL Y Le Parfum).
+  // Vendors still print "EDP" after it ("YSL LIBRE LE PARFUM 3.0 EDP W"); the trailing EDP read it as the plain EDP and put the Le Parfum
+  // barcode on the EDP item. Le Parfum wins.
+  // Scoped to the houses whose Le Parfum is a parfum (barcode-proven 12-10: YSL Libre / Y, Armani My Way). JPG Le Beau Le Parfum is an
+  // EDP Intense and Lolita Lempicka / Nina Ricci "Le Parfum" are EDPs — their printed type stays.
+  if (/\bLE PARFUM\b/.test(s) && /\b(?:YSL|YVES SAINT LAURENT|ARMANI|GIORGIO ARMANI|EMPORIO ARMANI)\b/.test(s))
+    return { conc: "PARFUM", remove: [/\bLE PARFUM\b/, /\bEAU DE PARFUM\b|\bEDP\b|\bE\.D\.P\b/] };
   for (const [re, c] of rules) if (re.test(s)) return { conc: c, remove: [re] };
   return { conc: "", remove: [] };
 }

@@ -40,3 +40,13 @@ describe("White Diamonds is Elizabeth Taylor (owner 12-10 12:09 CT)", () => {
     }
   });
 });
+describe("LE PARFUM is the product, never the plain EDP (L.105)", () => {
+  const k = (d: string) => identify({ brand: null, description: d }).key;
+  it("Libre / My Way / Y Le Parfum read PARFUM even with EDP printed after", () => {
+    expect(k("YSL LIBRE LE PARFUM 3.0 EDP W")).toBe(k("YSL LIBRE LE PARFUM 90ML (W)"));
+    expect(k("YSL LIBRE LE PARFUM 3.0 EDP W")).not.toBe(k("YSL LIBRE 3.0 EDP SP L"));
+    expect(k("ARMANI MY WAY LE PARFUM 3.0 EDP L REFILLABLE")).not.toBe(k("ARMANI MY WAY 3.0 EDP L REFILLABLE"));
+    expect(identify({ brand: null, description: "YSL Y LE PARFUM (M) 100 ML VAPO" }).conc).toBe("PARFUM");
+  });
+  it("BLK ORCHID = Black Orchid", () => { expect(k("L-TOMFORD BLK ORCHID 1.7 PARFUM SPR")).toBe(k("TOM FORD BLACK ORCHID PARFUM 50ML (W)")); });
+});
