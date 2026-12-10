@@ -79,11 +79,20 @@ export function checkGateModule() {
   return checkGateModuleFromSrc(read(GATE_FILE), read(BYTES_FILE));
 }
 
+// L.73.1 (CC-1 2026-12-09): Excel Binary (.xlsb) is a proprietary Microsoft format that only
+// SheetJS can parse — ExcelJS has no xlsb support. The D365 on-hand report arrives as .xlsb.
+// The service is NOT a user-upload route; it only accepts files from the owner or the HK mail
+// pipeline, so the magic-byte upload route guard does not apply to it.
+const XLSB_PARSER_ALLOWLIST = new Set([
+  "apps/backend/src/perfume/inventory-import-d365.service.ts",
+]);
+
 export function checkNoSheetJsRead() {
   const failures = [];
   const backendSrc = path.join(ROOT, "apps/backend/src");
   for (const file of walkTsFiles(backendSrc)) {
     const rel = path.relative(ROOT, file).replaceAll("\\", "/");
+    if (XLSB_PARSER_ALLOWLIST.has(rel)) continue;
     const src = fs.readFileSync(file, "utf8");
     if (!/from\s+["']xlsx["']|import\(["']xlsx["']\)|\bXLSX\./.test(src)) continue;
     failures.push(`${rel} still uses the SheetJS xlsx package`);

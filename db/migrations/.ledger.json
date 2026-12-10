@@ -1,7 +1,7 @@
 {
   "_comment": "GENERATED FILE - cache of the canonical ledger _system._schema_migrations, read by verify:applied-migrations-immutable where the database is unreachable. Do not hand-edit. Regenerate with: npm run db:ledger:snapshot",
   "generated_by": "db:migrate",
-  "migration_count": 1595,
+  "migration_count": 1700,
   "migrations": [
     {
       "filename": "0001_audit_init.sql",
@@ -6382,6 +6382,426 @@
     {
       "filename": "202616640100_safety_harsh_events_more_samsara_kinds.sql",
       "checksum": "240d7246ae75ad4027190465f8a17f95f7ad1e0ac481fd2a4add5f20c7199fb7"
+    },
+    {
+      "filename": "202616650100_auto_status_switch_case_d.sql",
+      "checksum": "65bf8b272c0ebc8242f1039f0084b449569787df9b54b6d80f4c6c119e6023f5"
+    },
+    {
+      "filename": "202616660100_perfume_item_costs.sql",
+      "checksum": "764028f03bee84c52db21471af45e84fecae3311623f6409aea1860cb8615a50"
+    },
+    {
+      "filename": "202616670100_capture_undocumented_live_reinstate_columns.sql",
+      "checksum": "05c3b4046071aaa5d14973be1d6c154af8bda594d0714bfb48d0ba58cb4a5ffc"
+    },
+    {
+      "filename": "202616680100_perfume_locations.sql",
+      "checksum": "6a29669f4fd9eacc6cd5c26cdae69d6e8ac109727a032df7cd266f325ac0d3d7"
+    },
+    {
+      "filename": "202616690100_perfume_vendor_roles.sql",
+      "checksum": "c1ce8719429eace37496c601fe78568bfc07b3f6f355af03a0a65c742a9ad98c"
+    },
+    {
+      "filename": "202616700100_perfume_mail_price_lists.sql",
+      "checksum": "acf6e98c0253f8cf5705b19532e0f73cc11e96617cfd2cbbc1148cccc2436894"
+    },
+    {
+      "filename": "202616710100_perfume_mail_send.sql",
+      "checksum": "757a26d0b6814de685e5af3b7f60f1afd79c1548e7222430845720129685a820"
+    },
+    {
+      "filename": "202616720100_perfume_mail_hotmail.sql",
+      "checksum": "062b9d29f5b79ccbbc29eba30b1a8b5d9d0de0bb043a3550da0d11fe3e21e4b8"
+    },
+    {
+      "filename": "202616730100_perfume_vendor_tags.sql",
+      "checksum": "ebb7fe297b59bdf4b1928d0b7ada0a737ff298c2ed402c1b9491fd9af0191fb4"
+    },
+    {
+      "filename": "202616740100_perfume_contacts.sql",
+      "checksum": "fafe593925eb3d0674fab35d2152f3eed1119ab2c69d103f0fcfefaa84ba281f"
+    },
+    {
+      "filename": "202616750100_perfume_trade_shows.sql",
+      "checksum": "74ab026cf17ee595a837fe3a0435706fd6e8efd3f57aa5f273fedfa2973ccd6c"
+    },
+    {
+      "filename": "202616760100_perfume_campaigns_traders.sql",
+      "checksum": "0b2ae8af0e4974665c3e2a85cd7862dc4340962e7089c27dfd1ef76d14c94f82"
+    },
+    {
+      "filename": "202616770100_perfume_trade_show_contact_data.sql",
+      "checksum": "be7154444e1899e35083cc1b5494f4ecd70a9bcd028b94404805686d99eb6400"
+    },
+    {
+      "filename": "202616780100_perfume_leads_catalogs_excel.sql",
+      "checksum": "700f315791a406f3b3cd0f5dd0c0408d3b5342ff70fcf3162e059e48acd2263c"
+    },
+    {
+      "filename": "202616790100_perfume_quotes.sql",
+      "checksum": "fbb68d76388aa8d8d7d887acc76a5a7d5e7d426a13ea891e16880abae2db0f11"
+    },
+    {
+      "filename": "202616800100_perfume_sales_purchase_orders.sql",
+      "checksum": "09baa9ca94d84d8123f6b2d5a2d0ec243c2ed09daa3dc2d5bb7ee339f5600fe3"
+    },
+    {
+      "filename": "202616810100_perfume_lead_events.sql",
+      "checksum": "397b943c8cdb213c17c24bfdf678970a66745251f505d7da6157629cb40efff8"
+    },
+    {
+      "filename": "202616820100_org_company_type_distributor.sql",
+      "checksum": "c4ac5a43b4962cc38c6ae72aa7476ba142db76af254a5cbc7c3d2283385af4ad"
+    },
+    {
+      "filename": "202616820200_scentsx_company.sql",
+      "checksum": "bdbd534a1ef872a7625c77ea307b80f3759d3f04ca60c11eda938c0ee523878e"
+    },
+    {
+      "filename": "202616830100_scentsx_chart_of_accounts_and_roles.sql",
+      "checksum": "159e99f1f0b4e17218efc74c92712cf214a06b2a6b186737aaf5ffcc379d8529"
+    },
+    {
+      "filename": "202616840100_scentsx_bridge_links_and_walls.sql",
+      "checksum": "3b4c3701cd7f61c06a68ea48affb5546680a58390feb8a525ed00679a6bbcec1"
+    },
+    {
+      "filename": "202616850100_perfume_inventory_ledger.sql",
+      "checksum": "6dd8b64305a8cae93fc55bea0fc94ebe99a2d322fe74c7e5877cad5b494b709e"
+    },
+    {
+      "filename": "202616860100_perfume_price_levels_accounts.sql",
+      "checksum": "43d6e68313e6030c8083ec6dcfa1f02519b87f4e4b76567893cbd063cf89309d"
+    },
+    {
+      "filename": "202616880100_scentsx_goods_posting_roles.sql",
+      "checksum": "fd602bb2bf4ed92de73660a1df6afcb05a2d9223c313cee08d28eca5c80297c4"
+    },
+    {
+      "filename": "202616890100_scentsx_company_facts.sql",
+      "checksum": "0ca5af6bf8b045a6e418c5b19bd551025a3a24768efe85e46282199b7717d588"
+    },
+    {
+      "filename": "202616900100_perfume_quarantine_writeoffs_po_approval.sql",
+      "checksum": "63b1f9ced7080764c7f42983033457e36f678700feafee4dd794de5d83ca15c5"
+    },
+    {
+      "filename": "202616910100_scentsx_sales_order_invoice_lines.sql",
+      "checksum": "1b73d3fe548019c31d9b8ebb40cc562ce7496da65fd295c66851dba2206ea168"
+    },
+    {
+      "filename": "202616920100_scentsx_cash_log_form_8300.sql",
+      "checksum": "dbd86be3b89d5128dc8824963ac92620ccf9ac808a42a7baf3fe007de1c816aa"
+    },
+    {
+      "filename": "202616930100_scentsx_sanctions_resale_export_proof.sql",
+      "checksum": "36321a52c4cb4f4fe39872408766be7bb15b9605c899300ca835427c6b326a72"
+    },
+    {
+      "filename": "202616940100_perfume_item_events.sql",
+      "checksum": "7c9fa1e85fa511a1cf3f3275ff82fa21a598d0411f7035f83c08ee3ebfe10947"
+    },
+    {
+      "filename": "202616950100_scentsx_complete_books.sql",
+      "checksum": "0e172cb1097db07ec831bb63670cb370475bd6f79b7f0d89113f128762824391"
+    },
+    {
+      "filename": "202616960100_scentsx_kyc_tax_forms_pagares.sql",
+      "checksum": "712ce0f6eec2d8260ca0f3d024265e22410d464687aad4e0fc977eaf566081d4"
+    },
+    {
+      "filename": "202616970100_perfume_owner_policy_once_per_query.sql",
+      "checksum": "037f4e03ad74fe3eae175f9b79799cc3e34d633147d715986f04badb1f8fc6a5"
+    },
+    {
+      "filename": "202616980100_scentsx_accounting_periods.sql",
+      "checksum": "5a3e39624c625e76decfb16ce36554b1d707e3cf4048e7f4f415ace4ec940415"
+    },
+    {
+      "filename": "202616990100_scentsx_fincen105_declarations.sql",
+      "checksum": "e84cc08d05a0c24674d223d6702c47fcf9f7fbdde2378ccfa29a68126f997fcc"
+    },
+    {
+      "filename": "202617000100_perfume_item_attributes.sql",
+      "checksum": "f125f70402c7635b8ea56616b3afbdc09aadd68401f1c4fb89c1beeac4f910c1"
+    },
+    {
+      "filename": "202617010100_perfume_item_created_event.sql",
+      "checksum": "e531cefe5bcd4f3e28a708f3d25056ccbaa228fab0815767cfe5593cc58b5664"
+    },
+    {
+      "filename": "202617020100_perfume_item_catalogs.sql",
+      "checksum": "ca246c1acae2ff2a9a6de74f752ca2cf88787ac45ae54a8df3be13e025e3d5ad"
+    },
+    {
+      "filename": "202617030100_perfume_item_families.sql",
+      "checksum": "363a2f6da63fcb68bb3ef9442e1067cbc52e6f8b1962bf0e66a206ac7bd84cce"
+    },
+    {
+      "filename": "202617040100_perfume_item_location_settings.sql",
+      "checksum": "d5670069a9678b36b50b94b8a2dd5568678321a648e285c572b793329dc4537f"
+    },
+    {
+      "filename": "202617050100_scentsx_item_account_map.sql",
+      "checksum": "0e357ea6b9f74f1e6456e8f9c4382e19ee5140ba8a0229427f1930bfe2a8cb7a"
+    },
+    {
+      "filename": "202617060100_perfume_item_trade_data.sql",
+      "checksum": "42c4db2ab47516dbe1000fcac1a692d48cdd782094fa2275282fdefb7aebaaca"
+    },
+    {
+      "filename": "202617060500_perfume_price_list_events.sql",
+      "checksum": "671466fca2f5ea995421355c86b63d417082c29a7fffd0a155e8ac245dc6155f"
+    },
+    {
+      "filename": "202617070100_perfume_product_types_tester_pricing.sql",
+      "checksum": "ecde955567f0161f145b09f6749d0de1c6673e8a7705f48d122e2c6417f4a3fd"
+    },
+    {
+      "filename": "202617080100_scentsx_sales_returns.sql",
+      "checksum": "fe5cec76d7dd335511179f6896689d0c646d035947f9ee6ec42d1091c9380967"
+    },
+    {
+      "filename": "202617100100_perfume_item_control_fields.sql",
+      "checksum": "b5171adc7833324d7d5f401a6e34ccb245348ae9f15e611e7680a05c72e51d71"
+    },
+    {
+      "filename": "202617110100_perfume_count_cycle.sql",
+      "checksum": "0ab378fdeedb701e9c9c6f7252f95cbf282eb888c038c15b32047bcf390f7033"
+    },
+    {
+      "filename": "202617120100_scentsx_purchase_bills.sql",
+      "checksum": "4fc6131d0383b4dd505deca5dd21f90eafdc411851f373045bea578bbb146a35"
+    },
+    {
+      "filename": "202617130100_scentsx_vendor_return_credits.sql",
+      "checksum": "bcbf5592b8086694ea23401ac0a18a06ae93038ddde838dde51c29af25cca6a0"
+    },
+    {
+      "filename": "202617140100_scentsx_rls_literal_lines.sql",
+      "checksum": "d160aec14a2134a364d8b537ef102cefa334d7d2589f12884f7e2645a119f2d7"
+    },
+    {
+      "filename": "202617150100_perfume_item_margin_groups.sql",
+      "checksum": "b2cbd609b9cb0f63c679d5d495ecd9d5237dbdc57421d0394632a55e84da8277"
+    },
+    {
+      "filename": "202617160100_perfume_customer_purchase_history.sql",
+      "checksum": "54bcd40837badd526278fb0bde1d085bea77c891258b54305e03980bdb0b90cd"
+    },
+    {
+      "filename": "202617170100_perfume_company_merge.sql",
+      "checksum": "294ddae6ecfcf3e5de9214cf63a828e92d615ea468ab1f0f75cbe5464e55d976"
+    },
+    {
+      "filename": "202617180100_perfume_duplicate_candidates.sql",
+      "checksum": "1a74f7523f9b53cb60d66699faed22075dbea7a11f18b0ff7eb060cb7354455b"
+    },
+    {
+      "filename": "202617190100_scentsx_vendor_many_lists.sql",
+      "checksum": "7dafadd7cf6ba3647b202141bdfd87d974d206e9811e279552bad3874894b5a4"
+    },
+    {
+      "filename": "202617200100_perfume_contact_category_split.sql",
+      "checksum": "6c1e9e1e7db7f144f35c22bb2ae87ebf7e6b90b7ddfc9b2d81d5dc5f4794d31a"
+    },
+    {
+      "filename": "202617210100_perfume_origin_country_codes.sql",
+      "checksum": "5928113d256f4f533b131fbb9906da864c60a85d684a13fa4e1ac8a6936fb2cc"
+    },
+    {
+      "filename": "202617220100_perfume_document_catalogs.sql",
+      "checksum": "2fb14b8fae286ea6ee6ea3c4a2abdd6dd8a1922dc253d4cabcaba9a6a5a890c2"
+    },
+    {
+      "filename": "202617230100_scentsx_fixed_asset_classes.sql",
+      "checksum": "b9b111d287c47428cea8cd481c5b7d462bedc1585c08b43cf494e63a710fea33"
+    },
+    {
+      "filename": "202617240100_scentsx_item_links.sql",
+      "checksum": "9cecd27012bcd6261ea55f38710237eca58a1214274f7ed2b5b146aed5ce3a1b"
+    },
+    {
+      "filename": "202617250100_scentsx_po_landed_costs.sql",
+      "checksum": "3a3554c49687561480d10ef830b2b5729fae256396985eb3dbc7e2e760339ab3"
+    },
+    {
+      "filename": "202617270100_scentsx_expense_items.sql",
+      "checksum": "db673e7701ad4ac0d80f47c97e9d72f54725db74e3af3cf3bf5c02aef28ab185"
+    },
+    {
+      "filename": "202617280100_customer_refunds.sql",
+      "checksum": "f266121779906c4c02020712f76b013b3b9abcfece57add09d2fd65a0ac9e0f5"
+    },
+    {
+      "filename": "202617290100_vendor_refunds.sql",
+      "checksum": "59621bb28fe5eeebdb7140751539e8a356c9d7e4d1910543b21e648d8eef65d7"
+    },
+    {
+      "filename": "202617300100_perfume_salespeople.sql",
+      "checksum": "ec38d86fd152916056af51752cd3dcdad64cbef8e8c2be7d396091adf5fe6945"
+    },
+    {
+      "filename": "202617310100_scentsx_cash_over_short.sql",
+      "checksum": "61c2792439ddebb54cf09d645a9b5b1b303719327aeda4226872a3a93faae6e3"
+    },
+    {
+      "filename": "202617320100_perfume_lead_approval.sql",
+      "checksum": "fadf297c94b41e924eac4c4e1baa7c6db11c9459265db88f090440276fa8b945"
+    },
+    {
+      "filename": "202617330100_perfume_company_multi_relationship.sql",
+      "checksum": "de75bdfd645a0ab413d692c4aa248ec89177f11de0b4936d081718de70922999"
+    },
+    {
+      "filename": "202617340100_perfume_phone_contacts.sql",
+      "checksum": "1d6ace716fdd28b98364e597d2342c49a8703e315112d4e997e35dfdf73c81ed"
+    },
+    {
+      "filename": "202617350100_perfume_company_other_phones.sql",
+      "checksum": "375ec75254700aed8ccbeb620a689d3d1895e0fec9d6eae340864701fda84d94"
+    },
+    {
+      "filename": "202617360100_perfume_phone_contacts_review.sql",
+      "checksum": "eee7948a97dab91fbd5f39321b03fd9bad04e5e677bac0fc1583dff44df39460"
+    },
+    {
+      "filename": "202617370100_perfume_approve_on_business.sql",
+      "checksum": "4ce2fd51a74de8edfc040e5f281dc9f3fe52cad620ba05c563b73fbf3ce17c34"
+    },
+    {
+      "filename": "202617380100_perfume_company_social_links.sql",
+      "checksum": "d90e91b65d21d202a4e00c751665655c24b019f355cbe2ab5cb32a14c1d2004f"
+    },
+    {
+      "filename": "202617390100_perfume_pos_code_owner_shape.sql",
+      "checksum": "842a03eefa5dcd4ac7481349b230454d3959b203b76526d13e04dd1f5643e78d"
+    },
+    {
+      "filename": "202617400100_perfume_phone_contacts_assigned_person_idx.sql",
+      "checksum": "bbb80a3011270ae328f01e2ce87ca36a5d58384c274b1018a5395c2063313578"
+    },
+    {
+      "filename": "202617410100_perfume_inventory_home.sql",
+      "checksum": "4aba8d83ca0e33ddc204eec8a01272524a0a57493fce617d67579d4a57c92033"
+    },
+    {
+      "filename": "202617420100_perfume_inventory_home_item_link_grant.sql",
+      "checksum": "d3f0540a4b762150a7cef50721a0584ef6fbf94233ed722954711e6a99c7cdda"
+    },
+    {
+      "filename": "202617430100_scentsx_aml_declarations.sql",
+      "checksum": "bc259f2989b67109c32d213dd40987d1240ebb1ca78dde9e21012058bd0f2384"
+    },
+    {
+      "filename": "202617450100_perfume_contact_people_division.sql",
+      "checksum": "05e95306dc78adc1d02e64c79e93bdd6c7fe74e49cd53841726d9a4dc469ae2e"
+    },
+    {
+      "filename": "202617450200_perfume_person_titles_catalog.sql",
+      "checksum": "97a4fbba8f525102bac5881d4f27f2c86b19316fc50ea7827fbf559a981a47c4"
+    },
+    {
+      "filename": "202617460100_perfume_inventory_sales_cost_margin.sql",
+      "checksum": "540453db0b9516e65cf987396b793fc12a884a1314194ffc5b718089dbdd0de6"
+    },
+    {
+      "filename": "202617480100_perfume_item_events_split.sql",
+      "checksum": "171860cfbf432bd10ec9767170bb92986afddd1d230ae5a8da1e4a671f596828"
+    },
+    {
+      "filename": "202617490100_perfume_company_tasks_docs.sql",
+      "checksum": "ea16e3b836482d5c50f79d16c02e93e36c19b33e3df4ec1027042ba8df12eefd"
+    },
+    {
+      "filename": "202617500100_scentsx_budgets.sql",
+      "checksum": "fba5bf71c3e31ca252916e6ac2dfc346bae7ca36ebe9242c88a59bf1873f0243"
+    },
+    {
+      "filename": "202617510100_perfume_concentration_size_catalogs.sql",
+      "checksum": "f64e12199e9a9a17bda423dbdb409d1e81310eef9e57abf14aabe16bc45dc524"
+    },
+    {
+      "filename": "202617520100_perfume_locations_sales_tax.sql",
+      "checksum": "d04f0ce17511b9e9cc284cd8c3f0c1eba0a6ff536edab0e29f827e686250fe42"
+    },
+    {
+      "filename": "202617530100_perfume_duty_free_export_liquor.sql",
+      "checksum": "65cf92d9c38079c54db16f94b329d15311225229593a35598a45a759d23f9678"
+    },
+    {
+      "filename": "202617540100_perfume_store_sales_tax_rates.sql",
+      "checksum": "a1488f36918744aff23b40c2e79cd74d3e047b135b57988e2b5a190d89ce254a"
+    },
+    {
+      "filename": "202617550100_perfume_hk_global_stores_duty_free.sql",
+      "checksum": "4128c80b877d31cfd80e4b2f96fac2cb2b20a14fe3e5786d7f61527899056179"
+    },
+    {
+      "filename": "202617560100_perfume_retire_relationship_fold_business_type.sql",
+      "checksum": "04e14922b6a4121e1994a88603570127e6aab4dacc07898d3ec39a367de58f4c"
+    },
+    {
+      "filename": "202617570100_perfume_laredo_011_address.sql",
+      "checksum": "a14de9f44e7bb0d022b23e241d5ecf0414b55c35e1ec1308f701fe003ee14d27"
+    },
+    {
+      "filename": "202617580100_accounting_as_of_dates_business_timezone.sql",
+      "checksum": "1f5e23edebab996a8a4f250791dd930dfda553499830ec132000f2b161ed3a81"
+    },
+    {
+      "filename": "202617590100_refunds_worm_refuse_delete.sql",
+      "checksum": "bb11f9c69fef48ba97847c7a3e92cb379d90cecd3dabd7bd4534692bf7619a0c"
+    },
+    {
+      "filename": "202617600100_perfume_catalog_kinds_brand_packaging_direct_brand_domain.sql",
+      "checksum": "33e9c712037f9deccd5dacac7575cf3a80660122f1e50f82d0eef5c4ae53e176"
+    },
+    {
+      "filename": "202617600200_perfume_items_pack_unit_company_payment_method.sql",
+      "checksum": "1a883533f44407cc68196b69d03133155220146841784a52f32e396078ca42e1"
+    },
+    {
+      "filename": "202617600700_perfume_items_pack_unit_company_payment_method.sql",
+      "checksum": "205a10d810611f34784132e4ba10e9fa4f869ad523c25b9333032f1c41793b47"
+    },
+    {
+      "filename": "202617610100_audit_set_scenario_status_serialized.sql",
+      "checksum": "f23ca566d8bc931daede6b4ab3b0d939f5ec6d7bc4321840429e6ef56c449a16"
+    },
+    {
+      "filename": "202617610200_scentsx_rls_once_per_query.sql",
+      "checksum": "c9fd657039d5df9a2f8e5ae46f256d4eabb0ead3a5f20b264fa23b81a57e0add"
+    },
+    {
+      "filename": "202617620100_scentsx_rls_role_check_once_per_query.sql",
+      "checksum": "afbab22a5a84237725f12ad9da2a3026691f090d08177016dccf0776c41f56d7"
+    },
+    {
+      "filename": "202617630100_scentsx_rls_role_check_once_per_query_redo.sql",
+      "checksum": "4b0d71c35ca31fb639d768df616b369e2eff1c3cf07a4d743070a04ac1a05d46"
+    },
+    {
+      "filename": "202617640100_catalogs_scentsx_rls_identity_once_per_query.sql",
+      "checksum": "307430efd9f6a62c1cc0c438640e48bfa39f86a0636c4805b7f044d6a78abc87"
+    },
+    {
+      "filename": "202617660100_bill_payments_one_check_many_bills.sql",
+      "checksum": "1dc2e0ed9c978c4b3c07ca1c20896b94b1b11ca55881cceb3efb4f047571e76d"
+    },
+    {
+      "filename": "202617670100_notifications_list_perf_index.sql",
+      "checksum": "ee17d44c708c3b538c5811a916d2b09268756a0100284bf5f534ef088e75244e"
+    },
+    {
+      "filename": "202617680100_price_list_rows_list_item_covering_index.sql",
+      "checksum": "96c155f153aefd6210255a1d194d32d2e89f02c16deb91e858aa6afece7e5c67"
+    },
+    {
+      "filename": "202617690100_hk_onhand_v2_columns.sql",
+      "checksum": "8c875a31be3b09ecd1ee2d6355ba6f71e6b47bbc65d7a627cebc30aabc62749e"
     }
   ]
 }

@@ -1744,6 +1744,14 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     for (const [k, q] of Object.entries(l.qty_by_location ?? {})) s0.byLoc[k] = (s0.byLoc[k] ?? 0) + Number(q || 0);
     invStock.set(l.item_id, s0);
   }
+  // L.73.1 — last received date + aging days per item from the current HK D365 snapshot (site 008 only).
+  const snap008Q = await c.query<{ item_number: string; last_received_date: string | null; aging_days: number | null }>(
+    `SELECT sl.item_number, sl.last_received_date::text, sl.aging_days
+       FROM perfume.inventory_snapshot_lines sl
+       JOIN perfume.inventory_snapshots s ON s.id = sl.snapshot_id
+      WHERE s.is_current AND s.voided_at IS NULL AND sl.site = '008'
+        AND (sl.last_received_date IS NOT NULL OR sl.aging_days IS NOT NULL)`);
+  const snap008 = new Map(snap008Q.rows.map((r) => [r.item_number, r]));
   const locSeen = new Set<string>();
   for (const s0 of invStock.values()) for (const k of Object.keys(s0.byLoc)) locSeen.add(k);
   const locations = locSeen.size ? await listLocations(c) : [];
@@ -1819,6 +1827,11 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
   const LAREDO = "008";
   const locLabel = (code: string) => { const nm = locName.get(code); return `Qty ${code}${nm && nm !== code ? ` · ${nm}` : ""}`; };
   if (locCodes.includes(LAREDO)) mineCols.push({ key: `loc:${LAREDO}`, label: locLabel(LAREDO), group: "Mine", kind: "int" });
+  // L.73.1 — always show last received date and aging days from the current D365 snapshot (even when no inv list uploaded)
+  mineCols.push(
+    { key: "last_received_008", label: "Last received (008)", group: "Mine", kind: "text" },
+    { key: "aging_days_008", label: "Aging days (008)", group: "Mine", kind: "int" },
+  );
   if (hasInv || hasOffer) mineCols.push({ key: "my_qty", label: hasInv ? "Inv qty (all sites)" : "Inv qty (my list)", group: "Mine", kind: "int" });
   // One stock column per other location of my inventory, "number · name" from the locations register.
   for (const code of locCodes) if (code !== LAREDO) mineCols.push({ key: `loc:${code}`, label: locLabel(code), group: "Mine", kind: "int" });
@@ -2016,6 +2029,10 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     row.my_offer_price = myOffer;
     row.in_offer = myOffer != null ? 1 : 0;
     row.in_inventory = myQty != null ? 1 : 0;
+    // L.73.1 — snapshot 008 last received + aging
+    const snap8 = it.internal_code ? snap008.get(it.internal_code) : undefined;
+    row.last_received_008 = snap8?.last_received_date ?? null;
+    row.aging_days_008 = snap8?.aging_days ?? null;
     // Need to buy: on my offer list and short in stock — only when a real inventory file exists (owner 2026-11-14:
     // no purchase quantities are recommended without stock data).
     row.my_need = myOffer != null && invUploaded ? Math.max(0, (offerQty ?? 1) - (myQty ?? 0)) : null;

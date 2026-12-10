@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 448 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 449 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 353 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 325 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1199 | |
+| **TOTAL POST endpoints** | 1200 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 106 create-surface(s)
+### perfume — 107 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -97,6 +97,7 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/perfume/inventory/snapshots` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/inventory/snapshots/:id/lines` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/inventory/snapshots/:id/sales` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/inventory/snapshots/import-d365` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/inventory/transfers` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/inventory/transfers/:id/${verb}` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/inventory/transfers/:id/lines` | `apps/backend/src/perfume/inventory.routes.ts` | — | — | — |
