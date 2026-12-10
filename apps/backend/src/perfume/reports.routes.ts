@@ -302,7 +302,6 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
     return send(reply, buf, "TIO all-reports.xlsx");
   });
 
-
   // 6. Product family report.
   const famQ = z.object({ active_only: reportFilter.shape.active_only });
   app.get("/api/v1/perfume/reports/families", RL_READ, async (req, reply) => {
