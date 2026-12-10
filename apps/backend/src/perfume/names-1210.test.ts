@@ -106,3 +106,10 @@ describe("L.113 UNBOX is a flag, not a name word", () => {
     expect(identify({ brand: null, description: "FORD MUS HER 50 YEAR 3.4 L UNB" }).flags).toContain("TESTER");
   });
 });
+describe("L.114 sizes", () => {
+  it("a name decimal over 8.5 oz is not a size; sample ounces read exactly", () => {
+    expect(identify({ brand: null, description: "LACOSTE L 12.12 NOIR MEN 3.3 EDT SP" }).sizeMl).toBe(100);
+    expect(identify({ brand: null, description: "PARFUMS DE MARLY CARLISLE 0.05OZ EDP MEN VIALS" }).sizeMl).toBe(1.5);
+    expect(identify({ brand: null, description: "X 0.04 OZ EDP" }).sizeMl).toBe(1.2);
+  });
+});
