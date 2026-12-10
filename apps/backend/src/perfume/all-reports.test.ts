@@ -1,6 +1,7 @@
 /**
- * ALL-REPORTS WORKBOOK GUARD (ROUND 100.1 AMENDED — 2026-12-10)
- * Asserts: 9 tab names, tab-2 column headers, every on-hand item in exactly one of tab 2/3.
+ * ALL-REPORTS WORKBOOK GUARD (R100.1 + R102.1 — 2026-12-10)
+ * Asserts: 9 tab names, tab-2 headers, frag/acc exclusive, qty-0 excluded,
+ *          cost from HK Cost col-5, tabs 6/7/9 non-empty when source has ≥ 2 items.
  * Real Postgres, one transaction rolled back; test rows only (ZZR…), never prod data.
  */
 import pg from "pg";
@@ -46,7 +47,7 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
   it("workbook has exactly 9 tabs with correct names", async () => {
     const a = (await createItem(db as never, U, { brand: "ZZR", name: "ALPHA TEST", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR001" })).id;
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
-      VALUES ($1, $2, 'ZZR-AR001', 'ALPHA TEST', '001', 2, 2000)`, [snapId, a]);
+      VALUES ($1, $2, 'ZZR-AR001', 'ALPHA TEST', '008', 2, 2000)`, [snapId, a]);
 
     const buf = await buildAllReportsWorkbook(db as never);
     const wb = new ExcelJS.Workbook();
@@ -71,13 +72,13 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     // regular perfume → tab frag
     const a = (await createItem(db as never, U, { brand: "ZZR", name: "GAMMA Men EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR003" })).id;
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
-      VALUES ($1, $2, 'ZZR-AR003', 'GAMMA Men EDP', '001', 3, 3600)`, [snapId, a]);
+      VALUES ($1, $2, 'ZZR-AR003', 'GAMMA Men EDP', '008', 3, 3600)`, [snapId, a]);
 
     // VARIOUS item → tab acc
     const b = (await createItem(db as never, U, { brand: "ZZR", name: "BAG VARIOUS", tio_code: "ZZR-AR004" })).id;
     await db.query(`UPDATE perfume.items SET flags = ARRAY['VARIOUS'] WHERE id = $1`, [b]);
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
-      VALUES ($1, $2, 'ZZR-AR004', 'BAG VARIOUS', '001', 5, 1500)`, [snapId, b]);
+      VALUES ($1, $2, 'ZZR-AR004', 'BAG VARIOUS', '008', 5, 1500)`, [snapId, b]);
 
     const rows = await allReportsRowsFull(db as never);
     const testIds = new Set([a, b]);
@@ -92,5 +93,67 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     const fragIds = new Set(rows.filter((r) => r.tab === "frag").map((r) => r.item_id));
     const accIds = new Set(rows.filter((r) => r.tab === "acc").map((r) => r.item_id));
     for (const id of fragIds) expect(accIds.has(id)).toBe(false);
+  });
+
+  // (a) Defect 1 guard: snapshot line with qty=0 at site '008' produces no row
+  it("(a) item with qty 0 at site 008 is excluded from rows", async () => {
+    const z = (await createItem(db as never, U, { brand: "ZZR", name: "ZERO STOCK EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR010" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
+      VALUES ($1, $2, 'ZZR-AR010', 'ZERO STOCK EDP', '008', 0, 0)`, [snapId, z]);
+    // Also add stock at a non-008 site — should still be excluded (HK 008 qty = 0)
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
+      VALUES ($1, $2, 'ZZR-AR010', 'ZERO STOCK EDP', 'VW', 10, 10000)
+      ON CONFLICT (snapshot_id, item_number, site) DO NOTHING`, [snapId, z]);
+    const rows = await allReportsRowsFull(db as never);
+    expect(rows.some((r) => r.item_id === z)).toBe(false);
+  });
+
+  // (b) Defect 2 guard: avg_cost = HK Cost (purchase_price_cents), null cost ≠ FREE GOODS
+  it("(b) avg_cost equals HK Cost; null HK Cost does not produce FREE GOODS flag", async () => {
+    const c1 = (await createItem(db as never, U, { brand: "ZZR", name: "COST ITEM EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR011" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+      VALUES ($1, $2, 'ZZR-AR011', 'COST ITEM EDP', '008', 2, 3290, 1645)`, [snapId, c1]);
+
+    const c2 = (await createItem(db as never, U, { brand: "ZZR", name: "NULL COST EDP", size_ml: 50, conc: "EDP", gender: "W", tio_code: "ZZR-AR012" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+      VALUES ($1, $2, 'ZZR-AR012', 'NULL COST EDP', '008', 1, 0, NULL)`, [snapId, c2]);
+
+    const rows = await allReportsRowsFull(db as never);
+    const r1 = rows.find((r) => r.item_id === c1);
+    const r2 = rows.find((r) => r.item_id === c2);
+
+    expect(r1?.avg_cost_cents).toBe(1645);
+    expect(r2?.avg_cost_cents).toBeNull();
+    // null cost must not produce FREE GOODS label
+    expect(r2?.sug_flags.some((f) => f.includes("FREE GOODS"))).toBe(false);
+  });
+
+  // (c) Defect 3 guard: tabs 6/7/9 have ≥ 2 data rows when source has ≥ 2 on-hand items
+  it("(c) Inventory status / Price book / Families tabs each have ≥ 2 data rows when ≥ 2 on-hand items exist", async () => {
+    // Insert 2 more items with offer prices to satisfy price book
+    const p1 = (await createItem(db as never, U, { brand: "ZZR", name: "PRICED ALPHA EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR013" })).id;
+    const p2 = (await createItem(db as never, U, { brand: "ZZR2", name: "PRICED BETA EDP", size_ml: 50, conc: "EDP", gender: "W", tio_code: "ZZR-AR014" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+      VALUES ($1, $2, 'ZZR-AR013', 'PRICED ALPHA EDP', '008', 3, 4500, 1500)`, [snapId, p1]);
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+      VALUES ($1, $2, 'ZZR-AR014', 'PRICED BETA EDP', '008', 2, 2800, 1400)`, [snapId, p2]);
+    // Add offer price list rows so price book tab picks them up
+    const vendor = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZR Offer', 'offer') RETURNING id`)).rows[0]!;
+    const list = (await db.query<{ id: string }>(`INSERT INTO perfume.price_lists (vendor_id, list_date, is_current) VALUES ($1, '2026-12-01', true) RETURNING id`, [vendor.id])).rows[0]!;
+    await db.query(`INSERT INTO perfume.price_list_rows (list_id, item_id, price_cents) VALUES ($1, $2, 2500), ($1, $3, 1800)`, [list.id, p1, p2]);
+
+    const buf = await buildAllReportsWorkbook(db as never);
+    const wb2 = new ExcelJS.Workbook();
+    await wb2.xlsx.load(buf);
+
+    const invWs = wb2.getWorksheet("Inventory status")!;
+    const pbWs = wb2.getWorksheet("Price book")!;
+    const famWs = wb2.getWorksheet("Families")!;
+
+    // Data rows = all rows except header (row 1) and total (last row)
+    const dataRows = (ws: ExcelJS.Worksheet) => ws.rowCount - 2; // header + total
+    expect(dataRows(invWs)).toBeGreaterThanOrEqual(2);
+    expect(dataRows(pbWs)).toBeGreaterThanOrEqual(2);
+    expect(dataRows(famWs)).toBeGreaterThanOrEqual(2);
   });
 });

@@ -9,7 +9,7 @@
 import type pg from "pg";
 import ExcelJS from "exceljs";
 import { MIN_COST_CENTS } from "./accounts.service.js";
-import { familyReport, inventoryStatus, priceBook, reportFilter, tierQuery, vendorPriceTiers } from "./reports.service.js";
+import { tierQuery, vendorPriceTiers } from "./reports.service.js";
 import { suggestPrice, type MarketInputs } from "./market-price.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
@@ -139,7 +139,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     FROM perfume.inventory_snapshot_lines sl
     JOIN snap ON sl.snapshot_id = snap.id
     GROUP BY sl.item_id, sl.item_number, sl.product_name
-    HAVING SUM(sl.qty) > 0`)).rows;
+    HAVING COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0) > 0`)).rows;
 
   if (!snapItems.length) return [];
   const itemIds = snapItems.map((r) => r.item_id).filter((id): id is string => id != null);
@@ -153,19 +153,13 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
        FROM perfume.items WHERE id = ANY($1::uuid[])`, [itemIds])).rows : [];
   const appMap = new Map(appItems.map((r) => [r.id, r]));
 
-  // 3. App avg costs
-  const costs = itemIds.length ? (await c.query<{ item_id: string; avg_cost_cents: number }>(
-    `SELECT item_id::text, avg_cost_cents FROM perfume.item_costs WHERE item_id = ANY($1::uuid[]) AND avg_cost_cents >= ${MIN_COST_CENTS}`,
-    [itemIds])).rows : [];
-  const costMap = new Map(costs.map((r) => [r.item_id, r.avg_cost_cents]));
-
-  // 4. UPCs
+  // 3. UPCs
   const upcs = itemIds.length ? (await c.query<{ item_id: string; upc: string }>(
     `SELECT item_id::text, min(upc) AS upc FROM perfume.item_upcs WHERE item_id = ANY($1::uuid[]) GROUP BY item_id`,
     [itemIds])).rows : [];
   const upcMap = new Map(upcs.map((r) => [r.item_id, r.upc]));
 
-  // 5. Offer list prices (New list / my_list)
+  // 4. Offer list prices (New list / my_list)
   const offerPrices = itemIds.length ? (await c.query<{ item_id: string; price_cents: number }>(
     `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -174,7 +168,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     [itemIds])).rows : [];
   const offerMap = new Map(offerPrices.map((r) => [r.item_id, r.price_cents]));
 
-  // 5b. Regular item offer prices (for tester T3 rule)
+  // 4b. Regular item offer prices (for tester T3 rule)
   const regularIds = [...new Set(appItems.map((r) => r.regular_item_id).filter((id): id is string => id != null))];
   const regularOffers = regularIds.length ? (await c.query<{ item_id: string; price_cents: number }>(
     `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
@@ -184,7 +178,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     [regularIds])).rows : [];
   const regularOfferMap = new Map(regularOffers.map((r) => [r.item_id, r.price_cents]));
 
-  // 6. Laredo competitor prices
+  // 5. Laredo competitor prices
   const laredoPrices = itemIds.length ? (await c.query<{ item_id: string; vendor_name: string; price_cents: number }>(
     `SELECT DISTINCT ON (r.item_id, v.name) r.item_id::text, v.name AS vendor_name, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -201,7 +195,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     else if (r.vendor_name === LAREDO_BWY) laredoBwyMap.set(r.item_id, r.price_cents);
   }
 
-  // 7. Buy vendor prices (lowest 2)
+  // 6. Buy vendor prices (lowest 2)
   const buyRows = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
     `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -216,10 +210,11 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
   }
   for (const v of buyMap.values()) v.sort((a, b) => a.price_cents - b.price_cents);
 
-  // 8. Build rows
+  // 7. Build rows
   return snapItems.map((snap) => {
     const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
-    const avg_cost_cents = snap.item_id ? (costMap.get(snap.item_id) ?? snap.avg_cost_cents_snap) : snap.avg_cost_cents_snap;
+    // Avg cost = HK Cost (column 5 of snapshot line) — null stays null, never coerce to 0 (R102.1 D2)
+    const avg_cost_cents = snap.purchase_price_cents ?? null;
     const offer = snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null;
     const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
     const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name);
@@ -432,12 +427,9 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
 }
 
 export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer> {
-  const [rows, invStatus, priceBk, tiers, fams] = await Promise.all([
+  const [rows, tiers] = await Promise.all([
     allReportsRows(c),
-    inventoryStatus(c, reportFilter.parse({})),
-    priceBook(c, { level_id: WHOLESALE_LEVEL_ID, zero: false, active_only: true }),
     vendorPriceTiers(c, tierQuery.parse({})),
-    familyReport(c, { active_only: true }),
   ]);
 
   const wb = new ExcelJS.Workbook();
@@ -557,30 +549,35 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   }
   ndSumWs.getColumn(1).width = 36; ndSumWs.views = [{ state: "frozen", ySplit: 1 }];
 
-  // ── Tab 6: Inventory status ─────────────────────────────────────────────────
+  // ── Tab 6: Inventory status (from rows — HK snapshot, R102.1 D3) ────────────
   const invWs = wb.addWorksheet("Inventory status");
-  invWs.addRow(["TIO code", "POS code", "Item", "Family", "On hand", "Avg cost", "Value"]);
+  invWs.addRow(["Item #", "Brand", "Item", "On hand (all)", "On hand 008", "Avg cost", "Value"]);
   invWs.getRow(1).font = { bold: true };
-  for (const r of invStatus.rows) {
-    invWs.addRow([r.tio_code ?? "", r.pos_code ?? "", r.display_name, r.family ?? "", r.on_hand, dollars(r.avg_cost_cents), dollars(r.value_cents)]);
+  const sortedInv = [...rows].sort((a, b) => (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? ""));
+  for (const r of sortedInv) {
+    const valueCents = r.qty_all * (r.avg_cost_cents ?? 0);
+    invWs.addRow([r.item_number, r.brand, r.display_name, r.qty_all || null, r.qty_008 || null, dollars(r.avg_cost_cents), dollars(valueCents)]);
   }
-  const invTot = invWs.addRow(["", "", `Total — ${invStatus.total.items.toLocaleString()} items`, "", invStatus.total.on_hand, "", dollars(invStatus.total.value_cents)]);
+  const invTotValue = rows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0);
+  const invTot = invWs.addRow(["", `Total — ${rows.length.toLocaleString()} items`, "", rows.reduce((s, r) => s + r.qty_all, 0), rows.reduce((s, r) => s + r.qty_008, 0), "", dollars(invTotValue)]);
   invTot.font = { bold: true };
   invWs.getColumn(6).numFmt = MONEY; invWs.getColumn(7).numFmt = MONEY;
-  invWs.getColumn(3).width = 56; invWs.getColumn(4).width = 24;
+  invWs.getColumn(3).width = 56; invWs.getColumn(2).width = 18; invWs.getColumn(1).width = 14;
   invWs.views = [{ state: "frozen", ySplit: 1 }];
 
-  // ── Tab 7: Price book ───────────────────────────────────────────────────────
+  // ── Tab 7: Price book (from rows — market engine price, R102.1 D3) ──────────
+  const pbRows = rows.filter((r) => r.offer_price_cents != null || r.sug_cash_cents != null);
   const pbWs = wb.addWorksheet("Price book");
-  pbWs.addRow(["TIO code", "POS code", "UPC", "Item", "Family", "On hand", `${priceBk.level.name} price`, "Special price", "Minimum price"]);
+  pbWs.addRow(["Item #", "UPC", "Brand", "Item", "On hand", "New list", "Sug cash", "Sug credit", "Avg cost"]);
   pbWs.getRow(1).font = { bold: true };
-  for (const r of priceBk.rows) {
-    pbWs.addRow([r.tio_code ?? "", r.pos_code ?? "", r.upc ?? "", r.display_name, r.family ?? "", r.on_hand, dollars(r.price_cents), dollars(r.special_price_cents), dollars(r.min_price_cents)]);
+  const sortedPb = [...pbRows].sort((a, b) => (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? ""));
+  for (const r of sortedPb) {
+    pbWs.addRow([r.item_number, r.upc ?? "", r.brand, r.display_name, r.qty_all || null, dollars(r.offer_price_cents), dollars(r.sug_cash_cents), dollars(r.sug_credit_cents), dollars(r.avg_cost_cents)]);
   }
-  const pbTot = pbWs.addRow(["", "", "", `Total — ${priceBk.total.items.toLocaleString()} items, ${priceBk.total.priced.toLocaleString()} priced`]);
+  const pbTot = pbWs.addRow(["", "", `Total — ${pbRows.length.toLocaleString()} priced of ${rows.length.toLocaleString()} on hand`]);
   pbTot.font = { bold: true };
-  pbWs.getColumn(7).numFmt = MONEY; pbWs.getColumn(8).numFmt = MONEY; pbWs.getColumn(9).numFmt = MONEY;
-  pbWs.getColumn(4).width = 56; pbWs.getColumn(5).width = 24;
+  for (const c of [6, 7, 8, 9]) pbWs.getColumn(c).numFmt = MONEY;
+  pbWs.getColumn(4).width = 56; pbWs.getColumn(3).width = 18; pbWs.getColumn(1).width = 14;
   pbWs.views = [{ state: "frozen", ySplit: 1 }];
 
   // ── Tab 8: Vendor tiers ─────────────────────────────────────────────────────
@@ -594,17 +591,27 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   vtTot.font = { bold: true };
   vtWs.getColumn(1).width = 46; vtWs.views = [{ state: "frozen", ySplit: 1 }];
 
-  // ── Tab 9: Families ─────────────────────────────────────────────────────────
-  const famWs = wb.addWorksheet("Families");
-  famWs.addRow(["Family", "Brand", "Items", "Items on hand", "Units on hand", "Value"]);
-  famWs.getRow(1).font = { bold: true };
-  for (const r of fams.rows) {
-    famWs.addRow([r.family, r.brand ?? "", r.items, r.items_on_hand, r.on_hand, dollars(r.value_cents)]);
+  // ── Tab 9: Families (by brand from rows, R102.1 D3) ────────────────────────
+  const famMap = new Map<string, { items: number; units: number; value: number }>();
+  for (const r of rows) {
+    const key = r.brand || "(no brand)";
+    if (!famMap.has(key)) famMap.set(key, { items: 0, units: 0, value: 0 });
+    const e = famMap.get(key)!;
+    e.items++;
+    e.units += r.qty_all;
+    e.value += r.qty_all * (r.avg_cost_cents ?? 0);
   }
-  const famTot = famWs.addRow([`Total — ${fams.total.families.toLocaleString()} families`, "", fams.total.items, fams.total.items_on_hand, fams.total.on_hand, dollars(fams.total.value_cents)]);
+  const famWs = wb.addWorksheet("Families");
+  famWs.addRow(["Brand", "Items on hand", "Units on hand", "Value at avg cost"]);
+  famWs.getRow(1).font = { bold: true };
+  const sortedFam = [...famMap.entries()].sort(([a], [b]) => a.localeCompare(b));
+  for (const [brand, e] of sortedFam) {
+    famWs.addRow([brand, e.items, e.units || null, dollars(e.value)]);
+  }
+  const famTot = famWs.addRow([`Total — ${famMap.size.toLocaleString()} brands`, rows.length, rows.reduce((s, r) => s + r.qty_all, 0), dollars(rows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0))]);
   famTot.font = { bold: true };
-  famWs.getColumn(6).numFmt = MONEY;
-  famWs.getColumn(1).width = 34; famWs.getColumn(2).width = 22;
+  famWs.getColumn(4).numFmt = MONEY;
+  famWs.getColumn(1).width = 34;
   famWs.views = [{ state: "frozen", ySplit: 1 }];
 
   return Buffer.from(await wb.xlsx.writeBuffer());
