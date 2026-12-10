@@ -197,6 +197,9 @@ export function PerfumeTestersPanel() {
         <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={handleExport} disabled={!rows.length} data-testid="perfume-testers-export">
           Export Excel
         </Button>
+        <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={() => { window.location.href = "/api/v1/perfume/reports/testers-pricing/export.xlsx"; }} disabled={!rows.length} data-testid="perfume-testers-pricing-export">
+          Testers pricing (Excel)
+        </Button>
       </div>
       <div className="flex-1 min-h-0">
         <ParityTable<TesterRow>

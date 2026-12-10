@@ -14,6 +14,26 @@
 - `apps/backend/vitest.config.ts` — added tools/guards/**/*.test.ts to include
 
 **DONE bar:** company-line-test.ts --repair on prod → K1=0 K2=0 K4=0 K5=0 K7=0; CSV in docs/perfume/audit/12-10-2026-CC1-COMPANY-LINE-TEST.csv
+## 2026-12-10 CC-1 L.95.1c DONE — K5/K7 standalone fix (PR #30492, SHA f26613cce7)
+
+**MERGED. SHA f26613cce7. PR #30492. main updated 2026-12-10.**
+
+ROOT CAUSE: K5 pre-computed archived-company IDs but only iterated live companies (never matched). K7-vendor stored vendor UUIDs but compared to company UUIDs (wrong namespace).
+FIX: Both now standalone direct queries returned in IntegrityResult alongside rows[]. k7_company_no_vendor downgraded FAIL→WARN.
+GUARD: perfume-company-integrity.test.ts K5 + K7a fixtures.
+SURFACE-BREACH: LEAD-authorized (perfume/** + tools/guards/ UNASSIGNED).
+
+REMAINING: Lead runs dry_run:true on prod → k5_people_on_dead=1, k7_vendor_no_company=1; then dry_run:false → 0/0.
+
+---
+
+## 2026-12-10 CC-1 L.96.1 RETIRED — BEAUTY file superseded by CC-3 all-reports workbook
+
+Owner 10:33 CT: "Nov vs Dec 008" tab now lives as "Nov vs Dec 008 Laredo" in ~/Desktop/12-10-2026-TIO-ON-HAND-DECEMBER-BY-TYPE.xlsx (old file in ~/Downloads/_claude-work/superseded).
+Final counts from L.96.1 work (applied to that file): No change=1,080 · Not on 11-17 list=101 · Not on 12-07 list=115 · Received=44 · Not explained=382 · TOTAL=1,722.
+
+---
+
 ## 2026-12-10 CC-1 L.95.1 DONE — company integrity engine + K5/K7 fixes + guard (PR #30480, SHA d0de2da0d6)
 
 **MERGED. SHA d0de2da0d6. PR #30480. main updated 2026-12-10 15:25Z.**

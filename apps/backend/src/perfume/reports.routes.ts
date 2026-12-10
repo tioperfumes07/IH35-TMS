@@ -9,6 +9,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import { familyReport, inventoryStatus, itemInquiry, priceBook, priceBookQuery, reportFilter, ReportInvalid, ReportNotFound, tierQuery, vendorPriceTiers } from "./reports.service.js";
+import { testersPricingExport, GROUP_COLORS } from "./testers-pricing.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -135,6 +136,162 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
       r.rows.map((x) => [x.vendor, x.tier, x.index_pct ?? "", x.items_compared, x.cheapest_pct ?? "", x.priciest_pct ?? ""]),
       [`Total — ${r.total.vendors} vendors: ${r.total.low} low, ${r.total.medium} medium, ${r.total.high} high, ${r.total.too_few} too few items`, "", "", "", "", ""]);
     return send(reply, buf, "TIO vendor price tiers.xlsx");
+  });
+
+  // Round 100.2 AMENDED 2 — Testers pricing export.
+  app.get("/api/v1/perfume/reports/testers-pricing/export.xlsx", RL_FILE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const r = await withCurrentUser(uid, (c) => testersPricingExport(c));
+    const buf = await (async () => {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Testers 008");
+      // Two header rows: group band + column name. Group bands colored per GROUP_COLORS.
+      type ColDef = { group: keyof typeof GROUP_COLORS; header: string; width: number; money?: boolean; pct?: boolean };
+      const cols: ColDef[] = [
+        { group: "THIS_TESTER", header: "Section", width: 16 },
+        { group: "THIS_TESTER", header: "Brand", width: 22 },
+        { group: "THIS_TESTER", header: "Tester description", width: 50 },
+        { group: "THIS_TESTER", header: "Size ml", width: 8 },
+        { group: "THIS_TESTER", header: "Type", width: 7 },
+        { group: "THIS_TESTER", header: "Gender", width: 7 },
+        { group: "THIS_TESTER", header: "Tester item #", width: 14 },
+        { group: "THIS_TESTER", header: "Tester UPC", width: 15 },
+        { group: "THIS_TESTER", header: "Qty 008", width: 9 },
+        { group: "THIS_TESTER", header: "Aging days", width: 10 },
+        { group: "THIS_TESTER", header: "Last received", width: 13 },
+        { group: "THIS_TESTER", header: "HK last cost", width: 11, money: true },
+        { group: "THIS_TESTER", header: "HK avg cost", width: 11, money: true },
+        { group: "TESTER_PRICES", header: "Our list price", width: 12, money: true },
+        { group: "TESTER_PRICES", header: "Margin at our list", width: 12, pct: true },
+        { group: "TESTER_PRICES", header: "HK Price 10", width: 11, money: true },
+        { group: "TESTER_PRICES", header: "Margin at Price 10", width: 12, pct: true },
+        { group: "SOLD_AT", header: "Sold at (last sale, Ricardo 10/01-11/22; $0.01=only free)", width: 14, money: true },
+        { group: "SOLD_AT", header: "Margin at sold", width: 11, pct: true },
+        { group: "LAREDO", header: "Esperanza", width: 11, money: true },
+        { group: "LAREDO", header: "Sonia", width: 10, money: true },
+        { group: "LAREDO", header: "Broadway", width: 10, money: true },
+        { group: "LAREDO", header: "Lowest Laredo (match)", width: 13, money: true },
+        { group: "LAREDO", header: "Lowest Laredo is", width: 14 },
+        { group: "LAREDO", header: "Margin at match", width: 12, pct: true },
+        { group: "LAREDO", header: "Omni", width: 10, money: true },
+        { group: "VENDORS", header: "Lowest vendor price", width: 13, money: true },
+        { group: "VENDORS", header: "Margin at vendor 1", width: 12, pct: true },
+        { group: "VENDORS", header: "Lowest vendor", width: 24 },
+        { group: "VENDORS", header: "2nd vendor price", width: 12, money: true },
+        { group: "VENDORS", header: "Margin at vendor 2", width: 12, pct: true },
+        { group: "VENDORS", header: "2nd vendor", width: 24 },
+        { group: "VENDORS", header: "# vendors", width: 9 },
+        { group: "RECOMMENDED", header: "Rule applied", width: 14 },
+        { group: "RECOMMENDED", header: "Recommended price", width: 14, money: true },
+        { group: "RECOMMENDED", header: "Recommended ÷ regular", width: 14, pct: true },
+        { group: "RECOMMENDED", header: "Flags", width: 16 },
+        { group: "REGULAR", header: "Regular section", width: 14 },
+        { group: "REGULAR", header: "Regular item #", width: 14 },
+        { group: "REGULAR", header: "Regular description", width: 44 },
+        { group: "REGULAR", header: "Regular UPC", width: 14 },
+        { group: "REGULAR", header: "Regular qty 008", width: 12 },
+        { group: "REGULAR", header: "Regular avg cost", width: 13, money: true },
+        { group: "REGULAR", header: "Regular price", width: 12, money: true },
+        { group: "REGULAR", header: "Regular price from", width: 12 },
+        { group: "REGULAR", header: "Regular × 70%", width: 12, money: true },
+        { group: "REGULAR", header: "Regular × 75%", width: 12, money: true },
+      ];
+      ws.columns = cols.map((c) => ({ width: c.width }));
+      // Row 1: group bands
+      const bandRow = ws.addRow(cols.map((c) => c.group.replace(/_/g, " ")));
+      // Row 2: column headers
+      const hdrRow = ws.addRow(cols.map((c) => c.header));
+      // Apply colors + styles to rows 1 and 2
+      cols.forEach((c, i) => {
+        const col = i + 1;
+        const fill: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: GROUP_COLORS[c.group] } };
+        const b1 = bandRow.getCell(col); b1.fill = fill; b1.font = { bold: true, name: "Arial", size: 9 };
+        b1.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        const b2 = hdrRow.getCell(col); b2.fill = fill; b2.font = { bold: true, name: "Arial", size: 9 };
+        b2.alignment = { horizontal: "center", vertical: "top", wrapText: true };
+        if (c.money) ws.getColumn(col).numFmt = MONEY;
+        if (c.pct) ws.getColumn(col).numFmt = "0.00%";
+      });
+      // Merge band cells for same-group runs
+      let gs = 0;
+      for (let i = 1; i <= cols.length; i++) {
+        if (i === cols.length || cols[i]!.group !== cols[gs]!.group) {
+          if (i - gs > 1) ws.mergeCells(1, gs + 1, 1, i);
+          gs = i;
+        }
+      }
+      bandRow.height = 20; hdrRow.height = 36;
+      ws.views = [{ state: "frozen", ySplit: 2 }];
+      ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: cols.length } };
+
+      // Data rows
+      let dataRowIdx = 3;
+      for (const row of r.rows) {
+        const ourCents = row.our_list_cents;
+        const laredoPrices = [row.comp["Esperanza"], row.comp["Sonia"], row.comp["Broadway"]].filter((x): x is number => x != null && x > 0);
+        const hasLaredoCheaper = laredoPrices.some((p) => ourCents != null && p < ourCents);
+        const cheapestOfAll = ourCents != null
+          ? Math.min(ourCents, ...laredoPrices)
+          : (laredoPrices.length ? Math.min(...laredoPrices) : null);
+
+        const dr = ws.addRow([
+          row.section ?? "", row.brand, row.display_name, row.size_ml ?? "", row.conc, row.gender,
+          row.hk_code ?? "", row.upc ?? "", row.qty_008 ?? 0,
+          row.aging_days ?? "", row.last_received ?? "",
+          dollars(row.hk_last_cost_cents), dollars(row.hk_avg_cost_cents),
+          dollars(row.our_list_cents), row.margin_our_list ?? "",
+          dollars(row.hk_price10_cents), row.margin_price10 ?? "",
+          dollars(row.sold_at_cents), row.margin_sold ?? "",
+          dollars(row.comp["Esperanza"] ?? null), dollars(row.comp["Sonia"] ?? null), dollars(row.comp["Broadway"] ?? null),
+          dollars(row.lowest_laredo_cents), row.lowest_laredo_name ?? "", row.margin_match ?? "",
+          dollars(row.comp["Omni"] ?? null),
+          dollars(row.vendor1_cents), row.margin_vendor1 ?? "", row.vendor1_name ?? "",
+          dollars(row.vendor2_cents), row.margin_vendor2 ?? "", row.vendor2_name ?? "",
+          row.n_vendors ?? "",
+          row.rule, dollars(row.recommended_cents), row.recommended_div_regular ?? "",
+          row.flags.join(", "),
+          row.regular_section ?? "", row.regular_hk_code ?? "", row.regular_display_name ?? "",
+          row.regular_upc ?? "", row.regular_qty_008 ?? "", dollars(row.regular_avg_cost_cents),
+          dollars(row.regular_our_cents), row.regular_price_from ?? "",
+          dollars(row.regular_times_70), dollars(row.regular_times_75),
+        ]);
+        // Green fill = cell(s) that are cheapest; apply to all price cols that tie or win
+        const priceColIdxMap: Array<[number, number | null]> = [
+          [14, row.our_list_cents], // Our list price (col 14)
+          [20, row.comp["Esperanza"] ?? null], // Esperanza
+          [21, row.comp["Sonia"] ?? null], // Sonia
+          [22, row.comp["Broadway"] ?? null], // Broadway
+        ];
+        if (cheapestOfAll != null) {
+          for (const [colNum, cents] of priceColIdxMap) {
+            if (cents != null && cents === cheapestOfAll) {
+              dr.getCell(colNum).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92d050" } };
+            }
+          }
+        }
+        // Red fill on our list price when any Laredo is cheaper
+        if (hasLaredoCheaper && row.our_list_cents != null) {
+          dr.getCell(14).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFff0000" } };
+        }
+        // Red text on negative margin cells
+        for (const colNum of [15, 17, 19, 25, 28, 31, 35]) {
+          const cell = dr.getCell(colNum);
+          const v = typeof cell.value === "number" ? cell.value : null;
+          if (v != null && v < 0) cell.font = { color: { argb: "FFff0000" }, name: "Arial", size: 9 };
+        }
+        dataRowIdx++;
+      }
+
+      // Totals row
+      ws.addRow([
+        `${r.total} rows · vendor-1: ${r.with_vendor_1} · vendor-2: ${r.with_vendor_2} · sold: ${r.with_sold}`,
+        ...Array(cols.length - 1).fill(""),
+      ]).font = { bold: true, name: "Arial" };
+
+      return Buffer.from(await wb.xlsx.writeBuffer());
+    })();
+    const asOf = r.snapshot_as_of ? new Date(r.snapshot_as_of).toISOString().slice(0, 10) : "export";
+    return send(reply, buf, `TIO testers pricing ${asOf}.xlsx`);
   });
 
   // 6. Product family report.
