@@ -1,0 +1,87 @@
+/**
+ * L.91 (owner 12-10 07:28 CT): "You are not doing your job and searching lists and translating. Vetiver by guerlain,
+ * hugo boss gris = boss bottled no 6 edt, light bl capri is light blue capri, aqua di gio is man clean 100ml."
+ *
+ * What a perfume buyer knows without looking it up, written down once:
+ *  1. NICKNAMES — how Sonia, Esperanza and the other vendors write a product, put back into its real words before the line
+ *     is read ("LIGHT BL" = LIGHT BLUE, "BOSS GRIS" = BOSS BOTTLED, "THANKS YOUR N" = THANK YOU NEXT, typing slips).
+ *  2. FAMOUS PRODUCTS — the house a well-known product name belongs to when the line prints no house at all
+ *     ("VETIVER" = GUERLAIN, "ROMANCE" = RALPH LAUREN, "TOY STORY" = DISNEY). Used only when no house was read; like the
+ *     L.83 product → house reading it finds the item and the Review offers, and never creates a new item by itself.
+ *  3. SISTER HOUSES — one maker filed under two names on the desk (FRENCH AVENUE is a FRAGRANCE WORLD line).
+ * Every entry is a fact about a real product; each one was checked against the item master (the house holds that product).
+ */
+
+/** Whole-word replacements, longest first; applied to the upper-cased description before it is read. */
+export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
+  // Hugo Boss — owner 12-10: "boss gris = boss bottled no 6 edt" (gris = the grey bottle).
+  [/\bBOOS\b/g, "BOSS"],
+  [/\bTPMIC\b/g, "TONIC"],
+  [/\bBOSS\s+GRIS\b/g, "BOSS BOTTLED"],
+  [/\bGRIS\s+BOSS\b/g, "BOSS BOTTLED"],
+  // Dolce & Gabbana — owner 12-10: "light bl capri is light blue capri".
+  [/\bLIGHT\s+BL\b/g, "LIGHT BLUE"],
+  [/\bLIGHT\s+BLUE\s+CAPRI\b/g, "LIGHT BLUE LOVE IN CAPRI"],
+  // Ariana Grande — Sonia: "ARIANA THANKS YOUR N", "BODY THANKS YOUR NEX", "ARIANA THANKS 2.0".
+  // "THANKS 2.0" is the product THANK U, NEXT 2.0 — never a 2.0 oz bottle.
+  [/\b(?:THANK\s+YOU\s+NEXT|THANKS?)\s+2\.0\b/g, "THANK YOU NEXT 2 0"],
+  [/\bTHANKS?\s+YOUR?\s+N(?:E(?:XT?)?)?\b/g, "THANK YOU NEXT"],
+  [/\bTHANKS\b(?!\s+YOU)/g, "THANK YOU NEXT"],
+  // Giorgio Armani — "AQUA DI GIO".
+  [/\bAQUA\s+DI\s+GIO\b/g, "ACQUA DI GIO"],
+  // Typing slips measured on the owner-approved lines (12-09 review).
+  [/\bHHALLOWEEN\b/g, "HALLOWEEN"],
+  [/\bMILLESTONE\b/g, "MILESTONE"],
+  [/\bEXTRADOCE\b/g, "EXTRADOSE"],
+  [/\bBADE\s+NOBLE\b/g, "BADEE AL OUD NOBLE"],
+  [/\bNARCISP\b/g, "NARCISO"],
+  [/\bDELICIUS\b/g, "DELICIOUS"],
+  [/\bF\.?\s*AVENUE\b/g, "FRENCH AVENUE"],
+];
+
+export function applyNicknames(upper: string): string {
+  let s = upper;
+  for (const [re, to] of NICKNAMES) s = s.replace(re, to);
+  return s;
+}
+
+/** Well-known product → its house. Phrase must appear as whole words; longest phrase wins. */
+export const FAMOUS_PRODUCTS: Readonly<Record<string, string>> = {
+  "VETIVER": "GUERLAIN",
+  "ROMANCE": "RALPH LAUREN",
+  "LIGHT BLUE": "DOLCE & GABBANA",
+  "XS": "PACO RABANNE",
+  "AETHER": "FRENCH AVENUE",
+  "LIQUID BRUN": "FRENCH AVENUE",
+  "HALLOWEEN": "JESUS DEL POZO",
+  "TOY STORY": "DISNEY",
+  "THANK YOU NEXT": "ARIANA GRANDE",
+  "SWEET LIKE CANDY": "ARIANA GRANDE",
+  "SWEET CANDY": "ARIANA GRANDE",
+  "ROME EXTRADOSE": "BHARARA",
+  "ROME PARADOX": "BHARARA",
+  "ROME": "BHARARA",
+  "URBAN ELIXIR": "ARMAF",
+  "MILESTONE": "ARMAF",
+  "CLUB NUIT": "ARMAF",
+  "YARA": "LATTAFA",
+  "BADEE AL OUD": "LATTAFA",
+  "ACQUA DI GIO": "GIORGIO ARMANI",
+  "BOSS BOTTLED": "HUGO BOSS",
+  "360": "PERRY ELLIS",
+};
+
+const FAMOUS = Object.keys(FAMOUS_PRODUCTS).sort((a, b) => b.split(" ").length - a.split(" ").length || b.length - a.length);
+
+/** The house of a famous product the text names, or "" — only a house the desk carries (`known`). */
+export function famousHouse(upper: string, known: (house: string) => boolean, minWords = 1): string {
+  const t = ` ${upper.replace(/[^A-Z0-9&]+/g, " ").trim()} `;
+  for (const p of FAMOUS) if (p.split(" ").length >= minWords && t.includes(` ${p} `) && known(FAMOUS_PRODUCTS[p]!)) return FAMOUS_PRODUCTS[p]!;
+  return "";
+}
+
+/** Houses that are one maker on the desk (FRENCH AVENUE lines are filed under FRAGRANCE WORLD too). */
+export const SISTER_HOUSES: Readonly<Record<string, readonly string[]>> = {
+  "FRENCH AVENUE": ["FRAGRANCE WORLD"],
+  "FRAGRANCE WORLD": ["FRENCH AVENUE"],
+};

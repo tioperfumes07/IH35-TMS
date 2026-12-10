@@ -15,6 +15,7 @@
  */
 
 import { houseFromProduct, type ProductHouseIndex } from "./product-house.js";
+import { applyNicknames, famousHouse } from "./product-knowledge.js";
 
 export type Gender = "M" | "W" | "U" | "";
 export type Conc = "EDT" | "EDP" | "PARFUM" | "EXTRAIT" | "EDC" | "MIST" | "";
@@ -476,7 +477,10 @@ export function setNameBrands(m: Record<string, string>): void { DESK_NAME_BRAND
 let DESK_PRODUCT_HOUSES: ProductHouseIndex | null = null;
 export function setProductHouses(x: ProductHouseIndex | null): void { DESK_PRODUCT_HOUSES = x; identityGeneration += 1; }
 /** The house a text names through its product (no house printed), from the desk's learned product phrases. */
-export function productHouseOf(text: string): string { return houseFromProduct(text, DESK_PRODUCT_HOUSES); }
+export function productHouseOf(text: string): string {
+  const up = applyNicknames(stripAccents(text).toUpperCase());
+  return famousHouse(up, (h) => !DESK_BRANDS.length || DESK_BRANDS.includes(h)) || houseFromProduct(up, DESK_PRODUCT_HOUSES);
+}
 /** Bumped whenever identify()'s shared brand tables change, so a cache of identify() answers knows to start over. */
 let identityGeneration = 0;
 export function identifyGeneration(): number { return identityGeneration; }
@@ -617,7 +621,8 @@ function setTailName(seg: string): string { return stripSetPieces(seg); }
 
 export function identify(input: IdentityInput): Identity {
   const aliases = input.brandAliases ?? EMPTY_ALIASES;
-  let s = stripAccents(String(input.description ?? "")).toUpperCase();
+  // L.91: vendor nicknames and slips put back into the product's real words first ("LIGHT BL" = LIGHT BLUE).
+  let s = applyNicknames(stripAccents(String(input.description ?? "")).toUpperCase());
 
   // Classic Wholesale's distribution mark is never part of a name.
   s = s.replace(/\*\s*APPROVED RETAILERS?\s*(?:ONLY)?\s*\*?/g, " ");
@@ -810,12 +815,26 @@ export function identify(input: IdentityInput): Identity {
     const one = DESK_BRANDS.find((b) => !b.includes(" ") && b.length >= 4 && words.includes(b));
     if (one) brand = canonicalBrand(one, aliases);
   }
-  if (!brand) brand = canonicalBrand(brandFromName(words, input.nameBrands ?? DESK_NAME_BRANDS), aliases);
+  if (!brand) {
+    brand = canonicalBrand(brandFromName(words, input.nameBrands ?? DESK_NAME_BRANDS), aliases);
+    // L.91: a famous product of 2+ words outranks a first-word guess ("TOY STORY" is DISNEY, not MOSCHINO's TOY).
+    if (brand) {
+      const fam = famousHouse(applyNicknames(stripAccents(String(input.description ?? "")).toUpperCase()), (h) => !DESK_BRANDS.length || DESK_BRANDS.includes(h), 2);
+      if (fam && fam !== brand) brand = canonicalBrand(fam, aliases);
+    }
+  }
   // Owner 12-10 05:43 CT: "Red jeans Versace one million Paco man … Our clients wrote in Spanish and English." The line
   // prints the product, not the house ("RED JEANS D.", "ONE MILLION H.", "LA VIDA ES BELLA"): the house that owns that
   // product in the item master (one house only; Spanish = English; one typing slip forgiven).
   let brandFrom: "product" | undefined;
-  if (!brand) { brand = canonicalBrand(houseFromProduct(String(input.description ?? ""), DESK_PRODUCT_HOUSES), aliases); if (brand) brandFrom = "product"; }
+  if (!brand) {
+    // L.91: a famous product names its house ("VETIVER" = GUERLAIN) — before the item-master phrase index, which cannot
+    // tell a product many houses use. Only a house the desk carries.
+    const known = (h: string) => !DESK_BRANDS.length || DESK_BRANDS.includes(h);
+    brand = canonicalBrand(famousHouse(applyNicknames(stripAccents(String(input.description ?? "")).toUpperCase()), known)
+      || houseFromProduct(String(input.description ?? ""), DESK_PRODUCT_HOUSES), aliases);
+    if (brand) brandFrom = "product";
+  }
   // "ENCORE I by LUNICHE 2.7 EDP SPR (M)": no known brand, so the house printed after BY is the brand and leaves the
   // name (measured 11-16: 105 Classic lines read no brand and could not become an item).
   if (byHouse) {
