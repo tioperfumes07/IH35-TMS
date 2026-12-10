@@ -1813,11 +1813,17 @@
     "202617670100",
     "202617680100",
     "202617690100",
-    "202617690700"
+    "202617690700",
+    "202617700100"
   ],
   "202617690100": {
     "claimed_at": "2026-12-09",
     "claimed_by": "cc-1",
     "purpose": "L.73.1: extend perfume.inventory_snapshot_lines with HK D365 on-hand v2 columns (purchase_price_cents, sales_price_cents, price_10/20/30/40_cents, vendor_account, on_order_qty, last_received_date, aging_days, barcodes[], brand, category); extend perfume.inventory_snapshots with item_count_008 and total_qty_008 summary columns"
+  },
+  "202617700100": {
+    "claimed_at": "2026-12-09",
+    "claimed_by": "cc-1",
+    "purpose": "L.75.1: perfume.brands canonical brand table (canonical_brand, parent_house, hk_code, notes) + wrong-brand data repair + barcode label rebuild for 274 items"
   }
 }
