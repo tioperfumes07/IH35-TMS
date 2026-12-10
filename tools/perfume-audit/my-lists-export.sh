@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Read-only export for my-lists-line-test.ts (owner 12-10 08:41 CT). Writes into $1.
 set -e
-D=$1; mkdir -p $D
+D=${1:-$HOME/Downloads/_claude-work/mylists}; mkdir -p $D
 U="$(cat ~/.config/ih35/neon-prod-readonly.url)"
 q() { psql "$U" -qAt -c "BEGIN READ ONLY; SET LOCAL app.bypass_rls='lucia'; select coalesce(json_agg(t), '[]') from ($2) t; COMMIT;" > $D/$1; }
 q items-all.json "SELECT id, brand, name, size_ml::text AS size_ml, conc, gender, flags, identity_key, display_name, merged_into_id FROM perfume.items"
