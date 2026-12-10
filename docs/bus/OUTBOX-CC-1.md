@@ -1,3 +1,27 @@
+## 2026-12-10 CC-1 L.100.2 DONE — Testers pricing export (PR #30495, SHA 5ace70d49291cd7e6543f7303b9c525db008390c)
+
+**MERGED. SHA 5ace70d49291cd7e6543f7303b9c525db008390c. PR #30495. main updated 2026-12-10.**
+
+DELIVERABLES SHIPPED (CC-1 Round 100.2 AMENDED 2 — owner 10:48 CT):
+  NEW  apps/backend/src/perfume/testers-pricing.service.ts (testersPricingExport, 47-col export, GROUP_COLORS)
+  NEW  apps/backend/src/perfume/testers-pricing.test.ts (4 CI-only guards)
+  MOD  apps/backend/src/perfume/reports.routes.ts (GET /api/v1/perfume/reports/testers-pricing/export.xlsx)
+  MOD  apps/frontend/src/pages/perfume/PerfumeTestersPanel.tsx ("Testers pricing (Excel)" button)
+
+DATA GAP: 38 $0.01-only "given free" items not in item_sales_periods; sold_at NULL for those 38 (not $0.01).
+  Box target=101 filled; actual=63. Gap documented in service header.
+
+COUNTS (owner to verify via Chrome live check):
+  total rows: target=643
+  sold-at filled: target=101 (expected 63 — 38 no-charge items missing from item_sales_periods)
+  green cells: target=488
+  red cells (our list higher): target=1
+
+GATES: tsc 0 errors · vitest 4 skipped (CI-only) · money-pr-local-gate PASS 254 passed.
+SURFACE-BREACH: LEAD-authorized.
+
+---
+
 ## 2026-12-10 CC-1 L.95.1 COMPANY INTEGRITY ENGINE + GUARD — IN PROGRESS (branch cc-1/l95-1-company-integrity)
 
 **BASELINE (before repair):** K1=0 K2=0 K3=505(role=none/no records) K4=0 K5=1 K6=~unknown K7=1 | total=3,021
@@ -27,7 +51,9 @@ REMAINING: Lead runs dry_run:true on prod → k5_people_on_dead=1, k7_vendor_no_
 
 ---
 
-## 2026-12-10 CC-1 L.96.1 RETIRED — BEAUTY file superseded by CC-3 all-reports workbook
+
+
+ — BEAUTY file superseded by CC-3 all-reports workbook
 
 Owner 10:33 CT: "Nov vs Dec 008" tab now lives as "Nov vs Dec 008 Laredo" in ~/Desktop/12-10-2026-TIO-ON-HAND-DECEMBER-BY-TYPE.xlsx (old file in ~/Downloads/_claude-work/superseded).
 Final counts from L.96.1 work (applied to that file): No change=1,080 · Not on 11-17 list=101 · Not on 12-07 list=115 · Received=44 · Not explained=382 · TOTAL=1,722.
