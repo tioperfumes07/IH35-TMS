@@ -44,7 +44,10 @@ export function nameTokens(s: string): string[] {
     if (/^(?:PZAS|PIEZAS)$/.test(w0)) continue;
     for (const w of w0.split(".").filter(Boolean)) {
       if (GENERIC.has(w) || SET_WORD.test(w)) continue;
+      if (/^\d{6,}$/.test(w)) continue;                            // a barcode printed inside a name ("BOSS 6 737052351100")
       if (Object.hasOwn(SPANISH, w)) { out.push(...SPANISH[w]!); continue; }
+      const cut = w.length >= 4 ? Object.keys(SPANISH).find((k) => k.length > w.length && k.startsWith(w) && SPANISH[k]!.length) : undefined;
+      if (cut) { out.push(...SPANISH[cut]!); continue; }   // "LEYEN" (cut off) = LEYENDA = LEGEND
       if (/^\d+(?:OZ|ML)$/.test(w)) continue;                     // "100ML"
       if (/^(?:30|50|60|75|80|90|100|105|110|120|125|150|200|236)$/.test(w)) continue; // a bottle size printed bare
       out.push(w);
@@ -128,7 +131,7 @@ export function sameHouse(a: string, b: string): boolean {
  *  "BURBERRRY"), a short form ("MT BLANC", "PARIS HIL", "ARIANA GDE", "FERR"), or initials ("D.G" = DOLCE & GABBANA).
  *  Returns each house with the line words it used. A one-word guess needs a word of 4+ letters. */
 export function guessHouses(lineText: string, houses: Iterable<string>): { house: string; used: string[] }[] {
-  const toks = rawWords(lineText);
+  const toks = rawWords(lineText).filter((t) => !GENERIC.has(t) && !SET_WORD.test(t));
   const flat = toks.flatMap((t) => (t.includes(".") ? [t.replace(/\./g, "")] : [t]));
   const out: { house: string; used: string[] }[] = [];
   for (const h of houses) {
@@ -143,11 +146,12 @@ export function guessHouses(lineText: string, houses: Iterable<string>): { house
       const used: string[] = []; let j = i, ok = true;
       for (let k = 0; k < hw.length; k++) {
         const tk = flat[j];
-        if (!tk) { ok = k > 0 && hw.length - k <= 1 && hw.slice(0, k).join("").length >= 5; break; }
+        if (!tk) { ok = k > 0 && hw.length - k <= 1 && hw.slice(0, k).join("").length >= 4; break; }
         if (shortFormOf(tk, hw[k]!) || (k > 0 && tk.length <= 2 && hw[k]![0] === tk[0])) { used.push(toks[j]!); j++; }
-        else { ok = k > 0 && hw.slice(0, k).join("").length >= 5; break; }
+        else { ok = k > 0 && hw.slice(0, k).join("").length >= 4; break; }
       }
-      if (ok && used.length && used.join("").replace(/\./g, "").length >= 4) best = used;
+      const usedLen = used.join("").replace(/\./g, "").length;
+      if (ok && used.length && (usedLen >= 4 || (usedLen === 3 && hw.length === 1 && hw[0]!.length >= 6 && !hw[0]!.startsWith(used[0]!)))) best = used;
       // two words written as one ("MTBLANC") or one written as two ("MT BLANC" = MONTBLANC)
       if (!best && hw.length === 1 && flat[i + 1]) {
         const two = t + flat[i + 1]!;
@@ -171,21 +175,23 @@ export const isSignatureName = (stripped: string): boolean => SIGNATURE_NAMES.ha
 
 /** The kind of product, as Review compares it: a set is a set whatever it holds (body lotion, gel, a mini), a body
  *  product is a body product, a tester is a tester, a refill a refill. Exact sub-kind still ranks first. */
-export function offerKind(flags: readonly string[]): string {
+export function offerKind(flags: readonly string[], conc = ""): string {
   if (flags.includes("TESTER")) return "TESTER";
   if (flags.includes("REFILL")) return "REFILL";
   if (flags.includes("SET")) return "SET";
   if (flags.includes("MINI")) return "MINI";
-  if (flags.includes("BODY")) return "BODY";
+  if (flags.includes("BODY") || conc === "MIST") return "BODY";
   if (flags.includes("OIL")) return "OIL";
   if (flags.includes("VARIOUS")) return "VARIOUS";
   return "";
 }
 
-/** The same bottle for Review: equal, or within 21 % (100 / 105 / 110 / 120 ml, 80 / 85, 236 / 240). A set's printed
- *  size is often a piece's size, so a set is never dropped by size — it ranks by it. */
+/** The same bottle for Review (owner M2: 100 ≈ 105 ≈ 120 is one bottle; never 60, 50, 30 or a mini; 3.0 oz = 90 is
+ *  its own bottle): equal, or inside one of these groups. A set's printed size is often a piece's size, so a set is never
+ *  dropped by size — it ranks by it. */
+const SAME_BOTTLE: number[][] = [[100, 105, 106, 110, 118, 120], [80, 85], [236, 240], [125, 130], [200, 207]];
 export function sizeOfferable(line: number | null, item: number | null, lineIsSet: boolean): boolean {
   if (line == null || item == null || lineIsSet) return true;
   if (Math.abs(line - item) <= 0.5) return true;
-  return Math.max(line, item) / Math.min(line, item) <= 1.21;
+  return SAME_BOTTLE.some((g) => g.some((x) => Math.abs(x - line) <= 0.5) && g.some((x) => Math.abs(x - item) <= 0.5));
 }

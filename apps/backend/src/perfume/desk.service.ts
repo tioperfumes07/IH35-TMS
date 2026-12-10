@@ -1103,6 +1103,9 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
   return { item_id: itemId, rows_linked: applied.rowCount ?? 0, ...(upcKeptOn ? { upc_kept_on: upcKeptOn } : {}) };
 }
 
+/** The barcode's item offered to a line of ANOTHER kind (matchLine upcKindClash): decided one line at a time, never in bulk. */
+export const isKindClashSuggestion = (why: string | null | undefined): boolean => /^same UPC .* line is .*, item is .*; check$/.test(why ?? "");
+
 export type BulkAction =
   | { action: "confirm_best"; row_ids: string[] }
   | { action: "link_item"; row_ids: string[]; item_id: string }
@@ -1142,10 +1145,14 @@ export async function bulkReview(c: PoolClient, userId: string, b: BulkAction) {
     if (b.action === "link_item") target = { item_id: b.item_id };
     else if (b.action === "create_new") target = { create_new: true };
     else {
-      const r = (await c.query<{ match_status: string; suggestions: Array<{ item_id: string }> }>(`SELECT match_status, suggestions FROM perfume.price_list_rows WHERE id = $1`, [id])).rows[0];
+      const r = (await c.query<{ match_status: string; suggestions: Array<{ item_id: string; why?: string }> }>(`SELECT match_status, suggestions FROM perfume.price_list_rows WHERE id = $1`, [id])).rows[0];
       if (!r) { out.skipped.push({ row_id: id, reason: "row_not_found" }); continue; }
       if (r.match_status === "matched") continue; // already linked by an earlier row's spelling
       if (!r.suggestions?.[0]?.item_id) { out.skipped.push({ row_id: id, reason: "no_suggestion" }); continue; }
+      // Owner M5: a tester / refill is never linked to the regular bottle (or the reverse) by a bulk click. A best
+      // suggestion that is the barcode's item of ANOTHER kind ("same UPC … line is TESTER, item is plain bottle") is
+      // decided one line at a time — stored suggestions made before 12-10 carry it at up to 100 %.
+      if (isKindClashSuggestion(r.suggestions[0].why)) { out.skipped.push({ row_id: id, reason: "kind_clash_decide_alone" }); continue; }
       target = { item_id: r.suggestions[0].item_id };
     }
     const already = (await c.query<{ match_status: string }>(`SELECT match_status FROM perfume.price_list_rows WHERE id = $1`, [id])).rows[0];

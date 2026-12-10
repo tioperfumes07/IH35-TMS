@@ -50,7 +50,9 @@ describe("suggest-words — reading short, misspelled and Spanish vendor words (
     expect(offerKind(["TESTER"])).not.toBe(offerKind([]));
     expect(offerKind(["REFILL"])).not.toBe(offerKind([]));
   });
-  it("the same bottle at 100 / 105 / 110 / 120 ml; never 60 or 50 for 100", () => {
+  it("the same bottle at 100 / 105 / 110 / 120 ml; never 60 or 50 for 100; 75 is never 90", () => {
+    expect(sizeOfferable(75, 90, false)).toBe(false);
+    expect(sizeOfferable(90, 100, false)).toBe(false);
     expect(sizeOfferable(110, 105, false)).toBe(true);
     expect(sizeOfferable(100, 120, false)).toBe(true);
     expect(sizeOfferable(100, 60, false)).toBe(false);
@@ -89,10 +91,37 @@ describe("suggest() — the owner's item is offered (exact gold-replay lines)", 
     expect(offered("RED JEANS D.")).not.toContain("redj");
     expect(offered("TUBBEES PINK SUGAR")).not.toContain("tub");
   });
+  it("95 % (bulk confirm) needs the same printed size, type and kind", () => {
+    add("aw", "BOND", "ANDY WARHOL UNION SQRE", 100, "", "W");
+    for (const x of suggest(ix, identify({ description: "ANDY WARHOL UNION SQRE EDP50(W)", brandAliases: ix.brandAliases }))) expect(x.score).toBeLessThan(0.95);
+  });
   it("a house read from a misspelled word never reaches the 95 % bulk-confirm line", () => {
     add("bh-king", "BHARARA", "KING", 100, "EDP", "M");
     const s = suggest(ix, identify({ description: "BAHARARA KING 100ML", brandAliases: ix.brandAliases }));
     expect(s.map((x) => x.item_id)).toContain("bh-king");
     for (const x of s) expect(x.score).toBeLessThan(0.95);
+  });
+});
+
+describe("matchLine — a barcode kind clash is never inside the 95 % bulk confirm (owner M5)", () => {
+  it("regular line on a tester's barcode: offered below 95 %", async () => {
+    const { matchLine } = await import("./matching.js");
+    const ix = emptyIndex();
+    addItem(ix, { id: "hero-t", brand: "BURBERRY", name: "HERO", sizeMl: 100, conc: "EDP", gender: "M", flags: ["TESTER"], identityKey: "h-k", looseKey: "h-l", displayName: "BURBERRY · HERO · 100 ml · EDP · TESTER" });
+    ix.byUpc.set("3614229823797", "hero-t");
+    const m = matchLine(ix, "v", { upc: "3614229823797", description: "BURBERRY HERO EDP 100ml TESTER", brand: "BURBERRY" }, { allowNewItem: false });
+    const r = matchLine(ix, "v", { upc: "3614229823797", description: "BURBERRY HERO REFILL EDP 100ml", brand: "BURBERRY" }, { allowNewItem: false });
+    expect(m.itemId).toBe("hero-t");
+    expect(r.itemId).toBeNull();
+    for (const s of r.suggestions) expect(s.score).toBeLessThan(0.95);
+  });
+});
+
+describe("bulk confirm refuses a barcode kind clash (owner M5)", () => {
+  it("recognises the kind-clash suggestion text matchLine writes", async () => {
+    const { isKindClashSuggestion } = await import("./desk.service.js");
+    expect(isKindClashSuggestion("same UPC 3614229823797 — line is plain bottle, item is TESTER; check")).toBe(true);
+    expect(isKindClashSuggestion("type EDT vs EDP")).toBe(false);
+    expect(isKindClashSuggestion(undefined)).toBe(false);
   });
 });
