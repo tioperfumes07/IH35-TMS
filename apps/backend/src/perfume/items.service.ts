@@ -239,6 +239,10 @@ export const itemEditSchema = z.object({
   conc: concField,
   gender: z.enum(["M", "W", "U", ""]).optional(),
   flags: z.array(z.enum(["TESTER", "SET", "MINI", "REFILL", "DAMAGED", "UNBOXED"])).max(6).optional(),
+  // L.108 (12-10, measured: 9 GWP make-up pouches carried BODY and 16 empty pouches / bags carried SET with no way to take
+  // BODY off — the merge below kept every BODY / VARIOUS / OIL an item ever had). Given, these replace the item's
+  // BODY / VARIOUS / OIL; left out, the item keeps its own and gains what its name reads (unchanged).
+  kinds: z.array(z.enum(["BODY", "VARIOUS", "OIL"])).max(3).optional(),
   tio_code: z.string().trim().max(40).nullable().optional(),
   // Owner 2026-11-27 07:22 CT — descriptive attributes, each its own field (migration 202617000100); never part of identity_key.
   model: z.string().trim().max(120).nullable().optional(),
@@ -336,7 +340,7 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     conc: x.conc ?? before.conc, gender: x.gender ?? before.gender, flags: x.flags ?? before.flags };
   // L.98: sending the flags re-reads the item even when they are unchanged — BODY / VARIOUS follow the name, so an item
   // filed before a reading rule existed (a GWP bracelet filed as SET) is put right by saving its flags.
-  const identityChanged = JSON.stringify(want) !== JSON.stringify(before) || x.flags !== undefined;
+  const identityChanged = JSON.stringify(want) !== JSON.stringify(before) || x.flags !== undefined || x.kinds !== undefined;
   if (x.conc !== undefined) await assertConcentration(c, x.conc);
   if (identityChanged) {
     // L.96b (12-10, measured live): the flags used to be appended to the text that is read ("… 50ML EDP SET"), so a
@@ -345,12 +349,14 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     const id0 = identify({ description: [want.name, want.conc].filter(Boolean).join(" "),
       brand: want.brand, gender: want.gender === "M" ? "Men" : want.gender === "W" ? "Women" : want.gender === "U" ? "Unisex" : null });
     const EDITABLE = new Set(["TESTER", "SET", "MINI", "REFILL", "DAMAGED", "UNBOXED"]);
+    const KINDS = new Set(["BODY", "VARIOUS", "OIL"]);
     const sizeMl = want.size_ml != null ? Number(want.size_ml) : id0.sizeMl;
     const fl = new Set<string>([
       ...(x.flags ?? before.flags.filter((f) => EDITABLE.has(f))),
       // BODY / VARIOUS are not edited here: an item keeps the ones it has (a body mist's name need not say BODY) and
       // gains the ones its name reads (L.98b — the L.98 plan measured 1,028 body items whose names do not say BODY).
-      ...[...before.flags, ...id0.flags].filter((f) => !EDITABLE.has(f)),
+      ...(x.kinds ? [...before.flags.filter((f) => !EDITABLE.has(f) && !KINDS.has(f)), ...x.kinds]
+        : [...before.flags, ...id0.flags].filter((f) => !EDITABLE.has(f))),
     ]);
     if (!x.flags && id0.flags.includes("MINI")) fl.add("MINI");
     if (sizeMl != null && sizeMl <= 15 && !fl.has("SET")) fl.add("MINI");

@@ -59,3 +59,22 @@ describe("L.107 set and Kaloo reads", () => {
     expect(identify({ brand: "KALOO", description: "MINI PATPO EDS100ML KALOOBLU(M)" }).flags).not.toContain("MINI");
   });
 });
+describe("L.108 gift-with-purchase and aisle reads", () => {
+  const f = (d: string, section: string | null = null) => identify({ brand: null, description: d, section }).flags;
+  it("underscore and aisles", () => {
+    expect(f("VICTORIA'S SECRET TEASE NT_250ML/8.4OZ_LOTION")).toContain("BODY");
+    expect(f("EL ANR EYE SPRCRG GLCRM SYN MLT RC (W)", "TREATMENTS")).toContain("BODY");
+  });
+  it("accessories are VARIOUS, not sets or body", () => {
+    expect(f("GS M FALL 12 GIFT DOPP KIT(GWP)")).toEqual(["VARIOUS"]);
+    expect(f("JC GENERIC PINK & GOLD MAKEUP POUCH (GWP)")).toEqual(["VARIOUS"]);
+    expect(f("1MILLION LEVEL 3 SHAKER KIT GWP (M)")).toEqual(["VARIOUS"]);
+    expect(f("VER GENERIC SILVER BELTAG GWP (U)")).toEqual(["VARIOUS"]);
+  });
+  it("without pouch is the bottle; 1PC is not a set; duo kit and spray + pouch are sets", () => {
+    expect(f("FUEL FOR LIFE HOMME W/O POUCH EDT 125ML (M)")).toEqual([]);
+    expect(f("COMPACT CASE FOR THE UV PROTECTIVE COMPACT FOUNDATION (1PC)")).not.toContain("SET");
+    expect(f("IM L'EAU D'ISSEY DUO KIT 2 50ML GWP")).toContain("SET");
+    expect(f("COACH FLORAL PURSE SPRAY + POUCH (GWP)")).toContain("SET");
+  });
+});
