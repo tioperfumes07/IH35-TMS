@@ -1,3 +1,21 @@
+## 2026-12-10 CC-1 L.102.2 DONE — Testers qty filter + sold-at dual-path + Avg cost header (PR #30517, SHA a0a5da21ac3b972dfdebe23da9c2bd02dc61057a)
+
+**MERGED. SHA a0a5da21ac3b972dfdebe23da9c2bd02dc61057a. PR #30517. main updated 2026-12-10.**
+
+DEFECTS FIXED (measured live 19:58 UTC):
+  D1 5,284 rows → 643: added qty_008 > 0 filter in listTesters return
+  D2 88 sold-at → 101: aggQ + lastQ now UNION alias-sku path + item_id-direct path in hk_sales_lines
+  D3 "Avg cost" header missing: renamed "HK avg cost" → "Avg cost" in reports.routes.ts col def
+  NEW guards: no row with qty_008 ≤ 0; hk_avg_cost_cents key present
+
+COUNTS TO HIT (verify after deploy + owner Live Chrome):
+  643 rows · priced 630 · NEEDS PRICE 13 · sold-at 101 · below cost 0
+
+GATES: tsc 0 errors backend+frontend · money-pr-local-gate 252 passed gate_exit=0
+REMAINING: Live Chrome = owner does it.
+
+---
+
 ## 2026-12-10 CC-1 L.101.2 DONE — Testers engine + hk_sales_lines sold-at fix (PR #30502, SHA 609fad5f1cd504b3bf390db43e91920df13cfd9a)
 
 **MERGED. SHA 609fad5f1cd504b3bf390db43e91920df13cfd9a. PR #30502. main updated 2026-12-10.**
