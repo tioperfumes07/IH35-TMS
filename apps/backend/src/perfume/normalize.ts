@@ -286,6 +286,9 @@ export const SAME_NAME_WORD: Record<string, string> = {
   B: "BE", BEE: "BE",
 };
 
+/** Variant/color words that stay in the name when they appear inside parentheses (E10 2026-12-10). */
+const VARIANT_IN_PAREN = new Set(["ORANGE", "BLACK", "RED", "BLUE", "GOLD", "INTENSE", "ELIXIR", "SILVER", "GREEN", "PURPLE", "CORAL", "CRYSTAL"]);
+
 /** Words that never help name a fragrance. POUR/HOMME/FEMME are kept as gender, not name. */
 const NOISE = new Set([
   "SP", "SPR", "SPRAY", "VAPO", "VAPORISATEUR", "NATURAL", "NAT", "FOR", "THE", "BY", "DE", "DI", "LA", "LE",
@@ -337,6 +340,9 @@ export function parseSize(text: string): { ml: number | null; spans: RegExp[] } 
   if (m) return { ml: exactMl(parseFloat(m[1])), spans: [/(\d+(?:\.\d+)?)\s*ML\b/] };
   m = s.match(/(\d*\.?\d+)\s*(?:FL\.?\s*)?OZ\b/);
   if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d*\.?\d+)\s*(?:FL\.?\s*)?OZ\b/] };
+  // E7 (2026-12-10): a decimal immediately before BODY MIST is the bottle size; "2.0 8.0 BODY MIST" → 8.0oz=236ml.
+  m = s.match(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s+BODY\s*MIST\b)/);
+  if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d{1,2}\.\d{1,2})(?=\s+BODY\s*MIST\b)/] };
   // A bare decimal ("212 3.4 EDT L", "SEXY MUJER 3.3") is an ounce size. Whole numbers are names (212, 360, 1881).
   m = s.match(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/);
   if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/] };
@@ -647,6 +653,11 @@ export function identify(input: IdentityInput): Identity {
   s = s.replace(new RegExp(`(\\d\\s*(?:ML|OZ)\\b[^A-Z0-9]*(?:\\([A-Z]\\)\\s*)?)\\b(?:${Object.keys(ISO2_COUNTRY).join("|")})\\s*$`), "$1 ");
   // Competitor lists glue the size to its neighbours ("3.4OZEDT", "BLACK2.7OZ", "3PCSET"): split them so the
   // size, the type and the SET flag are each read (La Esperanza, audit 2026-11-12).
+  // E8 (2026-12-10): "3.4 ozTESTER" → "3.4 OZ TESTER" so the size and TESTER flag each parse.
+  s = s.replace(/(OZ|ML)(TESTER)\b/g, "$1 $2");
+  // E4 (2026-12-10): "PERRY ELLIS18" → "PERRY ELLIS 18"; letters+digits split at the boundary so the number stays in the name.
+  // 3+ letter prefix only: "CR7" (2-char) stays together as a product code; "ELLIS18" (5-char) splits.
+  s = s.replace(/([A-Z]{3,})(\d+)\b/g, "$1 $2");
   s = s.replace(/(\d)(OZ|ML)(?=[A-Z])/g, "$1$2 ").replace(/([A-Z])(?=\d+(?:\.\d+)?\s*(?:OZ|ML)\b)/g, "$1 ")
     .replace(/(\d)\s*(PCS?)\s*(SET)\b/g, "$1$2 $3").replace(/(\d)(PCS?)(SET)\b/g, "$1$2 $3");
   // "STRONGER W YOU" / "W/YOU" means WITH YOU, not women.
@@ -659,6 +670,8 @@ export function identify(input: IdentityInput): Identity {
     .replace(/\bRALPH L\.?\s+/g, "RALPH LAUREN ").replace(/^\s*JUICY C\s+/, "JUICY COUTURE ");
   // Vendor shorthand for a body mist ("HEIRESS BMIST 236", "THANK YOU NEXT B.M 236", "B/MIST") and the Spanish
   // spelling "CAPITAN AMERICA" (ESPERANZA list, measured live 11-15) — spelled out so type and name read.
+  // E7 (2026-12-10): "8.0B. M" — B immediately after a decimal (no word boundary) must also read as BODY MIST.
+  s = s.replace(/(\d\.\d+)(B\s*[./]\s*M\b\.?)/g, "$1 BODY MIST ");
   s = s.replace(/\bB\s*[./]\s*MIST\b|\bBMIST\b|\bB\.\s*M\b\.?|\bB\/M\b/g, " BODY MIST ").replace(/\bCAPITAN\b/g, "CAPTAIN");
   // Flags are read before parentheses are dropped, because PCA writes them as (T), (BOX DAMAGE ONLY).
   const flags = new Set<string>();
@@ -705,7 +718,11 @@ export function identify(input: IdentityInput): Identity {
   // was linked to the regular bottle and its $0 cost became the bottle's last cost.
   const parenT = s.match(/\((M|W|U|L)\s*T\)/);
   if (parenT) { flags.add("TESTER"); if (!gender) gender = GENDER_WORDS[parenT[1]]; }
-  s = s.replace(/\([^)]*\)/g, " ");
+  // E10 (2026-12-10): variant/color words in parens stay in the name (ORANGE, GOLD, INTENSE…).
+  s = s.replace(/\(([^)]*)\)/g, (_, inner: string) => {
+    const vs = inner.split(/[^A-Z]+/).filter((w: string) => VARIANT_IN_PAREN.has(w));
+    return vs.length ? ` ${vs.join(" ")} ` : " ";
+  });
   // A description the vendor cut off inside a parenthesis ("…3PC SET(3.3oz EDT SP, 3.3 Body Cream, 3") leaves an
   // unclosed "(…" — its contents are never the name (audit 2026-11-12, PCA Carven).
   s = s.replace(/\([^)]*$/, " ");

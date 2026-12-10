@@ -336,3 +336,76 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
     expect(result.item_id).not.toBe(existingItemId);
   });
 });
+
+// ---------------------------------------------------------------------------
+// E4 — number in name stays (2026-12-10, CC-1 L.79.1)
+// "PERRY ELLIS 18 W 3.4oz" must keep "18" in the name (not silently dropped).
+// "PERRY ELLIS18 100 EDP W" (item master, no space): letter+digit split extracts "18".
+// ---------------------------------------------------------------------------
+describe("E4 — number in name stays (2026-12-10, CC-1)", () => {
+  it("PERRY ELLIS 18 W 3.4oz keeps 18 in nameText", () => {
+    const id = identify({ description: "PERRY ELLIS 18 W 3.4oz" });
+    expect(id.nameText).toContain("18");
+    expect(id.sizeMl).toBe(100);
+    expect(id.gender).toBe("W");
+  });
+
+  it("PERRY ELLIS18 (no-space item master) normalises to same key as spaced version", () => {
+    const noSpace = identify({ description: "PERRY ELLIS18 100ML EDT M", brand: "PERRY ELLIS" });
+    const spaced  = identify({ description: "PERRY ELLIS 18 100ML EDT M", brand: "PERRY ELLIS" });
+    expect(noSpace.nameText).toContain("18");
+    expect(noSpace.key).toBe(spaced.key);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E7 — body-mist size priority (2026-12-10, CC-1 L.79.1)
+// "ARIANA GRANDE THANK YOU NEXT 2.0 8.0B. M" → 236 ml MIST; "2.0" stays in name.
+// ---------------------------------------------------------------------------
+describe("E7 — body-mist size priority over earlier decimal (2026-12-10, CC-1)", () => {
+  it("ARIANA GRANDE THANK YOU NEXT 2.0 8.0B. M → 236ml MIST", () => {
+    const id = identify({ description: "ARIANA GRANDE THANK YOU NEXT 2.0 8.0B. M" });
+    expect(id.sizeMl).toBe(236);
+    expect(id.conc).toBe("MIST");
+  });
+
+  it("THANK YOU NEXT 2.0 8.0 BODY MIST 236ml — 2 stays in name", () => {
+    const id = identify({ description: "THANK YOU NEXT 2.0 8.0 BODY MIST M", brand: "ARIANA GRANDE" });
+    expect(id.sizeMl).toBe(236);
+    expect(id.nameText).toMatch(/2/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E8 — ozTESTER / mlTESTER split (2026-12-10, CC-1 L.79.1)
+// "HERRERA CH W EDT 3.4 ozTESTER" → 100ml EDT W TESTER.
+// ---------------------------------------------------------------------------
+describe("E8 — ozTESTER split (2026-12-10, CC-1)", () => {
+  it("HERRERA CH W EDT 3.4 ozTESTER → TESTER flag and 100ml", () => {
+    const id = identify({ description: "HERRERA CH W EDT 3.4 ozTESTER", brand: "CAROLINA HERRERA" });
+    expect(id.flags).toContain("TESTER");
+    expect(id.sizeMl).toBe(100);
+  });
+
+  it("3.4mlTESTER also yields TESTER flag", () => {
+    const id = identify({ description: "SOME BRAND 3.4mlTESTER EDP M" });
+    expect(id.flags).toContain("TESTER");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E10 — variant word in parens stays in name (2026-12-10, CC-1 L.79.1)
+// "BHARARA REY DE REYES 3.4oz EDP (ORANGE)" → name contains ORANGE.
+// ---------------------------------------------------------------------------
+describe("E10 — variant word in parens stays in name (2026-12-10, CC-1)", () => {
+  it("BHARARA REY DE REYES 3.4oz EDP (ORANGE) → nameText contains ORANGE", () => {
+    const id = identify({ description: "BHARARA REY DE REYES 3.4oz EDP (ORANGE)" });
+    expect(id.nameText).toContain("ORANGE");
+    expect(id.sizeMl).toBe(100);
+  });
+
+  it("non-variant words in parens are stripped", () => {
+    const id = identify({ description: "SOME PERFUME 3.4oz EDP (ONLY USA)" });
+    expect(id.nameText).not.toMatch(/ONLY|USA/);
+  });
+});
