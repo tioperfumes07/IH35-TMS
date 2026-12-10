@@ -57,6 +57,9 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\bC?\.?\s*MINI\s+(PATPO(?:UF)?)\b/g, "$1"],
   // L.108 (12-10, HK on-hand GWP lines): "_" joins words ("8.4OZ_LOTION"); "W/O POUCH" means no pouch; HK spellings of accessories.
   [/_/g, " "],
+  // L.109: letter O typed for zero in a size ("CHLOE LOVE EDP 5OML", HK on-hand 12-07).
+  [/(\d)OO(?=\s*ML\b)/g, "$100"],
+  [/(\d)O(?=\s*ML\b)/g, "$10"],
   [/\b(?:W\/O|WITHOUT)\s+POUCH\b/g, " "],
   [/\bBELTAG\b/g, "BELT BAG"],
 ];

@@ -1057,7 +1057,15 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
     // reloading ~20,000 items for every line made 3,000 lines take hours).
     const ix = index ?? await loadIndex(c);
     const m = matchLine(ix, row.vendor_id, { description: row.description, brand: row.brand, size_text: row.size_text, gender: row.gender_override }, { allowNewItem: false });
-    const id = m.identity;
+    let id = m.identity;
+    // L.109 (12-10, measured: 8 current HK lines — "KATE SPADE EDP 100ML (WT)", "PUMA EDT 50ML (MT)", "TOMMY EDC 100ML (MT)" —
+    // could never be filed: their only words are the house, so the reading had no name and "create" failed with a 500).
+    // A line that names only the house is the house's own fragrance; the desk already files those as "KATE SPADE · KATE SPADE".
+    if (!id.nameWords.length && id.brand) {
+      const nameWords = id.brand.split(/\s+/).filter(Boolean);
+      const key0 = [id.brand, nameWords.join(" "), id.sizeMl ?? "?", id.conc || "?", id.gender || "?", [...id.flags].sort().join("+")].join("|");
+      id = { ...id, nameWords, nameText: id.brand, key: id.contents ? `${key0}|${id.contents}` : key0 };
+    }
     if (!id.nameWords.length) throw new Error("item_needs_a_name");
     // The same reading IS the same product: when a live item already holds this identity (another vendor's line, or an
     // earlier line of the same bulk), the line links to it. Inserting again broke items_identity_key_uq and rolled back
