@@ -125,3 +125,14 @@ describe("L.116 version decimal", () => {
     expect(identify({ brand: null, description: "CK ONE 2.0 EDT" }).sizeMl).toBe(60);
   });
 });
+describe("L.118 HK set and tester codes", () => {
+  it("EST is a gift set, + N PZAS / XMAS H|M / A5 are not name words, house codes read only before EST/TST", () => {
+    const a = id("MUG EST NOVA + 2 PIEZAS EDP 100 ml XMAS M A5");
+    expect(a.brand).toBe("MUGLER"); expect(a.nameText).toBe("NOVA SET"); expect(a.sizeMl).toBe(100); expect(a.gender).toBe("W"); expect(a.flags).toContain("SET"); expect(a.flags).not.toContain("VARIOUS");
+    const b = id("AZZ EST CHROME + 1 PZA EDT 50 ml A4"); expect(b.brand).toBe("AZZARO"); expect(b.sizeMl).toBe(50); expect(b.conc).toBe("EDT");
+    const c = id("ATL TST AMBRE NECTAR EDP 100 ml UNISEX A5"); expect(c.brand).toBe("VERSACE"); expect(c.nameText).toBe("ATELIER AMBRE NECTAR"); expect(c.flags).toContain("TESTER");
+    expect(id("COACH EST BLUE + 2 PZAS EDT 100 ml XMAS H A5").gender).toBe("M");
+    const v = id("LA VIE EST BELLE EDP 100ML (W)"); expect(v.nameText).toBe("LA VIE EST BELLE"); expect(v.flags).not.toContain("SET");
+    expect(id("BE DELICIOUS EDP 100ML").brand).not.toBe("BILLIE EILISH");
+  });
+});
