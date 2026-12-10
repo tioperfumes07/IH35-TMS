@@ -208,3 +208,15 @@ describe("L.90 — offers the owner's approved lines never got (gold replay 12-1
     expect(nameTokens("ONE MILLION 3PZ")).toEqual(["1", "MILLION"]);
   });
 });
+
+describe("L.92 — a gift set is told apart by its piece count and pieces", () => {
+  it("the 3PC set with a shower gel ranks above the 2PC set of the same fragrance", () => {
+    const ix = emptyIndex({});
+    const add = (id: string, name: string, contents: string) =>
+      addItem(ix, { id, brand: "PERRY ELLIS", name, sizeMl: 100, conc: "EDT", gender: "M", flags: ["SET"], identityKey: `PERRY ELLIS|${name}|100|EDT|M|SET|${contents}`, looseKey: "", displayName: `PERRY ELLIS · ${name}` });
+    add("two", "360 RED 2PC SET", "34BL");
+    add("three", "360 RED 3PC SET", "30SG+75ML");
+    const s = suggest(ix, identify({ description: "360 RED M 3PC SET (3.3+3.0SG+7.5ML)", brand: "PERRY ELLIS" }));
+    expect(s[0]?.item_id).toBe("three");
+  });
+});
