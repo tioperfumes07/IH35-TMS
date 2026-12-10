@@ -61,8 +61,11 @@ for (const r of lines) {
       // A tester / unboxed bottle sold on the regular bottle's barcode (offer list "NO BOX", HK "(WT)") is filed on its own
       // item (owner M5) while the barcode stays on the regular item — that pair is right, not a barcode conflict.
       const fl = (x: any) => (x?.flags ?? []) as string[];
-      const regularOf = (xid: string) => { const x = byId.get(xid); return Boolean(x) && (fl(it).includes("TESTER") || fl(it).includes("UNBOXED"))
-        && !fl(x).includes("TESTER") && !fl(x).includes("UNBOXED") && x.brand === it.brand && Number(x.size_ml ?? 0) === Number(it.size_ml ?? 0); };
+      // Either way round: the regular line's barcode also printed on that bottle's tester / damaged-box lines.
+      const open = (f: string[]) => f.filter((k) => !["TESTER", "UNBOXED", "DAMAGED"].includes(k)).sort().join("+");
+      const opened = (f: string[]) => f.some((k) => ["TESTER", "UNBOXED", "DAMAGED"].includes(k));
+      const regularOf = (xid: string) => { const x = byId.get(xid); return Boolean(x) && opened(fl(it)) !== opened(fl(x))
+        && open(fl(it)) === open(fl(x)) && x.brand === it.brand && Number(x.size_ml ?? 0) === Number(it.size_ml ?? 0); };
       if (hlive && hlive !== it.id && !regularOf(hlive)) fails.push(`C10 UPC ${u} is held by ${byId.get(hlive)?.display_name ?? hlive}`);
       const vs = vendorByUpc.get(u);
       if (vs) { const other = [...vs].map((x) => byId.get(x)?.merged_into_id ?? x).filter((x) => x !== it.id && !regularOf(x)); if (other.length) fails.push(`C11 vendor lines with this UPC sit on ${[...new Set(other)].map((x) => byId.get(x)?.display_name ?? x).join(" / ")}`); }
