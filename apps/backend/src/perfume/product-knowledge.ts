@@ -37,6 +37,18 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\bNARCISP\b/g, "NARCISO"],
   [/\bDELICIUS\b/g, "DELICIOUS"],
   [/\bF\.?\s*AVENUE\b/g, "FRENCH AVENUE"],
+  // Owner 12-10 11:26 CT: "placers is pleasures by lauder" (Sonia writes it in Spanish: PLACERES H. = Pleasures for Men).
+  [/\bPLACERES?\b/g, "PLEASURES"],
+  // Owner 12-10: "Paradiso inferno … is benneton" — vendors flip the words or drop PARADISO.
+  [/\bINFERNO\s+PARADISO\b/g, "PARADISO INFERNO"],
+  [/\b(?<!PARADISO\s)INFERNO\s+(BLUE|PINK)\b/g, "PARADISO INFERNO $1"],
+  // Rabanne: Invictus VICTORY Elixir (2023, Parfum Intense, UPC 33496686145xx) is NOT Invictus Elixir (2026, Parfum Elixir,
+  // UPC 334966866xxxx). Measured 12-10: HK writes it "INVICTUS V. ELIXIR", Esperanza "INV VICTORY ELIXIR", Paris "VIC.ELIX.".
+  [/\bINV\.?\s+VICTORY\b/g, "INVICTUS VICTORY"],
+  [/\bINVICTUS\s+V\.?\s+ELIXIR\b/g, "INVICTUS VICTORY ELIXIR"],
+  [/\bVIC\.\s*ELIX\.?/g, "VICTORY ELIXIR"],
+  [/\bELXIR\b/g, "ELIXIR"],
+  [/\bPOCKER\s+FACE\b/g, "POKER FACE"],
 ];
 
 export function applyNicknames(upper: string): string {

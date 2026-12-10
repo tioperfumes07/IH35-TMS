@@ -234,7 +234,7 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "ENRIQ": "ENRIQUE IGLESIAS",
   "JSIMP": "JESSICA SIMPSON",
   "KLAGE": "KARL LAGERFELD",
-  "TED L": "TED LAPIDUS",
+  "TED L": "TED LAPIDUS", "T LAPIDUS": "TED LAPIDUS", "T. LAPIDUS": "TED LAPIDUS",
   "BALEN": "BALENCIAGA",
   "CB": "CLEAN",
   "CELIN": "CELINE DION",
@@ -523,6 +523,7 @@ export type IdentityInput = {
  * give the brand when nothing else does. Each line is the owner's own correction.
  */
 export const NAME_BRAND_HINTS: Record<string, string> = {
+  "PARADISO INFERNO": "BENETTON", "LAPIDUS": "TED LAPIDUS", "INVICTUS": "PACO RABANNE",
   "212": "CAROLINA HERRERA", "360": "PERRY ELLIS", "360RED": "PERRY ELLIS", "PORTFOLIO": "PERRY ELLIS",
   "POLO": "RALPH LAUREN", "RALPH CLUB": "RALPH LAUREN", "RALPHS CLUB": "RALPH LAUREN",
   "SUNFLOWERS": "ELIZABETH ARDEN", "WHITE DIAMONDS": "ELIZABETH ARDEN", "WHITE TEA": "ELIZABETH ARDEN", "RED DOOR": "ELIZABETH ARDEN",
