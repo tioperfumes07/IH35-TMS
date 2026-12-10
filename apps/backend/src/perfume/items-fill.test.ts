@@ -95,13 +95,13 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("items fill missing data 
 
     // === UPC: agree ===
     const agree = await item("ZZFA", "FLOWER");
-    await matchedLine(l, agree, 1, "ZZFA FLOWER EDP 100ML", "12300000001");
-    await matchedLine(l, agree, 2, "ZZFA FLOWER EDP 100ML", "12300000001");
+    await matchedLine(l, agree, 1, "ZZFA FLOWER EDP 100ML", "12300000017");
+    await matchedLine(l, agree, 2, "ZZFA FLOWER EDP 100ML", "12300000017");
 
     // === UPC: disagree ===
     const disagree = await item("ZZFB", "NIGHT");
-    await matchedLine(l, disagree, 3, "ZZFB NIGHT EDP 100ML", "12300000002");
-    await matchedLine(l, disagree, 4, "ZZFB NIGHT EDP 100ML", "12300000003");
+    await matchedLine(l, disagree, 3, "ZZFB NIGHT EDP 100ML", "12300000024");
+    await matchedLine(l, disagree, 4, "ZZFB NIGHT EDP 100ML", "12300000031");
 
     // === size_ml: apply + writes history ===
     const applyItem = await item("ZZFC", "ROSE");
@@ -123,18 +123,18 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("items fill missing data 
     expect(conflict_ids).toContain(disagree);
     // agree row: proposed UPC, from_lines = 2 (two matching lines, same UPC)
     const agreeRow = upcField.proposed.find((r) => r.item_id === agree)!;
-    expect(agreeRow.proposed).toBe("12300000001");
+    expect(agreeRow.proposed).toBe("12300000017");
     expect(agreeRow.from_lines).toBe(2);
     // disagree row: 2 possible values
     const disagreedRow = upcField.conflicts.find((r) => r.item_id === disagree)!;
-    expect(disagreedRow.possible.sort()).toEqual(["12300000002", "12300000003"].sort());
+    expect(disagreedRow.possible.sort()).toEqual(["12300000024", "12300000031"].sort());
 
     // --- apply UPC to agree item ---
     const applyUpcResult = await applyFillMissing(db as never, U, { field: "upc", item_ids: [agree] });
     expect(applyUpcResult.updated).toBe(1);
     expect(applyUpcResult.already_an_item).toHaveLength(0);
     const upcRow = (await db.query(`SELECT upc FROM perfume.item_upcs WHERE item_id = $1::uuid`, [agree])).rows[0];
-    expect(upcRow?.upc).toBe("12300000001");
+    expect(upcRow?.upc).toBe("12300000017");
 
     // --- apply size_ml to applyItem (lines agree on 100ml) ---
     const sizeField = (await preview(db as never)).fields.find((f) => f.field === "size_ml")!;

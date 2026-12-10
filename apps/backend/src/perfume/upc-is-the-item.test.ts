@@ -15,8 +15,8 @@ function withItem(id: string, description: string, upc: string) {
 
 describe("the barcode is the item", () => {
   it("same UPC, set worded another way (+ body lotion vs 2 PC BODY SET) → the same item", () => {
-    const ix = withItem("eh", "ED HARDY EDP SP 3.4OZ + 6.8OZ B/L WOMAN SET", "737052525218");
-    const m = matchLine(ix, "v1", { upc: "737052525218", description: "ED HARDY 2 PC SET WOMAN BODY SET" } as never, { allowNewItem: true });
+    const ix = withItem("eh", "ED HARDY EDP SP 3.4OZ + 6.8OZ B/L WOMAN SET", "737052525211");
+    const m = matchLine(ix, "v1", { upc: "737052525211", description: "ED HARDY 2 PC SET WOMAN BODY SET" } as never, { allowNewItem: true }); // 737052525211: valid UPC-A (check=1)
     expect([m.itemId, m.method, m.status]).toEqual(["eh", "upc", "matched"]);
   });
   it("same UPC on a plain item and a '*(1PC)*' / '(4PCs)' line → the same item", () => {

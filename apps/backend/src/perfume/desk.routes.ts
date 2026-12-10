@@ -375,10 +375,12 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/rows/:id/confirm", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const params = z.object({ id: z.string().uuid() }).safeParse(req.params); if (!params.success) return bad(reply, params.error);
-    const body = z.object({ item_id: z.string().uuid().optional(), create_new: z.boolean().optional() })
-      .refine((b) => Boolean(b.item_id) !== Boolean(b.create_new), "send item_id or create_new").safeParse(req.body);
+    const body = z.object({ item_id: z.string().uuid().optional(), create_new: z.boolean().optional(), force_create: z.boolean().optional() })
+      .refine((b) => Boolean(b.item_id) !== Boolean(b.create_new || b.force_create), "send item_id or create_new").safeParse(req.body);
     if (!body.success) return bad(reply, body.error);
     const result = await withCurrentUser(uid, (c) => confirmRow(c, uid, params.data.id, body.data));
+    // RC11: twin candidates return 409 so the frontend can show the merge/rename dialog.
+    if (result.action === "twin_candidate") return reply.status(409).send(result);
     // Linking to an existing item writes no item: the brand index stays (create_new may add an item).
     dataChanged({ itemsUnchanged: !body.data.create_new });
     return result;

@@ -35,7 +35,7 @@ describeIntegration("perfume import heals stale auto-identified items (real Post
       `INSERT INTO perfume.items (brand, name, identity_key, loose_key, display_name) VALUES ($1,$2,$3,$3,$2) RETURNING id`,
       [brand, name, key])).rows[0].id;
     const stale1 = await ins("4711", "U", "HEALTEST|U|100|EDC|?|");
-    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('94011700748945', $1)`, [stale1]);
+    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('94011700748948', $1)`, [stale1]);
 
     const line2 = { description: "ABERCROMBIE 100% PASSION 3.4 EDT M + 6.7 H/BW + 15ML  (136339) - USA - 6pcs ByBox", brand: "ABERCROMBIE" };
     const right2 = identify(line2);
@@ -46,13 +46,13 @@ describeIntegration("perfume import heals stale auto-identified items (real Post
     // The stale item is the same gift SET (its key ends |SET): an item of another product kind is never reached by UPC
     // (matching.ts upcKindClash, owner 2026-11-15 20:10 CT), so the fixture carries the set flag the stale rule gave it.
     await db.query(`UPDATE perfume.items SET flags = $2 WHERE id = $1`, [stale2, right2.flags]);
-    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('9085715169983', $1)`, [stale2]);
+    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('9085715169984', $1)`, [stale2]);
 
     const { list_id, check } = await importList(db as never, TEST_OWNER_USER_ID, {
       vendor_id: vendor, list_date: "2026-11-10", file_name: "heal.xlsx", source_kind: "xlsx", rows_read: 2, file_price_total_cents: 2975,
       rows: [
-        { row_no: 1, upc: "94011700748945", brand: "4711", description: "4711 3.4 EDC U  (130562) - Germany - 30pcs ByBox", price: "7.75" },
-        { row_no: 2, upc: "9085715169983", ...line2, price: "22.00" },
+        { row_no: 1, upc: "94011700748948", brand: "4711", description: "4711 3.4 EDC U  (130562) - Germany - 30pcs ByBox", price: "7.75" },
+        { row_no: 2, upc: "9085715169984", ...line2, price: "22.00" },
       ],
     });
     expect(check.totals_match).toBe(true);
@@ -64,7 +64,7 @@ describeIntegration("perfume import heals stale auto-identified items (real Post
     expect(s1).toEqual({ name: "4711", gender: "U", ml: 100, conc: "EDC" });
     const s2 = (await db.query(`SELECT merged_into_id FROM perfume.items WHERE id = $1`, [stale2])).rows[0];
     expect(s2.merged_into_id).toBe(holder);
-    const upc2 = (await db.query(`SELECT item_id FROM perfume.item_upcs WHERE upc = '9085715169983'`)).rows[0];
+    const upc2 = (await db.query(`SELECT item_id FROM perfume.item_upcs WHERE upc = '9085715169984'`)).rows[0];
     expect(upc2.item_id).toBe(holder);
     const rows = (await db.query(`SELECT upc, item_id FROM perfume.price_list_rows WHERE list_id = $1 ORDER BY row_no`, [list_id])).rows;
     expect(rows.map((r) => r.item_id)).toEqual([stale1, holder]);
@@ -85,10 +85,10 @@ describeIntegration("perfume import heals stale auto-identified items (real Post
     const vendor = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('HEAL TEST VENDOR 2', 'buy') RETURNING id`)).rows[0].id;
     const item = (await db.query<{ id: string }>(
       `INSERT INTO perfume.items (brand, name, identity_key, loose_key, display_name, internal_code) VALUES ('4711','MY NAME','HEALTEST2','HEALTEST2','MY NAME','TIO-1') RETURNING id`)).rows[0].id;
-    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('94011700740277', $1)`, [item]);
+    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ('94011700740270', $1)`, [item]);
     const { check } = await importList(db as never, TEST_OWNER_USER_ID, {
       vendor_id: vendor, list_date: "2026-11-10", file_name: "heal2.xlsx", source_kind: "xlsx", rows_read: 1, file_price_total_cents: 550,
-      rows: [{ row_no: 1, upc: "94011700740277", brand: "4711", description: "4711 3.4 AFTER SHAVE U  (129508) - Germany - 48pcs ByBox", price: "5.50" }],
+      rows: [{ row_no: 1, upc: "94011700740270", brand: "4711", description: "4711 3.4 AFTER SHAVE U  (129508) - Germany - 48pcs ByBox", price: "5.50" }],
     });
     expect(check.items_renamed).toBe(0);
     expect((await db.query(`SELECT name FROM perfume.items WHERE id = $1`, [item])).rows[0].name).toBe("MY NAME");

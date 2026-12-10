@@ -38,14 +38,15 @@ describe("vendor list export with BRAND (owner 11-14)", () => {
     expect(ws.getRow(3).getCell(2).value).toBe("HALLOWEEN BLOSSOM W 3.4oz EDT");
     expect(ws.getRow(3).getCell(3).value).toBe("008411117777");
     expect(ws.getRow(3).getCell(6).value).toBe("JESUS DEL POZO");
-    expect((ws.getRow(3).getCell(10).value as { formula: string }).formula).toBe('IF(I3="","",IF(UPPER(TRIM(F3))=UPPER(TRIM(I3)),"YES","NO"))');
-    expect((ws.getRow(3).getCell(10).value as { result: string }).result).toBe("YES");
-    expect((ws.getRow(3).getCell(13).value as { result: string }).result).toBe("YES");
+    // RC9: ITEM ID (col 9) + ITEM UPCS (col 10) inserted; ITEM BRAND → col 11 (K), BRANDS AGREE → col 12 (L), THIS LIST CHEAPER → col 15 (O)
+    expect((ws.getRow(3).getCell(12).value as { formula: string }).formula).toBe('IF(K3="","",IF(UPPER(TRIM(F3))=UPPER(TRIM(K3)),"YES","NO"))');
+    expect((ws.getRow(3).getCell(12).value as { result: string }).result).toBe("YES");
+    expect((ws.getRow(3).getCell(15).value as { result: string }).result).toBe("YES");
     expect(ws.getRow(4).getCell(7).value).toBe("unmatched");
     expect(ws.getRow(5).getCell(6).value).toBe("RAYHAAN"); // item-master brand read like the match index reads it
     expect(ws.getRow(6).getCell(6).value).toBe("GIORGIO ARMANI"); // no brand in the line → its linked item's brand
     expect(ws.getRow(6).getCell(6).font?.italic).toBe(true);
-    expect((ws.getRow(6).getCell(10).value as { result: string }).result).toBe("YES");
+    expect((ws.getRow(6).getCell(12).value as { result: string }).result).toBe("YES");
     expect(wb.getWorksheet("Summary")!.getRow(3).getCell(2).value).toMatchObject({ formula: expect.stringContaining('"linked"') });
   });
 });

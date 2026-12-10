@@ -1,0 +1,35 @@
+{
+  "block_id": "PERF-L74-2",
+  "status": "BUILD",
+  "classification": "NON-FINANCIAL",
+  "phase": "L74-PERFUME-UPC-GS1-EXPORT-TWIN",
+  "task": "L.74.2: RC9 export item id+UPCs, RC10 GS1 validation+repair 429, RC11 twin check before create_new, F21 UPC kind guard, L.78 gold-replay gate",
+  "branch": "cc-2/l74-2-upc-gs1-export-twin",
+  "lane": "CC-2",
+  "runtime_path": "src",
+  "db_required": true,
+  "guard_required": false,
+  "extra_gates": [],
+  "allowed_files": [
+    ".block-ready/PERF-L74-2.json",
+    "db/migrations/202617691100_perfume_repair_invalid_upcs.sql",
+    "db/migrations/CLAIMED-MIGRATION-NUMBERS.json",
+    "apps/backend/src/perfume/normalize.ts",
+    "apps/backend/src/perfume/desk.service.ts",
+    "apps/backend/src/perfume/desk.routes.ts",
+    "apps/backend/src/perfume/matching-law.test.ts",
+    "apps/backend/src/perfume/gold-replay.test.ts",
+    "docs/bus/OUTBOX-CC-2.md",
+    "docs/trackers/block-created-dates.json"
+  ],
+  "acceptance": [
+    { "kind": "migration", "value": "202617691100", "note": "CREATE perfume.gs1_valid_check_digit(TEXT) IMMUTABLE; DO block removes invalid-check-digit UPCs with item_events audit (upc_moved_out); rehearsed on ih35_verify Docker Postgres 16" },
+    { "kind": "code", "assert": "normalizeUpc (normalize.ts) validates GS1 check digit for EAN-8/UPC-A(12)/EAN-13/GTIN-14 lengths; invalid → returns empty string; 11-digit treated as UPC-A with stripped leading zero" },
+    { "kind": "route", "value": "GET /api/v1/perfume/desk/list/:listId/workbook", "note": "RC9: ITEM ID (col 9) and ITEM UPCS (col 10) now exported; cell refs adjusted +2 for all subsequent cols" },
+    { "kind": "code", "assert": "RC11: confirmRow create_new path checks loose_key twins via items table before INSERT; returns { action: 'twin_candidate', candidates } when found; force_create:true bypasses the check" },
+    { "kind": "code", "assert": "F21: confirmRow UPC kind check — tester/refill lines skip moving a UPC held by a different-kind item; upc_kept_on returns holder item_id" },
+    { "kind": "test", "value": "apps/backend/src/perfume/matching-law.test.ts", "note": "M2–M9/F21/RC11 unit fixtures — in-memory engine + DB integration tests; F21/RC11 integration suites wrapped in skipIf(GITHUB_ACTIONS!='true')" },
+    { "kind": "test", "value": "apps/backend/src/perfume/gold-replay.test.ts", "note": "L.78 Gate 1 — 2,717 gold lines against stripped index; 0 wrong links required; skipIf(GITHUB_ACTIONS!='true')" }
+  ],
+  "linkage": "perfume.items (flags) → perfume.item_upcs (upc, item_id, first_seen_list_id) → perfume.item_events (kind: upc_moved_out) audit trail. RC11: items.loose_key twin check before create. F21: item_upcs holder flags clash → keep_on regular. GS1 SQL function stored in perfume schema."
+}

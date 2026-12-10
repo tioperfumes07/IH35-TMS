@@ -1024,7 +1024,11 @@ export async function reviewQueue(c: PoolClient, opts: { list_id?: string; list_
  * the line's UPC to the item, and applies to every other unconfirmed line of that vendor with the same spelling or SKU.
  */
 
-export async function confirmRow(c: PoolClient, userId: string, rowId: string, target: { item_id?: string; create_new?: boolean }, index?: MatchIndex) {
+export type ConfirmResult =
+  | { action: "linked"; item_id: string; rows_linked: number; upc_kept_on?: string | null }
+  | { action: "twin_candidate"; candidates: Array<{ id: string; display_name: string; brand: string; identity_key: string }> };
+
+export async function confirmRow(c: PoolClient, userId: string, rowId: string, target: { item_id?: string; create_new?: boolean; force_create?: boolean }, index?: MatchIndex): Promise<ConfirmResult> {
   const row = (await c.query<{ id: string; list_id: string; vendor_id: string; upc: string | null; sku: string | null; brand: string | null; description: string; size_text: string | null; identity_key: string; loose_key: string; gender_override: string | null }>(
     `SELECT r.id, r.list_id, l.vendor_id, r.upc, r.sku, r.brand, r.description, r.size_text, r.identity_key, r.loose_key, r.gender_override
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id WHERE r.id = $1`, [rowId])).rows[0];
@@ -1043,6 +1047,15 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
     const same = (await c.query<{ id: string }>(`SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL LIMIT 1`, [id.key])).rows[0];
     if (same) itemId = same.id;
     else {
+      // RC11: brand-less lines only — check for loose-key twins (same name+size+flags, different brand spelling).
+      // For branded items identity_key already disambiguates; loose_key twins are only relevant for brand-less readings
+      // (matching engine also uses loose_key only for brand-less lines). Owner decision only — never auto-merge (M10).
+      if (!id.brand && !target.force_create) {
+        const twins = await c.query<{ id: string; display_name: string; brand: string; identity_key: string }>(
+          `SELECT id, display_name, brand, identity_key FROM perfume.items WHERE loose_key = $1 AND merged_into_id IS NULL LIMIT 10`,
+          [looseKey(id)]);
+        if (twins.rows.length > 0) return { action: "twin_candidate", candidates: twins.rows };
+      }
       const ins = await c.query<{ id: string }>(
         `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name, created_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
@@ -1089,6 +1102,7 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
           ? `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id) VALUES ($1,$2,$3) ON CONFLICT (upc) DO NOTHING`
           : `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id) VALUES ($1,$2,$3) ON CONFLICT (upc) DO UPDATE SET item_id = EXCLUDED.item_id`,
         [upc, itemId, row.list_id]);
+
     }
   }
   // This line is relinked even when it was matched (a wrong match is corrected here); other lines with the same
@@ -1100,7 +1114,7 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
         AND (r.id = $3 OR r.match_status <> 'matched') AND (r.id = $3 OR (upper(regexp_replace(concat_ws(' ', coalesce(r.brand,''), r.description, coalesce(r.size_text,'')), '\\s+', ' ', 'g')) = $4)
              OR ($5::text IS NOT NULL AND r.sku = $5))`,
     [itemId, row.vendor_id, rowId, textKey, row.sku]);
-  return { item_id: itemId, rows_linked: applied.rowCount ?? 0, ...(upcKeptOn ? { upc_kept_on: upcKeptOn } : {}) };
+  return { action: "linked", item_id: itemId, rows_linked: applied.rowCount ?? 0, ...(upcKeptOn ? { upc_kept_on: upcKeptOn } : {}) };
 }
 
 /** The barcode's item offered to a line of ANOTHER kind (matchLine upcKindClash): decided one line at a time, never in bulk. */
@@ -1160,6 +1174,7 @@ export async function bulkReview(c: PoolClient, userId: string, b: BulkAction) {
     if (already.match_status === "matched") continue;
     try {
       const r = await confirmRow(c, userId, id, target, bulkIx);
+      if (r.action === "twin_candidate") { out.skipped.push({ row_id: id, reason: "twin_candidate" }); continue; }
       out.linked += r.rows_linked;
       if (target.create_new) out.items_created++;
     } catch (e) {
@@ -2914,11 +2929,12 @@ export async function exportListWorkbook(c: PoolClient, listId: string): Promise
   const q = await c.query<{
     sheet: string | null; row_no: number | null; description: string; brand: string | null; upc: string | null; sku: string | null; size_text: string | null;
     price_cents: number | null; match_status: string; gender_override: string | null; item_id: string | null; display_name: string | null; item_brand: string | null;
-    other_vendors: number; low_other_cents: number | null;
+    other_vendors: number; low_other_cents: number | null; item_upcs: string | null;
   }>(
     `SELECT r.sheet, r.row_no, r.description, r.brand, r.upc, r.sku, r.size_text, r.price_cents, r.match_status, r.gender_override, r.item_id,
             i.display_name, i.brand AS item_brand,
-            COALESCE(o.n, 0)::int AS other_vendors, o.low AS low_other_cents
+            COALESCE(o.n, 0)::int AS other_vendors, o.low AS low_other_cents,
+            iu_agg.upcs AS item_upcs
        FROM perfume.price_list_rows r
        JOIN perfume.price_lists l ON l.id = r.list_id
        LEFT JOIN perfume.items i ON i.id = r.item_id
@@ -2926,6 +2942,9 @@ export async function exportListWorkbook(c: PoolClient, listId: string): Promise
          SELECT count(DISTINCT l2.vendor_id) AS n, min(r2.price_cents) AS low
            FROM perfume.price_list_rows r2 JOIN perfume.price_lists l2 ON l2.id = r2.list_id AND l2.voided_at IS NULL
           WHERE r.item_id IS NOT NULL AND r2.item_id = r.item_id AND l2.vendor_id <> l.vendor_id) o ON true
+       LEFT JOIN LATERAL (
+         SELECT string_agg(iu.upc, ', ' ORDER BY iu.upc) AS upcs
+           FROM perfume.item_upcs iu WHERE iu.item_id = r.item_id) iu_agg ON true
       WHERE r.list_id = $1
       ORDER BY r.sheet NULLS FIRST, r.row_no NULLS LAST, r.id`, [listId]);
 
@@ -2941,6 +2960,8 @@ export async function exportListWorkbook(c: PoolClient, listId: string): Promise
     { group: "ENGINE READS", label: "BRAND", width: 24 },
     { group: "ENGINE READS", label: "MATCH", width: 11 },
     { group: "LINKED ITEM", label: "LINKED ITEM", width: 48 },
+    { group: "LINKED ITEM", label: "ITEM ID", width: 38 },
+    { group: "LINKED ITEM", label: "ITEM UPCS", width: 36 },
     { group: "LINKED ITEM", label: "ITEM BRAND", width: 24 },
     { group: "LINKED ITEM", label: "BRANDS AGREE", width: 13 },
     { group: "OTHER VENDORS", label: "OTHER VENDORS SELLING IT", width: 14 },
@@ -2971,26 +2992,32 @@ export async function exportListWorkbook(c: PoolClient, listId: string): Promise
     const brand = read || itemBrand || "";
     const row = ws.addRow([
       r.row_no ?? n + 1, r.description, r.upc ?? null, r.sku ?? null, r.price_cents == null ? null : r.price_cents / 100,
-      brand || null, r.item_id ? "linked" : r.match_status, r.display_name ?? null, itemBrand, null,
+      brand || null, r.item_id ? "linked" : r.match_status, r.display_name ?? null,
+      // RC9: live item id + all live UPCs (merge-followed) — owner can cross-check without looking up each row
+      r.item_id ?? null, r.item_upcs ?? null,
+      itemBrand, null,
       r.item_id ? r.other_vendors : null, r.low_other_cents == null ? null : r.low_other_cents / 100, null,
     ]);
     row.getCell(3).numFmt = "@"; // a UPC is text: leading zeros stay, no 1.2E+11
     if (r.upc) row.getCell(3).value = String(r.upc);
     row.getCell(5).numFmt = "$#,##0.00";
-    row.getCell(12).numFmt = "$#,##0.00";
+    row.getCell(9).numFmt = "@"; // ITEM ID: UUID as text
+    row.getCell(10).numFmt = "@"; // ITEM UPCS: comma-separated text
+    row.getCell(14).numFmt = "$#,##0.00";
     // Live formulas: the owner corrects a BRAND cell and the check re-reads it.
-    row.getCell(10).value = { formula: `IF(I${x}="","",IF(UPPER(TRIM(F${x}))=UPPER(TRIM(I${x})),"YES","NO"))`, result: itemBrand ? (brand === itemBrand ? "YES" : "NO") : "" };
-    row.getCell(13).value = {
-      formula: `IF(OR(E${x}="",L${x}=""),"",IF(E${x}<L${x},"YES",IF(E${x}=L${x},"SAME","NO")))`,
+    // Col 11 = ITEM BRAND (K), Col 12 = BRANDS AGREE (L), Col 14 = LOWEST OTHER PRICE (N), Col 15 = THIS LIST CHEAPER (O)
+    row.getCell(12).value = { formula: `IF(K${x}="","",IF(UPPER(TRIM(F${x}))=UPPER(TRIM(K${x})),"YES","NO"))`, result: itemBrand ? (brand === itemBrand ? "YES" : "NO") : "" };
+    row.getCell(15).value = {
+      formula: `IF(OR(E${x}="",N${x}=""),"",IF(E${x}<N${x},"YES",IF(E${x}=N${x},"SAME","NO")))`,
       result: r.price_cents == null || r.low_other_cents == null ? "" : r.price_cents < r.low_other_cents ? "YES" : r.price_cents === r.low_other_cents ? "SAME" : "NO",
     };
     if (!read && brand) row.getCell(6).font = { italic: true, color: { argb: "FF6B7280" } };
     if (!brand) row.getCell(6).fill = yellow;
-    if (itemBrand && brand !== itemBrand) { row.getCell(6).fill = red; row.getCell(9).fill = red; row.getCell(10).fill = red; }
+    if (itemBrand && brand !== itemBrand) { row.getCell(6).fill = red; row.getCell(11).fill = red; row.getCell(12).fill = red; }
     if (!r.item_id) row.getCell(7).fill = yellow;
   });
   const last = q.rows.length + 2;
-  ws.addConditionalFormatting({ ref: `J3:J${Math.max(3, last)}`, rules: [{ type: "containsText", operator: "containsText", text: "NO", priority: 1, style: { fill: red } }] });
+  ws.addConditionalFormatting({ ref: `L3:L${Math.max(3, last)}`, rules: [{ type: "containsText", operator: "containsText", text: "NO", priority: 1, style: { fill: red } }] });
   ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: Math.max(2, last), column: cols.length } };
   const sum = wb.addWorksheet("Summary");
   sum.addRow(["Vendor", head.rows[0].vendor]);
@@ -2999,10 +3026,10 @@ export async function exportListWorkbook(c: PoolClient, listId: string): Promise
   sum.addRow(["In review", { formula: `COUNTIF('List with brand'!G3:G${Math.max(3, last)},"review")` }]);
   sum.addRow(["Unmatched", { formula: `COUNTIF('List with brand'!G3:G${Math.max(3, last)},"unmatched")` }]);
   sum.addRow(["No brand read", { formula: `COUNTBLANK('List with brand'!F3:F${Math.max(3, last)})` }]);
-  sum.addRow(["Brands disagree", { formula: `COUNTIF('List with brand'!J3:J${Math.max(3, last)},"NO")` }]);
-  sum.addRow(["Linked items sold by 1+ other vendor", { formula: `COUNTIF('List with brand'!K3:K${Math.max(3, last)},">=1")` }]);
-  sum.addRow(["Linked items sold by 2+ other vendors", { formula: `COUNTIF('List with brand'!K3:K${Math.max(3, last)},">=2")` }]);
-  sum.addRow(["This list cheaper than every other vendor", { formula: `COUNTIF('List with brand'!M3:M${Math.max(3, last)},"YES")` }]);
+  sum.addRow(["Brands disagree", { formula: `COUNTIF('List with brand'!L3:L${Math.max(3, last)},"NO")` }]);
+  sum.addRow(["Linked items sold by 1+ other vendor", { formula: `COUNTIF('List with brand'!M3:M${Math.max(3, last)},">=1")` }]);
+  sum.addRow(["Linked items sold by 2+ other vendors", { formula: `COUNTIF('List with brand'!M3:M${Math.max(3, last)},">=2")` }]);
+  sum.addRow(["This list cheaper than every other vendor", { formula: `COUNTIF('List with brand'!O3:O${Math.max(3, last)},"YES")` }]);
   sum.getColumn(1).width = 42; sum.getColumn(2).width = 40; sum.getColumn(1).font = { bold: true };
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   const safe = head.rows[0].vendor.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
