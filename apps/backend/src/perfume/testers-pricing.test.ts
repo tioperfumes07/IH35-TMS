@@ -26,7 +26,8 @@ const REQUIRED_KEYS: Array<keyof TesterPricingExportRow> = [
   "comp", "lowest_laredo_cents", "lowest_laredo_name", "margin_match",
   "vendor1_cents", "margin_vendor1", "vendor1_name",
   "vendor2_cents", "margin_vendor2", "vendor2_name", "n_vendors",
-  "rule", "recommended_cents", "recommended_div_regular", "flags",
+  "suggested_cash_cents", "margin_suggested", "suggested_credit_cents",
+  "how_suggested", "confidence", "engine_flags",
   "regular_section", "regular_hk_code", "regular_display_name",
   "regular_upc", "regular_qty_008", "regular_avg_cost_cents",
   "regular_our_cents", "regular_price_from", "regular_times_70", "regular_times_75",
@@ -71,13 +72,36 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     expect(nonTesters, `Non-tester rows found in export: ${nonTesters.map((x) => x.item_number).join(", ")}`).toHaveLength(0);
   });
 
-  it("sold_at_cents is never suspiciously low ($0.01 = 1 cent) on rows with real sold qty", async () => {
+  it("sold_at_cents: $0.01 (=1 cent) only appears when no real sale ≥ $1 exists for that item", async () => {
     const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
-    // sold_at_cents comes from avg price in item_sales_periods; $0.01-only items are not loaded there
-    const noChargeRows = r.rows.filter((x) => x.sold_at_cents != null && x.sold_at_cents <= 1);
+    // Items with sold_at_cents = 1 must have no real sale line in hk_sales_lines (only given-free)
+    // This is enforced by the query: last real sale ≥ 100 cents wins; 1-cent only when only_no_charge
+    const noChargeRows = r.rows.filter((x) => x.sold_at_cents === 1);
+    if (!noChargeRows.length) return; // no $0.01 items → pass
+    const hkCodes = noChargeRows.map((x) => x.hk_code).filter((x): x is string => x != null);
+    if (!hkCodes.length) return;
+    // Verify none of these codes have a real sale line (unit_price_cents >= 100)
+    const tblExists = (await db.query<{ ex: boolean }>(`SELECT to_regclass('perfume.hk_sales_lines') IS NOT NULL AS ex`)).rows[0]?.ex ?? false;
+    if (!tblExists) return; // table not yet created — skip
+    const { rows: realSales } = await db.query<{ item_number: string }>(
+      `SELECT DISTINCT l.item_number FROM perfume.hk_sales_lines l WHERE l.item_number = ANY($1) AND l.unit_price_cents >= 100`,
+      [hkCodes],
+    );
     expect(
-      noChargeRows,
-      `Rows with sold_at_cents <= $0.01 (giveaways bleeding in): ${noChargeRows.map((x) => x.hk_code).join(", ")}`,
+      realSales,
+      `$0.01 sold_at rows that have a real sale ≥ $1 in hk_sales_lines: ${realSales.map((x) => x.item_number).join(", ")}`,
+    ).toHaveLength(0);
+  });
+
+  it("suggested cash never below avg cost when avg cost > 0", async () => {
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    const belowCost = r.rows.filter((x) =>
+      x.suggested_cash_cents != null && x.hk_avg_cost_cents != null &&
+      x.hk_avg_cost_cents > 0 && x.suggested_cash_cents < x.hk_avg_cost_cents
+    );
+    expect(
+      belowCost,
+      `Rows where suggested_cash < avg_cost: ${belowCost.map((x) => `${x.hk_code ?? x.display_name} cash=${x.suggested_cash_cents} cost=${x.hk_avg_cost_cents}`).join("; ")}`,
     ).toHaveLength(0);
   });
 

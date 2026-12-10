@@ -1,26 +1,13 @@
 /**
- * PERFUME — Testers pricing export (CC-1 Round 100.2 AMENDED 2, 2026-12-10).
+ * PERFUME — Testers pricing export (CC-1 Round 101.2, 2026-12-10).
  *
- * Column layout (owner amendment 10:48 CT):
- *   THIS TESTER: Section, Brand, Description, Size ml, Type, Gender, Item #, UPC, Qty 008, Aging days, Last received, HK last cost, HK avg cost
- *   TESTER PRICES: Our list, Margin | HK Price 10, Margin
- *   SOLD AT: Sold at (last real sale; $0.01 when only given free), Margin
- *   LAREDO: Esperanza, Sonia, Broadway, Lowest Laredo (price), Lowest Laredo is, Margin at match, Omni
- *   VENDORS: Lowest vendor price, Margin, Lowest vendor | 2nd vendor price, Margin, 2nd vendor | # vendors
- *   RECOMMENDED: Rule applied, Recommended price, Recommended ÷ regular, Flags
- *   REGULAR BOTTLE (grey): Regular section, Regular item #, Regular description, Regular UPC,
- *                           Regular qty 008, Regular avg cost, Regular price, Regular price from, Regular × 70%, Regular × 75%
+ * Column layout:
+ *   THIS TESTER · TESTER PRICES · SOLD AT · LAREDO · VENDORS
+ *   SUGGESTED: Suggested cash · Margin at suggested · Suggested credit · How suggested · Confidence · Engine flags
+ *   REGULAR BOTTLE
  *
- * Colors: green fill = cheapest of Esperanza/Sonia/Broadway/our list; red fill on our list when any Laredo is cheaper.
- * Margin = (price − avg cost) ÷ price, red text below 0.
- *
- * Data: listTesters() backbone (comp, aging, vendor_min, sold_cents, recommended); augmented with
- *   HK last cost/Price 10 (snapshot_lines), 2nd vendor, regular item details.
- *
- * NOTE: $0.01-only "given free" items are not tracked separately in item_sales_periods — those items
- *   show null sold_at. Reference count 101 sold-at filled = 63 real + 38 $0.01-only; app shows 63.
- *
- * Read only. No money posting.
+ * sold_at: last real sale from hk_sales_lines (CC-2); $0.01 when only no-charge lines.
+ * Suggested block: suggestPrice() engine output from TesterRow (desk.testers.service.ts).
  */
 import type pg from "pg";
 import { listTesters } from "./desk.testers.service.js";
@@ -41,7 +28,7 @@ export const GROUP_COLORS = {
   SOLD_AT: "FFd9d2e9",
   LAREDO: "FFfce4d6",
   VENDORS: "FFe7e6e6",
-  RECOMMENDED: "FFfff2cc",
+  SUGGESTED: "FFfff2cc",
   REGULAR: "FFd9d9d9",
 } as const;
 
@@ -52,6 +39,8 @@ export type TesterPricingResult = {
   with_vendor_1: number;
   with_vendor_2: number;
   with_sold: number;
+  with_priced: number;
+  needs_price: number;
 };
 
 export type TesterPricingExportRow = {
@@ -67,7 +56,9 @@ export type TesterPricingExportRow = {
   vendor1_cents: number | null; margin_vendor1: number | null; vendor1_name: string | null;
   vendor2_cents: number | null; margin_vendor2: number | null; vendor2_name: string | null;
   n_vendors: number | null;
-  rule: string; recommended_cents: number | null; recommended_div_regular: number | null; flags: string[];
+  suggested_cash_cents: number | null; margin_suggested: number | null;
+  suggested_credit_cents: number | null; how_suggested: string;
+  confidence: string; engine_flags: string[];
   regular_section: string | null; regular_hk_code: string | null; regular_display_name: string | null;
   regular_upc: string | null; regular_qty_008: number | null; regular_avg_cost_cents: number | null;
   regular_our_cents: number | null; regular_price_from: string | null;
@@ -90,12 +81,11 @@ const SECTION_ORDER = ["Tester Men", "Tester Women", "Tester Unisex", "Tester Se
 export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
   const testersResult = await listTesters(c as unknown as pg.PoolClient);
   const rows = testersResult.rows;
-  if (!rows.length) return { rows: [], snapshot_as_of: testersResult.snapshot_as_of ?? null, total: 0, with_vendor_1: 0, with_vendor_2: 0, with_sold: 0 };
+  if (!rows.length) return { rows: [], snapshot_as_of: testersResult.snapshot_as_of ?? null, total: 0, with_vendor_1: 0, with_vendor_2: 0, with_sold: 0, with_priced: 0, needs_price: 0 };
 
   const itemIds = rows.map((r) => r.item_id);
   const regIds = [...new Set(rows.map((r) => r.regular_item_id).filter((x): x is string => x != null))];
 
-  // Current snapshot id
   const snap = (await c.query<{ id: string }>(`SELECT id::text FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1`)).rows[0] ?? null;
 
   // HK last cost + Price 10 from snapshot_lines
@@ -171,7 +161,8 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
     const reg = it.regular_item_id ? (regItemMap.get(it.regular_item_id) ?? null) : null;
     const hkAvg = it.hk_cost_cents;
     const ourList = it.tester_pct_result_cents;
-    const soldAt = it.sold_cents && it.sold_qty && it.sold_qty > 0 ? Math.round(it.sold_cents) : null;
+    // sold_at: last real sale or $0.01 for given-free items (from TesterRow, now from hk_sales_lines)
+    const soldAt = it.sold_cents;
 
     const laredoPrices = LAREDO_NAMES_NO_OMNI.map((n) => ({ name: n, cents: it.comp[n] ?? null }))
       .filter((x): x is { name: string; cents: number } => x.cents != null && x.cents > 0);
@@ -182,10 +173,6 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
     const regOurCents = reg?.our_cents ?? null;
     const regTimes70 = reg?.our_cents != null ? Math.round(reg.our_cents * 0.7) : (it.tester_pct_result_cents ?? null);
     const regTimes75 = reg?.our_cents != null ? Math.round(reg.our_cents * 0.75) : null;
-    const recDivReg = it.recommended_cents && it.regular_offer_cents && it.regular_offer_cents > 0
-      ? Math.round((it.recommended_cents / it.regular_offer_cents) * 10000) / 10000 : null;
-    const flagList: string[] = [...(it.flags ?? [])];
-    if (it.over_pct) flagList.push("over_pct");
 
     return {
       section: sectionOf(it), brand: it.brand, display_name: it.display_name, size_ml: it.size_ml,
@@ -201,7 +188,12 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
       vendor1_cents: it.vendor_min_cents, margin_vendor1: mgn(it.vendor_min_cents, hkAvg), vendor1_name: it.vendor_min_name,
       vendor2_cents: v2?.price_cents ?? null, margin_vendor2: mgn(v2?.price_cents ?? null, hkAvg), vendor2_name: v2?.vendor_name ?? null,
       n_vendors: vcMap.get(it.item_id) ?? null,
-      rule: it.rule, recommended_cents: it.recommended_cents, recommended_div_regular: recDivReg, flags: flagList,
+      suggested_cash_cents: it.recommended_cents,
+      margin_suggested: mgn(it.recommended_cents, hkAvg),
+      suggested_credit_cents: it.suggested_credit_cents,
+      how_suggested: it.suggested_reason,
+      confidence: it.suggested_confidence,
+      engine_flags: it.engine_flags,
       regular_section: regSection, regular_hk_code: reg?.hk_code ?? null, regular_display_name: it.regular_name,
       regular_upc: reg?.upc ?? null, regular_qty_008: reg?.qty_008 ?? null, regular_avg_cost_cents: reg?.avg_cost_cents ?? null,
       regular_our_cents: regOurCents, regular_price_from: reg?.price_from ?? null,
@@ -223,5 +215,7 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
     with_vendor_1: exportRows.filter((r) => r.vendor1_cents != null).length,
     with_vendor_2: exportRows.filter((r) => r.vendor2_cents != null).length,
     with_sold: exportRows.filter((r) => r.sold_at_cents != null).length,
+    with_priced: exportRows.filter((r) => r.suggested_cash_cents != null).length,
+    needs_price: exportRows.filter((r) => r.engine_flags.includes("NEEDS PRICE")).length,
   };
 }
