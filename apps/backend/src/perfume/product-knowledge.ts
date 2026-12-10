@@ -60,6 +60,10 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   // L.109: letter O typed for zero in a size ("CHLOE LOVE EDP 5OML", HK on-hand 12-07).
   [/(\d)OO(?=\s*ML\b)/g, "$100"],
   [/(\d)O(?=\s*ML\b)/g, "$10"],
+  // L.110: Bvlgari prints AQVA for AQUA; a tester mark left unclosed at the end of the line ("100ML(WT").
+  [/\bAQVA\b/g, "AQUA"],
+  [/\bM-\s*BENZ\b/g, "MERCEDES BENZ"],
+  [/\(([WMBU]?T)\s*$/g, "($1)"],
   [/\b(?:W\/O|WITHOUT)\s+POUCH\b/g, " "],
   [/\bBELTAG\b/g, "BELT BAG"],
 ];

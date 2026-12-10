@@ -236,7 +236,7 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "KLAGE": "KARL LAGERFELD",
   "TED L": "TED LAPIDUS",
   // L.103 (owner 12-10, HK brand column measured on the 12-07 on-hand): CHRIS = Christian Dior, DAVID = Davidoff, ALFRE = Alfred Dunhill, ELGANSO = El Ganso.
-  "CHRIS": "DIOR", "DAVID": "DAVIDOFF", "ALFRE": "DUNHILL", "ELGANSO": "EL GANSO", "EL GANSO": "EL GANSO", "T LAPIDUS": "TED LAPIDUS", "T. LAPIDUS": "TED LAPIDUS",
+  "CHRIS": "DIOR", "DAVID": "DAVIDOFF", "ALFRE": "DUNHILL", "ELGANSO": "EL GANSO", "EL GANSO": "EL GANSO", "T LAPIDUS": "TED LAPIDUS", "T. LAPIDUS": "TED LAPIDUS", "M BENZ": "MERCEDES BENZ",
   "BALEN": "BALENCIAGA",
   "CB": "CLEAN",
   "CELIN": "CELINE DION",
@@ -532,7 +532,7 @@ export type IdentityInput = {
  * give the brand when nothing else does. Each line is the owner's own correction.
  */
 export const NAME_BRAND_HINTS: Record<string, string> = {
-  "PARADISO INFERNO": "BENETTON", "LAPIDUS": "TED LAPIDUS", "INVICTUS": "PACO RABANNE",
+  "PARADISO INFERNO": "BENETTON", "LAPIDUS": "TED LAPIDUS", "PARADIGME": "PRADA", "INVICTUS": "PACO RABANNE",
   "212": "CAROLINA HERRERA", "360": "PERRY ELLIS", "360RED": "PERRY ELLIS", "PORTFOLIO": "PERRY ELLIS",
   "POLO": "RALPH LAUREN", "RALPH CLUB": "RALPH LAUREN", "RALPHS CLUB": "RALPH LAUREN",
   "SUNFLOWERS": "ELIZABETH ARDEN", "WHITE DIAMONDS": "ELIZABETH TAYLOR", "WHITE TEA": "ELIZABETH ARDEN", "RED DOOR": "ELIZABETH ARDEN",
