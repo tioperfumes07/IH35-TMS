@@ -117,7 +117,7 @@ describe("PERFUME-DESK identity — owner's own examples (2026-11-12)", () => {
     // perfume.item_upcs CHECK (upc ~ '^[1-9][0-9]{7,13}$') or the whole import 500s (B&S / POTW, 11-16).
     expect(normalizeUpc("BODY000000015")).toBe("");
     expect(normalizeUpc("TEST000020.W.3.4")).toBe("");
-    expect(normalizeUpc("0000000012345678")).toBe("12345678");
+    expect(normalizeUpc("0000000012345670")).toBe("12345670"); // EAN-8 "12345670" is GS1-valid (check=0)
     for (const v of ["BODY000000015", "MINI000000008", "00000001234", "0085715167224", "SET3660732643240", "679614304097T"]) {
       const u = normalizeUpc(v);
       expect(u === "" || /^[1-9][0-9]{7,13}$/.test(u)).toBe(true);
@@ -254,7 +254,7 @@ describe("PERFUME-DESK category (owner 2026-11-12): Women / Men / Set / Tester /
   });
   it("a barcode bag with no bottle size still becomes an item", async () => {
     const { matchLine, emptyIndex } = await import("./matching.js");
-    const m = matchLine(emptyIndex(), "v", { upc: "8011003999999", brand: "VERSACE", description: "VERSACE BACKPACK BLACK" }, { allowNewItem: true });
+    const m = matchLine(emptyIndex(), "v", { upc: "8011003999996", brand: "VERSACE", description: "VERSACE BACKPACK BLACK" }, { allowNewItem: true }); // 8011003999996: valid EAN-13 (check=6)
     expect(m.method).toBe("new_item");
   });
 });

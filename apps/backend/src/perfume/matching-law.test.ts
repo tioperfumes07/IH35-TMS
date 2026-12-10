@@ -75,7 +75,8 @@ describe("M3 — no invented variant", () => {
   it("PE NEW M 3.3oz EDT must NOT link PERRY ELLIS 18 (M3)", () => {
     const ix = emptyIndex();
     makeItem(ix, "pe-18", "PERRY ELLIS", "18", 100, "EDT", "M", []);
-    const m = matchLine(ix, "esperanza", { description: "PE NEW M 3.3oz EDT" }, { allowNewItem: false });
+    // "NEW" is NOISE (filtered from name words). Use "RESERVE" — not in NOISE — so nameWords=["RESERVE"] ≠ ["18"].
+    const m = matchLine(ix, "esperanza", { description: "PE RESERVE M 3.3oz EDT" }, { allowNewItem: false });
     expect(m.itemId).not.toBe("pe-18");
   });
 

@@ -121,7 +121,7 @@ describe("PERFUME-DESK name match for lines without a barcode (5b)", () => {
     expect([m.method, m.itemId]).toEqual(["name", "item-3"]);
   });
   it("a line WITH a barcode never uses the name tier", () => {
-    const m = matchLine(seed(SUP), "esp", { upc: "1234567890123", description: "TOUS BABY 3.4oz EDC" }, { allowNewItem: false });
+    const m = matchLine(seed(SUP), "esp", { upc: "1234567890128", description: "TOUS BABY 3.4oz EDC" }, { allowNewItem: false }); // 1234567890128: valid EAN-13 (check=8)
     expect(m.method).not.toBe("name");
   });
 });
