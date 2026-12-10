@@ -37,7 +37,7 @@ describe("market price engine — real rows from the 12-07 HK on-hand (owner rul
   });
   it("testers: sale → lowest vendor → regular × 70% → Price 10; free goods have no floor", () => {
     expect(suggestPrice({ ...base, is_tester: true, vendor_low_cents: 1925 })).toMatchObject({ cash_cents: 1925, rule: "T2" });
-    const az = suggestPrice({ ...base, is_tester: true, regular_list_cents: 1300 });
+    const az = suggestPrice({ ...base, avg_cost_cents: 0, is_tester: true, regular_list_cents: 1300 });
     expect(az).toMatchObject({ cash_cents: 925, credit_cents: 975, rule: "T3" }); expect(az.flags).toContain("FREE GOODS ($0 cost)");
     expect(suggestPrice({ ...base, is_tester: true, price10_cents: 8300 })).toMatchObject({ cash_cents: 8300, rule: "T5" });
     expect(suggestPrice({ ...base, is_tester: true, regular_list_cents: 4000, tester_pct: 75 })).toMatchObject({ cash_cents: 3000 });

@@ -124,7 +124,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     sales_price_cents: number | null; price_10_cents: number | null;
   }>(`
     WITH snap AS (
-      SELECT id FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1)
+      SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1)
     SELECT
       sl.item_id::text,
       sl.item_number,
@@ -516,7 +516,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
 
   if (prevSnap) {
     const decLines = (await c.query<{ item_number: string; product_name: string; brand: string | null; qty_008: number }>(
-      `WITH snap AS (SELECT id FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1)
+      `WITH snap AS (SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1)
        SELECT sl.item_number, sl.product_name, MAX(sl.brand) AS brand,
               COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
          FROM perfume.inventory_snapshot_lines sl JOIN snap ON sl.snapshot_id = snap.id
