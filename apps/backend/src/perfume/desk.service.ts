@@ -252,7 +252,8 @@ export async function rekeyItems(c: PoolClient, opts: { dryRun: boolean }): Prom
     const holder = byKey.get(next);
     const mergeInto = holder && holder !== it.id ? holder : null;
     changed++;
-    if (samples.length < 80) samples.push({ id: it.id, from: it.identity_key, to: next, merge_into: mergeInto });
+    // L.97b: a dry run lists every change (the owner checks each merge before the real run); the real run keeps 80.
+    if (samples.length < (opts.dryRun ? 6000 : 80)) samples.push({ id: it.id, from: it.identity_key, to: next, merge_into: mergeInto });
     if (opts.dryRun) continue;
     if (mergeInto) {
       await recordEngineMerge(c, it.id, mergeInto, "rekey");
