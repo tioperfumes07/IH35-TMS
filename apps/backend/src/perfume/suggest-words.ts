@@ -176,7 +176,7 @@ export const isSignatureName = (stripped: string): boolean => SIGNATURE_NAMES.ha
 /** The kind of product, as Review compares it: a set is a set whatever it holds (body lotion, gel, a mini), a body
  *  product is a body product, a tester is a tester, a refill a refill. Exact sub-kind still ranks first. */
 export function offerKind(flags: readonly string[], conc = ""): string {
-  if (flags.includes("TESTER")) return "TESTER";
+  if (flags.includes("TESTER") || flags.includes("UNBOXED")) return "TESTER"; // owner M5: unboxed = tester
   if (flags.includes("REFILL")) return "REFILL";
   if (flags.includes("SET")) return "SET";
   if (flags.includes("MINI")) return "MINI";

@@ -125,3 +125,16 @@ describe("bulk confirm refuses a barcode kind clash (owner M5)", () => {
     expect(isKindClashSuggestion(undefined)).toBe(false);
   });
 });
+
+describe("L.82 — the ambiguity guard never doubts an exact name; unboxed = tester (owner M5)", () => {
+  it("'212 M 3.4oz EDT' links CAROLINA HERRERA · 212 even when 212 VIP / 212 HEROES exist", async () => {
+    const { matchLine, productKind } = await import("./matching.js");
+    const ix = emptyIndex();
+    const add = (id: string, name: string) => addItem(ix, { id, brand: "CAROLINA HERRERA", name, sizeMl: 100, conc: "EDT", gender: "M", flags: [], identityKey: `CAROLINA HERRERA|${name}|100|EDT|M|`, looseKey: `${name}|100`, displayName: `CAROLINA HERRERA · ${name}` });
+    add("212", "212"); add("212vip", "212 VIP"); add("212h", "212 HEROES");
+    const m = matchLine(ix, "esp", { description: "212 M 3.4oz EDT", brand: "CAROLINA HERRERA" }, { allowNewItem: false });
+    expect(m.itemId).toBe("212");
+    expect(productKind(["UNBOXED"])).toBe(productKind(["TESTER"]));
+    expect(productKind(["UNBOXED", "MINI"])).toBe(productKind(["TESTER", "MINI"]));
+  });
+});
