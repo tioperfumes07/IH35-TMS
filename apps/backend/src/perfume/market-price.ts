@@ -43,7 +43,7 @@ export function suggestPrice(x: MarketInputs): MarketSuggestion {
   const low = lar.length ? lar.reduce((a, b) => (b.cents < a.cents || (b.cents === a.cents && b.store < a.store) ? b : a)) : null;
   const L = low?.cents ?? null;
   const floor = pos(x.avg_cost_cents);
-  if (floor == null) flags.push("FREE GOODS ($0 cost)");
+  if (x.avg_cost_cents === 0) flags.push("FREE GOODS ($0 cost)");
   let cash: number | null = null; let rule: MarketRule = "M6"; let reason = ""; let confidence: MarketSuggestion["confidence"] = "C";
   let matchedDown = false;
 

@@ -139,7 +139,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     FROM perfume.inventory_snapshot_lines sl
     JOIN snap ON sl.snapshot_id = snap.id
     GROUP BY sl.item_id, sl.item_number, sl.product_name
-    HAVING COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0) > 0`)).rows;
+    HAVING SUM(sl.qty) > 0`)).rows;
 
   if (!snapItems.length) return [];
   const itemIds = snapItems.map((r) => r.item_id).filter((id): id is string => id != null);
@@ -214,7 +214,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
   return snapItems.map((snap) => {
     const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
     // Avg cost = HK Cost (column 5 of snapshot line) — null stays null, never coerce to 0 (R102.1 D2)
-    const avg_cost_cents = snap.purchase_price_cents ?? null;
+    const avg_cost_cents = snap.avg_cost_cents_snap ?? null;
     const offer = snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null;
     const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
     const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name);
