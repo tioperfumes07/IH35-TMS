@@ -53,6 +53,8 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\bWHITE\s+DIAMOND\b(?!S)/g, "WHITE DIAMONDS"],
   // Perfumes Plus writes "BLK ORCHID" for Tom Ford Black Orchid.
   [/\bBLK\.?\s+ORCHID\b/g, "BLACK ORCHID"],
+  // Kaloo "MINI PATPO(UF)" is the product name of a 100 ml eau de senteur — never a mini (HK on-hand 12-07, 5 lines).
+  [/\bC?\.?\s*MINI\s+(PATPO(?:UF)?)\b/g, "$1"],
 ];
 
 export function applyNicknames(upper: string): string {

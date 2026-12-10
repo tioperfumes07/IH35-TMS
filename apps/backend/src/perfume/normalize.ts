@@ -833,6 +833,8 @@ export function identify(input: IdentityInput): Identity {
   // ("B PULSE EDP100ML+SG+BM+BDYMST", "BUNITED EDT100ML+DEO", "EMP 10ML EDT+ETM 10ML EDT+CKF") — a sized bottle joined
   // by "+" to another piece is a SET. The name is left as read (the items were filed under it).
   if (plus < 0 && /\d\s*(?:ML|OZ)\s*(?:EDP|EDT|EDC|PARFUM)?\s*\+\s*[A-Z]/.test(s)) flags.add("SET");
+  // L.107 (12-10, measured on the offer list): "JPG CL EDT50+Body Lotion 75", "MGFH EDP90+Body Lotion 100" — type + size with no ML, then "+".
+  if (plus < 0 && /\b(?:EDP|EDT|EDC|PARFUM)\s*\d{2,3}\s*\+\s*[A-Z]/.test(s)) flags.add("SET");
   let contents = "";
   if (plus > 0) {
     flags.add("SET");
