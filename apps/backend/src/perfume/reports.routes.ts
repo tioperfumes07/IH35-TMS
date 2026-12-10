@@ -9,6 +9,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import { familyReport, inventoryStatus, itemInquiry, priceBook, priceBookQuery, reportFilter, ReportInvalid, ReportNotFound, tierQuery, vendorPriceTiers } from "./reports.service.js";
+import { buildAllReportsWorkbook } from "./all-reports.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -135,6 +136,13 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
       r.rows.map((x) => [x.vendor, x.tier, x.index_pct ?? "", x.items_compared, x.cheapest_pct ?? "", x.priciest_pct ?? ""]),
       [`Total — ${r.total.vendors} vendors: ${r.total.low} low, ${r.total.medium} medium, ${r.total.high} high, ${r.total.too_few} too few items`, "", "", "", "", ""]);
     return send(reply, buf, "TIO vendor price tiers.xlsx");
+  });
+
+  // All-reports workbook (ROUND 100.1 — 2026-12-10): 7-tab Excel, every number from live engines, read-only.
+  app.get("/api/v1/perfume/reports/all-reports/export.xlsx", RL_FILE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const buf = await withCurrentUser(uid, (c) => buildAllReportsWorkbook(c));
+    return send(reply, buf, "TIO all-reports.xlsx");
   });
 
   // 6. Product family report.
