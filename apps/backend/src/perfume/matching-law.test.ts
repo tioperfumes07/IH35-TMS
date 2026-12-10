@@ -551,3 +551,12 @@ describe("E-READ fix 6 — W. abbreviation not read as Women (2026-12-10, CC-1)"
     expect(id.gender).toBe("W");
   });
 });
+
+describe("L.84.1 E3 — PERRY ELLIS SKY 3.4oz: brandless SKY item not nameMatch'd over PERRY ELLIS SKY EDT (2026-12-10, CC-1)", () => {
+  it("identify reads PERRY ELLIS as brand, SKY as name", () => {
+    const id = identify({ description: "PERRY ELLIS SKY 3.4oz" });
+    expect(id.brand).toBe("PERRY ELLIS");
+    expect(id.nameWords).toEqual(["SKY"]);
+    expect(id.sizeMl).toBe(100);
+  });
+});
