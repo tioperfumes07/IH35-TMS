@@ -62,6 +62,8 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/(\d)O(?=\s*ML\b)/g, "$10"],
   // L.110: Bvlgari prints AQVA for AQUA; a tester mark left unclosed at the end of the line ("100ML(WT").
   [/\bAQVA\b/g, "AQUA"],
+  // L.113: MOD writes unboxed as "U/B"; read whole, its letters left a name of "B" and a gender of U (41 items).
+  [/\bU\s*\/\s*B\b/g, " UNBOX "],
   [/\bM-\s*BENZ\b/g, "MERCEDES BENZ"],
   [/\(([WMBU]?T)\s*$/g, "($1)"],
   [/\b(?:W\/O|WITHOUT)\s+POUCH\b/g, " "],
@@ -115,8 +117,23 @@ export const SISTER_HOUSES: Readonly<Record<string, readonly string[]>> = {
   "FRAGRANCE WORLD": ["FRENCH AVENUE"],
   // Sterling Parfums is the maker of ARMAF; the desk files ARMAF lines under both names (measured 12-10: 300+ lines).
   "ARMAF": ["STERLING"],
-  "STERLING": ["ARMAF"],
+  "STERLING": ["ARMAF", "FLAVIA"],
   // VICTORINOX is SWISS ARMY's own name.
   "SWISS ARMY": ["VICTORINOX"],
   "VICTORINOX": ["SWISS ARMY"],
+  // L.113 (12-10, every current vendor line tested — 1,083 house mismatches, the top ones are a maker and its own sub-line):
+  // Maison Alhambra = Lattafa's line; Zimaya = Afnan's; Le Chameau = Emper's; Flavia = Sterling's; Curve = Liz Claiborne's;
+  // Tubbees = Grandeur Elite's (fragrancenet / arabicparfums list Tubbees under Grandeur).
+  "LATTAFA": ["MAISON ALHAMBRA", "ALHAMBRA"],
+  "MAISON ALHAMBRA": ["LATTAFA", "ALHAMBRA"],
+  "ALHAMBRA": ["LATTAFA", "MAISON ALHAMBRA"],
+  "AFNAN": ["ZIMAYA"],
+  "ZIMAYA": ["AFNAN"],
+  "EMPER": ["LE CHAMEAU"],
+  "LE CHAMEAU": ["EMPER"],
+  "FLAVIA": ["STERLING"],
+  "LIZ CLAIBORNE": ["CURVE"],
+  "CURVE": ["LIZ CLAIBORNE"],
+  "GRANDEUR": ["TUBBEES"],
+  "TUBBEES": ["GRANDEUR"],
 };
