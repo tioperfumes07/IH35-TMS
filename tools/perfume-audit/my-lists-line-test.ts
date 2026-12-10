@@ -2,14 +2,14 @@
  * Owner 12-10 08:41 CT: "i want all items in my list from november and december fully tested individually".
  * Read-only. Every line of every non-voided TIO offer / inventory list imported since 2026-11-01 is tested against the item it
  * is linked to, one check at a time, and the verdict is written per line (CSV) with the reason of every failed check.
- *   C1 linked · C2 item live (not merged away) · C3 tester/refill = item (owner M5) · C4 set/mini/body = item · C5 same bottle size
+ *   C1 linked · C2 item live (not merged away) · C3 tester/refill = item (owner M5) · C4 set/mini/body = item · C5 same bottle size (owner 11-14: within 25% = same bottle, the matcher's own sizesFar rule)
  *   C6 same type (EDP/EDT/…) · C7 same gender · C8 same house · C9 same product words · C10 its UPC is held by its item
  *   C11 every vendor line with that UPC is on the same item
  * Usage: npx tsx tools/perfume-audit/my-lists-line-test.ts <dataDir> <out.csv>   (dataDir holds my-lines.json, items.json,
  *        upcs.json, brand_aliases.json, rows_current.json — written by the dump step in the same folder)
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { canonicalBrand, identify, nameBrandIndex, normalizeUpc, setDeskBrands, setNameBrands, setProductHouses } from "../../apps/backend/src/perfume/normalize.js";
+import { canonicalBrand, identify, nameBrandIndex, normalizeUpc, setDeskBrands, setNameBrands, setProductHouses, sizesFar } from "../../apps/backend/src/perfume/normalize.js";
 import { productHouseIndex } from "../../apps/backend/src/perfume/product-house.js";
 import { distinctProductOf, productKind } from "../../apps/backend/src/perfume/matching.js";
 import { nameTokens, sameHouse, wordScore } from "../../apps/backend/src/perfume/suggest-words.js";
@@ -44,7 +44,7 @@ for (const r of lines) {
     if (distinctProductOf(id.flags) !== distinctProductOf(f)) fails.push(`C3 line ${distinctProductOf(id.flags) || "regular"} vs item ${distinctProductOf(f) || "regular"}`);
     else if (productKind(mist(id.flags, id.conc)) !== productKind(mist(f, it.conc))) fails.push(`C4 line ${productKind(mist(id.flags, id.conc)) || "bottle"} vs item ${productKind(mist(f, it.conc)) || "bottle"}`);
     const isz = it.size_ml == null ? null : Number(it.size_ml);
-    if (id.sizeMl != null && isz != null && !sameBottle(id.sizeMl, isz) && !f.includes("SET")) fails.push(`C5 size ${id.sizeMl} vs ${isz} ml`);
+    if (id.sizeMl != null && isz != null && sizesFar(id.sizeMl, isz) && !f.includes("SET")) fails.push(`C5 size ${id.sizeMl} vs ${isz} ml`);
     if (id.conc && it.conc && id.conc !== it.conc && !(id.conc === "PARFUM" && it.conc === "EXTRAIT") && !(id.conc === "EXTRAIT" && it.conc === "PARFUM")) fails.push(`C6 type ${id.conc} vs ${it.conc}`);
     if (id.gender && it.gender && id.gender !== "U" && it.gender !== "U" && id.gender !== it.gender) fails.push(`C7 gender ${id.gender} vs ${it.gender}`);
     const ib = canonicalBrand(it.brand ?? "", al);
