@@ -1,3 +1,4 @@
+// RETIRED by LEAD L.90.2: direct prod writes are not allowed; this was a one-off L.74.1 repair already applied
 /**
  * L.74.1 audited repair: remove UPCs from items that only acquired them through non-authoritative
  * match methods (name/alias — not upc/confirmed/key). Writes item_events for each change.
