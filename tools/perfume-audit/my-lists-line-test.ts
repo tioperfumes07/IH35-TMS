@@ -27,6 +27,20 @@ const byId = new Map(items.map((i) => [i.id, i]));
 const upcHolder = new Map(upcs.map((u) => [normalizeUpc(u.upc), u.item_id]));
 const vendorByUpc = new Map<string, Set<string>>();
 for (const r of cur) { const u = normalizeUpc(r.upc); if (!u || !r.item_id || r.vendor_kind === "offer" || r.vendor_kind === "inventory") continue; const s = vendorByUpc.get(u) ?? new Set(); s.add(r.item_id); vendorByUpc.set(u, s); }
+// L.119 (owner 12-10 14:42/14:47 CT: references PCA > MTZ > Nandansons > M&R; Perfumes Plus for Armaf). When a reference
+// vendor files the same barcode on the same item, a type / gender / size / house / word difference is the list's own wording
+// (HK "PRIVATE KEY … EDP" where PCA and MTZ print EXTRAIT) — the link is reference-confirmed, reported PASS-REF, never hidden.
+const REF = /Perfume Center|MTZ|Miami Trading|Nandansons|M&R|Perfumes Plus/i;
+const refByUpc = new Map<string, Set<string>>();
+try {
+  const vl: any[] = J("vendor-lines.json");
+  for (const v of vl) {
+    if (!v.item_id || !REF.test(String(v.list_name ?? ""))) continue;
+    const codes = [v.upc, ...(String(v.description ?? "").match(/\b\d{8,14}\b/g) ?? [])];
+    for (const c of codes) { const u = normalizeUpc(c); if (!u) continue; const s = refByUpc.get(u) ?? new Set(); s.add(v.item_id); refByUpc.set(u, s); }
+  }
+} catch { /* no vendor-lines.json: nothing is reference-confirmed */ }
+let passRef = 0;
 const BOTTLES = [[100, 105, 106, 110, 118, 120], [80, 85], [236, 240], [125, 130], [200, 207], [30, 33], [50, 55], [75, 77]];
 const sameBottle = (a: number, b: number) => Math.abs(a - b) <= 0.6 || BOTTLES.some((g) => g.some((x) => Math.abs(x - a) <= 0.6) && g.some((x) => Math.abs(x - b) <= 0.6));
 const mist = (flags: string[], conc: string) => (conc === "MIST" && !flags.includes("BODY") ? [...flags, "BODY"] : flags);
@@ -71,10 +85,19 @@ for (const r of lines) {
       if (vs) { const other = [...vs].map((x) => byId.get(x)?.merged_into_id ?? x).filter((x) => x !== it.id && !regularOf(x)); if (other.length) fails.push(`C11 vendor lines with this UPC sit on ${[...new Set(other)].map((x) => byId.get(x)?.display_name ?? x).join(" / ")}`); }
     }
   }
+  let verdictNote = "";
+  if (it && fails.length) {
+    const u = normalizeUpc(r.upc); const refs = u ? refByUpc.get(u) : undefined;
+    const live = (x: string) => byId.get(x)?.merged_into_id ?? x;
+    if (refs && [...refs].some((x) => live(x) === it.id)) {
+      const wording = fails.filter((x) => /^C[56789] /.test(x));
+      if (wording.length) { fails.splice(0, fails.length, ...fails.filter((x) => !/^C[56789] /.test(x))); verdictNote = `reference confirms the item; list wording differs: ${wording.join(" | ")}`; if (!fails.length) passRef++; }
+    }
+  }
   const key = r.is_current ? "current" : "older";
   if (fails.length) { fail++; for (const x of fails) tally[`${key} ${x.slice(0, 3).trim()}`] = (tally[`${key} ${x.slice(0, 3).trim()}`] ?? 0) + 1; } else pass++;
   tally[`${key} lines`] = (tally[`${key} lines`] ?? 0) + 1;
-  out.push([esc(r.list_name), esc(r.list_date), r.is_current ? "yes" : "no", r.row_no, esc(r.description), esc(r.upc), r.price_cents == null ? "" : (r.price_cents / 100).toFixed(2), esc(it?.display_name ?? ""), esc(r.how ?? ""), fails.length ? "FLAG" : "PASS", esc(fails.join(" | "))].join(","));
+  out.push([esc(r.list_name), esc(r.list_date), r.is_current ? "yes" : "no", r.row_no, esc(r.description), esc(r.upc), r.price_cents == null ? "" : (r.price_cents / 100).toFixed(2), esc(it?.display_name ?? ""), esc(r.how ?? ""), fails.length ? "FLAG" : verdictNote ? "PASS-REF" : "PASS", esc(fails.length ? fails.join(" | ") : verdictNote)].join(","));
 }
 writeFileSync(outFile, out.join("\n"));
-console.log(`lines ${lines.length} · PASS ${pass} · FLAG ${fail} ·`, JSON.stringify(tally));
+console.log(`lines ${lines.length} · PASS ${pass} (of which reference-confirmed ${passRef}) · FLAG ${fail} ·`, JSON.stringify(tally));

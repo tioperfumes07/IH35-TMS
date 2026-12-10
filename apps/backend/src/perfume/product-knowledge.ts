@@ -140,6 +140,12 @@ export function famousHouse(upper: string, known: (house: string) => boolean, mi
 /** Houses that are one maker on the desk (FRENCH AVENUE lines are filed under FRAGRANCE WORLD too). */
 export const SISTER_HOUSES: Readonly<Record<string, readonly string[]>> = {
   "FRENCH AVENUE": ["FRAGRANCE WORLD"],
+  // L.119 (12-10, owner's current lists): MARVEL is a DISNEY house (Captain America / Spiderman testers); EL GANSO and
+  // JESUS DEL POZO come from the same Spanish licensee (Fun&Free filed under El Ganso).
+  "DISNEY": ["MARVEL"],
+  "MARVEL": ["DISNEY"],
+  "EL GANSO": ["JESUS DEL POZO"],
+  "JESUS DEL POZO": ["EL GANSO"],
   "FRAGRANCE WORLD": ["FRENCH AVENUE"],
   // Sterling Parfums is the maker of ARMAF; the desk files ARMAF lines under both names (measured 12-10: 300+ lines).
   "ARMAF": ["STERLING"],
