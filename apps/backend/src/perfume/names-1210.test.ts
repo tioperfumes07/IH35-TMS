@@ -25,3 +25,11 @@ describe("owner 12-10 11:26 CT name corrections", () => {
 describe("Invictus with no house printed", () => {
   it("reads Paco Rabanne from the product name", () => { expect(identify({ brand: null, description: "INVICTUS V. ELIXIR PARFUM 100ML (M)" }).brand).toBe("PACO RABANNE"); });
 });
+describe("HK 5-letter brand codes (L.103)", () => {
+  it("CHRIS / DAVID / ALFRE / ELGANSO", () => {
+    expect(identify({ brand: "CHRIS", description: "HIGHER EDT 100ML (M)" }).brand).toBe("DIOR");
+    expect(identify({ brand: "DAVID", description: "COOL WATER WAVE EDT 125ML (MT)" }).brand).toBe("DAVIDOFF");
+    expect(identify({ brand: "ALFRE", description: "DUNHILL BLACK EDT 100ML (M)" }).brand).toBe("DUNHILL");
+    expect(identify({ brand: "ELGANSO", description: "EL GANSO BLUE CODE EDP 100ML (M)" }).brand).toBe("EL GANSO");
+  });
+});
