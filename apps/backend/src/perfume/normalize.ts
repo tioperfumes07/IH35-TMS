@@ -1034,7 +1034,9 @@ export function identify(input: IdentityInput): Identity {
   if (!gender) gender = genderHintOf(kept.join(" "));
   const sec = readSection(input.section);
   if (!gender) gender = sec.gender;
-  for (const f of sec.flags) flags.add(f);
+  // L.108b: the BODY / TREATMENTS aisle marks skin care, but a fragrance on that aisle (an "AROMATICS ELIXIR PERFUM
+  // SPRAY" tester among Clinique treatments, a VS travel EDP) stays a fragrance — the line's own type wins.
+  for (const f of sec.flags) if (!(f === "BODY" && ((conc && conc !== "MIST") || /\bPERFUM/i.test(String(input.description ?? ""))))) flags.add(f);
 
   // COLOGNE names the fragrance when the line already gives its own type ("ETERNITY COLOGNE (M) EDT" ≠ "ETERNITY EDT",
   // audit 2026-11-12); only on a line with no other type is it the type itself.
