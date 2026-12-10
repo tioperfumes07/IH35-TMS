@@ -90,3 +90,11 @@ describe("L.109 O typed for zero", () => {
     expect(identify({ brand: null, description: "SAUVAGE EDT 1OOML" }).sizeMl).toBe(100);
   });
 });
+describe("L.110 spellings", () => {
+  it("M-BENZ is Mercedes Benz, not a man's line; AQVA is AQUA; an unclosed (WT is a tester", () => {
+    const m = identify({ brand: "M-BENZ", description: "M-BENZ WOMAN EDP 90ML (W)" });
+    expect(m.brand).toBe("MERCEDES BENZ"); expect(m.gender).toBe("W");
+    expect(identify({ brand: "BVLGA", description: "AQVA POUR HOMME 100ML EDT (MT)" }).nameText).toContain("AQUA");
+    expect(identify({ brand: "CALVIN KLEIN", description: "CK IN2U HER EDT 100ML(WT" }).flags).toContain("TESTER");
+  });
+});
