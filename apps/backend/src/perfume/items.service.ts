@@ -348,8 +348,9 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     const sizeMl = want.size_ml != null ? Number(want.size_ml) : id0.sizeMl;
     const fl = new Set<string>([
       ...(x.flags ?? before.flags.filter((f) => EDITABLE.has(f))),
-      // BODY / VARIOUS are not edited here: they follow the name (and stay when the flags were not edited).
-      ...(x.flags ? id0.flags : [...before.flags, ...id0.flags]).filter((f) => !EDITABLE.has(f)),
+      // BODY / VARIOUS are not edited here: an item keeps the ones it has (a body mist's name need not say BODY) and
+      // gains the ones its name reads (L.98b — the L.98 plan measured 1,028 body items whose names do not say BODY).
+      ...[...before.flags, ...id0.flags].filter((f) => !EDITABLE.has(f)),
     ]);
     if (!x.flags && id0.flags.includes("MINI")) fl.add("MINI");
     if (sizeMl != null && sizeMl <= 15 && !fl.has("SET")) fl.add("MINI");
