@@ -431,3 +431,117 @@ Design rows (all DONE-LIVE; PRs #29083 / #29092 / #29105):
 |-----|--------|--------|-------|
 | L.73.3 | `9b1284815f` #30426 | MERGED | UPC engine + barcode view + UPC report panel; M5+M7 enforcement; desk-isolation guard fix (testers routes); sortable hk_codes column |
 | L.74.1 | pending | PUSHING | RC1+RC2+F21+matching-law.test.ts+repair script; local gate running |
+
+## ROUND L.81.3 — CC-3 (TESTER 4 of 4 · E-UPC + E-IO) — 2026-12-10
+
+**Gates on main 1125bb14 before F21 fix branch:**
+
+| gate | result |
+|------|--------|
+| 1 gold-replay | RIGHT 1,547 · offered 1,048 · NOT offered 112 · WRONG 10 — ≥ main ✓ |
+| 2 all-lines | 0 changed lines vs main ✓ |
+| 3 vitest | 363 passed 0 failed ✓ |
+| 4 tsc | 0 errors ✓ |
+
+**F21 fix (desk.service.ts confirmRow):**
+- OLD: only guarded tester/set/mini/refill target product_type
+- NEW: ANY confirm whose line UPC sits on another item → UPC stays, line links, upc_kept_on returned
+- Fixture test: `desk.f21-upc-conflict.test.ts` — 2 cases (tester-line shared UPC + no-conflict UPC moves)
+
+**E-UPC census (read-only prod dump 2026-12-10):**
+| # | measure | count |
+|---|---------|-------|
+| 1 | barcodes on 2+ items in `item_upcs` | **0** ✓ |
+| 2 | testers carrying a regular UPC (item_upcs clash) | **0** ✓ |
+| 3 | lines where `item_upcs.item_id ≠ row.item_id` | **96 rows / 71 unique UPCs** |
+
+Count-3 — 20 of 96 examples (owner authority rule applies: PCA=MTZ>others>HAZ; Armaf PPW; majority description):
+```
+UPC 8411061092736  | row: CH BAD BOY 2PC 3.4 MINI    | upc: CH BAD BOY SET
+UPC 608940587362   | row: KENNETH COLE REACTION 3PCS  | upc: KENNETH COLE REACTION 3PCS SET (TWIN)
+UPC 7630042400433  | row: SWISS ARMY STEEL            | upc: SWISS ARMY STEEL S T BX
+UPC 8411061122273  | row: CH GOOD GIRL 2PC SET        | upc: CH GOODGIRL 3.4 BODY
+UPC 3423478501058  | row: ISSEY MIYAKE L 2PC SET      | upc: ISSEY MIYAKE 2.6 BODY CREAM
+UPC 8411061122495  | row: CH 212 VIP BLACK 2PC (dup)  | upc: CH 212 VIP BLACK 2PC (TWIN)
+UPC 8411061110072  | row: CH 212 VIP BLACK 2PC (dup)  | upc: CH 212 VIP BLACK 2PC (TWIN)
+UPC 783320420719   | row: BVLGARI OMNIA AMETHYSTE     | upc: BVLGARI OMNIA AMETHYST T
+UPC 8011003873371  | row: VERSACE BRIGHT CRYSTAL ABS  | upc: VERSACE BRIGHT CRYSTAL ABSOLU (TWIN)
+UPC 3346131700011  | row: HERMES EAU DES MERVEILLES   | upc: HERMES EAU MERVEILLES (TWIN)
+UPC 8435415116589  | row: JPG LE MALE 2.5SG HB        | upc: JPG LE MALE 2PC GIFT
+UPC 883991156440   | row: KENNETH COLE WHITE UNBOXED  | upc: KENNETH COLE WHITE
+UPC 6291100130146  | row: AL HARAMAIN AMBER OUD BLEU  | upc: AL HARAMAIN AMBER OUD BLEU (TWIN)
+UPC 5425017736943  | row: CUBA HEART BREAKER 3PC SET  | upc: CUBA HEART BREAKER 3PC SET BODY
+UPC 3614274510089  | row: LANCOME IDOLE PEACH FRUITEE | upc: LANCOME IDOLE PEACH N ROSES
+UPC 888066024099   | row: TOM FORD OUD WOOD           | upc: TOM FORD OUD WOOD (TWIN)
+UPC 85715326942    | row: GUESS LOVE NIRVANA DREAM    | upc: GUESS LOVE NIRVANA DREAM 085715…
+UPC 812256020394   | row: ARIANA GRANDE ARI           | upc: ARIANA GRANDE ARI S T
+UPC 85715326911    | row: GUESS LOVE ROMANTIC BLUSH   | upc: GUESS LOVE ROMANTIC BLUSH (TWIN)
+UPC 3414202001579  | row: DAVIDOFF COOL WATER DEO ST  | upc: DAVIDOFF COOL WATER DEOD STICK
+```
+Full 96 available on request. Most are twin-item splits or set/component UPC reuse — apply authority rule per item.
+
+**E-IO table (55 current lists — prod read-only 2026-12-10):**
+All 55: `saved = DB rows` ✓ · `price_total_saved_cents = price_total_file_cents = sum(price_cents)` ✓ to the cent.
+4 lists with rows_skipped (import filtered blank/dup rows): Oni Essence 925 skipped, POTW 19, Sushmaa 1, United Perfumes B2B 7.
+
+| vendor | date | file_read | saved | db | file_$  | saved_$ | db_$ | rows_ok |
+|--------|------|-----------|-------|----|---------|---------|------|---------|
+| Al Hussein Perfumes | 2026-11-09 | 192 | 192 | 192 | 7685.00 | 7685.00 | 7685.00 | ✓ |
+| Awesome Perfumes | 2026-11-15 | 150 | 150 | 150 | 18752.00 | 18752.00 | 18752.00 | ✓ |
+| B&S Fragrances | 2026-12-08 | 1473 | 1473 | 1473 | 40250.00 | 40250.00 | 40250.00 | ✓ |
+| Broadway | 2026-11-23 | 45 | 45 | 45 | 1401.00 | 1401.00 | 1401.00 | ✓ |
+| Classic Wholesale | 2026-11-16 | 3041 | 3041 | 3041 | 149529.76 | 149529.76 | 149529.76 | ✓ |
+| Darielle | 2026-11-23 | 255 | 255 | 255 | 14962.00 | 14962.00 | 14962.00 | ✓ |
+| Darielle | 2026-11-25 | 255 | 255 | 255 | 14962.00 | 14962.00 | 14962.00 | ✓ |
+| Darielle | 2026-12-02 | 227 | 227 | 227 | 13597.50 | 13597.50 | 13597.50 | ✓ |
+| Darielle | 2026-12-03 | 303 | 303 | 303 | 21511.60 | 21511.60 | 21511.60 | ✓ |
+| ET Perfumes | 2026-12-09 | 594 | 594 | 594 | 20902.35 | 20902.35 | 20902.35 | ✓ |
+| Elegance Distributors | 2026-12-09 | 1069 | 1069 | 1069 | 19531.15 | 19531.15 | 19531.15 | ✓ |
+| Elegance Arabic | 2026-12-09 | 566 | 566 | 566 | 7908.75 | 7908.75 | 7908.75 | ✓ |
+| Erwin ALL ORS | 2026-11-25 | 81 | 81 | 81 | 1962.25 | 1962.25 | 1962.25 | ✓ |
+| Euro Fragrances | 2026-12-07 | 185 | 185 | 185 | 8135.81 | 8135.81 | 8135.81 | ✓ |
+| Fragrance Secret | 2026-11-16 | 661 | 661 | 661 | 26765.82 | 26765.82 | 26765.82 | ✓ |
+| Fragsense | 2026-12-07 | 464 | 464 | 464 | 9735.40 | 9735.40 | 9735.40 | ✓ |
+| French Perfumes | 2026-11-13 | 1057 | 1057 | 1057 | 24366.80 | 24366.80 | 24366.80 | ✓ |
+| Gift Express | 2026-11-15 | 944 | 944 | 944 | 26746.40 | 26746.40 | 26746.40 | ✓ |
+| HAZ International | 2026-12-07 | 799 | 799 | 799 | 46594.20 | 46594.20 | 46594.20 | ✓ |
+| JIZAN Dubai | 2026-12-09 | 5356 | 5356 | 5356 | 296993.60 | 296993.60 | 296993.60 | ✓ |
+| JIZAN Dubai 2 | 2026-12-09 | 32 | 32 | 32 | 1792.30 | 1792.30 | 1792.30 | ✓ |
+| La Esperanza | 2026-11-19 | 2106 | 2106 | 2106 | 79440.57 | 79440.57 | 79440.57 | ✓ |
+| La Mina de Oro | 2026-11-16 | 900 | 900 | 900 | 25966.10 | 25966.10 | 25966.10 | ✓ |
+| Lux America | 2026-11-23 | 334 | 334 | 334 | 5091.50 | 5091.50 | 5091.50 | ✓ |
+| M Tilani | 2026-11-21 | 17 | 17 | 17 | 316.00 | 316.00 | 316.00 | ✓ |
+| M&R Distributors | 2026-11-16 | 873 | 873 | 873 | 36011.18 | 36011.18 | 36011.18 | ✓ |
+| MOD Textile | 2026-12-07 | 2208 | 2208 | 2208 | 73182.55 | 73182.55 | 73182.55 | ✓ |
+| Miami Trading Zone | 2026-12-09 | 3863 | 3863 | 3863 | 160502.26 | 160502.26 | 160502.26 | ✓ |
+| Nandansons | 2026-12-09 | 1340 | 1340 | 1340 | 43068.80 | 43068.80 | 43068.80 | ✓ |
+| Oni Essence | 2026-11-16 | 1948 | 1023 | 1023 | 45900.55 | 45900.55 | 45900.55 | skipped=925 |
+| P and C Distributors | 2026-12-08 | 631 | 631 | 631 | 35425.60 | 35425.60 | 35425.60 | ✓ |
+| PU NYC | 2026-11-16 | 64 | 64 | 64 | 1954.65 | 1954.65 | 1954.65 | ✓ |
+| Paris Fragrance | 2026-11-16 | 1148 | 1148 | 1148 | 44416.44 | 44416.44 | 44416.44 | ✓ |
+| PCA (Kanak) | 2026-12-09 | 3749 | 3749 | 3749 | 87075.66 | 87075.66 | 87075.66 | ✓ |
+| Perfume Distributor | 2026-11-25 | 391 | 391 | 391 | 11978.25 | 11978.25 | 11978.25 | ✓ |
+| Perfume Network | 2026-11-12 | 529 | 529 | 529 | 19132.85 | 19132.85 | 19132.85 | ✓ |
+| Perfumes Plus ALL | 2026-11-12 | 4186 | 4186 | 4186 | 144203.89 | 144203.89 | 144203.89 | ✓ |
+| Perfumes Plus BLACK FRI | 2026-11-16 | 418 | 418 | 418 | 6831.45 | 6831.45 | 6831.45 | ✓ |
+| POTW | 2026-11-14 | 1045 | 1026 | 1026 | 30048.72 | 30048.72 | 30048.72 | skipped=19 |
+| Perfumora/Spectrum | 2026-11-24 | 122 | 122 | 122 | 1969.00 | 1969.00 | 1969.00 | ✓ |
+| Premier | 2026-11-16 | 339 | 339 | 339 | 9647.50 | 9647.50 | 9647.50 | ✓ |
+| QFG | 2026-11-16 | 463 | 463 | 463 | 7451.75 | 7451.75 | 7451.75 | ✓ |
+| QFG | 2026-11-30 | 442 | 442 | 442 | 7097.25 | 7097.25 | 7097.25 | ✓ |
+| QFG | 2026-12-03 | 438 | 438 | 438 | 7049.25 | 7049.25 | 7049.25 | ✓ |
+| QFG | 2026-12-08 | 468 | 468 | 468 | 7810.75 | 7810.75 | 7810.75 | ✓ |
+| Sanya Intl | 2026-12-08 | 157 | 157 | 157 | 5359.50 | 5359.50 | 5359.50 | ✓ |
+| Sonia | 2026-11-23 | 565 | 565 | 565 | 18165.84 | 18165.84 | 18165.84 | ✓ |
+| Sushmaa Intl | 2026-11-03 | 313 | 312 | 312 | 2474.05 | 2474.05 | 2474.05 | skipped=1 |
+| Sushmaa Intl | 2026-11-26 | 86 | 86 | 86 | 137.60 | 137.60 | 137.60 | ✓ |
+| TIO My inventory | 2026-12-07 | 4854 | 4854 | 4854 | 78292.88 | 78292.88 | 78292.88 | ✓ |
+| TIO My offer list | 2026-12-07 | 1056 | 1056 | 1056 | 40134.18 | 40134.18 | 40134.18 | ✓ |
+| United Perfumes B2B | 2026-11-13 | 1636 | 1629 | 1629 | 36643.99 | 36643.99 | 36643.99 | skipped=7 |
+| United Perfumes Panama | 2026-12-09 | 1545 | 1545 | 1545 | 34873.55 | 34873.55 | 34873.55 | ✓ |
+| Victory Intl | 2026-12-09 | 245 | 245 | 245 | 3406.40 | 3406.40 | 3406.40 | ✓ |
+| WCDI | 2026-11-12 | 15 | 15 | 15 | 695.50 | 695.50 | 695.50 | ✓ |
+
+**Live Chrome (read-only): UPC report panel** — pending push completion for new panel
+
+**L.78 Gate 3 push**: running (pre-push hook migration-db-replay; `IH35_FRESH_DB_SYSTEM_IDENTIFIER=7717452216565919778`)

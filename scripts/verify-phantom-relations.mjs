@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// MATRIX-BUILT-OPTIONAL — phantom-relation guard; not an EntityLink/FK wiring ratchet.
 /**
  * Phantom-relation CI guard.
  *
@@ -131,6 +132,7 @@ const KNOWN_PHANTOM_DEBT = [
   { rel: "accounting.ob_source_finality", why: "OB-01 forward-ref — the opening-balance DATA GATE (is_final per entity/period). Ships in migration 202610141200_ob01_opening_balance_register.sql in the SAME PR; applied + idempotent-re-applied on a throwaway Neon copy of prod, not yet on prod. DELETE THIS ENTRY once 202610141200 is applied and canonical-relations.json is regenerated." },
   { rel: "accounting.ob_register_staging_lines", why: "OB-01 forward-ref — reviewed opening balances live here until a data-gated commit writes catalogs.accounts. Ships in migration 202610141200_ob01_opening_balance_register.sql in the SAME PR; not yet on prod. DELETE THIS ENTRY once 202610141200 is applied and canonical-relations.json is regenerated." },
   { rel: "accounting.ob_register_audit_events", why: "OB-01 forward-ref — the WORM audit for every opening-balance edit, refusal and commit (append-only trigger + no UPDATE/DELETE grant). Ships in migration 202610141200_ob01_opening_balance_register.sql in the SAME PR; not yet on prod. DELETE THIS ENTRY once 202610141200 is applied and canonical-relations.json is regenerated." },
+  { rel: "perfume.integrity_snapshots", why: "L.78 Gate 3 forward-ref — nightly UPC integrity snapshot table ships in migration 202617710900_perfume_integrity_snapshots.sql in the SAME PR. The table + its readers (integrity-snapshot.service.ts, jobs/perfume-integrity-snapshot.ts) ship together; the migration is applied on Neon at merge. DELETE THIS ENTRY once 202617710900 is applied and canonical-relations.json is regenerated." },
 ];
 const KNOWN = new Map(KNOWN_PHANTOM_DEBT.map((d) => [d.rel, d.why]));
 

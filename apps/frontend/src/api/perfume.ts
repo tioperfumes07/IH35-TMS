@@ -1592,6 +1592,21 @@ export const getPerfumeItemBarcodes = (q?: { q?: string; limit?: number; offset?
   if (q?.offset) p.set("offset", String(q.offset));
   return apiRequest<{ total: number; rows: PerfumeBarcodeRow[] }>(`/api/v1/perfume/item-barcodes${p.toString() ? `?${p}` : ""}`);
 };
+// L.78 Gate 3 — integrity snapshots
+export type PerfumeIntegritySnapshot = {
+  run_date: string;
+  upc_verified: number;
+  attribute_wrong: number;
+  wrong_check: number;
+  twin: number;
+  not_linked: number;
+  verified_to_wrong_check: number;
+  multi_product_upc: number;
+  total_items: number;
+};
+export const getPerfumeIntegritySnapshots = (limit?: number) =>
+  apiRequest<PerfumeIntegritySnapshot[]>(`/api/v1/perfume/desk/integrity-snapshots${limit ? `?limit=${limit}` : ""}`);
+
 export async function downloadPerfumeItemBarcodesExcel() {
   const res = await fetch(resolveApiUrl("/api/v1/perfume/item-barcodes.xlsx"), { credentials: "include" });
   if (!res.ok) throw new Error(`Export failed (${res.status})`);

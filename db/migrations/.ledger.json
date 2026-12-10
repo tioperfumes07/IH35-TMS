@@ -1,7 +1,7 @@
 {
   "_comment": "GENERATED FILE - cache of the canonical ledger _system._schema_migrations, read by verify:applied-migrations-immutable where the database is unreachable. Do not hand-edit. Regenerate with: npm run db:ledger:snapshot",
   "generated_by": "db:migrate",
-  "migration_count": 1702,
+  "migration_count": 1703,
   "migrations": [
     {
       "filename": "0001_audit_init.sql",
@@ -6810,6 +6810,10 @@
     {
       "filename": "202617690800_perfume_repair_invalid_upcs.sql",
       "checksum": "0d215a0d8e07423cea40c8fd18c51c9edcca3cf55ccbf3ba2b72351475b99a62"
+    },
+    {
+      "filename": "202617710900_perfume_integrity_snapshots.sql",
+      "checksum": "87df675339be16eb2bfbb556b5675c976c1cf8e145aeb6c2e5409e6e6813ca76"
     }
   ]
 }
