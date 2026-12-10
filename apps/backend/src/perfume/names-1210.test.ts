@@ -84,3 +84,9 @@ describe("L.108b aisle BODY yields to the line's own fragrance type", () => {
     expect(identify({ brand: "CLINIQUE", description: "ALL ABOUT EYES 15ML (T)", section: "TREATMENTS" }).flags).toContain("BODY");
   });
 });
+describe("L.109 O typed for zero", () => {
+  it("5OML is 50 ml", () => {
+    expect(identify({ brand: "CHLOE", description: "CHLOE LOVE EDP 5OML (WT)" }).sizeMl).toBe(50);
+    expect(identify({ brand: null, description: "SAUVAGE EDT 1OOML" }).sizeMl).toBe(100);
+  });
+});

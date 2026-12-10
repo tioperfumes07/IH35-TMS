@@ -380,7 +380,13 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     const body = z.object({ item_id: z.string().uuid().optional(), create_new: z.boolean().optional(), force_create: z.boolean().optional() })
       .refine((b) => Boolean(b.item_id) !== Boolean(b.create_new || b.force_create), "send item_id or create_new").safeParse(req.body);
     if (!body.success) return bad(reply, body.error);
-    const result = await withCurrentUser(uid, (c) => confirmRow(c, uid, params.data.id, body.data));
+    let result;
+    try { result = await withCurrentUser(uid, (c) => confirmRow(c, uid, params.data.id, body.data)); }
+    catch (e) {
+      // L.109: a line with no product words is the owner's to name — a 400 with the reason, never a 500.
+      if (e instanceof Error && e.message === "item_needs_a_name") return reply.status(400).send({ error: "item_needs_a_name", message: "This line names no product. Pick the item, or rename the line." });
+      throw e;
+    }
     // RC11: twin candidates return 409 so the frontend can show the merge/rename dialog.
     if (result.action === "twin_candidate") return reply.status(409).send(result);
     // Linking to an existing item writes no item: the brand index stays (create_new may add an item).
