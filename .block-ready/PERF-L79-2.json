@@ -1,0 +1,27 @@
+{
+  "block_id": "PERF-L79-2",
+  "status": "BUILD",
+  "classification": "NON-FINANCIAL",
+  "phase": "L79-PERFUME-AMBIGUITY-PRICE-GUARD",
+  "task": "L.79.2: (a) ambiguity guard — key/name tiers link only when ONE candidate fits (E2 INVICTUS); (b) price guard — auto link <50% or >200% of item median current price → REVIEW (E9 ODYSSEY MEGA)",
+  "branch": "cc-2/l79-2-ambiguity-price-guard",
+  "lane": "CC-2",
+  "runtime_path": "src",
+  "db_required": false,
+  "guard_required": false,
+  "extra_gates": [],
+  "allowed_files": [
+    ".block-ready/PERF-L79-2.json",
+    "apps/backend/src/perfume/matching.ts",
+    "apps/backend/src/perfume/matching-law.test.ts",
+    "apps/backend/src/perfume/desk.service.ts",
+    "tools/perfume-audit/replay/gold-replay.ts"
+  ],
+  "acceptance": [
+    { "kind": "code", "assert": "ambiguousCandidates(ix, id): returns all items of same brand+size+kind+gender where every line name word is in item name; checkGuards() wraps key/loose_key/name done() calls; ≥2 candidates → REVIEW with both offered" },
+    { "kind": "code", "assert": "medianOf(prices): null when <3 prices; price guard fires when line.price_cents < median*0.5 or > median*2.0; IndexItem.recentPriceCents populated by loadIndex from is_current price_list_rows" },
+    { "kind": "code", "assert": "gold-replay.ts: populates item recentPriceCents from rows_current.json + passes price_cents from row to matchLine" },
+    { "kind": "test", "value": "apps/backend/src/perfume/matching-law.test.ts", "note": "E2 fixture (INVICTUS ambiguity, 3 cases) + E9 fixture (ODYSSEY MEGA price guard, 3 cases); 20 tests pass" }
+  ],
+  "linkage": "perfume.items (matching engine pure-TS) + perfume.price_list_rows (is_current prices for price guard median) + gold-replay.ts (audit tool). No DB schema changes."
+}
