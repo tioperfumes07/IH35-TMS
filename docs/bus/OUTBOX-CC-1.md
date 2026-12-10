@@ -1,6 +1,6 @@
 ## 2026-12-10 CC-1 L.79.1 E-READ fixes DONE — 6 LEAD findings fixed (branch cc-1/l79-1-eread)
 
-**E-READ fixes 1–6 complete. 4 gates green. Fast-merge in progress.**
+**MERGED. SHA eb72f34cc5. PR #30441. main updated 2026-12-10.**
 
 Gold-replay gate result (branch cc-1/l79-1-eread vs main 141d38ba33):
 
@@ -612,3 +612,12 @@ P1 #30370 (LEAD) deployed: `0e364009b449` confirmed on healthz.
 Fix: identify() cache with generation reset (identifyGeneration) + 60K cap — safe cross-request dedup.
 CC-1 #30371 (string-keyed Map without generation check) was unsafe — superseded by P1 #30370.
 Baseline: 1,733/1,328/1,324 ms (pre-fix, authenticated). Live ms awaiting owner measurement.
+
+---
+2026-12-10T12:30Z CC-1 L84.1 — PERRY ELLIS SKY E3 fix
+FINDING: CC-1-L84-1-EREAD-01 / nameMatch: brandless item not taken when brand-prefixed variant exists
+GATE-1: RIGHT 1539 (+1 from baseline 1538) · WRONG 5 (-1) · PERRY ELLIS SKY → RIGHT
+GATE-2: 0 live link changes (all-lines main vs branch)
+GATE-3: vitest 49 passed, 0 failures
+GATE-4: tsc clean
+Branch: cc-1/l84-1-perry-ellis-sky · PR pending
