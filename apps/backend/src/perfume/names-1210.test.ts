@@ -78,3 +78,9 @@ describe("L.108 gift-with-purchase and aisle reads", () => {
     expect(f("COACH FLORAL PURSE SPRAY + POUCH (GWP)")).toContain("SET");
   });
 });
+describe("L.108b aisle BODY yields to the line's own fragrance type", () => {
+  it("perfume on the treatments aisle is not body; cream is", () => {
+    expect(identify({ brand: "CLINIQUE", description: "AROM ELIXIR PERFUM SPRAY 100ML/3.4FLOZ (T)", section: "TREATMENTS" }).flags).not.toContain("BODY");
+    expect(identify({ brand: "CLINIQUE", description: "ALL ABOUT EYES 15ML (T)", section: "TREATMENTS" }).flags).toContain("BODY");
+  });
+});
