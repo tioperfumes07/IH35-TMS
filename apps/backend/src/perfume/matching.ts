@@ -14,7 +14,7 @@
  *   7. anything else → "review" with up to 5 suggestions. Never counted in a price until confirmed.
  * Owner rule: identified correctly or not at all — no fuzzy score ever links an item by itself.
  */
-import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, genderHintOf, identify, looseKey, normalizeUpc, type Identity } from "./normalize.js";
+import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, genderHintOf, identify, looseKey, normalizeUpc, productHouseOf, type Identity } from "./normalize.js";
 import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
 
 export type IndexItem = {
@@ -265,6 +265,9 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   if (readBrand) for (const b of ix.byBrand.keys()) if (sameHouse(readBrand, b)) houses.set(b, { guessed: b !== readBrand, used: new Set(rawWords(readBrand)) });
   if (!readBrand) {
     const text = `${id.brand} ${id.nameText}`;
+    // The house whose PRODUCT the line names ("CURVE CONNECT" = LIZ CLAIBORNE, owner 12-10 "RED JEANS = VERSACE").
+    const ph = productHouseOf(text);
+    if (ph && ix.byBrand.has(ph)) houses.set(ph, { guessed: true, used: new Set() });
     for (const g of guessHouses(text, ix.byBrand.keys())) houses.set(g.house, { guessed: true, used: new Set(g.used.flatMap((u) => [u, u.replace(/\./g, "")])) });
     // …or through a short form of the house on file ("POLO" = RALPH LAUREN, "MOS" = MOSCHINO), matched as a whole word.
     const words = new Set(rawWords(text));
@@ -319,7 +322,9 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
     if (id.conc !== it.conc) why.push(`type ${id.conc || "?"} vs ${it.conc || "?"}`);
     if (id.flags.join() !== it.flags.join()) why.push(`flags ${id.flags.join("+") || "none"} vs ${it.flags.join("+") || "none"}`);
     if (!id.brand) why.push("line has no brand");
-    const rank = score + (lineExact === productKind(it.flags) ? 0.03 : 0) + (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) <= 0.5 ? 0.03 : 0) + (id.conc && id.conc === it.conc ? 0.02 : 0);
+    // Owner M1: a line with no size is the standard large bottle (100 / 105 / 90 ml) — it ranks first.
+    const standard = id.sizeMl == null && !lineIsSet && it.sizeMl != null && [90, 100, 105].includes(Math.round(it.sizeMl)) ? 0.04 : 0;
+    const rank = score + standard + (lineExact === productKind(it.flags) ? 0.03 : 0) + (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) <= 0.5 ? 0.03 : 0) + (id.conc && id.conc === it.conc ? 0.02 : 0);
     scored.push({ item_id: it.id, display_name: it.displayName, score: Math.round(score * 100) / 100, why: why.join("; ") || "name differs", rank });
   }
   return scored.sort((a, b) => b.rank - a.rank).slice(0, limit).map(({ rank: _r, ...s }) => s);
@@ -412,7 +417,9 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // "AL HAMBRA ANARCH 100ML EDP"); without a barcode it needs brand + name + size.
   // A non-fragrance item (blotter, bag, cosmetic) has no bottle size; with its barcode it is still an item.
   const sizeOk = identity.sizeMl != null || (upc !== "" && (identity.flags.includes("VARIOUS") || identity.flags.includes("BODY")));
-  const strongIdentity = sizeOk && (identity.brand !== "" || upc !== "") && (identity.nameWords.length > 0 || upc !== "");
+  // A house read from the product name only (owner 12-10: "RED JEANS" = VERSACE) finds the item and its suggestions, but
+  // never makes a NEW item by itself: a product filed under a wrong house once would file every new bottle there too.
+  const strongIdentity = sizeOk && ((identity.brand !== "" && identity.brandFrom !== "product") || upc !== "") && (identity.nameWords.length > 0 || upc !== "");
   if (upcKindClash) {
     // Owner 2026-11-15 20:10 CT ("if they have the upc in common or what?"): the item that already carries this barcode
     // is the FIRST suggestion, said plainly — measured 15 waiting lines whose UPC is on an item never showed that item
@@ -452,7 +459,7 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // name and its bottle size ("Gucci Rush Women 1 OZ EDT SP", brand Gucci) is a product too. A suggestion 50% alike or more still goes to Review — the owner decides those. A line whose name is
   // empty after cleaning (brand only, "DIOR HOMME COLOGNE") is never created by itself.
   const bestAlike = suggestions.reduce((b, x) => Math.max(b, x.score), 0);
-  if (opts.allowNewItem && (upc || sku || strongIdentity) && named && bestAlike < NEW_ITEM_BELOW && !ix.byKey.has(identity.key)) {
+  if (opts.allowNewItem && (upc || (sku && identity.brandFrom !== "product") || strongIdentity) && named && bestAlike < NEW_ITEM_BELOW && !ix.byKey.has(identity.key)) {
     return { identity, upc, textKey, itemId: null, method: "new_item", status: "matched", suggestions: [] };
   }
   return { identity, upc, textKey, itemId: null, method: null, status: suggestions.length ? "review" : "unmatched", suggestions };
