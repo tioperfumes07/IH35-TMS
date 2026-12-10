@@ -44,11 +44,11 @@ describeIntegration("my list price / my costs written on the desk; analysis = th
     const both = await mk("ZZMP SUPPLIER MARKED BOTH", "both");
     const esp = await mk("ZZMP ESPERANZA", "sell");
     const mine = await mk("ZZMP MY OFFER", "offer");
-    const line = { row_no: 1, upc: "8000000999017", brand: "ZZMP", description: "ZZMP AURA (W) EDP SP 3.4oz" };
+    const line = { row_no: 1, upc: "8000000999016", brand: "ZZMP", description: "ZZMP AURA (W) EDP SP 3.4oz" };
     await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: both, list_date: "2026-11-17", file_name: "b.xlsx", source_kind: "xlsx", rows_read: 1, file_price_total_cents: 1000, rows: [{ ...line, price: "10.00" }] });
     await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: esp, list_date: "2026-11-17", file_name: "e.pdf", source_kind: "pdf_text", rows_read: 1, file_price_total_cents: 2500, rows: [{ ...line, price: "25.00" }] });
     await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: mine, list_date: "2026-11-17", file_name: "m.csv", source_kind: "csv", rows_read: 1, file_price_total_cents: 2000, rows: [{ ...line, price: "20.00" }] });
-    const itemId = (await db.query<{ item_id: string }>(`SELECT item_id FROM perfume.item_upcs WHERE upc = '8000000999017'`)).rows[0].item_id;
+    const itemId = (await db.query<{ item_id: string }>(`SELECT item_id FROM perfume.item_upcs WHERE upc = '8000000999016'`)).rows[0].item_id;
 
     invalidateGridCache();
     let g = await buildGrid(db as never);

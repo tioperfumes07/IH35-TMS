@@ -49,8 +49,8 @@ describeIntegration("saved lists: import as new keeps the old list; switching ch
   it("offer 1 stays saved when offer 2 is imported as new; either one can be put back in use", async () => {
     const mine = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZSL MY OFFER', 'offer') RETURNING id`)).rows[0].id;
     const supplier = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind, roles) VALUES ('ZZSL SUPPLIER', 'buy', ARRAY['purchase','trading']::text[]) RETURNING id`)).rows[0].id;
-    const a = { row_no: 1, upc: "8000000998010", brand: "ZZSL", description: "ZZSL ALPHA (M) EDT SP 3.4oz" };
-    const b = { row_no: 1, upc: "8000000998027", brand: "ZZSL", description: "ZZSL BETA TESTER (W) EDP 3.4oz" };
+    const a = { row_no: 1, upc: "8000000998019", brand: "ZZSL", description: "ZZSL ALPHA (M) EDT SP 3.4oz" };
+    const b = { row_no: 1, upc: "8000000998026", brand: "ZZSL", description: "ZZSL BETA TESTER (W) EDP 3.4oz" };
     await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: supplier, list_date: "2026-11-13", file_name: "s.xlsx", source_kind: "xlsx", rows_read: 2, file_price_total_cents: 3000, rows: [{ ...a, price: "10.00" }, { ...b, row_no: 2, price: "20.00" }] });
     const one = await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: mine, list_date: "2026-11-13", file_name: "offer.csv", source_kind: "csv", rows_read: 1, file_price_total_cents: 1500, rows: [{ ...a, price: "15.00" }] });
     // Offer 2 saved as a NEW list: offer 1 is kept (not voided) and only taken out of use.
@@ -62,24 +62,24 @@ describeIntegration("saved lists: import as new keeps the old list; switching ch
     expect(saved.map((s) => [s.number, s.name, s.in_use])).toEqual([[1, "offer.csv · 2026-11-13", false], [2, "LISTA IVA testers", true]]);
 
     const ids = async () => {
-      const r = await db.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs WHERE upc IN ('8000000998010','8000000998027')`);
+      const r = await db.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs WHERE upc IN ('8000000998019','8000000998026')`);
       return Object.fromEntries(r.rows.map((x) => [x.upc, x.item_id]));
     };
     const it = await ids();
     invalidateGridCache();
     let g = await buildGrid(db as never);
-    expect(g.rows.find((r) => r.id === it["8000000998027"])?.my_offer_price).toBe(2477);
+    expect(g.rows.find((r) => r.id === it["8000000998026"])?.my_offer_price).toBe(2477);
     // Owner 2026-11-19 08:44 CT — the sell-to price per item: supplier list 20.00 − 0.50 cushion, less its 16% = 16.38.
-    const rb = g.rows.find((r) => r.id === it["8000000998027"])!;
+    const rb = g.rows.find((r) => r.id === it["8000000998026"])!;
     expect([rb.trade_low_list, rb.trade_low_cost, rb.trade_high_cost, rb.trade_low_vendor, rb.trade_high_vendor]).toEqual([2000, 1638, 1638, "ZZSL SUPPLIER", "ZZSL SUPPLIER"]);
-    expect(g.rows.find((r) => r.id === it["8000000998010"])?.my_offer_price ?? null).toBeNull();
+    expect(g.rows.find((r) => r.id === it["8000000998019"])?.my_offer_price ?? null).toBeNull();
 
     // Switch back to offer 1: the grid reads it again; offer 2 stays saved.
     await useSavedList(db as never, mine, saved[0].key);
     invalidateGridCache();
     g = await buildGrid(db as never);
-    expect(g.rows.find((r) => r.id === it["8000000998010"])?.my_offer_price).toBe(1500);
-    expect(g.rows.find((r) => r.id === it["8000000998027"])?.my_offer_price ?? null).toBeNull();
+    expect(g.rows.find((r) => r.id === it["8000000998019"])?.my_offer_price).toBe(1500);
+    expect(g.rows.find((r) => r.id === it["8000000998026"])?.my_offer_price ?? null).toBeNull();
     saved = (await mySavedLists(db as never)).filter((s) => s.vendor_id === mine);
     expect(saved.map((s) => s.in_use)).toEqual([true, false]);
 

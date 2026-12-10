@@ -261,9 +261,11 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
        VALUES ($1, current_date, 'zzrc11.xlsx', 'xlsx', 1, 1, 0, 0, 0, false) RETURNING id`, [vendor.rows[0].id]);
     listId = lst.rows[0].id;
 
+    // Description is brand-less (no 'ZZTWIN' prefix) so identify() reads brand=null → identity_key ≠ existing item's
+    // → identity_key lookup misses → RC11 twin check fires on loose_key match.
     const r = await db.query<{ id: string }>(
       `INSERT INTO perfume.price_list_rows (list_id, row_no, raw, description, identity_key, loose_key, match_status)
-       VALUES ($1, 1, '{}', 'ZZTWIN TWIN TEST EDP W 100ml', 'ZZTWIN|TWIN TEST VARIANT|100|EDP|W|', $2, 'review') RETURNING id`,
+       VALUES ($1, 1, '{}', 'TWIN TEST EDP W 100ml', '|TWIN TEST|100|EDP|W|', $2, 'review') RETURNING id`,
       [listId, lk]);
     rowId = r.rows[0].id;
   });

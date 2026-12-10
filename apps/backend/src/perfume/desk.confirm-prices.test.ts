@@ -29,9 +29,9 @@ describeIntegration("confirm prices into my list (real Postgres, rolled back)", 
     const mk = async (name: string, kind: string) => (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind, roles) VALUES ($1, $2, $3::text[]) RETURNING id`, [name, kind, rolesOfKind(kind as never)])).rows[0].id;
     const sup = await mk("ZZCP SUPPLIER", "buy");
     const mine = await mk("ZZCP MY OFFER", "offer");
-    const a = { row_no: 1, upc: "8000000999031", brand: "ZZCP", description: "ZZCP ALPHA (W) EDP SP 3.4oz" };
-    const b = { row_no: 2, upc: "8000000999048", brand: "ZZCP", description: "ZZCP BETA (W) EDP SP 3.4oz" };
-    const z = { row_no: 3, upc: "8000000999055", brand: "ZZCP", description: "ZZCP ZETA (W) EDP SP 3.4oz" };
+    const a = { row_no: 1, upc: "8000000999030", brand: "ZZCP", description: "ZZCP ALPHA (W) EDP SP 3.4oz" };
+    const b = { row_no: 2, upc: "8000000999047", brand: "ZZCP", description: "ZZCP BETA (W) EDP SP 3.4oz" };
+    const z = { row_no: 3, upc: "8000000999054", brand: "ZZCP", description: "ZZCP ZETA (W) EDP SP 3.4oz" };
     await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: sup, list_date: "2026-11-27", file_name: "s.xlsx", source_kind: "xlsx", rows_read: 2, file_price_total_cents: 2000, rows: [{ ...a, price: "10.00" }, { ...b, price: "10.00" }] });
     await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: mine, list_date: "2026-11-27", file_name: "m.csv", source_kind: "csv", rows_read: 2, file_price_total_cents: 4000, rows: [{ ...a, price: "20.00" }, { ...z, price: "20.00" }] });
     const id = async (upc: string) => (await db.query<{ item_id: string }>(`SELECT item_id FROM perfume.item_upcs WHERE upc = $1`, [upc])).rows[0].item_id;

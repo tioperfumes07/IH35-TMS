@@ -1047,8 +1047,9 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
     const same = (await c.query<{ id: string }>(`SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL LIMIT 1`, [id.key])).rows[0];
     if (same) itemId = same.id;
     else {
-      // RC11: before creating, check for loose-key twins (same name+size+flags, different spelling/conc).
-      // Owner decision only — never auto-merge (M10). If twins found and not force-create, return for review.
+      // RC11: brand-less lines only — check for loose-key twins (same name+size+flags, different brand spelling).
+      // For branded items identity_key already disambiguates; loose_key twins are only relevant for brand-less readings
+      // (matching engine also uses loose_key only for brand-less lines). Owner decision only — never auto-merge (M10).
       if (!id.brand && !target.force_create) {
         const twins = await c.query<{ id: string; display_name: string; brand: string; identity_key: string }>(
           `SELECT id, display_name, brand, identity_key FROM perfume.items WHERE loose_key = $1 AND merged_into_id IS NULL LIMIT 10`,

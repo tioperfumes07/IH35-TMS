@@ -80,8 +80,8 @@ describeIntegration("my inventory by location on the desk (real Postgres, rolled
 
   it("stock per location sums every line of the bottle, shows one column per location, and a $0 tester keeps $0", async () => {
     const inv = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZLOC MY STOCK', 'inventory') RETURNING id`)).rows[0].id;
-    const a = { upc: "8000000997013", brand: "ZZLOC", description: "ZZLOC ALPHA EDP 100ML (M)" };
-    const t = { upc: "8000000997020", brand: "ZZLOC", description: "ZZLOC BETA EDT 100ML (WT)" };
+    const a = { upc: "8000000997012", brand: "ZZLOC", description: "ZZLOC ALPHA EDP 100ML (M)" };
+    const t = { upc: "8000000997029", brand: "ZZLOC", description: "ZZLOC BETA EDT 100ML (WT)" };
     const res = await importList(db as never, TEST_OWNER_USER_ID, {
       vendor_id: inv, list_date: "2026-11-17", file_name: "hk.xlsx", label: "HK 11-17", source_kind: "xlsx", rows_read: 3, file_price_total_cents: 4000 + 4200, save_as_new: true,
       rows: [
@@ -91,11 +91,11 @@ describeIntegration("my inventory by location on the desk (real Postgres, rolled
       ],
     });
     expect([res.check.rows_saved, res.check.totals_match]).toEqual([3, true]);
-    const ids = Object.fromEntries((await db.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs WHERE upc IN ('8000000997013','8000000997020')`)).rows.map((x) => [x.upc, x.item_id]));
+    const ids = Object.fromEntries((await db.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs WHERE upc IN ('8000000997012','8000000997029')`)).rows.map((x) => [x.upc, x.item_id]));
     invalidateGridCache();
     const g = await buildGrid(db as never);
-    const ra = g.rows.find((r) => r.id === ids["8000000997013"])!;
-    const rt = g.rows.find((r) => r.id === ids["8000000997020"])!;
+    const ra = g.rows.find((r) => r.id === ids["8000000997012"])!;
+    const rt = g.rows.find((r) => r.id === ids["8000000997029"])!;
     expect([ra.my_qty, ra["loc:008"], ra["loc:011"]]).toEqual([15, 12, 3]);
     expect([rt.my_qty, rt["loc:229"], rt.my_last_cost]).toEqual([36, 36, 0]);
     const labels = g.cols.filter((c) => c.key.startsWith("loc:")).map((c) => c.label);
@@ -152,7 +152,7 @@ describeIntegration("HK tester codes never ride onto the regular bottle (real Po
   });
   it("(MT) is its own tester item; the regular bottle keeps its real cost; a SKU first linked wrong is corrected on the next import", async () => {
     const inv = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZHK MY STOCK', 'inventory') RETURNING id`)).rows[0].id;
-    const reg = { row_no: 2, upc: "8000000996016", sku: "82891", description: "ZZOBSESSION MEN EDT 125ML (M)", price: "13.87", qty: "323" };
+    const reg = { row_no: 2, upc: "8000000996015", sku: "82891", description: "ZZOBSESSION MEN EDT 125ML (M)", price: "13.87", qty: "323" };
     const tst = { row_no: 3, sku: "82473", description: "ZZOBSESSION MEN EDT 125ML (MT)", price: "0.01", qty: "43" };
     // Simulate the old wrong link: the tester's SKU already aliased to the regular bottle.
     const first = await importList(db as never, TEST_OWNER_USER_ID, { vendor_id: inv, list_date: "2026-11-17", file_name: "hk.xlsx", source_kind: "xlsx", rows_read: 1, file_price_total_cents: 1387, save_as_new: true, rows: [reg] });
