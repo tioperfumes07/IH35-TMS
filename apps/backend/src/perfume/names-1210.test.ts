@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { identify } from "./normalize.js";
+
+const id = (d: string) => identify({ brand: null, description: d });
+describe("owner 12-10 11:26 CT name corrections", () => {
+  it("PLACERES (Sonia) = Estée Lauder Pleasures", () => {
+    const r = id("PLACERES H."); expect(r.brand).toBe("ESTEE LAUDER"); expect(r.nameText).toContain("PLEASURES");
+  });
+  it("Paradiso Inferno is Benetton, any word order", () => {
+    for (const d of ["INFERNO PARADISO W PINK 3.4OZ", "M-BENETTON INFERNO BLUE 3.4 S", "PARADISO INFERNO PINK EDT 100ML"]) {
+      const r = id(d); expect(r.brand).toBe("BENETTON"); expect(r.nameText).toContain("PARADISO INFERNO");
+    }
+  });
+  it("Lapidus / T LAPIDUS = Ted Lapidus", () => {
+    expect(id("T LAPIDUS EXCITED MEN EDT (30ML)").brand).toBe("TED LAPIDUS");
+    expect(id("LAPIDUS H.").brand).toBe("TED LAPIDUS");
+  });
+  it("Invictus VICTORY Elixir is never Invictus Elixir (2026)", () => {
+    expect(id("INVICTUS V. ELIXIR PARFUM 100ML (M)").nameText).toContain("VICTORY ELIXIR");
+    expect(id("PACO R INV VICTORY ELIXIR 3.4OZ EDP INTENSE").nameText).toContain("INVICTUS VICTORY ELIXIR");
+    expect(id("PR INVICTUS ELIXIR RE 2026 100ML (M)").nameText).not.toContain("VICTORY");
+    expect(id("INVICTUS ELXIR PARFUM 100ML TESTER").nameText).toContain("ELIXIR");
+  });
+});
+describe("Invictus with no house printed", () => {
+  it("reads Paco Rabanne from the product name", () => { expect(identify({ brand: null, description: "INVICTUS V. ELIXIR PARFUM 100ML (M)" }).brand).toBe("PACO RABANNE"); });
+});
