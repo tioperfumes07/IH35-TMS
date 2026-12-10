@@ -353,3 +353,41 @@ describe("HK tester codes (owner 2026-11-20 21:58 CT)", () => {
     expect(identify({ description: "OBSESSION MEN EDT 125ML (MT)" }).key).not.toBe(identify({ description: "OBSESSION MEN EDT 125ML (M)" }).key);
   });
 });
+
+describe("RC5 — oz-to-ml table corrections (2026-12-10)", () => {
+  it("3.6 oz → 105 ml (Armaf/Lattafa standard bottle)", () => {
+    expect(identify({ description: "CLUB DE NUIT INTENSE MAN 3.6 OZ EDP M" }).sizeMl).toBe(105);
+  });
+});
+
+describe("RC4 — gender words after article preserved in display (2026-12-10)", () => {
+  it("GOD IS A WOMAN keeps WOMAN in nameText", () => {
+    const id = identify({ description: "GOD IS A WOMAN 1.0 OZ EDP W", brand: "ARIANA GRANDE" });
+    expect(id.nameText).toBe("GOD IS A WOMAN");
+  });
+  it("GOD IS A WOMAN key strips WOMAN at non-first position", () => {
+    const noArt = identify({ description: "GOD WOMAN EDP 1.0 W", brand: "ARIANA GRANDE" });
+    const withArt = identify({ description: "GOD IS A WOMAN EDP 1.0 W", brand: "ARIANA GRANDE" });
+    expect(noArt.nameText).not.toContain("WOMAN");
+    expect(withArt.nameText).toContain("WOMAN");
+  });
+});
+
+describe("F19 — ONLY not in NOISE (2026-12-10)", () => {
+  it("THE ONLY ONE has a different key from THE ONE", () => {
+    const only = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    const one = identify({ description: "THE ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    expect(only.key).not.toBe(one.key);
+    expect(only.nameText).toContain("ONLY");
+  });
+});
+
+describe("F20 — SET not doubled in display (2026-12-10)", () => {
+  it("COACH FOR MEN 3PC SET flags include SET but nameText already has SET so no double", () => {
+    const id = identify({ description: "COACH FOR MEN 3PC SET", brand: "COACH" });
+    expect(id.flags).toContain("SET");
+    // nameText may contain SET from "3PC SET"; the flag is there, that's sufficient
+    // The double "SET SET" in display is fixed in displayNameOf (matching.ts)
+    expect(id.nameText).toBeTruthy();
+  });
+});

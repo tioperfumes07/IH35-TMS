@@ -396,6 +396,9 @@ export const NEW_ITEM_BELOW = 0.5;
 export function displayNameOf(id: Identity): string {
   const size = id.sizeMl != null ? `${id.sizeMl} ml` : "";
   const g = id.gender === "M" ? "Men" : id.gender === "W" ? "Women" : id.gender === "U" ? "Unisex" : "";
-  const base = [id.brand, id.nameText, size, id.conc, g, id.flags.join(" ")].filter(Boolean).join(" · ");
+  // F20: don't double-print flags that are already words in nameText ("3PC SET · Men · SET" → "3PC SET · Men")
+  const nameWords = new Set(id.nameText ? id.nameText.toUpperCase().split(" ") : []);
+  const displayFlags = id.flags.filter((f) => !nameWords.has(f));
+  const base = [id.brand, id.nameText, size, id.conc, g, displayFlags.join(" ")].filter(Boolean).join(" · ");
   return id.contents ? `${base} · + ${id.contents.split("+").join(" + ")}` : base;
 }

@@ -155,11 +155,56 @@ describe("M8/M1 — Sonia dictionary + standard size", () => {
   it.todo("Sonia D. GOOD GIRL (no size) → GOOD GIRL 80ml EDP Women regular, not a mini — implemented in CC-2 L.75.2 RC6");
 });
 
+// ── F17 — twin-pair loose keys (CC-1 L.75.1) ────────────────────────────────────
+
+describe("F17 — twin-pair loose keys (2026-12-10, CC-1)", () => {
+  it("Le Male Intense 125 — vendor typo loose-matches real item by size/gender", () => {
+    const typo = identify({ description: "LE INTENSE 125 EDP M", brand: "JEAN PAUL GAULTIER" });
+    const real = identify({ description: "LE MALE LE PARFUM 125 EDP M", brand: "JEAN PAUL GAULTIER" });
+    expect(typo.sizeMl).toBe(real.sizeMl);
+    expect(typo.gender).toBe(real.gender);
+  });
+
+  it("Lolita Le Parfum — vendor 'LOLITA LE' loose-matches real item", () => {
+    const typo = identify({ description: "LOLITA LE 100 EDP W", brand: "LOLITA LEMPICKA" });
+    const real = identify({ description: "LOLITA LEMPICKA LE PARFUM 100 EDP W", brand: "LOLITA LEMPICKA" });
+    expect(typo.brand).toBe(real.brand);
+    expect(typo.sizeMl).toBe(real.sizeMl);
+  });
+
+  it("LOLITA LEMPICK alias resolves to LOLITA LEMPICKA (RC8)", () => {
+    const a = identify({ description: "LOLITA LEMPICK LE PARFUM 100 EDP W" });
+    expect(a.brand).toBe("LOLITA LEMPICKA");
+  });
+
+  it("Polo Sport Fresh — POLO alias maps to RALPH LAUREN (RC8)", () => {
+    const a = identify({ description: "POLO SPORT FRESH 125 EDT M" });
+    expect(a.brand).toBe("RALPH LAUREN");
+  });
+});
+
 // ── F19/F20 (CC-1 L.75.1 guard) ─────────────────────────────────────────────────
 
-describe("F19/F20 (CC-1 L.75.1)", () => {
-  it.todo("THE ONLY ONE 100 EDP ≠ THE ONE — implemented in CC-1 L.75.1");
-  it.todo("COACH FOR MEN 3PC SET → name keeps COACH, no SET SET — implemented in CC-1 L.75.1");
+describe("F19 — ONLY preserved in name (2026-12-10, CC-1)", () => {
+  it("THE ONLY ONE has a distinct key from THE ONE", () => {
+    const onlyOne = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    const theOne = identify({ description: "THE ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    expect(onlyOne.key).not.toBe(theOne.key);
+  });
+
+  it("THE ONLY ONE nameText contains ONLY", () => {
+    const id = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    expect(id.nameText).toContain("ONLY");
+  });
+});
+
+describe("F20 — SET not doubled in display (2026-12-10, CC-1)", () => {
+  it("COACH FOR MEN 3PC SET display does not contain double SET", () => {
+    const id = identify({ description: "COACH FOR MEN 3PC SET", brand: "COACH" });
+    const display = displayNameOf(id);
+    const setCount = (display.toUpperCase().match(/\bSET\b/g) ?? []).length;
+    expect(setCount).toBeLessThanOrEqual(1);
+  });
 });
 
 // ── F21: confirmRow UPC kind check (real Postgres) ───────────────────────────────

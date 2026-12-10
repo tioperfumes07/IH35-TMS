@@ -151,6 +151,8 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "A&F": "ABERCROMBIE & FITCH",
   "PACO RABANNE": "PACO RABANNE",
   "RABANNE PACO": "PACO RABANNE",
+  "POLO": "RALPH LAUREN",
+  "POLO SPORT": "RALPH LAUREN",
   "TOMMY": "TOMMY HILFIGER",
   "HUGO": "HUGO BOSS",
   "BOSS": "HUGO BOSS",
@@ -235,7 +237,7 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "JIMMI CHOO": "JIMMY CHOO", "JINNY CHOO": "JIMMY CHOO", "MER-BENZ": "MERCEDES BENZ", "MER BENZ": "MERCEDES BENZ", "MERCEDES-BENZ": "MERCEDES BENZ",
   "BENETON": "BENETTON", "TOOMY": "TOMMY HILFIGER", "BVLGARY": "BVLGARI", "CAROLINA H": "CAROLINA HERRERA", "A.GRAND": "ARIANA GRANDE",
   "A. GRANDE": "ARIANA GRANDE", "A GRANDE": "ARIANA GRANDE", "ARIANA G": "ARIANA GRANDE", "CRISTIANO R": "CRISTIANO RONALDO",
-  "CRITIANO RONALDO": "CRISTIANO RONALDO", "B. S": "BRITNEY SPEARS", "LOLITA LEMPICK": "LOLITA LEMPICA",
+  "CRITIANO RONALDO": "CRISTIANO RONALDO", "B. S": "BRITNEY SPEARS", "LOLITA LEMPICK": "LOLITA LEMPICKA",
 };
 
 export function canonicalBrand(raw: string, extra: Record<string, string> = {}): string {
@@ -287,7 +289,7 @@ export const SAME_NAME_WORD: Record<string, string> = {
 /** Words that never help name a fragrance. POUR/HOMME/FEMME are kept as gender, not name. */
 const NOISE = new Set([
   "SP", "SPR", "SPRAY", "VAPO", "VAPORISATEUR", "NATURAL", "NAT", "FOR", "THE", "BY", "DE", "DI", "LA", "LE",
-  "EAU", "TOILETTE", "COLOGNE", "PARFUM", "PERFUME", "FRAGRANCE", "NEW", "PACK", "ONLY", "USA", "LI",
+  "EAU", "TOILETTE", "COLOGNE", "PARFUM", "PERFUME", "FRAGRANCE", "NEW", "PACK", "USA", "LI",
   "BOX", "BOXED", "BYBOX", "PCS", "PC", "OZ", "ML", "FL", "&", "AND", "Y", "EN", "POUR", "HOMME", "TST", "TSTR",
   "SPL", "VIAL", "CAP", "NO", "TESTER", "TESTERS",
 ]);
@@ -307,7 +309,7 @@ function cleanSpaces(s: string): string {
 const OZ_TO_ML: Array<[number, number]> = [
   [0.17, 5], [0.25, 7.5], [0.33, 10], [0.5, 15], [0.68, 20], [1.0, 30], [1.3, 40], [1.35, 40], [1.6, 50], [1.7, 50],
   [2.0, 60], [2.5, 75], [2.6, 80], [2.7, 80], [3.0, 90], [3.04, 90], [3.1, 90], [3.3, 100], [3.4, 100], [3.5, 100],
-  [3.6, 110], [3.7, 110], [4.0, 120], [4.05, 120], [4.2, 125], [5.0, 150], [5.1, 150], [6.0, 180], [6.7, 200],
+  [3.6, 105], [3.7, 110], [4.0, 120], [4.05, 120], [4.2, 125], [5.0, 150], [5.1, 150], [6.0, 180], [6.7, 200],
   [6.8, 200], [8.0, 236], [8.4, 250], [10.0, 300], [16.9, 500],
 ];
 const STD_ML = [5, 7.5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 90, 100, 110, 118, 120, 125, 150,
@@ -794,16 +796,28 @@ export function identify(input: IdentityInput): Identity {
   // The FIRST name word is never read as gender: it names the fragrance ("MAN IN BLACK", "LADY MILLION").
   // Every later gender word leaves the name; the last one wins (vendors put it after the name).
   // A dedicated gender column, when the list has one, outranks the text.
+  // RC4 (2026-12-10): keptFull is for display only — it keeps multi-char gender words when preceded by
+  // an article ("GOD IS A WOMAN" → nameText "GOD IS A WOMAN", key still strips WOMAN). kept is for the key.
   const kept: string[] = [];
+  const keptFull: string[] = []; // display track: keeps "WOMAN" in "GOD IS A WOMAN"
   let textGender: Gender = "";
+  const ARTICLE_WORDS = new Set(["A", "AN", "THE"]);
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     if (kept.length > 0 && (w === "HOMME" || w === "FEMME")) { textGender = w === "HOMME" ? "M" : "W"; continue; }
     const g = GENDER_WORDS[w];
-    if (g && kept.length > 0) { textGender = g; continue; }
+    if (g && kept.length > 0) {
+      textGender = g;
+      // Keep multi-char gender words in display when preceded by an article: "GOD IS A WOMAN"
+      if (w.length > 1 && keptFull.length > 0 && ARTICLE_WORDS.has(keptFull[keptFull.length - 1])) {
+        keptFull.push(w);
+      }
+      continue;
+    }
     // A lone gender letter with nothing after it is the gender, never a name ("4711 3.4 EDC U": brand-only item).
     if (g && w.length === 1 && i === words.length - 1) { textGender = g; continue; }
     kept.push(w);
+    keptFull.push(w);
   }
   if (!gender) gender = textGender;
   // HER / HIM / HIS / HERS inside the name (kept as name words) give the gender when nothing else did.
@@ -819,7 +833,8 @@ export function identify(input: IdentityInput): Identity {
   // What the owner sees keeps a name's own EAU ("DAISY EAU SO FRESH", "CHANCE EAU TENDRE"); the concentration
   // phrases (EAU DE PARFUM / TOILETTE / COLOGNE) were already removed above. The KEY still drops it, so a vendor
   // that writes "DAISY SO FRESH" is the same bottle.
-  const shownWords = kept.filter((w, i) => (w === "EAU" || !(noise(w) && !(i === 0 && KEEP_WHEN_FIRST.has(w)))) && w !== ".");
+  // RC4: use keptFull for display so "GOD IS A WOMAN" shows WOMAN; kept is still used for the key.
+  const shownWords = keptFull.filter((w, i) => (w === "EAU" || !(noise(w) && !(i === 0 && KEEP_WHEN_FIRST.has(w)))) && w !== ".");
   // Same word, different spelling (owner 2026-11-12: "ck b might also be ck bee, and ck one might also show up
   // as ck 1"). The KEY uses the one spelling; what the owner sees keeps the vendor's own words.
   // The item master files some names with the house trailing or glued ("IDOLE LANCOME", "ED HARDY LOVE&LUCK",

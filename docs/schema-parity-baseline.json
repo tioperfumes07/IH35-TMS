@@ -15230,6 +15230,15 @@
       "template_name",
       "to_phone",
       "variables"
+    ],
+    "perfume.brands": [
+      "canonical_brand",
+      "created_at",
+      "hk_code",
+      "id",
+      "notes",
+      "parent_house",
+      "updated_at"
     ]
   }
 }

@@ -1,3 +1,12 @@
+## 2026-12-09 20:45 CT CC-1 L.75.1 IN PROGRESS — RC4/RC5/RC8/F19/F20/F22 + migration 202617700100 + matching-law.test.ts
+
+DID: RC4 keptFull display track (GOD IS A WOMAN preserved); RC5 [3.6,105]; F19 ONLY removed from NOISE; F20 displayNameOf flag dedup; RC8 LOLITA LEMPICK→LEMPICKA + POLO→RALPH LAUREN aliases; F22 name stored as typed (not id2.nameText) in createItem/updateItemFile; migration 202617700100 (brands table + GRANT + seed); matching-law.test.ts M3/F17/F19/F20 fixtures; 672 vitest pass; tsc clean
+PROOF: local gate running; claim PR #30429 MERGED; build branch cc-1/l75-1-build commit e3221ab4c1
+BLOCKED: L.73.1 close — Chrome remote debugging off, no DATABASE_URL accessible; gold-replay.test.ts gate not yet built (CC-2 20:00 UTC 12-10 deadline)
+NEXT: push cc-1/l75-1-build when local gate passes → PR → fast-merge → OUTBOX with merged SHA
+
+---
+
 ## 2026-12-09 CC-1 L.73.1 DONE — HK D365 on-hand import engine (PR #30417, SHA 62faebed56)
 
 **L.73.1 block complete. Fast-merged.**

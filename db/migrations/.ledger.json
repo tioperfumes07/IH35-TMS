@@ -6812,6 +6812,10 @@
       "checksum": "0d215a0d8e07423cea40c8fd18c51c9edcca3cf55ccbf3ba2b72351475b99a62"
     },
     {
+      "filename": "202617700100_perfume_brand_table.sql",
+      "checksum": "e265c14a393af9f213f14f15ed28a7d954170bb587978b5c72cf010305c54f2d"
+    },
+    {
       "filename": "202617710900_perfume_integrity_snapshots.sql",
       "checksum": "87df675339be16eb2bfbb556b5675c976c1cf8e145aeb6c2e5409e6e6813ca76"
     }
