@@ -666,10 +666,11 @@ export function identify(input: IdentityInput): Identity {
   // "TCBX", "3.4T", "3.4sT" ("L-MK SEXY AMBER 3.4 EDP SPR T - 28878"). Read as TESTER; CAP / BOX / BX are packing, not
   // the name (measured: 60 Perfumes Plus tester lines in Review, items named "BLANC T 35975", "OBSESSION T BX").
   if (ppLine) {
-    s = s.replace(/-\s*\d{3,8}\s*$/, " ").replace(/(\d(?:\.\d+)?)\s*S?T\b/g, "$1 TESTER ")
+    s = s.replace(/-\s*\d{3,8}\s*$/, " ").replace(/\bT\s*C?\s*(?:BX|B0X|BOX|CAP)\b|\bTC?B[O0]?X\b/g, " TESTER ")
+      .replace(/(\d(?:\.\d+)?)\s*S?T\b/g, "$1 TESTER ")
       .replace(/\b(?:SPR|SP|S)\s+T\b/g, " SPR TESTER ")
-      .replace(/\bT\s*C?\s*(?:BX|BOX|CAP)\b|\bTC?BX\b/g, " TESTER ")
-      .replace(/\b(?:CAP|BOX|BX|BOXED)\b|&/g, " ").replace(/\b(?:SPR|SP|S)\s+(?=TESTER\b)/g, " SPR ");
+      .replace(/\bTESTER\s+C\b/g, " TESTER ")
+      .replace(/\b(?:CAP|BOX|B0X|BX|BOXED|SLEEVE|UNBOX)\b|&/g, " ").replace(/\b(?:SPR|SP|S)\s+(?=TESTER\b)/g, " SPR ");
   }
   // A leading MINI / MINIATURE / VIAL / SAMPLE describes the bottle, not the name: it is a MINI flag, and the brand
   // that follows it is read as the brand ("MINI MARC JACOBS DAISY WILD 4ML", "VIAL MARC JACOBS PERFECT 1.2ML").
