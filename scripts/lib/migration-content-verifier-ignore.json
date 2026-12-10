@@ -96,5 +96,19 @@
     "reason": "Class B verifier-tuning safe: intentional compatibility rewrite moved trigger to maintenance.work_orders.status path.",
     "added_at": "2026-05-12",
     "added_in_pr": "HOTFIX 0124"
+  },
+  {
+    "object": "pg_temp.scentsx_bare_identity_call",
+    "source_migration": "202617610200_scentsx_rls_once_per_query.sql",
+    "reason": "Class B verifier-tuning safe: pg_temp schema function is session-scoped and inherently transient; never persists in schema after migration connection closes.",
+    "added_at": "2026-12-09",
+    "added_in_pr": "PERF-L73-2"
+  },
+  {
+    "object": "pg_temp.scentsx_wrap_identity_calls",
+    "source_migration": "202617610200_scentsx_rls_once_per_query.sql",
+    "reason": "Class B verifier-tuning safe: pg_temp schema function is session-scoped and inherently transient; never persists in schema after migration connection closes.",
+    "added_at": "2026-12-09",
+    "added_in_pr": "PERF-L73-2"
   }
 ]

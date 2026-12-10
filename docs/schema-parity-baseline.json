@@ -11819,6 +11819,7 @@
       "size_ml",
       "sold_by",
       "special_price_cents",
+      "tester_pct_override",
       "ticket_description",
       "units_per_pack",
       "updated_at",
