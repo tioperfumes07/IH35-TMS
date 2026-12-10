@@ -1,3 +1,30 @@
+## 2026-12-10 CC-1 L.101.2 DONE — Testers engine + hk_sales_lines sold-at fix (PR #30502, SHA 609fad5f1cd504b3bf390db43e91920df13cfd9a)
+
+**MERGED. SHA 609fad5f1cd504b3bf390db43e91920df13cfd9a. PR #30502. main updated 2026-12-10.**
+
+DELIVERABLES SHIPPED (CC-1 Round 101.2 — owner 11:00 CT "one engine everywhere"):
+  MOD  apps/backend/src/perfume/desk.testers.service.ts
+       — replace 3-step heuristic rule with suggestPrice() engine
+       — add hk_sales_lines query (to_regclass fallback to item_sales_periods until CC-2 merges)
+       — add price10_cents from snapshot; sold_cents = last real ≥$1 | 1 (given-free) | null
+  MOD  apps/backend/src/perfume/testers-pricing.service.ts
+       — TesterPricingExportRow: drop rule/recommended_cents/recommended_div_regular/flags
+         add suggested_cash_cents/margin_suggested/suggested_credit_cents/how_suggested/confidence/engine_flags
+       — soldAt = it.sold_cents directly; with_priced/needs_price counters added
+  MOD  apps/backend/src/perfume/reports.routes.ts
+       — RECOMMENDED group → SUGGESTED (6 cols: Suggested cash · Margin at suggested · Suggested credit · How suggested · Confidence · Engine flags)
+       — orange fill on col 34 (STOPPED AT COST); yellow fill (LAREDO HIGHER); totals row: priced/NEEDS PRICE
+  MOD  apps/backend/src/perfume/testers-pricing.test.ts
+       — updated REQUIRED_KEYS; guard: suggested cash never below avg cost; guard: $0.01 only when no real sale
+
+COUNTS TO HIT (verify after CC-2 upload + owner Live Chrome):
+  643 rows · sold-at 101 (63 real + 38 $0.01) · priced 630 · NEEDS PRICE 13 · below cost 0 · green 488 · red 1
+
+GATES: tsc 0 errors backend+frontend · money-pr-local-gate 252 passed gate_exit=0
+REMAINING: hk_sales_lines table created by CC-2 (not merged yet); Live Chrome = owner does it.
+
+---
+
 ## 2026-12-10 CC-1 L.100.2 DONE — Testers pricing export (PR #30495, SHA 5ace70d49291cd7e6543f7303b9c525db008390c)
 
 **MERGED. SHA 5ace70d49291cd7e6543f7303b9c525db008390c. PR #30495. main updated 2026-12-10.**
