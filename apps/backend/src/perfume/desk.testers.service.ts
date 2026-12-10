@@ -1,19 +1,14 @@
 /**
- * PERFUME — Tester engine (L.73.2, owner 12-09-2026).
+ * PERFUME — Tester engine (L.101.2, owner 12-10-2026).
  *
- * Per-tester recommended price using the three-step rule:
- *   1. Sold at HK → use the last sold price (HK sales lines, warehouse 008)
- *   2. Lowest vendor list price → use that
- *   3. Regular item's offer price × tester_pct → tester_pct_override ?? price_levels default (70)
- * Competitor check: if Esperanza / Sonia / Broadway / Omni is at or below the computed price,
- *   go at least 10 % under their price (owner 12-09).
+ * Recommended price via suggestPrice() (market-price engine, one engine everywhere).
+ * Sales data from perfume.hk_sales_lines when available (CC-2); falls back to
+ * item_sales_periods when the table does not exist yet.
  * Per-item override: tester_pct_override on perfume.items (migration 202617690700).
  */
 import type { PoolClient } from "pg";
 import { z } from "zod";
-
-/** Pricing rule that produced the recommended price. */
-export type TesterRule = "sold" | "vendor" | "tester_pct" | "competitor_under" | "none";
+import { suggestPrice, type MarketInputs } from "./market-price.js";
 
 export const setTesterPctSchema = z.object({ pct: z.number().min(1).max(100).nullable() });
 
@@ -32,52 +27,47 @@ export type TesterRow = {
   regular_item_id: string | null;
   regular_name: string | null;
 
-  /** HK warehouse 008 on-hand */
   qty_008: number | null;
-  /** HK avg cost cents from snapshot */
   hk_cost_cents: number | null;
-  /** last received date from snapshot (populated once CC-1 L.73.1 adds the column) */
   last_received_date: string | null;
-  /** aging days = snapshot as_of − last_received_date */
   aging_days: number | null;
 
-  /** Last sold price at HK 008 */
+  /** Last real sale ≥ $1; 1 ($0.01) when only no-charge lines; null when no history */
   sold_cents: number | null;
   sold_qty: number | null;
   sold_date: string | null;
+  /** Cheapest real sale ≥ $1 (engine M3 / T1 source) */
+  sales_low_cents: number | null;
+  /** Last real sale ≥ $1 only — never $0.01 — passed to engine T1 */
+  sales_last_cents: number | null;
 
-  /** Lowest current vendor (buy/purchase) list price */
   vendor_min_cents: number | null;
   vendor_min_name: string | null;
 
-  /** Regular item's offer-list price (for tester_pct calculation) */
   regular_offer_cents: number | null;
-  /** tester_pct_override on the item, else null (falls back to level default 70) */
   tester_pct_override: number | null;
-  /** Effective tester % used */
   tester_pct_used: number;
-  /** Regular price × tester_pct_used = the tester_pct rule result */
   tester_pct_result_cents: number | null;
 
-  /** Competitor prices: keyed by vendor name */
   comp: Record<string, number | null>;
 
-  /** Recommended price and rule */
-  recommended_cents: number | null;
-  rule: TesterRule;
-  /** True if sold or vendor price is above tester_pct% of regular */
-  over_pct: boolean;
+  /** Engine output */
+  recommended_cents: number | null;   // = suggested_cash_cents (alias for panel compat)
+  rule: string;                        // MarketRule string e.g. "T1", "T4", "M6"
+  suggested_credit_cents: number | null;
+  suggested_reason: string;
+  suggested_confidence: string;
+  engine_flags: string[];
+  over_pct: boolean;                   // true if LAREDO HIGHER flag present
 };
 
 const DEFAULT_TESTER_PCT = 70;
-const COMP_UNDER_PCT = 0.9; // go at least 10% under a competitor
+const LAREDO_FOR_ENGINE = ["Esperanza", "Sonia", "Broadway"];
 
 export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; snapshot_as_of: string | null; total_testers: number; linked: number; unlinked: number }> {
-  // Current snapshot
   const snap = (await c.query<{ id: string; as_of: string }>(
     `SELECT id::text, as_of::text FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1`)).rows[0] ?? null;
 
-  // All tester items
   const items = (await c.query<{
     id: string; brand: string; name: string; size_ml: number | null; conc: string; gender: string;
     flags: string[]; display_name: string; regular_item_id: string | null; regular_name: string | null;
@@ -94,22 +84,19 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
   const ids = items.map((r) => r.id);
 
-  // UPCs
   const upcQ = (await c.query<{ item_id: string; upcs: string[] }>(
     `SELECT item_id::text, array_agg(upc ORDER BY upc) AS upcs FROM perfume.item_upcs WHERE item_id = ANY($1::uuid[]) GROUP BY item_id`, [ids])).rows;
   const upcMap = new Map(upcQ.map((r) => [r.item_id, r.upcs]));
 
-  // HK codes (vendor kind = inventory)
   const hkQ = (await c.query<{ item_id: string; codes: string[] }>(
     `SELECT a.item_id::text, array_agg(DISTINCT a.sku) AS codes
        FROM perfume.item_aliases a JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
       WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL GROUP BY a.item_id`, [ids])).rows;
   const hkMap = new Map(hkQ.map((r) => [r.item_id, r.codes]));
 
-  // HK 008 snapshot data (qty, avg_cost, last_received if the column exists)
-  let snapMap = new Map<string, { qty_008: number | null; hk_cost_cents: number | null; last_received_date: string | null; aging_days: number | null }>();
+  // HK 008 snapshot: qty, avg_cost, last_received, price10
+  let snapMap = new Map<string, { qty_008: number | null; hk_cost_cents: number | null; last_received_date: string | null; aging_days: number | null; price10_cents: number | null }>();
   if (snap) {
-    // last_received_date is added by L.73.1 (CC-1); use it if present, else null.
     const cols = (await c.query<{ column_name: string }>(
       `SELECT column_name FROM information_schema.columns WHERE table_schema = 'perfume' AND table_name = 'inventory_snapshot_lines' AND column_name = 'last_received_date'`)).rows;
     const lrCol = cols.length ? `, l.last_received_date::text, (s.as_of - l.last_received_date)::int AS aging_days` : `, NULL::text AS last_received_date, NULL::int AS aging_days`;
@@ -124,12 +111,67 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
          JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id
         WHERE a.item_id = ANY($2::uuid[]) AND a.sku IS NOT NULL
         GROUP BY a.item_id${lrCol.includes('last_received_date') ? ', l.last_received_date, s.as_of' : ''}`, [snap.id, ids])).rows;
-    snapMap = new Map(sdQ.map((r) => [r.item_id, { qty_008: r.qty_008, hk_cost_cents: r.hk_cost_cents, last_received_date: r.last_received_date, aging_days: r.aging_days }]));
+    // HK Price 10 from snapshot (by item_id directly — avoids the GROUP BY alias ambiguity)
+    const p10Q = (await c.query<{ item_id: string; price10_cents: number | null }>(
+      `SELECT l.item_id::text, max(l.sales_price_cents)::int AS price10_cents
+         FROM perfume.inventory_snapshot_lines l
+        WHERE l.snapshot_id = $1::uuid AND l.site = '008' AND l.item_id = ANY($2::uuid[])
+        GROUP BY l.item_id`, [snap.id, ids])).rows;
+    const p10Map = new Map(p10Q.map((r) => [r.item_id, r.price10_cents]));
+    snapMap = new Map(sdQ.map((r) => [r.item_id, {
+      qty_008: r.qty_008, hk_cost_cents: r.hk_cost_cents,
+      last_received_date: r.last_received_date, aging_days: r.aging_days,
+      price10_cents: p10Map.get(r.item_id) ?? null,
+    }]));
+    // fill price10 for items in p10Q but not in sdQ (snapshot_lines via alias may differ)
+    for (const r of p10Q) { if (!snapMap.has(r.item_id)) snapMap.set(r.item_id, { qty_008: null, hk_cost_cents: null, last_received_date: null, aging_days: null, price10_cents: r.price10_cents }); }
   }
 
-  // HK 008 sales (from current snapshot)
-  let salesMap = new Map<string, { sold_cents: number | null; sold_qty: number | null; sold_date: string | null }>();
-  if (snap) {
+  // Sales: hk_sales_lines (CC-2) when available, else item_sales_periods fallback
+  type SalesRow = { sold_cents: number | null; sold_qty: number | null; sold_date: string | null; sales_low_cents: number | null; sales_last_cents: number | null };
+  let salesMap = new Map<string, SalesRow>();
+
+  const hklExists = (await c.query<{ ex: boolean }>(
+    `SELECT to_regclass('perfume.hk_sales_lines') IS NOT NULL AS ex`)).rows[0]?.ex ?? false;
+
+  if (hklExists) {
+    // Aggregate: cheapest real sale, only-no-charge flag, total lines
+    const aggQ = (await c.query<{ item_id: string; sales_low_cents: number | null; only_no_charge: boolean; total_lines: number }>(
+      `SELECT a.item_id::text,
+              min(CASE WHEN l.unit_price_cents >= 100 THEN l.unit_price_cents END) AS sales_low_cents,
+              bool_and(l.unit_price_cents < 100) AS only_no_charge,
+              count(*)::int AS total_lines
+         FROM perfume.item_aliases a
+         JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+         JOIN perfume.hk_sales_lines l ON l.item_number = a.sku
+        WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+        GROUP BY a.item_id`, [ids])).rows;
+    // Last real sale per item (ordered by ship_date desc)
+    const lastQ = (await c.query<{ item_id: string; sold_cents: number; sold_qty: number; sold_date: string }>(
+      `SELECT DISTINCT ON (a.item_id)
+              a.item_id::text,
+              l.unit_price_cents AS sold_cents,
+              l.qty::int AS sold_qty,
+              l.ship_date::text AS sold_date
+         FROM perfume.item_aliases a
+         JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+         JOIN perfume.hk_sales_lines l ON l.item_number = a.sku AND l.unit_price_cents >= 100
+        WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+        ORDER BY a.item_id, l.ship_date DESC, l.unit_price_cents ASC`, [ids])).rows;
+    const lastMap = new Map(lastQ.map((r) => [r.item_id, r]));
+    for (const r of aggQ) {
+      const last = lastMap.get(r.item_id) ?? null;
+      const sold_cents = last?.sold_cents ?? (r.only_no_charge && r.total_lines > 0 ? 1 : null);
+      salesMap.set(r.item_id, {
+        sold_cents,
+        sold_qty: last?.sold_qty ?? null,
+        sold_date: last?.sold_date ?? null,
+        sales_low_cents: r.sales_low_cents,
+        sales_last_cents: last?.sold_cents ?? null,  // only real ≥ $1 value
+      });
+    }
+  } else if (snap) {
+    // Fallback: item_sales_periods (63 real sales, no $0.01 items)
     const slQ = (await c.query<{ item_id: string; sold_cents: number | null; sold_qty: number | null; sold_date: string | null }>(
       `SELECT a.item_id::text,
               round(sp.sales_cents::float8 / NULLIF(sp.qty_sold, 0))::int AS sold_cents,
@@ -140,14 +182,16 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
          JOIN perfume.item_sales_periods sp ON sp.item_number = a.sku AND sp.site = '008' AND sp.snapshot_id = $1::uuid
         WHERE a.item_id = ANY($2::uuid[]) AND a.sku IS NOT NULL AND sp.qty_sold > 0 AND sp.sales_cents > 0
         ORDER BY a.item_id, sp.period_to DESC`, [snap.id, ids])).rows;
-    // keep first row per item (latest period)
     const seen = new Set<string>();
     for (const r of slQ) {
-      if (!seen.has(r.item_id)) { salesMap.set(r.item_id, r); seen.add(r.item_id); }
+      if (!seen.has(r.item_id)) {
+        salesMap.set(r.item_id, { sold_cents: r.sold_cents, sold_qty: r.sold_qty, sold_date: r.sold_date, sales_low_cents: r.sold_cents, sales_last_cents: r.sold_cents });
+        seen.add(r.item_id);
+      }
     }
   }
 
-  // Vendor (purchase) min price per item
+  // Vendor min price
   const vendorQ = (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
     `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
        FROM perfume.price_list_rows r
@@ -157,10 +201,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       ORDER BY r.item_id, r.price_cents ASC`, [ids])).rows;
   const vendorMap = new Map(vendorQ.map((r) => [r.item_id, { price_cents: r.price_cents, name: r.vendor_name }]));
 
-  // Regular item IDs (for offer price lookup)
   const regIds = [...new Set(items.map((r) => r.regular_item_id).filter(Boolean) as string[])];
-
-  // Regular item offer price
   const regOfferMap = new Map<string, number>();
   if (regIds.length) {
     const roQ = (await c.query<{ item_id: string; price_cents: number }>(
@@ -173,7 +214,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     for (const r of roQ) regOfferMap.set(r.item_id, r.price_cents);
   }
 
-  // Competitor prices (kind = 'sell', roles ∋ 'wholesale') per tester AND regular item
+  // Competitor prices
   const allLookupIds = [...new Set([...ids, ...regIds])];
   const compVendors = (await c.query<{ id: string; name: string }>(
     `SELECT DISTINCT v.id::text, v.name FROM perfume.vendors v
@@ -181,8 +222,6 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       ORDER BY v.name`)).rows;
   const compVendorIds = compVendors.map((v) => v.id);
   const compVendorNameById = new Map(compVendors.map((v) => [v.id, v.name]));
-
-  // comp prices: keyed item_id → vendor_id → price
   const compPriceMap = new Map<string, Map<string, number>>();
   if (compVendorIds.length && allLookupIds.length) {
     const cpQ = (await c.query<{ item_id: string; vendor_id: string; price_cents: number }>(
@@ -197,7 +236,6 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     }
   }
 
-  // Build output rows
   const rows: TesterRow[] = items.map((it) => {
     const snap_ = snapMap.get(it.id) ?? null;
     const sales_ = salesMap.get(it.id) ?? null;
@@ -207,31 +245,25 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     const pctUsed = pctOverride ?? DEFAULT_TESTER_PCT;
     const testerPctResult = regOffer != null ? Math.round((regOffer * pctUsed) / 100) : null;
 
-    // Competitor prices: check tester first, then fall back to regular item
     const comp: Record<string, number | null> = {};
     for (const v of compVendors) {
-      const price = compPriceMap.get(it.id)?.get(v.id) ?? (it.regular_item_id ? compPriceMap.get(it.regular_item_id!)?.get(v.id) : undefined) ?? null;
-      comp[v.name] = price ?? null;
+      comp[v.name] = compPriceMap.get(it.id)?.get(v.id) ?? (it.regular_item_id ? compPriceMap.get(it.regular_item_id!)?.get(v.id) : undefined) ?? null;
     }
 
-    // Three-step pricing rule
-    let recommended: number | null = null;
-    let rule: TesterRule = "none";
-    if (sales_?.sold_cents && sales_.sold_cents > 0) { recommended = sales_.sold_cents; rule = "sold"; }
-    else if (vendor_?.price_cents && vendor_.price_cents > 0) { recommended = vendor_.price_cents; rule = "vendor"; }
-    else if (testerPctResult != null && testerPctResult > 0) { recommended = testerPctResult; rule = "tester_pct"; }
-
-    // Competitor check: if any competitor is at or below recommended, go 10% under
-    if (recommended != null) {
-      const compMin = Object.values(comp).filter((p): p is number => p != null && p > 0).reduce((m, p) => Math.min(m, p), Infinity);
-      if (isFinite(compMin) && compMin <= recommended) {
-        const under = Math.floor(compMin * COMP_UNDER_PCT);
-        if (under < recommended) { recommended = under; rule = "competitor_under"; }
-      }
-    }
-
-    // Over-pct flag
-    const over_pct = testerPctResult != null && recommended != null && recommended > testerPctResult;
+    // Build engine inputs
+    const inputs: MarketInputs = {
+      avg_cost_cents: snap_?.hk_cost_cents ?? null,
+      my_list_cents: null,  // not used for testers
+      laredo: LAREDO_FOR_ENGINE.map((n) => ({ store: n, cents: comp[n] ?? null })),
+      sales_low_cents: sales_?.sales_low_cents ?? null,
+      sales_last_cents: sales_?.sales_last_cents ?? null,
+      price10_cents: snap_?.price10_cents ?? null,
+      vendor_low_cents: vendor_?.price_cents ?? null,
+      is_tester: true,
+      regular_list_cents: regOffer ?? null,
+      tester_pct: pctUsed,
+    };
+    const eng = suggestPrice(inputs);
 
     return {
       item_id: it.id, display_name: it.display_name, brand: it.brand, name: it.name,
@@ -240,11 +272,21 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       regular_item_id: it.regular_item_id, regular_name: it.regular_name,
       qty_008: snap_?.qty_008 ?? null, hk_cost_cents: snap_?.hk_cost_cents ?? null,
       last_received_date: snap_?.last_received_date ?? null, aging_days: snap_?.aging_days ?? null,
-      sold_cents: sales_?.sold_cents ?? null, sold_qty: sales_?.sold_qty ?? null, sold_date: sales_?.sold_date ?? null,
+      sold_cents: sales_?.sold_cents ?? null,
+      sold_qty: sales_?.sold_qty ?? null,
+      sold_date: sales_?.sold_date ?? null,
+      sales_low_cents: sales_?.sales_low_cents ?? null,
+      sales_last_cents: sales_?.sales_last_cents ?? null,
       vendor_min_cents: vendor_?.price_cents ?? null, vendor_min_name: vendor_?.name ?? null,
       regular_offer_cents: regOffer, tester_pct_override: pctOverride ?? null, tester_pct_used: pctUsed,
       tester_pct_result_cents: testerPctResult, comp,
-      recommended_cents: recommended, rule, over_pct,
+      recommended_cents: eng.cash_cents,
+      rule: eng.rule,
+      suggested_credit_cents: eng.credit_cents,
+      suggested_reason: eng.reason,
+      suggested_confidence: eng.confidence,
+      engine_flags: eng.flags,
+      over_pct: eng.flags.some((f) => f.startsWith("LAREDO HIGHER")),
     };
   });
 

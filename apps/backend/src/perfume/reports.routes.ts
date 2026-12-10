@@ -181,10 +181,12 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
         { group: "VENDORS", header: "Margin at vendor 2", width: 12, pct: true },
         { group: "VENDORS", header: "2nd vendor", width: 24 },
         { group: "VENDORS", header: "# vendors", width: 9 },
-        { group: "RECOMMENDED", header: "Rule applied", width: 14 },
-        { group: "RECOMMENDED", header: "Recommended price", width: 14, money: true },
-        { group: "RECOMMENDED", header: "Recommended ÷ regular", width: 14, pct: true },
-        { group: "RECOMMENDED", header: "Flags", width: 16 },
+        { group: "SUGGESTED", header: "Suggested cash", width: 14, money: true },
+        { group: "SUGGESTED", header: "Margin at suggested", width: 14, pct: true },
+        { group: "SUGGESTED", header: "Suggested credit", width: 14, money: true },
+        { group: "SUGGESTED", header: "How suggested", width: 24 },
+        { group: "SUGGESTED", header: "Confidence", width: 10 },
+        { group: "SUGGESTED", header: "Engine flags", width: 20 },
         { group: "REGULAR", header: "Regular section", width: 14 },
         { group: "REGULAR", header: "Regular item #", width: 14 },
         { group: "REGULAR", header: "Regular description", width: 44 },
@@ -248,19 +250,19 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
           dollars(row.vendor1_cents), row.margin_vendor1 ?? "", row.vendor1_name ?? "",
           dollars(row.vendor2_cents), row.margin_vendor2 ?? "", row.vendor2_name ?? "",
           row.n_vendors ?? "",
-          row.rule, dollars(row.recommended_cents), row.recommended_div_regular ?? "",
-          row.flags.join(", "),
+          dollars(row.suggested_cash_cents), row.margin_suggested ?? "", dollars(row.suggested_credit_cents),
+          row.how_suggested, row.confidence, row.engine_flags.join(", "),
           row.regular_section ?? "", row.regular_hk_code ?? "", row.regular_display_name ?? "",
           row.regular_upc ?? "", row.regular_qty_008 ?? "", dollars(row.regular_avg_cost_cents),
           dollars(row.regular_our_cents), row.regular_price_from ?? "",
           dollars(row.regular_times_70), dollars(row.regular_times_75),
         ]);
-        // Green fill = cell(s) that are cheapest; apply to all price cols that tie or win
+        // Green fill = cheapest cell of Esperanza/Sonia/Broadway/our list
         const priceColIdxMap: Array<[number, number | null]> = [
-          [14, row.our_list_cents], // Our list price (col 14)
-          [20, row.comp["Esperanza"] ?? null], // Esperanza
-          [21, row.comp["Sonia"] ?? null], // Sonia
-          [22, row.comp["Broadway"] ?? null], // Broadway
+          [14, row.our_list_cents],
+          [20, row.comp["Esperanza"] ?? null],
+          [21, row.comp["Sonia"] ?? null],
+          [22, row.comp["Broadway"] ?? null],
         ];
         if (cheapestOfAll != null) {
           for (const [colNum, cents] of priceColIdxMap) {
@@ -269,11 +271,19 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
             }
           }
         }
-        // Red fill on our list price when any Laredo is cheaper
+        // Red fill on our list price when any Laredo is cheaper (overrides green)
         if (hasLaredoCheaper && row.our_list_cents != null) {
           dr.getCell(14).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFff0000" } };
         }
-        // Red text on negative margin cells
+        // Orange fill on suggested cash (col 34) when STOPPED AT COST
+        if (row.engine_flags.some((f) => f.startsWith("STOPPED AT COST"))) {
+          dr.getCell(34).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFED7D31" } };
+        }
+        // Yellow fill on suggested cash (col 34) when LAREDO HIGHER — not raising
+        if (row.engine_flags.some((f) => f.includes("LAREDO HIGHER"))) {
+          dr.getCell(34).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
+        }
+        // Red text on negative margin cells (col 35 = margin at suggested)
         for (const colNum of [15, 17, 19, 25, 28, 31, 35]) {
           const cell = dr.getCell(colNum);
           const v = typeof cell.value === "number" ? cell.value : null;
@@ -284,7 +294,7 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
 
       // Totals row
       ws.addRow([
-        `${r.total} rows · vendor-1: ${r.with_vendor_1} · vendor-2: ${r.with_vendor_2} · sold: ${r.with_sold}`,
+        `${r.total} rows · sold: ${r.with_sold} · priced: ${r.with_priced} · NEEDS PRICE: ${r.needs_price} · vendor-1: ${r.with_vendor_1} · vendor-2: ${r.with_vendor_2}`,
         ...Array(cols.length - 1).fill(""),
       ]).font = { bold: true, name: "Arial" };
 
