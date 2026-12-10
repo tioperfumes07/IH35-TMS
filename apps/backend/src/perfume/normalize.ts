@@ -457,9 +457,12 @@ export function parseSize(text: string): { ml: number | null; spans: RegExp[] } 
   // A bare decimal ("212 3.4 EDT L", "SEXY MUJER 3.3") is an ounce size. Whole numbers are names (212, 360, 1881).
   // L.114: "12.12" is Lacoste's product name (L.12.12), never 12.12 oz ("LACOSTE L 12.12 NOIR MEN 3.3 EDT" read 358 ml).
   // Other large decimals stay sizes: "BHARARA KING M 34.0" is the 1-litre bottle (owner-approved gold line).
-  for (const mm of s.matchAll(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/g)) {
+  // L.116 (12-10, every vendor line): "THANK U NEXT 2.0 3.4 EDP", "CLOUD 2.0 INTENSE 3.4", "COSMIC 2.0 3.3" — a "N.0" printed
+  // before another decimal is the product's version; the later decimal is the bottle (5 vendors' 3.4 oz read as 60 ml).
+  const bare = [...s.matchAll(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/g)].filter((mm) => mm[1] !== "12.12");
+  if (bare.length > 1 && /^\d\.0$/.test(bare[0]![1]!)) bare.shift();
+  for (const mm of bare) {
     const v = parseFloat(mm[1]!);
-    if (mm[1] === "12.12") continue;
     const lit = mm[1]!.replace(".", "\\.");
     return { ml: ozToMl(v), spans: [new RegExp(`(?<![\\d.])${lit}(?=\\s|$|[A-Z(])`)] };
   }
