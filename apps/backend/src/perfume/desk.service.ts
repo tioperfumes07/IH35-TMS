@@ -242,7 +242,8 @@ export async function rekeyItems(c: PoolClient, opts: { dryRun: boolean }): Prom
   for (const it of items) {
     const parts = it.identity_key.split("|");
     if (parts.length < 6 || !it.name) continue;
-    const id = identify({ brand: it.brand || null, description: it.name, brandAliases: aliases });
+    // L.96c: the item's type is read with its name, so COLOGNE stays a name word on an EDT ("ALLURE SPORT COLOGNE" EDT ≠ "ALLURE SPORT").
+    const id = identify({ brand: it.brand || null, description: parts[3] && parts[3] !== "?" ? `${it.name} ${parts[3]}` : it.name, brandAliases: aliases });
     const brand = id.brand || canonicalBrand(it.brand, aliases) || parts[0]!;
     const name = id.nameWords.join(" ");
     if (!name && parts[1]) continue; // a reading that loses the whole name is never applied
