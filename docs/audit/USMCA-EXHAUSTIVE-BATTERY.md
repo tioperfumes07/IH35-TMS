@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 449 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 450 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 353 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 326 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1201 | |
+| **TOTAL POST endpoints** | 1202 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 107 create-surface(s)
+### perfume — 108 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -71,6 +71,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/companies/:id/people` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/companies/:id/tasks` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/companies/bulk-set-type` | `apps/backend/src/perfume/leads.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/companies/integrity` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/contacts/:id/account/hold` | `apps/backend/src/perfume/accounts.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/contacts/:id/credit-applications` | `apps/backend/src/perfume/accounts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/assigned/undo-email` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
