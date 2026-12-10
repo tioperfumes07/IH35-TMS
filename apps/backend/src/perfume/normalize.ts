@@ -398,6 +398,9 @@ const NOISE = new Set([
   "EAU", "TOILETTE", "COLOGNE", "PARFUM", "PERFUME", "FRAGRANCE", "NEW", "PACK", "USA", "LI",
   "BOX", "BOXED", "BYBOX", "PCS", "PC", "OZ", "ML", "FL", "&", "AND", "Y", "EN", "POUR", "HOMME", "TST", "TSTR",
   "SPL", "VIAL", "CAP", "NO", "TESTER", "TESTERS", "ONLY",
+  // L.113 (12-10, every vendor line tested): the UNBOX word already makes the line a tester (owner M5); left in the name it filed
+  // 273 items as "BEBE UNBOX", "273 UNBOX" — 126 of them as regular bottles. It is a flag, never a name word.
+  "UNBOX", "UNBOXED", "UNB",
 ]);
 /** NOISE words that ARE part of a name when they lead it (e.g. "LA BOMBA", "LE MALE", "EAU SO FRESH"). */
 const KEEP_WHEN_FIRST = new Set(["LA", "LE", "EAU", "THE", "Y"]);
@@ -486,7 +489,7 @@ export function sizesFar(a: number | null | undefined, b: number | null | undefi
 
 const FLAG_RULES: Array<[RegExp, string]> = [
   // E-READ fix 1 (2026-12-10): UNBOX / UB / U/B → TESTER (owner M5: unboxed = tester).
-  [/\bTESTERS?\b|\bTSTR?\b|\(T\)|\bUNBOX\w*\b|\bU\/B\b|\bUB\b/, "TESTER"],
+  [/\bTESTERS?\b|\bTSTR?\b|\(T\)|\bUNBOX\w*\b|\bUNB\b|\bU\/B\b|\bUB\b/, "TESTER"],
   [/\bLOTION\b|\bSHOWER GEL\b|\bBATH\b|\bDEO(DORANT)?\b|\bAFTER ?SHAVE\b|\bBALM\b|\bBODY SPRAY\b|\bBODY CREAM\b|\bHAIR\b|\bSOAP\b|\bSHAMPOO\b|\bLIPSTICK\b|\bLIP GLOSS\b|\bMASCARA\b|\bEYELINER\b|\bFOUNDATION\b|\bMAKE[ -]?UP\b(?!\s*(?:POUCH|BAG|CASE)\b)|\bNAIL POLISH\b|\bSKIN ?CARE\b|\bSERUM\b|\bSCRUB\b/, "BODY"],
   // L.93 (12-10): GOOD GIRL BLUSH EDP,
   // ANGEL BLUSH EDP, J ICE CREAM EDP, MONTALE POWDER FLOWERS EDP are perfumes (measured: 117 items filed as body products).

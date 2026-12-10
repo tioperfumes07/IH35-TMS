@@ -98,3 +98,11 @@ describe("L.110 spellings", () => {
     expect(identify({ brand: "CALVIN KLEIN", description: "CK IN2U HER EDT 100ML(WT" }).flags).toContain("TESTER");
   });
 });
+describe("L.113 UNBOX is a flag, not a name word", () => {
+  it("U/B and UNB read as unboxed testers with a clean name and the printed gender", () => {
+    const k = identify({ brand: null, description: "JOCKEY PHYSICAL 3.4 SP M U/B" });
+    expect(k.nameText).toBe("PHYSICAL"); expect(k.gender).toBe("M"); expect(k.flags).toContain("TESTER");
+    expect(identify({ brand: null, description: "BEBE 3.4 EDP SP L UNBOX" }).nameText).not.toContain("UNBOX");
+    expect(identify({ brand: null, description: "FORD MUS HER 50 YEAR 3.4 L UNB" }).flags).toContain("TESTER");
+  });
+});

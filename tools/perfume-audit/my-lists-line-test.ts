@@ -17,7 +17,7 @@ import { SISTER_HOUSES } from "../../apps/backend/src/perfume/product-knowledge.
 
 const dir = process.argv[2]!; const outFile = process.argv[3]!;
 const J = (f: string) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8"));
-const items: any[] = J("items-all.json"), ba: any[] = J("brand_aliases.json"), lines: any[] = J("my-lines.json"), upcs: any[] = J("upcs.json"), cur: any[] = J("rows_current.json");
+const items: any[] = J("items-all.json"), ba: any[] = J("brand_aliases.json"), lines: any[] = J(process.argv[4] ?? "my-lines.json"), upcs: any[] = J("upcs.json"), cur: any[] = J("rows_current.json");
 const al = Object.fromEntries(ba.map((r) => [r.alias, r.brand]));
 const live = items.filter((i) => !i.merged_into_id);
 setNameBrands(nameBrandIndex(live, al)); setProductHouses(productHouseIndex(live, (b: string) => canonicalBrand(b, al)));
