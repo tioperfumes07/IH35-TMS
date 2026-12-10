@@ -67,3 +67,21 @@ describe("splitMoveAllowed — the split pass moves a line only to the same prod
     expect(splitMoveAllowed(item([]), item([]), read("MALUL GINGER MIST EDP 100ML (U)", "MICHAEL MALUL"))).toBe(true);
   });
 });
+
+describe("splitMergedItem — Unmerge gives back the lines the owner ticks (L.89)", () => {
+  it("only lines that sit on the item it was merged into; the picked count must match", async () => {
+    const calls: Array<[string, unknown[]]> = [];
+    const fake = {
+      query: async (q: string, v: unknown[] = []) => {
+        calls.push([q, v]);
+        if (q.includes("FOR UPDATE")) return { rows: [{ id: "t", display_name: "MALUL GINGER MIST TESTER", merged_into_id: "r", identity_key: "K" }] };
+        if (q.includes("FROM perfume.items") && q.includes("WHERE id = $1") && !q.includes("UPDATE")) return { rows: [{ id: "r", display_name: "MALUL GINGER MIST", merged_into_id: null, internal_code: null, flags: [] }] };
+        if (q.includes("jsonb_array_elements_text")) return { rows: [] };
+        if (q.includes("r.id = ANY($2::uuid[])")) return { rows: [{ id: "row1", vendor_id: "v", brand: null, description: "MALUL GINGER MIST EDP 100ML", size_text: null, upc: null }] };
+        return { rows: [], rowCount: 0 };
+      },
+    } as never;
+    const { splitMergedItem } = await import("./items.service.js");
+    await expect(splitMergedItem(fake, "u", "t", { rowIds: ["row1", "row2"] })).rejects.toThrow(/1 of the picked lines are not on/);
+  });
+});

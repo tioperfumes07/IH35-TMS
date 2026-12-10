@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemMergeHistory, splitMergedItem, listItemFile, listQuery,
+  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
@@ -232,7 +232,16 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
     if (!id.success) return reply.code(400).send({ error: "invalid_id" });
-    try { return await withCurrentUser(uid, (c) => splitMergedItem(c, uid, id.data)); } catch (e) { return fail(reply, e); }
+    const body = z.object({ row_ids: z.array(z.string().uuid()).max(500).optional() }).safeParse(req.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => splitMergedItem(c, uid, id.data, { rowIds: body.data.row_ids })); } catch (e) { return fail(reply, e); }
+  });
+  // L.89 (owner 12-10 06:55 CT "Yes unmerge button"): the lines Unmerge would give back, for the owner to tick.
+  app.get("/api/v1/perfume/items/:id/unmerge-lines", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    try { return await withCurrentUser(uid, (c) => unmergeCandidates(c, id.data)); } catch (e) { return fail(reply, e); }
   });
   // L.60.4: Items › Merge history — every merged / split event with from, into, lines, cost, who/when.
   app.get("/api/v1/perfume/items/merge-history", RL_READ, async (req, reply) => {

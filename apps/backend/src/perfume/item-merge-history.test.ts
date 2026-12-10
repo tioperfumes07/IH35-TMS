@@ -84,6 +84,6 @@ describe("listItemMergeHistory", () => {
     expect(capturedSql).toContain("split_from_item_id");
     expect(capturedSql).toContain("line_linked");
     expect(capturedSql).toContain("split");
-    expect(capturedSql).toContain("LIMIT 500");
+    expect(capturedSql).toContain("LIMIT 2000");
   });
 });

@@ -1211,6 +1211,25 @@ export async function bulkReview(c: PoolClient, userId: string, b: BulkAction) {
  * UPCs, aliases and rows repointed). Measured 00:05Z: P&C items created before the Euro "TT" tester rule (#29857) still
  * read "TT ATKINSONS AMBER EMPIRE" with no TESTER flag, so P&C's own tester lines sat in Review against them.
  */
+/**
+ * L.89 (owner 12-10 06:55 CT: "Yes unmerge button"): every merge the engine makes is written to both items' history, with
+ * the exact lines and barcodes it moved — so Items › Merge history lists it and Unmerge gives back exactly those. Before
+ * L.89 the Rematch merges left no history row (measured: 0 item_events for the 26 merges of 12-10 12:30 UTC).
+ */
+export async function recordEngineMerge(c: PoolClient, fromId: string, toId: string, source: "rematch_heal" | "rematch_split", movedRowIds: string[] = []) {
+  const rowIds = movedRowIds.length ? movedRowIds
+    : (await c.query<{ id: string }>(`SELECT id::text FROM perfume.price_list_rows WHERE item_id = $1`, [fromId])).rows.map((r) => r.id);
+  const upcs = (await c.query<{ upc: string }>(
+    `SELECT upc FROM perfume.item_upcs u WHERE item_id = $1 AND NOT EXISTS (SELECT 1 FROM perfume.item_upcs x WHERE x.item_id = $2 AND x.upc = u.upc)`, [fromId, toId])).rows.map((r) => r.upc);
+  const names = new Map((await c.query<{ id: string; display_name: string; internal_code: string | null }>(
+    `SELECT id::text, display_name, internal_code FROM perfume.items WHERE id = ANY($1::uuid[])`, [[fromId, toId]])).rows.map((r) => [r.id, r]));
+  const detail = { source, lines: rowIds.length, row_ids: rowIds, upcs };
+  await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1, 'line_linked', $2::jsonb, NULL)`,
+    [fromId, JSON.stringify({ merged_into_item_id: toId, into: names.get(toId)?.display_name ?? null, ...detail })]);
+  await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1, 'line_linked', $2::jsonb, NULL)`,
+    [toId, JSON.stringify({ merged_from_item_id: fromId, from: names.get(fromId)?.display_name ?? null, tio_code: names.get(fromId)?.internal_code ?? null, ...detail })]);
+}
+
 export async function healItems(c: PoolClient, heals: Map<string, Identity>): Promise<{ renamed: number; merged: number; mergedTo: Map<string, string> }> {
   const mergedTo = new Map<string, string>();
   let renamed = 0, merged = 0;
@@ -1218,6 +1237,7 @@ export async function healItems(c: PoolClient, heals: Map<string, Identity>): Pr
     const holder = (await c.query<{ id: string }>(
       `SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [id.key, itemId])).rows[0]?.id;
     if (holder) {
+      await recordEngineMerge(c, itemId, holder, "rematch_heal");
       await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [itemId, holder]);
       await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [itemId, holder]);
       await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [itemId, holder]);
@@ -1495,6 +1515,7 @@ export async function relinkSplitItems(c: PoolClient, ix: MatchIndex): Promise<{
   }
   let relinked = 0;
   const emptied = new Map<string, string>();
+  const moved = new Map<string, string[]>();
   for (const r of rows) {
     const id = identify({ description: r.description, brand: r.brand, size: r.size_text, gender: r.gender_override, brandAliases: ix.brandAliases });
     if (!id.brand || !id.nameWords.length) continue;
@@ -1511,11 +1532,13 @@ export async function relinkSplitItems(c: PoolClient, ix: MatchIndex): Promise<{
       [r.id, target, id.key, looseKey(id)]);
     relinked++;
     emptied.set(r.item_id, target);
+    moved.set(r.item_id, [...(moved.get(r.item_id) ?? []), r.id]);
   }
   let merged = 0;
   for (const [from, to] of emptied) {
     const left = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.price_list_rows WHERE item_id = $1`, [from])).rows[0]!.n;
     if (left > 0) continue;
+    await recordEngineMerge(c, from, to, "rematch_split", moved.get(from) ?? []);
     await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1 AND NOT EXISTS (SELECT 1 FROM perfume.item_upcs u WHERE u.item_id = $2 AND u.upc = perfume.item_upcs.upc)`, [from, to]);
     await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [from, to]);
     await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1 AND merged_into_id IS NULL`, [from, to]);

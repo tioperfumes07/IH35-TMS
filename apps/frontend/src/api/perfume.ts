@@ -1508,7 +1508,15 @@ export type ItemMergeHistoryRow = {
   cost_carried: boolean;
   created_at: string;
   by_name: string | null;
+  still_merged: boolean;
 };
+/** L.89 (owner 12-10 06:55 CT "Yes unmerge button"). */
+export type PerfumeUnmergeLine = { id: string; vendor: string; description: string; upc: string | null; price_cents: number | null; match_method: string | null; suggested: boolean };
+export const getPerfumeUnmergeLines = (itemId: string) =>
+  apiRequest<{ item: string; into_item_id: string; into: string; lines: PerfumeUnmergeLine[] }>(`/api/v1/perfume/items/${encodeURIComponent(itemId)}/unmerge-lines`);
+export const unmergePerfumeItem = (itemId: string, rowIds: string[]) =>
+  apiRequest<{ item: string; from: string; lines: number; upcs: number; aliases: number; tio_code: string | null }>(
+    `/api/v1/perfume/items/${encodeURIComponent(itemId)}/split`, { method: "POST", body: { row_ids: rowIds } });
 export const getPerfumeItemMergeHistory = () =>
   apiRequest<{ rows: ItemMergeHistoryRow[] }>("/api/v1/perfume/items/merge-history");
 export async function downloadPerfumeItemMergeHistoryExcel() {
