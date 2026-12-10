@@ -1338,5 +1338,14 @@
     "added": "2026-12-10",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/desk.service.ts"
+  },
+  {
+    "id": "L90-2-NO-DIRECT-PERFUME-WRITES",
+    "title": "scripts/ (outside _retired/) must not write directly to perfume.* via raw pg Pool/Client + DATABASE_URL",
+    "guard": "tools/guards/no-direct-perfume-writes.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-10",
+    "type": "enforced",
+    "source_file": "tools/guards/no-direct-perfume-writes.mjs"
   }
 ]

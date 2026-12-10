@@ -316,3 +316,18 @@ DID: PR #30424 merged SHA a8cd33ddf5. Migration 202617690700: tester_pct_overrid
 PROOF: PR #30424 merged · SHA a8cd33ddf5 · branch cc-2/l73-2-tester-engine · money-pr-local-gate gate_exit=0 · all static guards PASS · Migration 202617690700 on ih35_verify Docker Postgres 16 exit 0
 BLOCKED: migration 202617690700 not yet deployed to prod (Neon)
 NEXT: L.74.2 — RC9 (export item id + live UPCs), RC10 (GS1 validation + repair 429 items), RC11 (twin review before create_new), UPC integrity view — deadline 14:00 UTC 12-10
+
+## L.90.2 TWIN CENSUS ADDENDUM — JIMMY CHOO misfiled under JUICY COUTURE — 12-10-2026 14:00 UTC
+
+REPORT ONLY — no writes. Owner decides whether to move these.
+
+4 items named "JIMMY CHOO 3PC …" are filed under brand JUICY COUTURE:
+
+| id | display_name | size_ml | conc | gender | line_count |
+|----|--------------|---------|------|--------|------------|
+| d0f11cbb-1bed-4531-b169-5ea15366a8c4 | JUICY COUTURE · JIMMY CHOO 3PC EXTREME · 100 ml · EDP · Men · SET + 025EDPSPRAY + 33SGHARDBOXSET | 100 | EDP | M | 0 |
+| 67916ebd-930a-4247-869e-c167397a0f92 | JUICY COUTURE · JIMMY CHOO 3PC JIMMY CHOO · 100 ml · EDP · SET + 025EDPSPRAY + 33BLHARDBOXSET | 100 | EDP | — | 1 |
+| e83b7779-3de8-406c-89a3-d389c6981a7b | JUICY COUTURE · JIMMY CHOO 3PC JIMMY CHOO · 100 ml · EDT · Men · SET + 025EDTSPRAY + 33SGHARDBOXSET | 100 | EDT | M | 1 |
+| 51aa1e03-c1a2-487f-9eb1-ca7a1d686634 | JUICY COUTURE · JIMMY CHOO 3PC JIMMY CHOO · 100 ml · EDT · Men · SET + 33SG + POUCHHARDBOXSET | 100 | EDT | M | 1 |
+
+Measured 2026-12-10 13:50 UTC via prod read-only. Awaiting owner decision.

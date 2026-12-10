@@ -1,4 +1,5 @@
 #!/usr/bin/env tsx
+// RETIRED by LEAD L.90.2: direct prod writes are not allowed; superseded by matching.ts namePrefixHouses
 /**
  * scripts/seed-perfume-brand-fixes-l84-2.ts — Brand alias corrections (L.84.2 item 3)
  *
