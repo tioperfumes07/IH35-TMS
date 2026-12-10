@@ -234,7 +234,9 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "ENRIQ": "ENRIQUE IGLESIAS",
   "JSIMP": "JESSICA SIMPSON",
   "KLAGE": "KARL LAGERFELD",
-  "TED L": "TED LAPIDUS", "T LAPIDUS": "TED LAPIDUS", "T. LAPIDUS": "TED LAPIDUS",
+  "TED L": "TED LAPIDUS",
+  // L.103 (owner 12-10, HK brand column measured on the 12-07 on-hand): CHRIS = Christian Dior, DAVID = Davidoff, ALFRE = Alfred Dunhill, ELGANSO = El Ganso.
+  "CHRIS": "DIOR", "DAVID": "DAVIDOFF", "ALFRE": "DUNHILL", "ELGANSO": "EL GANSO", "EL GANSO": "EL GANSO", "T LAPIDUS": "TED LAPIDUS", "T. LAPIDUS": "TED LAPIDUS",
   "BALEN": "BALENCIAGA",
   "CB": "CLEAN",
   "CELIN": "CELINE DION",
