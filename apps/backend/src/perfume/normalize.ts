@@ -647,7 +647,9 @@ export function identify(input: IdentityInput): Identity {
   // Prefix codes: L-, M-, W-, U- (gender), MS-/LS- (set), MT-/LT- (tester) — with or without a space after the dash.
   let leadFlag = "";
   // Perfumes Plus also writes K- / KS- (kids, kids set), LMS- / MMS- (mini set), LMINI- / MMINI- (mini), MOIL- (oil) — 11-16.
+  let ppLine = false;
   s = s.replace(/^\s*(L|W|M|U|K)(MS|MINI|OIL|S|T)?\s*-\s*/, (_m, g: string, f?: string) => {
+    ppLine = true;
     leadGender = GENDER_WORDS[g] ?? "";
     leadFlag = f === "S" ? "SET" : f === "T" ? "TESTER" : f === "MS" ? "MINI SET" : f === "MINI" ? "MINI" : f === "OIL" ? "OIL" : "";
     return " ";
@@ -660,6 +662,15 @@ export function identify(input: IdentityInput): Identity {
   // EDT SP(M) WITH CAP" read the name "DYLAN BLUE WITH" — measured 11-26 23:20Z). "WITH" alone stays: STRONGER WITH YOU.
   s = s.replace(/\b(?:WITH(?:OUT)?|W\/O?|NO)\s*CAPS?\b/g, " ");
   s = s.replace(/\s+-\s*\d{3,8}\s*$/, " ");
+  // L.94 (12-10): Perfumes Plus marks a tester with a lone T after the spray / size and packs it as "T CAP BOX", "TBX",
+  // "TCBX", "3.4T", "3.4sT" ("L-MK SEXY AMBER 3.4 EDP SPR T - 28878"). Read as TESTER; CAP / BOX / BX are packing, not
+  // the name (measured: 60 Perfumes Plus tester lines in Review, items named "BLANC T 35975", "OBSESSION T BX").
+  if (ppLine) {
+    s = s.replace(/-\s*\d{3,8}\s*$/, " ").replace(/(\d(?:\.\d+)?)\s*S?T\b/g, "$1 TESTER ")
+      .replace(/\b(?:SPR|SP|S)\s+T\b/g, " SPR TESTER ")
+      .replace(/\bT\s*C?\s*(?:BX|BOX|CAP)\b|\bTC?BX\b/g, " TESTER ")
+      .replace(/\b(?:CAP|BOX|BX|BOXED)\b|&/g, " ").replace(/\b(?:SPR|SP|S)\s+(?=TESTER\b)/g, " SPR ");
+  }
   // A leading MINI / MINIATURE / VIAL / SAMPLE describes the bottle, not the name: it is a MINI flag, and the brand
   // that follows it is read as the brand ("MINI MARC JACOBS DAISY WILD 4ML", "VIAL MARC JACOBS PERFECT 1.2ML").
   let leadMini = false;
