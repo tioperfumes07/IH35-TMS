@@ -485,7 +485,7 @@ const FLAG_RULES: Array<[RegExp, string]> = [
   // CREAM / POWDER are a body piece inside a set ("+3.3oz HYDRATING CREAM") or on a line that names no fragrance type.
   [/^(?!.*\b(?:EDP|EDT|EDC|PARFUM|EXTRAIT|EAU DE|COLOGNE)\b).*(?:\bCREAM\b|\bPOWDER\b)|\+.*\b(?:CREAM|POWDER)\b/, "BODY"],
   // Not a fragrance and not a cosmetic: blotters, bags, backpacks and other store/gift items ("various").
-  [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b/, "VARIOUS"],
+  [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b|\bPOSTCARDS?\b|\bSTICKERS?\b|\bWATER BOTTLES?\b|\bBRACELETS?\b|\bHAIR (?:BRUSH|TIE|CLIP)S?\b|\bSCRUNCHIES?\b|\bHEADBANDS?\b|\bLANYARDS?\b|\bNOTEBOOKS?\b|\bSUNGLASSES\b|\bLUGGAGE (?:STRAP|TAG)S?\b|\bPICTURE FRAMES?\b|\bSCARF\b|\bSCARVES\b|\bBLANKETS?\b|\bMUGS?\b|\bKEY ?RINGS?\b/, "VARIOUS"],
   [/\bCONCENTRATED\b|\bPERFUME OIL\b|\bATTAR\b/, "OIL"],
   // A set is also a CANISTER, a TRIO, a COFFRET, "4X25ML" or any "<n>PCS" (owner 2026-11-14 18:23 CT: "you did not
   // extract some sets correctly" — 360 CORAL W CANISTER, 360 W TRIO, MARVEL 4X25ML COFFRET, GUESS 3PCS ET).
