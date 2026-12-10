@@ -536,13 +536,11 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
 
 export async function registerTesterRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/desk/testers", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
-    if (!requireAuth(req, reply)) return reply;
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => listTesters(c));
   });
 
   app.put("/api/v1/perfume/desk/testers/:itemId/pct-override", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
-    if (!requireAuth(req, reply)) return reply;
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const { itemId } = req.params as { itemId: string };
     const body = setTesterPctSchema.safeParse(req.body); if (!body.success) return reply.status(400).send({ error: body.error.flatten() });
