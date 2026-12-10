@@ -414,20 +414,18 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     const { dry_run } = body.data;
 
     return withCurrentUser(uid, async (c) => {
-      const rows = await runIntegrityChecks(c);
-      const summary = summarize(rows);
+      const result = await runIntegrityChecks(c);
+      const summary = summarize(result);
 
       const planned = {
-        k5_to_archive: rows.filter((r) => r.k5_people_on_dead).map((r) => ({ company_id: r.company_id, company_name: r.company_name })),
-        k7_vendors_to_link: [] as Array<{ vendor_id: string; vendor_name: string }>,
+        k5_to_archive: result.k5_people.map((p) => ({
+          person_id: p.person_id, person_name: p.person_name,
+          company_id: p.company_id, company_name: p.company_name,
+        })),
+        k7_vendors_to_link: result.k7_vendors.map((v) => ({
+          vendor_id: v.vendor_id, vendor_name: v.vendor_name,
+        })),
       };
-
-      // Collect unlinked buy/sell vendors for K7 planned repairs
-      const { rows: unlinked } = await c.query<{ id: string; name: string }>(
-        `SELECT v.id::text, v.short_name AS name FROM perfume.vendors v
-         WHERE v.archived_at IS NULL AND v.kind IN ('buy','sell') AND v.company_id IS NULL`
-      );
-      planned.k7_vendors_to_link = unlinked.map((v) => ({ vendor_id: v.id, vendor_name: v.name }));
 
       if (dry_run) {
         return { dry_run: true, summary, planned, applied: null };
@@ -436,16 +434,16 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
       // Apply repairs
       const k5Result = await repairK5(c, uid);
       const k7Results: Array<{ vendor_id: string; vendor_name: string; company_id: string }> = [];
-      for (const v of unlinked) {
+      for (const v of result.k7_vendors) {
         // ≤1/sec between writes per round policy
         await new Promise((r) => setTimeout(r, 1100));
-        const r = await repairK7LinkVendor(c, uid, v.id, v.name);
-        k7Results.push({ vendor_id: v.id, vendor_name: v.name, company_id: r.company_id });
+        const r2 = await repairK7LinkVendor(c, uid, v.vendor_id, v.vendor_name ?? "");
+        k7Results.push({ vendor_id: v.vendor_id, vendor_name: v.vendor_name ?? "", company_id: r2.company_id });
       }
 
       // Re-read counts after repair
-      const afterRows = await runIntegrityChecks(c);
-      const afterSummary = summarize(afterRows);
+      const afterResult = await runIntegrityChecks(c);
+      const afterSummary = summarize(afterResult);
 
       return {
         dry_run: false,
