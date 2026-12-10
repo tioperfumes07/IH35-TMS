@@ -112,7 +112,7 @@ export function PerfumeTestersPanel() {
     { key: "conc", label: "Type", sortable: true, minWidth: 56 },
     { key: "gender", label: "Gender", sortable: true, minWidth: 60 },
     {
-      key: "hk_codes", label: "HK codes", minWidth: 80,
+      key: "hk_codes", label: "HK codes", sortable: true, minWidth: 80,
       render: (r) => r.hk_codes.length ? r.hk_codes.join(", ") : <span className="text-gray-400">—</span>,
     },
     {

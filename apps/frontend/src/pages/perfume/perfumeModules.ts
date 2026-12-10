@@ -43,7 +43,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   { id: "purchasing", label: "Purchasing", Icon: ShoppingCart, tabs: ["purchasinghome", "purchases", "poentry"] },
   // Owner 2026-11-26 22:51 CT: "THE ITEM FILE FOR EACH ITEM … SO WE CAN EDIT … AND THE LINKAGE SCREEN THAT SHOWS THE ITEM UPC AND
   // LINKED TO AND DESCRIPTIONS TO ALL LINKED".
-  { id: "items", label: "Items", Icon: Barcode, tabs: ["itemshome", "itemfile", "stocklink", "linkage", "items", "families", "nobrand", "missingdata"] },
+  { id: "items", label: "Items", Icon: Barcode, tabs: ["itemshome", "itemfile", "stocklink", "linkage", "items", "families", "nobrand", "missingdata", "upcreport", "barcodes"] },
   // Owner 2026-11-26 20:21 CT: "multiple inventories warehouses retail locations" — the ScentsX stock ledger.
   // Owner 2026-11-29 17:14 CT: "receive inventory should be in inventory module" — receiving (against a PO or straight off the vendor's
   // invoice) lives with the stock it brings in.

@@ -89,7 +89,6 @@ export function ScentsxControlPurchaseEntry() {
 
   const vendors = useQuery({ queryKey: ["perfume", "vendors"], queryFn: listPerfumeVendors, staleTime: 60_000 });
   const locations = useQuery({ queryKey: ["perfume", "locations"], queryFn: listPerfumeLocations, staleTime: 60_000 });
-  if (vendors.isError) return <ListErrorState title="Couldn't load vendors" status={0} message={(vendors.error as Error)?.message} onRetry={() => void vendors.refetch()} />;
 
   const [vendorId, setVendorId] = useState("");
   const [orderDate, setOrderDate] = useState(todayCT());
@@ -170,6 +169,8 @@ export function ScentsxControlPurchaseEntry() {
       </div>
     );
   }
+
+  if (vendors.isError) return <ListErrorState title={"Couldn't load vendors"} status={0} message={(vendors.error as Error)?.message} onRetry={() => void vendors.refetch()} />;
 
   type DL = DraftLine & { i: number };
   const cols: ParityColumn<DL>[] = [

@@ -152,7 +152,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   }, [list.dataUpdatedAt, splitQc]);
   const kycByContactId = new Map((kycDesk.data?.parties ?? []).map((p) => [p.party_id, p] as const));
   const rankUsd = useQuery({ queryKey: ["perfume", "ranking", "USD"], queryFn: () => getPerfumeCustomerRanking("USD"), staleTime: 10 * 60_000 });
-  const tierByCompany: Record<string, "A" | "B" | "C"> = Object.fromEntries(rankUsd.data?.rows.filter((r) => r.company_id).map((r) => [r.company_id!, r.tier]) ?? []);
+  const tierByCompany: Record<string, "A" | "B" | "C"> = Object.fromEntries(rankUsd.data?.rows?.filter((r) => r.company_id).map((r) => [r.company_id!, r.tier]) ?? []);
   const anyPick = Object.values(picks).some((v) => (v?.length ?? 0) > 0);
   // Owner 2026-11-27 21:39 CT: select several → Delete (contacts that are not for the business). Confirmed in the page, never a browser dialog.
   const { pushToast } = useToast();

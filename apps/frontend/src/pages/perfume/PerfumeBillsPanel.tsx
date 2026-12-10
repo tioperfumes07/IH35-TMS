@@ -35,6 +35,7 @@ import {
   type ScentsxBillRow, type ScentsxBillStatusFilter,
 } from "../../api/scentsx";
 import { ctl, DASH, DocLink, usDate, useOpenDoc } from "./perfumeDocParts";
+import { MoneyCell } from "../../components/shared/MoneyCell";
 import { tr } from "./perfumeI18n";
 
 const money = (c: number) => formatUsdCents(c);
@@ -413,8 +414,8 @@ function PayBills({ onClose, onDone }: { onClose: () => void; onDone: () => void
                   onChange={(e) => setPicked((p) => ({ ...p, [r.id]: e.target.checked ? r.open_cents : 0 }))} data-testid={`perfume-pay-bills-pick-${r.id}`} />
                 <div><DocLink tab="bills" id={r.id}>{r.display_id ?? "Bill"}</DocLink>{r.bill_number ? ` · ${r.bill_number}` : ""}</div>
                 <div>{r.vendor_id ? <DocLink tab="payables" id={r.vendor_id}>{r.vendor ?? "Vendor"}</DocLink> : (r.vendor ?? DASH)}</div>
-                <div className={`text-right tabular-nums ${r.overdue ? "font-semibold text-[#B91C1C]" : ""}`}>{usDate(r.due_date)}</div>
-                <div className="text-right tabular-nums">{money(r.open_cents)}</div>
+                <div className={`text-right ${r.overdue ? "font-semibold text-[#B91C1C]" : ""}`}>{usDate(r.due_date)}</div>
+                <MoneyCell cents={r.open_cents} drill={{ none: "Open bill balance on the payment queue — the same bill drills via its bill-number link in this row" }} />
                 <MoneyInput className="ml-auto block w-[120px]" ariaLabel={`Pay amount ${r.display_id ?? r.bill_number ?? ""}`} valueCents={picked[r.id] ?? null}
                   onChangeCents={(v) => setPicked((p) => ({ ...p, [r.id]: Math.min(Math.max(v ?? 0, 0), r.open_cents) }))} />
               </div>))}
