@@ -1,0 +1,35 @@
+{
+  "block_id": "PERF-L73-2",
+  "status": "BUILD",
+  "classification": "NON-FINANCIAL",
+  "phase": "L73-PERFUME-TESTER-ENGINE",
+  "task": "L.73.2: per-tester recommended price engine, HK 008 on-hand, % override, Testers tab, Excel export",
+  "branch": "cc-2/l73-2-tester-engine",
+  "lane": "CC-2",
+  "runtime_path": "src",
+  "db_required": true,
+  "guard_required": false,
+  "extra_gates": [],
+  "allowed_files": [
+    ".block-ready/PERF-L73-2.json",
+    "db/migrations/202617690700_perfume_tester_pct_override.sql",
+    "db/migrations/.ledger.json",
+    "db/migrations/CLAIMED-MIGRATION-NUMBERS.json",
+    "apps/backend/src/perfume/desk.testers.service.ts",
+    "apps/backend/src/perfume/desk.routes.ts",
+    "apps/backend/src/index.ts",
+    "apps/frontend/src/api/perfume.ts",
+    "apps/frontend/src/pages/perfume/PerfumeTestersPanel.tsx",
+    "apps/frontend/src/pages/perfume/PerfumeDeskPage.tsx",
+    "docs/schema-parity-baseline.json",
+    "docs/trackers/block-created-dates.json",
+    "scripts/lib/migration-content-verifier-ignore.json"
+  ],
+  "acceptance": [
+    { "kind": "live", "assert": "migration 202617690700 adds tester_pct_override column to perfume.items; item_events kind check widened to include tester_pct_override; 68 unlinked testers relinked via find_regular_item(); replay on ih35_verify Docker Postgres 16 passes" },
+    { "kind": "route", "value": "GET /api/v1/perfume/desk/testers", "note": "returns TesterRow[] with three-step recommended price, HK 008 qty/cost/aging, competitor prices; rate-limited 60/min" },
+    { "kind": "route", "value": "PUT /api/v1/perfume/desk/testers/:itemId/pct-override", "note": "persists per-item tester_pct_override + item_events history row; rate-limited 30/min" },
+    { "kind": "ui", "assert": "Testers tab visible on PerfumeDeskPage after List analysis; PerfumeTestersPanel shows all columns; Excel export wired; design system compliant (text-xs, formatDateUS on dates)" }
+  ],
+  "linkage": "perfume.items (tester_pct_override) → perfume.item_events (kind: tester_pct_override) → audit trail. Tester row links: item → regular_item → offer price (three-step pricing). HK 008 data from perfume.inventory_snapshot_lines. Competitor prices from perfume.price_list_rows (kind=sell, roles=wholesale)."
+}

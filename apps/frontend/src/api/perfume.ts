@@ -1522,3 +1522,28 @@ export async function downloadPerfumeItemMergeHistoryExcel() {
   document.body.appendChild(a); a.click();
   window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
 }
+
+// ─── L.73.2 Tester Engine ──────────────────────────────────────────────────
+
+export type TesterRow = {
+  item_id: string; display_name: string; brand: string; name: string;
+  size_ml: number | null; conc: string; gender: string; flags: string[];
+  upcs: string[]; hk_codes: string[];
+  regular_item_id: string | null; regular_name: string | null;
+  qty_008: number | null; hk_cost_cents: number | null;
+  last_received_date: string | null; aging_days: number | null;
+  sold_cents: number | null; sold_qty: number | null; sold_date: string | null;
+  vendor_min_cents: number | null; vendor_min_name: string | null;
+  regular_offer_cents: number | null; tester_pct_override: number | null; tester_pct_used: number;
+  tester_pct_result_cents: number | null;
+  comp: Record<string, number | null>;
+  recommended_cents: number | null; rule: string; over_pct: boolean;
+};
+export type TestersResponse = {
+  rows: TesterRow[]; snapshot_as_of: string | null;
+  total_testers: number; linked: number; unlinked: number;
+};
+export const listPerfumeTesters = () =>
+  apiRequest<TestersResponse>("/api/v1/perfume/desk/testers");
+export const setTesterPctOverride = (itemId: string, pct: number | null) =>
+  apiRequest<void>(`/api/v1/perfume/desk/testers/${itemId}/pct-override`, { method: "PUT", body: { pct } });

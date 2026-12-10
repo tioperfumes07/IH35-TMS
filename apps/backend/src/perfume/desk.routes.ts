@@ -14,6 +14,7 @@ import {
   PERFUME_EXTRACT_MEDIA,
   PerfumeExtractInputError,
 } from "./extract.service.js";
+import { listTesters, setTesterPctOverride, setTesterPctSchema } from "./desk.testers.service.js";
 import { deskListRows,
   buildGrid, bulkReview, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
   canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
@@ -527,5 +528,25 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
       .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
       .header("Content-Disposition", `attachment; filename="TIO-Perfumes-${q.data.view}-${stamp}.xlsx"`)
       .send(buf);
+  });
+}
+
+
+// ─── L.73.2 Tester Engine ──────────────────────────────────────────────────
+
+export async function registerTesterRoutes(app: FastifyInstance) {
+  app.get("/api/v1/perfume/desk/testers", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
+    if (!requireAuth(req, reply)) return reply;
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listTesters(c));
+  });
+
+  app.put("/api/v1/perfume/desk/testers/:itemId/pct-override", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    if (!requireAuth(req, reply)) return reply;
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const { itemId } = req.params as { itemId: string };
+    const body = setTesterPctSchema.safeParse(req.body); if (!body.success) return reply.status(400).send({ error: body.error.flatten() });
+    await withCurrentUser(uid, (c) => setTesterPctOverride(c, uid, itemId, body.data.pct));
+    return reply.status(204).send();
   });
 }

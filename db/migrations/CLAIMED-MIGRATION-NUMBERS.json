@@ -1164,6 +1164,21 @@
     "claimed_by": "claude",
     "purpose": "A/P one check paying several bills: the TMS-native check-number guard on accounting.bill_payments becomes an exclusion constraint that allows the same check number inside ONE payment batch and still refuses it across batches"
   },
+  "202617670100": {
+    "claimed_at": "2026-12-01",
+    "claimed_by": "claude",
+    "purpose": "notifications list perf: composite index (user_id, dismissed_at, created_at DESC) on notifications.user_notifications"
+  },
+  "202617680100": {
+    "claimed_at": "2026-12-01",
+    "claimed_by": "claude",
+    "purpose": "stock-linkage perf: covering index (list_id, item_id) WHERE item_id IS NOT NULL on perfume.price_list_rows (index-only scan for the unlinked-mine CTE)"
+  },
+  "202617690700": {
+    "branch": "cc-2/l73-2-tester-engine",
+    "desc": "perfume tester_pct_override column + item_events kind widening",
+    "seat": "CC-2"
+  },
   "_band": {
     "claude": "HH 00\u201311 (morning)",
     "cursor": "HH 12\u201323 (afternoon)",
@@ -1715,14 +1730,14 @@
     "202616790100",
     "202616800100",
     "202616810100",
-    "202616850100",
-    "202616860100",
-    "202616890100",
     "202616820100",
     "202616820200",
     "202616830100",
     "202616840100",
+    "202616850100",
+    "202616860100",
     "202616880100",
+    "202616890100",
     "202616900100",
     "202616910100",
     "202616920100",
@@ -1789,26 +1804,17 @@
     "202617570100",
     "202617580100",
     "202617590100",
-    "202617600700",
     "202617600100",
     "202617600200",
+    "202617600700",
     "202617610100",
     "202617610200",
     "202617660100",
     "202617670100",
     "202617680100",
-    "202617690100"
+    "202617690100",
+    "202617690700"
   ],
-  "202617670100": {
-    "claimed_at": "2026-12-01",
-    "claimed_by": "claude",
-    "purpose": "notifications list perf: composite index (user_id, dismissed_at, created_at DESC) on notifications.user_notifications"
-  },
-  "202617680100": {
-    "claimed_at": "2026-12-01",
-    "claimed_by": "claude",
-    "purpose": "stock-linkage perf: covering index (list_id, item_id) WHERE item_id IS NOT NULL on perfume.price_list_rows (index-only scan for the unlinked-mine CTE)"
-  },
   "202617690100": {
     "claimed_at": "2026-12-09",
     "claimed_by": "cc-1",

@@ -494,7 +494,7 @@ import { registerLegalContractRoutes } from "./legal/contracts.routes.js";
 import { registerLegalSignRoutes } from "./legal/sign.routes.js";
 import { registerLegalAttorneyReviewRoutes } from "./legal/attorney-review.routes.js";
 import { registerLegalMattersRoutes } from "./legal/matters.routes.js";
-import { registerPerfumeDeskRoutes } from "./perfume/desk.routes.js";
+import { registerPerfumeDeskRoutes, registerTesterRoutes } from "./perfume/desk.routes.js";
 import { registerPerfumeMailRoutes } from "./perfume/mail/mail.routes.js";
 import { registerPerfumeContactsRoutes } from "./perfume/contacts.routes.js";
 import { registerPerfumeTradeShowRoutes } from "./perfume/trade-shows.routes.js";
@@ -1497,6 +1497,7 @@ async function main() {
   await registerLegalMattersRoutes(app);
   // PERFUME-DESK — owner-only TIO Perfumes price desk (isolated schema perfume.*; no carrier data).
   await registerPerfumeDeskRoutes(app);
+  await registerTesterRoutes(app);
   await registerPerfumeMailRoutes(app);
   await registerPerfumeContactsRoutes(app);
   await registerPerfumeTradeShowRoutes(app);
