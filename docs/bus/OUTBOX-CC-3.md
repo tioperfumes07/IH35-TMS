@@ -611,3 +611,36 @@ Scenario: regular item holds barcode `123456789`; tester item confirmed onto the
 | SUSHMAA | 2026-11-03 | 313 | 312 | 1 | $2,474.05 ✓ |
 | UNITED B2B | 2026-11-13 | 1636 | 1629 | 7 | $36,643.99 ✓ |
 
+
+---
+
+## L.91.3 · UPC census ours vs vendors (2026-12-10)
+
+**selftest:** `tools/guards/upc-census-selftest.ts` → PASS (SPLIT ✓, KIND_CLASH ✓, UNLINKED ✓)
+
+### Overall verdict counts — 2,755 distinct UPCs
+
+| Verdict | Count | Meaning |
+|---|---|---|
+| SAME_ITEM | 1,253 | ours and all vendor lines on the same item — perfect |
+| ONLY_OURS | 1,473 | no vendor carries this UPC in a current list |
+| SPLIT | 7 | same UPC on 2+ different items |
+| KIND_CLASH | 10 | tester/set/regular mix on the same UPC (owner M5 violation) |
+| UNLINKED | 12 | our line has no item_id |
+| **TOTAL** | **2,755** | |
+
+### By kind × verdict
+
+| Kind | SAME_ITEM | ONLY_OURS | SPLIT | KIND_CLASH | UNLINKED |
+|---|---|---|---|---|---|
+| regular | 934 | 658 | 6 | 5 | 8 |
+| tester | 229 | 403 | 0 | 5 | 0 |
+| set | 66 | 358 | 1 | 0 | 4 |
+| body | 9 | 21 | 0 | 0 | 0 |
+| mini | 13 | 31 | 0 | 0 | 0 |
+| refill | 2 | 2 | 0 | 0 | 0 |
+
+**Script:** `tools/perfume-audit/upc-census.ts` (re-runnable read-only)
+**CSV:** `docs/perfume/audit/12-10-2026-UPC-OURS-VS-VENDORS.csv`
+
+**DONE criterion:** re-run on prod shows SPLIT=0, KIND_CLASH=0, UNLINKED=0, or each row carries owner decision. No fixes applied — awaiting Lead re-measure.
