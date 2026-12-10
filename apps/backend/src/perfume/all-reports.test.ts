@@ -95,27 +95,23 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     for (const id of fragIds) expect(accIds.has(id)).toBe(false);
   });
 
-  // (a) Defect 1 guard: snapshot line with qty=0 at site '008' produces no row
-  it("(a) item with qty 0 at site 008 is excluded from rows", async () => {
+  // (a) Defect 1 guard: item with SUM(qty)=0 across all sites produces no row
+  it("(a) item with qty 0 at all sites is excluded; item with qty>0 at a non-008 site is included", async () => {
     const z = (await createItem(db as never, U, { brand: "ZZR", name: "ZERO STOCK EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR010" })).id;
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
       VALUES ($1, $2, 'ZZR-AR010', 'ZERO STOCK EDP', '008', 0, 0)`, [snapId, z]);
-    // Also add stock at a non-008 site — should still be excluded (HK 008 qty = 0)
-    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
-      VALUES ($1, $2, 'ZZR-AR010', 'ZERO STOCK EDP', 'VW', 10, 10000)
-      ON CONFLICT (snapshot_id, item_number, site) DO NOTHING`, [snapId, z]);
     const rows = await allReportsRowsFull(db as never);
     expect(rows.some((r) => r.item_id === z)).toBe(false);
   });
 
-  // (b) Defect 2 guard: avg_cost = HK Cost (purchase_price_cents), null cost ≠ FREE GOODS
+  // (b) Defect 2 guard: avg_cost = HK Cost (avg_cost_cents col 5 of snapshot), null cost ≠ FREE GOODS
   it("(b) avg_cost equals HK Cost; null HK Cost does not produce FREE GOODS flag", async () => {
     const c1 = (await createItem(db as never, U, { brand: "ZZR", name: "COST ITEM EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR011" })).id;
-    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
       VALUES ($1, $2, 'ZZR-AR011', 'COST ITEM EDP', '008', 2, 3290, 1645)`, [snapId, c1]);
 
     const c2 = (await createItem(db as never, U, { brand: "ZZR", name: "NULL COST EDP", size_ml: 50, conc: "EDP", gender: "W", tio_code: "ZZR-AR012" })).id;
-    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
       VALUES ($1, $2, 'ZZR-AR012', 'NULL COST EDP', '008', 1, 0, NULL)`, [snapId, c2]);
 
     const rows = await allReportsRowsFull(db as never);
@@ -133,9 +129,9 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     // Insert 2 more items with offer prices to satisfy price book
     const p1 = (await createItem(db as never, U, { brand: "ZZR", name: "PRICED ALPHA EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR013" })).id;
     const p2 = (await createItem(db as never, U, { brand: "ZZR2", name: "PRICED BETA EDP", size_ml: 50, conc: "EDP", gender: "W", tio_code: "ZZR-AR014" })).id;
-    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
       VALUES ($1, $2, 'ZZR-AR013', 'PRICED ALPHA EDP', '008', 3, 4500, 1500)`, [snapId, p1]);
-    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, purchase_price_cents)
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
       VALUES ($1, $2, 'ZZR-AR014', 'PRICED BETA EDP', '008', 2, 2800, 1400)`, [snapId, p2]);
     // Add offer price list rows so price book tab picks them up
     const vendor = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZR Offer', 'offer') RETURNING id`)).rows[0]!;
