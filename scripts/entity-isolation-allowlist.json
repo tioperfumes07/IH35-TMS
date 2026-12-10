@@ -3,297 +3,302 @@
     {
       "schema": "perfume",
       "table": "brand_aliases",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+    },
+    {
+      "schema": "perfume",
+      "table": "brands",
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "desk_users",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "item_aliases",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "item_costs",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "item_upcs",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "items",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "needs",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "price_list_rows",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "price_lists",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "settings",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "vendors",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "locations",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_accounts",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_files",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_rules",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_runs",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "contact_companies",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "trade_shows",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "quotes",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "quote_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "quote_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "sales_orders",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "sales_order_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "sales_order_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "purchase_orders",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "purchase_order_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "purchase_order_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "inventory_lots",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "item_stock",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_transfers",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_transfer_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_counts",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_count_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "item_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "price_list_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_writeoffs",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_writeoff_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "stock_moves",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "price_levels",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "price_level_items",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "customer_accounts",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "credit_applications",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "customer_account_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "trade_show_contacts",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "lead_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "catalog_values",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "contact_uploads",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "contact_segments",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "campaigns",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "campaign_batches",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "campaign_attachments",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "trades",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "trade_buyers",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "contact_origins",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "contact_people",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "google_search_runs",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_send_batches",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_sends",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "perfume",
       "table": "mail_optouts",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes)"
     },
     {
       "schema": "insurance",
@@ -348,17 +353,17 @@
     {
       "schema": "catalogs",
       "table": "blocked_feature_flags",
-      "reason": "ROUND 195 / 202614530000 — permanent GLOBAL blocklist of QBO write-back / mirror flag_keys. One row set for every entity: a blocked flag can never resolve enabled for any opco. Unblocking = DELETE the catalog row (never a per-entity override). Sibling of lib.feature_flags (already global); entity scope lives on lib.feature_flag_overrides, not here."
+      "reason": "ROUND 195 / 202614530000 \u2014 permanent GLOBAL blocklist of QBO write-back / mirror flag_keys. One row set for every entity: a blocked flag can never resolve enabled for any opco. Unblocking = DELETE the catalog row (never a per-entity override). Sibling of lib.feature_flags (already global); entity scope lives on lib.feature_flag_overrides, not here."
     },
     {
       "schema": "org",
       "table": "companies",
-      "reason": "the entity registry itself — the FK target every operating_company_id/tenant_id/company_id column points to; cannot meaningfully self-scope"
+      "reason": "the entity registry itself \u2014 the FK target every operating_company_id/tenant_id/company_id column points to; cannot meaningfully self-scope"
     },
     {
       "schema": "org",
       "table": "user_company_access",
-      "reason": "the multi-entity access-control mapping (which user may access which company); a single row set spans multiple companies by design — this table IS the control plane, not business data it protects"
+      "reason": "the multi-entity access-control mapping (which user may access which company); a single row set spans multiple companies by design \u2014 this table IS the control plane, not business data it protects"
     },
     {
       "schema": "identity",
@@ -393,7 +398,7 @@
     {
       "schema": "_system",
       "table": "_schema_migrations",
-      "reason": "the migration ledger itself — infra, applies once to the whole database, not per entity"
+      "reason": "the migration ledger itself \u2014 infra, applies once to the whole database, not per entity"
     },
     {
       "schema": "_system",
@@ -433,7 +438,7 @@
     {
       "schema": "catalogs",
       "table": "tax_form_thresholds",
-      "reason": "global IRS reference data — year-keyed 1099-NEC/1042-S thresholds, withholding rates, and filing deadlines. Identical across every carrier entity (same federal law applies to all). Not operating_company_id-scoped by design; comment in 202607130100_block17_24_tax_document_engine.sql line 84 documents this decision."
+      "reason": "global IRS reference data \u2014 year-keyed 1099-NEC/1042-S thresholds, withholding rates, and filing deadlines. Identical across every carrier entity (same federal law applies to all). Not operating_company_id-scoped by design; comment in 202607130100_block17_24_tax_document_engine.sql line 84 documents this decision."
     },
     {
       "schema": "public",
@@ -443,252 +448,252 @@
     {
       "schema": "public",
       "table": "audit_log",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_01",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_02",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_03",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_04",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_05",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_06",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_07",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_08",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_09",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_10",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_11",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2024_12",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_01",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_02",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_03",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_04",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_05",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_06",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_07",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_08",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_09",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_10",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_11",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2025_12",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_01",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_02",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_03",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_04",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_05",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_06",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_07",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_08",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_09",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_10",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_11",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2026_12",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_01",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_02",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_03",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_04",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_05",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_06",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_07",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_08",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_09",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_10",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_11",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "public",
       "table": "audit_log_2027_12",
-      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src — every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
+      "reason": "LEGACY DEAD TABLE (verified 2026-07-05, migration 202607080200_audit_log_legacy_grant_lockdown.sql): public.audit_log + its 48 monthly range partitions predate the entity model, were built as an explicitly cross-tenant/no-RLS-by-design audit log (original migration comment: \"No operating_company_id: this is a cross-tenant audit log; RLS not needed\"), and have ZERO live writers in apps/backend/src \u2014 every current audit path uses audit.audit_events / audit.row_changes instead. INSERT/UPDATE/DELETE were revoked from ih35_app by 202607080200 (SELECT-only forensic/IRS 7-year-retention access remains). A previously-reviewed decision, not an open gap."
     },
     {
       "schema": "reference",
       "table": "ifta_tax_rates",
-      "reason": "global IFTA quarterly per-jurisdiction diesel tax-rate catalog (source: iftach.org); identical across every carrier entity — no per-entity variation in the published tax rates"
+      "reason": "global IFTA quarterly per-jurisdiction diesel tax-rate catalog (source: iftach.org); identical across every carrier entity \u2014 no per-entity variation in the published tax rates"
     },
     {
       "schema": "reference",
@@ -698,27 +703,27 @@
     {
       "schema": "accounting",
       "table": "company_settlement_driver_settlements",
-      "reason": "junction table, no operating_company_id of its own by design (db/migrations/202613560001_company_settlements_header_table.sql) — FORCE RLS with an EXISTS policy scoping through the parent accounting.company_settlements(company_settlement_id) row's own operating_company_id; verified: append-only (GRANT SELECT, INSERT only; UPDATE/DELETE revoked)"
+      "reason": "junction table, no operating_company_id of its own by design (db/migrations/202613560001_company_settlements_header_table.sql) \u2014 FORCE RLS with an EXISTS policy scoping through the parent accounting.company_settlements(company_settlement_id) row's own operating_company_id; verified: append-only (GRANT SELECT, INSERT only; UPDATE/DELETE revoked)"
     },
     {
       "schema": "catalogs",
       "table": "cash_flow_adjustment_reasons",
-      "reason": "global reference catalog of cash-flow roll-over/hide reasons (db/migrations/202613860000_cash_flow_row_adjustments.sql) — entity-neutral like catalogs.lane_mileage; FORCE RLS with a SELECT-to-all policy, no write grant beyond the seed"
+      "reason": "global reference catalog of cash-flow roll-over/hide reasons (db/migrations/202613860000_cash_flow_row_adjustments.sql) \u2014 entity-neutral like catalogs.lane_mileage; FORCE RLS with a SELECT-to-all policy, no write grant beyond the seed"
     },
     {
       "schema": "catalogs",
       "table": "point_mileage",
-      "reason": "coordinate-keyed reference mileage cache (db/migrations/202613600001_point_mileage_table.sql, owner ruling 2026-09-03) — a distance between two lat/lng points is not tenant-scoped by design, same convention as catalogs.lane_mileage"
+      "reason": "coordinate-keyed reference mileage cache (db/migrations/202613600001_point_mileage_table.sql, owner ruling 2026-09-03) \u2014 a distance between two lat/lng points is not tenant-scoped by design, same convention as catalogs.lane_mileage"
     },
     {
       "schema": "identity",
       "table": "permissions",
-      "reason": "global catalog of permission-model actions (resource + optional field_name), db/migrations/202613312000_permission_model.sql — the set of possible permissions is not per-entity; entity scope lives on identity.role_permissions/identity.user_permissions grants, not on this catalog"
+      "reason": "global catalog of permission-model actions (resource + optional field_name), db/migrations/202613312000_permission_model.sql \u2014 the set of possible permissions is not per-entity; entity scope lives on identity.role_permissions/identity.user_permissions grants, not on this catalog"
     },
     {
       "schema": "notifications",
       "table": "suppression_rules",
-      "reason": "per-USER notification suppression (db/migrations/202608161400_notifications_suppression_rules.sql) — FORCE RLS scoped by user_uuid = app.current_user_id/app.user_id, a valid isolation boundary this guard's operating_company_id/tenant_id/company_id column check does not recognize; a user's own suppression window is not a per-company concept"
+      "reason": "per-USER notification suppression (db/migrations/202608161400_notifications_suppression_rules.sql) \u2014 FORCE RLS scoped by user_uuid = app.current_user_id/app.user_id, a valid isolation boundary this guard's operating_company_id/tenant_id/company_id column check does not recognize; a user's own suppression window is not a per-company concept"
     },
     {
       "schema": "_system",
@@ -733,87 +738,87 @@
     {
       "schema": "scentsx",
       "table": "sanctions_list_loads",
-      "reason": "OFAC SDN + consolidated non-SDN list as published by the US Treasury (sanctionslist.ofac.treas.gov) — public reference data that belongs to no company and carries no company data; every company screens against the same list. FORCE RLS: read open, write Owner role only (migration 202616930100); loads are append-only and deduplicated by sha256. The company-scoped records are scentsx.sanctions_screenings (operating_company_id + wall trigger)."
+      "reason": "OFAC SDN + consolidated non-SDN list as published by the US Treasury (sanctionslist.ofac.treas.gov) \u2014 public reference data that belongs to no company and carries no company data; every company screens against the same list. FORCE RLS: read open, write Owner role only (migration 202616930100); loads are append-only and deduplicated by sha256. The company-scoped records are scentsx.sanctions_screenings (operating_company_id + wall trigger)."
     },
     {
       "schema": "scentsx",
       "table": "sanctions_list_entries",
-      "reason": "OFAC SDN + consolidated non-SDN list as published by the US Treasury (sanctionslist.ofac.treas.gov) — public reference data that belongs to no company and carries no company data; every company screens against the same list. FORCE RLS: read open, write Owner role only (migration 202616930100); loads are append-only and deduplicated by sha256. The company-scoped records are scentsx.sanctions_screenings (operating_company_id + wall trigger)."
+      "reason": "OFAC SDN + consolidated non-SDN list as published by the US Treasury (sanctionslist.ofac.treas.gov) \u2014 public reference data that belongs to no company and carries no company data; every company screens against the same list. FORCE RLS: read open, write Owner role only (migration 202616930100); loads are append-only and deduplicated by sha256. The company-scoped records are scentsx.sanctions_screenings (operating_company_id + wall trigger)."
     },
     {
       "schema": "perfume",
       "table": "item_families",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — item families (owner 2026-11-27 08:10 CT, migration 202617030100)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 item families (owner 2026-11-27 08:10 CT, migration 202617030100)"
     },
     {
       "schema": "perfume",
       "table": "item_family_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — item families (owner 2026-11-27 08:10 CT, migration 202617030100)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 item families (owner 2026-11-27 08:10 CT, migration 202617030100)"
     },
     {
       "schema": "perfume",
       "table": "price_list_events",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — price-list void / restore history (P1 #29932, migration 202617060500)"
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 price-list void / restore history (P1 #29932, migration 202617060500)"
     },
     {
       "schema": "perfume",
       "table": "company_documents",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "company_tasks",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "customer_purchase_history",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "customer_salespeople",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "duplicate_candidates",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "inventory_snapshot_lines",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "inventory_snapshots",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "item_sales_periods",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "person_titles",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "phone_contacts",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "perfume",
       "table": "salespeople",
-      "reason": "TIO Perfumes (ScentsX LLC) price desk — owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) — verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
+      "reason": "TIO Perfumes (ScentsX LLC) price desk \u2014 owner order 2026-11-11 \"isolate in a hidden module ... we do not cross with USMCA data\": belongs to no carrier, so deliberately NO operating_company_id/FK to org.companies; walled instead by FORCE RLS perfume.is_owner() (Owner role AND listed in perfume.desk_users) and enforced by scripts/verify-perfume-desk-isolation.mjs (no carrier reference, Owner-only routes) \u2014 verified 2026-11-29: RLS enabled + FORCED, policy perfume.is_owner()."
     },
     {
       "schema": "scentsx",
       "table": "budget_lines",
-      "reason": "ScentsX LLC budget lines (migration 202617500100) — child of scentsx.budgets, which carries operating_company_id + FK to org.companies; FORCE RLS policy budget_lines_owner_only admits a row only when its parent budget's operating_company_id = current_setting('app.operating_company_id') AND role Owner (or lucia bypass). Entity scope is inherited from the parent row — verified 2026-11-29."
+      "reason": "ScentsX LLC budget lines (migration 202617500100) \u2014 child of scentsx.budgets, which carries operating_company_id + FK to org.companies; FORCE RLS policy budget_lines_owner_only admits a row only when its parent budget's operating_company_id = current_setting('app.operating_company_id') AND role Owner (or lucia bypass). Entity scope is inherited from the parent row \u2014 verified 2026-11-29."
     }
   ],
   "remediation_backlog": [
@@ -1078,7 +1083,7 @@
     {
       "schema": "driver_finance",
       "table": "signed_acknowledgments",
-      "reason": "needs opco-scoped RLS policy (currently: 1 policy, none scope 'operating_company_id' against current_setting('app.operating_company_id'|'app.current_operating_company_id') OR org.user_accessible_company_ids()/org.user_company_access membership) — ROUND 259: keep in backlog; fresh CI DB still fails this (Neon live --update falsely reported compliant)",
+      "reason": "needs opco-scoped RLS policy (currently: 1 policy, none scope 'operating_company_id' against current_setting('app.operating_company_id'|'app.current_operating_company_id') OR org.user_accessible_company_ids()/org.user_company_access membership) \u2014 ROUND 259: keep in backlog; fresh CI DB still fails this (Neon live --update falsely reported compliant)",
       "phase": "P4"
     },
     {
@@ -1096,7 +1101,7 @@
     {
       "schema": "events",
       "table": "event_log",
-      "reason": "needs FK from 'operating_company_id' to org.companies(id) — GUC NAME IS NOT THE GAP (already reconciled): migration 202607090000 fixed events.log_event() to derive app.current_operating_company_id from its own p_operating_company_id argument, so every caller is correct by construction. What remains: (b) operating_company_id has NO foreign key to org.companies, and (d) RLS is enabled but NOT FORCED — migration 202607080100_event_log_force_rls_blocked_pending_guc_fix.sql is the tracked no-op placeholder documenting that FORCE is a deliberate separate follow-up (P0-a), to be authored only after a Neon-branch re-verification that forcing does not reject any spine-emit writer. Do not force this table as a side effect of closing this backlog entry.",
+      "reason": "needs FK from 'operating_company_id' to org.companies(id) \u2014 GUC NAME IS NOT THE GAP (already reconciled): migration 202607090000 fixed events.log_event() to derive app.current_operating_company_id from its own p_operating_company_id argument, so every caller is correct by construction. What remains: (b) operating_company_id has NO foreign key to org.companies, and (d) RLS is enabled but NOT FORCED \u2014 migration 202607080100_event_log_force_rls_blocked_pending_guc_fix.sql is the tracked no-op placeholder documenting that FORCE is a deliberate separate follow-up (P0-a), to be authored only after a Neon-branch re-verification that forcing does not reject any spine-emit writer. Do not force this table as a side effect of closing this backlog entry.",
       "phase": "other"
     },
     {
@@ -1228,13 +1233,13 @@
     {
       "schema": "maintenance",
       "table": "defects",
-      "reason": "needs opco-scoped RLS policy (currently: 1 policy, none scope 'operating_company_id' against current_setting('app.operating_company_id'|'app.current_operating_company_id') OR org.user_accessible_company_ids()/org.user_company_access membership) — ROUND 259: keep in backlog; fresh CI DB still fails this",
+      "reason": "needs opco-scoped RLS policy (currently: 1 policy, none scope 'operating_company_id' against current_setting('app.operating_company_id'|'app.current_operating_company_id') OR org.user_accessible_company_ids()/org.user_company_access membership) \u2014 ROUND 259: keep in backlog; fresh CI DB still fails this",
       "phase": "P4"
     },
     {
       "schema": "maintenance",
       "table": "dvir_submissions",
-      "reason": "needs opco-scoped RLS policy (currently: 1 policy, none scope 'operating_company_id' against current_setting('app.operating_company_id'|'app.current_operating_company_id') OR org.user_accessible_company_ids()/org.user_company_access membership) — ROUND 259: keep in backlog; fresh CI DB still fails this",
+      "reason": "needs opco-scoped RLS policy (currently: 1 policy, none scope 'operating_company_id' against current_setting('app.operating_company_id'|'app.current_operating_company_id') OR org.user_accessible_company_ids()/org.user_company_access membership) \u2014 ROUND 259: keep in backlog; fresh CI DB still fails this",
       "phase": "P4"
     },
     {
@@ -1324,7 +1329,7 @@
     {
       "schema": "mdata",
       "table": "equipment",
-      "reason": "no scoping column present (checked: operating_company_id, tenant_id, company_id) — Same dual-column ownership model as mdata.units (owner_company_id + currently_leased_to_company_id, no single operating_company_id). ARCHITECTURE DECISION NEEDED before standard single-column walling applies.",
+      "reason": "no scoping column present (checked: operating_company_id, tenant_id, company_id) \u2014 Same dual-column ownership model as mdata.units (owner_company_id + currently_leased_to_company_id, no single operating_company_id). ARCHITECTURE DECISION NEEDED before standard single-column walling applies.",
       "phase": "other"
     },
     {
@@ -1342,7 +1347,7 @@
     {
       "schema": "mdata",
       "table": "units",
-      "reason": "no scoping column present (checked: operating_company_id, tenant_id, company_id) — ARCHITECTURE DECISION NEEDED (not a raw add-column fix): mdata.units deliberately has NO operating_company_id — it carries owner_company_id (TRK owns) + currently_leased_to_company_id (TRANSP/USMCA lease); a unit can be TRK-owned but TRANSP-leased. Walling it the standard single-column way would be WRONG. Needs an explicit owner/lease dual-scope RLS design before it can be marked compliant.",
+      "reason": "no scoping column present (checked: operating_company_id, tenant_id, company_id) \u2014 ARCHITECTURE DECISION NEEDED (not a raw add-column fix): mdata.units deliberately has NO operating_company_id \u2014 it carries owner_company_id (TRK owns) + currently_leased_to_company_id (TRANSP/USMCA lease); a unit can be TRK-owned but TRANSP-leased. Walling it the standard single-column way would be WRONG. Needs an explicit owner/lease dual-scope RLS design before it can be marked compliant.",
       "phase": "other"
     },
     {
