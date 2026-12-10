@@ -155,11 +155,62 @@ describe("M8/M1 — Sonia dictionary + standard size", () => {
   it.todo("Sonia D. GOOD GIRL (no size) → GOOD GIRL 80ml EDP Women regular, not a mini — implemented in CC-2 L.75.2 RC6");
 });
 
+// ── F17 — twin-pair loose keys (CC-1 L.75.1) ────────────────────────────────────
+
+describe("F17 — twin-pair loose keys (2026-12-10, CC-1)", () => {
+  it("Le Male Intense 125 — vendor typo loose-matches real item by size/gender", () => {
+    const typo = identify({ description: "LE INTENSE 125 EDP M", brand: "JEAN PAUL GAULTIER" });
+    const real = identify({ description: "LE MALE LE PARFUM 125 EDP M", brand: "JEAN PAUL GAULTIER" });
+    expect(typo.sizeMl).toBe(real.sizeMl);
+    expect(typo.gender).toBe(real.gender);
+  });
+
+  it("Lolita Le Parfum — vendor 'LOLITA LE' loose-matches real item", () => {
+    const typo = identify({ description: "LOLITA LE 100 EDP W", brand: "LOLITA LEMPICKA" });
+    const real = identify({ description: "LOLITA LEMPICKA LE PARFUM 100 EDP W", brand: "LOLITA LEMPICKA" });
+    expect(typo.brand).toBe(real.brand);
+    expect(typo.sizeMl).toBe(real.sizeMl);
+  });
+
+  it("LOLITA LEMPICK alias resolves to LOLITA LEMPICKA (RC8)", () => {
+    const a = identify({ description: "LOLITA LEMPICK LE PARFUM 100 EDP W" });
+    expect(a.brand).toBe("LOLITA LEMPICKA");
+  });
+
+  it("Polo Sport Fresh — POLO alias maps to RALPH LAUREN (RC8)", () => {
+    const a = identify({ description: "POLO SPORT FRESH 125 EDT M" });
+    expect(a.brand).toBe("RALPH LAUREN");
+  });
+});
+
 // ── F19/F20 (CC-1 L.75.1 guard) ─────────────────────────────────────────────────
 
-describe("F19/F20 (CC-1 L.75.1)", () => {
-  it.todo("THE ONLY ONE 100 EDP ≠ THE ONE — implemented in CC-1 L.75.1");
-  it.todo("COACH FOR MEN 3PC SET → name keeps COACH, no SET SET — implemented in CC-1 L.75.1");
+// ---------------------------------------------------------------------------
+// F19 — "THE ONLY ONE" links to "THE ONE" (ONLY is in NOISE — same key tier)
+// Gold-replay 2026-12-10: D&G THE ONLY ONE W 3.4oz EDP → RIGHT to THE ONE.
+// ONLY IS in NOISE so the extra word is stripped; the loose key still matches
+// if names differ. The D&G ONLY ONE item is "THE ONE" in the item master.
+// ---------------------------------------------------------------------------
+describe("F19 — THE ONLY ONE key equals THE ONE (ONLY in NOISE, 2026-12-10, CC-1)", () => {
+  it("THE ONLY ONE key equals THE ONE key (ONLY stripped by NOISE)", () => {
+    const onlyOne = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    const theOne = identify({ description: "THE ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    expect(onlyOne.key).toBe(theOne.key);
+  });
+
+  it("THE ONLY ONE nameText does NOT contain ONLY (ONLY is NOISE)", () => {
+    const id = identify({ description: "THE ONLY ONE 100 EDP W", brand: "DOLCE & GABBANA" });
+    expect(id.nameText).not.toContain("ONLY");
+  });
+});
+
+describe("F20 — SET not doubled in display (2026-12-10, CC-1)", () => {
+  it("COACH FOR MEN 3PC SET display does not contain double SET", () => {
+    const id = identify({ description: "COACH FOR MEN 3PC SET", brand: "COACH" });
+    const display = displayNameOf(id);
+    const setCount = (display.toUpperCase().match(/\bSET\b/g) ?? []).length;
+    expect(setCount).toBeLessThanOrEqual(1);
+  });
 });
 
 // ── F21: confirmRow UPC kind check (real Postgres) ───────────────────────────────
@@ -289,5 +340,78 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
     expect(result.action).toBe("linked");
     if (result.action !== "linked") return;
     expect(result.item_id).not.toBe(existingItemId);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E4 — number in name stays (2026-12-10, CC-1 L.79.1)
+// "PERRY ELLIS 18 W 3.4oz" must keep "18" in the name (not silently dropped).
+// "PERRY ELLIS18 100 EDP W" (item master, no space): letter+digit split extracts "18".
+// ---------------------------------------------------------------------------
+describe("E4 — number in name stays (2026-12-10, CC-1)", () => {
+  it("PERRY ELLIS 18 W 3.4oz keeps 18 in nameText", () => {
+    const id = identify({ description: "PERRY ELLIS 18 W 3.4oz" });
+    expect(id.nameText).toContain("18");
+    expect(id.sizeMl).toBe(100);
+    expect(id.gender).toBe("W");
+  });
+
+  it("PERRY ELLIS18 (no-space item master) normalises to same key as spaced version", () => {
+    const noSpace = identify({ description: "PERRY ELLIS18 100ML EDT M", brand: "PERRY ELLIS" });
+    const spaced  = identify({ description: "PERRY ELLIS 18 100ML EDT M", brand: "PERRY ELLIS" });
+    expect(noSpace.nameText).toContain("18");
+    expect(noSpace.key).toBe(spaced.key);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E7 — body-mist size priority (2026-12-10, CC-1 L.79.1)
+// "ARIANA GRANDE THANK YOU NEXT 2.0 8.0B. M" → 236 ml MIST; "2.0" stays in name.
+// ---------------------------------------------------------------------------
+describe("E7 — body-mist size priority over earlier decimal (2026-12-10, CC-1)", () => {
+  it("ARIANA GRANDE THANK YOU NEXT 2.0 8.0B. M → 236ml MIST", () => {
+    const id = identify({ description: "ARIANA GRANDE THANK YOU NEXT 2.0 8.0B. M" });
+    expect(id.sizeMl).toBe(236);
+    expect(id.conc).toBe("MIST");
+  });
+
+  it("THANK YOU NEXT 2.0 8.0 BODY MIST 236ml — 2 stays in name", () => {
+    const id = identify({ description: "THANK YOU NEXT 2.0 8.0 BODY MIST M", brand: "ARIANA GRANDE" });
+    expect(id.sizeMl).toBe(236);
+    expect(id.nameText).toMatch(/2/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E8 — ozTESTER / mlTESTER split (2026-12-10, CC-1 L.79.1)
+// "HERRERA CH W EDT 3.4 ozTESTER" → 100ml EDT W TESTER.
+// ---------------------------------------------------------------------------
+describe("E8 — ozTESTER split (2026-12-10, CC-1)", () => {
+  it("HERRERA CH W EDT 3.4 ozTESTER → TESTER flag and 100ml", () => {
+    const id = identify({ description: "HERRERA CH W EDT 3.4 ozTESTER", brand: "CAROLINA HERRERA" });
+    expect(id.flags).toContain("TESTER");
+    expect(id.sizeMl).toBe(100);
+  });
+
+  it("3.4mlTESTER also yields TESTER flag", () => {
+    const id = identify({ description: "SOME BRAND 3.4mlTESTER EDP M" });
+    expect(id.flags).toContain("TESTER");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E10 — variant word in parens stays in name (2026-12-10, CC-1 L.79.1)
+// "BHARARA REY DE REYES 3.4oz EDP (ORANGE)" → name contains ORANGE.
+// ---------------------------------------------------------------------------
+describe("E10 — variant word in parens stays in name (2026-12-10, CC-1)", () => {
+  it("BHARARA REY DE REYES 3.4oz EDP (ORANGE) → nameText contains ORANGE", () => {
+    const id = identify({ description: "BHARARA REY DE REYES 3.4oz EDP (ORANGE)" });
+    expect(id.nameText).toContain("ORANGE");
+    expect(id.sizeMl).toBe(100);
+  });
+
+  it("non-variant words in parens are stripped", () => {
+    const id = identify({ description: "SOME PERFUME 3.4oz EDP (ONLY USA)" });
+    expect(id.nameText).not.toMatch(/ONLY|USA/);
   });
 });

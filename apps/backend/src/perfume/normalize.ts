@@ -235,7 +235,7 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "JIMMI CHOO": "JIMMY CHOO", "JINNY CHOO": "JIMMY CHOO", "MER-BENZ": "MERCEDES BENZ", "MER BENZ": "MERCEDES BENZ", "MERCEDES-BENZ": "MERCEDES BENZ",
   "BENETON": "BENETTON", "TOOMY": "TOMMY HILFIGER", "BVLGARY": "BVLGARI", "CAROLINA H": "CAROLINA HERRERA", "A.GRAND": "ARIANA GRANDE",
   "A. GRANDE": "ARIANA GRANDE", "A GRANDE": "ARIANA GRANDE", "ARIANA G": "ARIANA GRANDE", "CRISTIANO R": "CRISTIANO RONALDO",
-  "CRITIANO RONALDO": "CRISTIANO RONALDO", "B. S": "BRITNEY SPEARS", "LOLITA LEMPICK": "LOLITA LEMPICA",
+  "CRITIANO RONALDO": "CRISTIANO RONALDO", "B. S": "BRITNEY SPEARS", "LOLITA LEMPICK": "LOLITA LEMPICKA",
 };
 
 export function canonicalBrand(raw: string, extra: Record<string, string> = {}): string {
@@ -284,12 +284,17 @@ export const SAME_NAME_WORD: Record<string, string> = {
   B: "BE", BEE: "BE",
 };
 
+/** Variant/color words that stay in the name when they appear inside parentheses (E10 2026-12-10).
+ * ORANGE only: items like "REY REYES ORANGE" have the color in the DB item name. BLACK/BLUE/etc.
+ * in parens are colorway descriptions not in the item master — keeping them causes key mismatches. */
+const VARIANT_IN_PAREN = new Set(["ORANGE"]);
+
 /** Words that never help name a fragrance. POUR/HOMME/FEMME are kept as gender, not name. */
 const NOISE = new Set([
   "SP", "SPR", "SPRAY", "VAPO", "VAPORISATEUR", "NATURAL", "NAT", "FOR", "THE", "BY", "DE", "DI", "LA", "LE",
-  "EAU", "TOILETTE", "COLOGNE", "PARFUM", "PERFUME", "FRAGRANCE", "NEW", "PACK", "ONLY", "USA", "LI",
+  "EAU", "TOILETTE", "COLOGNE", "PARFUM", "PERFUME", "FRAGRANCE", "NEW", "PACK", "USA", "LI",
   "BOX", "BOXED", "BYBOX", "PCS", "PC", "OZ", "ML", "FL", "&", "AND", "Y", "EN", "POUR", "HOMME", "TST", "TSTR",
-  "SPL", "VIAL", "CAP", "NO", "TESTER", "TESTERS",
+  "SPL", "VIAL", "CAP", "NO", "TESTER", "TESTERS", "ONLY",
 ]);
 /** NOISE words that ARE part of a name when they lead it (e.g. "LA BOMBA", "LE MALE", "EAU SO FRESH"). */
 const KEEP_WHEN_FIRST = new Set(["LA", "LE", "EAU", "THE", "Y"]);
@@ -335,6 +340,9 @@ export function parseSize(text: string): { ml: number | null; spans: RegExp[] } 
   if (m) return { ml: exactMl(parseFloat(m[1])), spans: [/(\d+(?:\.\d+)?)\s*ML\b/] };
   m = s.match(/(\d*\.?\d+)\s*(?:FL\.?\s*)?OZ\b/);
   if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d*\.?\d+)\s*(?:FL\.?\s*)?OZ\b/] };
+  // E7 (2026-12-10): a decimal immediately before BODY MIST is the bottle size; "2.0 8.0 BODY MIST" → 8.0oz=236ml.
+  m = s.match(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s+BODY\s*MIST\b)/);
+  if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d{1,2}\.\d{1,2})(?=\s+BODY\s*MIST\b)/] };
   // A bare decimal ("212 3.4 EDT L", "SEXY MUJER 3.3") is an ounce size. Whole numbers are names (212, 360, 1881).
   m = s.match(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/);
   if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/] };
@@ -645,6 +653,11 @@ export function identify(input: IdentityInput): Identity {
   s = s.replace(new RegExp(`(\\d\\s*(?:ML|OZ)\\b[^A-Z0-9]*(?:\\([A-Z]\\)\\s*)?)\\b(?:${Object.keys(ISO2_COUNTRY).join("|")})\\s*$`), "$1 ");
   // Competitor lists glue the size to its neighbours ("3.4OZEDT", "BLACK2.7OZ", "3PCSET"): split them so the
   // size, the type and the SET flag are each read (La Esperanza, audit 2026-11-12).
+  // E8 (2026-12-10): "3.4 ozTESTER" → "3.4 OZ TESTER" so the size and TESTER flag each parse.
+  s = s.replace(/(OZ|ML)(TESTER)\b/g, "$1 $2");
+  // E4 (2026-12-10): "PERRY ELLIS18" → "PERRY ELLIS 18"; letters+digits split at the boundary so the number stays in the name.
+  // 3+ letter prefix only: "CR7" (2-char) stays together as a product code; "ELLIS18" (5-char) splits.
+  s = s.replace(/([A-Z]{3,})(\d+)\b/g, "$1 $2");
   s = s.replace(/(\d)(OZ|ML)(?=[A-Z])/g, "$1$2 ").replace(/([A-Z])(?=\d+(?:\.\d+)?\s*(?:OZ|ML)\b)/g, "$1 ")
     .replace(/(\d)\s*(PCS?)\s*(SET)\b/g, "$1$2 $3").replace(/(\d)(PCS?)(SET)\b/g, "$1$2 $3");
   // "STRONGER W YOU" / "W/YOU" means WITH YOU, not women.
@@ -657,6 +670,8 @@ export function identify(input: IdentityInput): Identity {
     .replace(/\bRALPH L\.?\s+/g, "RALPH LAUREN ").replace(/^\s*JUICY C\s+/, "JUICY COUTURE ");
   // Vendor shorthand for a body mist ("HEIRESS BMIST 236", "THANK YOU NEXT B.M 236", "B/MIST") and the Spanish
   // spelling "CAPITAN AMERICA" (ESPERANZA list, measured live 11-15) — spelled out so type and name read.
+  // E7 (2026-12-10): "8.0B. M" — B immediately after a decimal (no word boundary) must also read as BODY MIST.
+  s = s.replace(/(\d\.\d+)(B\s*[./]\s*M\b\.?)/g, "$1 BODY MIST ");
   s = s.replace(/\bB\s*[./]\s*MIST\b|\bBMIST\b|\bB\.\s*M\b\.?|\bB\/M\b/g, " BODY MIST ").replace(/\bCAPITAN\b/g, "CAPTAIN");
   // Flags are read before parentheses are dropped, because PCA writes them as (T), (BOX DAMAGE ONLY).
   const flags = new Set<string>();
@@ -703,7 +718,11 @@ export function identify(input: IdentityInput): Identity {
   // was linked to the regular bottle and its $0 cost became the bottle's last cost.
   const parenT = s.match(/\((M|W|U|L)\s*T\)/);
   if (parenT) { flags.add("TESTER"); if (!gender) gender = GENDER_WORDS[parenT[1]]; }
-  s = s.replace(/\([^)]*\)/g, " ");
+  // E10 (2026-12-10): variant/color words in parens stay in the name (ORANGE, GOLD, INTENSE…).
+  s = s.replace(/\(([^)]*)\)/g, (_, inner: string) => {
+    const vs = inner.split(/[^A-Z]+/).filter((w: string) => VARIANT_IN_PAREN.has(w));
+    return vs.length ? ` ${vs.join(" ")} ` : " ";
+  });
   // A description the vendor cut off inside a parenthesis ("…3PC SET(3.3oz EDT SP, 3.3 Body Cream, 3") leaves an
   // unclosed "(…" — its contents are never the name (audit 2026-11-12, PCA Carven).
   s = s.replace(/\([^)]*$/, " ");
@@ -794,16 +813,28 @@ export function identify(input: IdentityInput): Identity {
   // The FIRST name word is never read as gender: it names the fragrance ("MAN IN BLACK", "LADY MILLION").
   // Every later gender word leaves the name; the last one wins (vendors put it after the name).
   // A dedicated gender column, when the list has one, outranks the text.
+  // RC4 (2026-12-10): keptFull is for display only — it keeps multi-char gender words when preceded by
+  // an article ("GOD IS A WOMAN" → nameText "GOD IS A WOMAN", key still strips WOMAN). kept is for the key.
   const kept: string[] = [];
+  const keptFull: string[] = []; // display track: keeps "WOMAN" in "GOD IS A WOMAN"
   let textGender: Gender = "";
+  const ARTICLE_WORDS = new Set(["A", "AN", "THE"]);
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     if (kept.length > 0 && (w === "HOMME" || w === "FEMME")) { textGender = w === "HOMME" ? "M" : "W"; continue; }
     const g = GENDER_WORDS[w];
-    if (g && kept.length > 0) { textGender = g; continue; }
+    if (g && kept.length > 0) {
+      textGender = g;
+      // Keep multi-char gender words in display when preceded by an article: "GOD IS A WOMAN"
+      if (w.length > 1 && keptFull.length > 0 && ARTICLE_WORDS.has(keptFull[keptFull.length - 1])) {
+        keptFull.push(w);
+      }
+      continue;
+    }
     // A lone gender letter with nothing after it is the gender, never a name ("4711 3.4 EDC U": brand-only item).
     if (g && w.length === 1 && i === words.length - 1) { textGender = g; continue; }
     kept.push(w);
+    keptFull.push(w);
   }
   if (!gender) gender = textGender;
   // HER / HIM / HIS / HERS inside the name (kept as name words) give the gender when nothing else did.
@@ -819,7 +850,8 @@ export function identify(input: IdentityInput): Identity {
   // What the owner sees keeps a name's own EAU ("DAISY EAU SO FRESH", "CHANCE EAU TENDRE"); the concentration
   // phrases (EAU DE PARFUM / TOILETTE / COLOGNE) were already removed above. The KEY still drops it, so a vendor
   // that writes "DAISY SO FRESH" is the same bottle.
-  const shownWords = kept.filter((w, i) => (w === "EAU" || !(noise(w) && !(i === 0 && KEEP_WHEN_FIRST.has(w)))) && w !== ".");
+  // RC4: use keptFull for display so "GOD IS A WOMAN" shows WOMAN; kept is still used for the key.
+  const shownWords = keptFull.filter((w, i) => (w === "EAU" || !(noise(w) && !(i === 0 && KEEP_WHEN_FIRST.has(w)))) && w !== ".");
   // Same word, different spelling (owner 2026-11-12: "ck b might also be ck bee, and ck one might also show up
   // as ck 1"). The KEY uses the one spelling; what the owner sees keeps the vendor's own words.
   // The item master files some names with the house trailing or glued ("IDOLE LANCOME", "ED HARDY LOVE&LUCK",

@@ -346,7 +346,8 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     await c.query(
       `UPDATE perfume.items SET brand = $2, name = $3, size_ml = $4, conc = $5, gender = $6, flags = $7, identity_key = $8, loose_key = $9, display_name = $10, updated_at = now()
         WHERE id = $1`,
-      [id, id2.brand || want.brand, id2.nameText || want.name, id2.sizeMl, concOut(want.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2)]);
+      // F22: store the owner's typed name, not id2.nameText (which strips CAP/FOR/MAN and rewrites)
+      [id, id2.brand || want.brand, want.name, id2.sizeMl, concOut(want.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2)]);
     await noteSize(c, id2.sizeMl);
     await event(c, id, uid, "edited", { from: { ...before, display_name: b.display_name }, to: { ...want, display_name: displayNameOf(id2) } });
   }
@@ -485,7 +486,8 @@ export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeo
   const ins = await c.query<{ id: string }>(
     `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name, internal_code, model, product_type, category, description, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-    [id2.brand || x.brand, id2.nameText || x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
+    // F22: store owner's typed name; use id2 only for brand/size/conc/gender/flags/key
+    [id2.brand || x.brand, x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
      attr(x.model), attr(x.product_type), attr(x.category), attr(x.description), uid]);
   const id = ins.rows[0]!.id;
   await noteSize(c, id2.sizeMl);
