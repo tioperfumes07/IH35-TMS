@@ -29,3 +29,15 @@ A scheduled job re-runs the integrity classes (UPC verified / attribute wrong / 
 Every new import shows, before it is saved as current: lines linked by UPC, by exact key, with an assumption (size assumed, type assumed), and to Review. Nothing linked by a near-name. The owner's one click on a Review line is stored and is added to the gold set.
 
 ## DONE = LEAD re-runs Gate 1 on prod data after deploy and posts the per-vendor table; 0 wrong links.
+
+## FIRST MEASUREMENT — 12-09-2026 21:05 CT (12-10 03:05 UTC), LEAD, real engine code (main e17a6ea297) on a read-only prod dump
+Tool: `tools/perfume-audit/replay/gold-replay.ts` (memory of the gold lines removed: 1,236 UPCs first seen on those lists, 2,746 aliases).
+| | Right | Review, right offered | Review, right NOT offered | WRONG LINK |
+|---|---|---|---|---|
+| TOTAL 2,717 | 1,529 | 755 | 343 | **90** |
+| Esperanza N19 | 1,492 | 367 | 160 | 87 |
+| Sonia | 24 | 363 | 175 | 3 |
+WRONG LINK by tier: key 63 · name 24 · loose_key 3. Root causes:
+- R-A ORPHAN TWINS (≈60): an import created an item from a typo line (GAME OF SPADE, ONE MILLIOM, VITUAL FLOWER, INTESEM, LIMINOUS, RAMZ GOLD Z, HAWAS BLACK Z, CH OZTESTER, LE INTENSE …); the line was later hand-linked to the right item; the orphan stayed and its key equals the line's key → next import links the orphan. FIX: (1) LEAD merges every orphan into the item its line was hand-linked to (merge with history, nothing deleted); (2) RC11 in CC-2 L.74.2: create_new / new_item refuses when compact key, typo distance ≤ 2 or brand table says a same-bottle item exists → Review.
+- R-B READING ERRORS (≈30): 3.6 oz → 110 (RC5, CC-1); LE PARFUM → "LE" (RC3/RC4); brand lost / wrong (PERRY ELLIS SKY → "SKY", POLO SPORT FRESH → brand FRESH, TOY STORY → Moschino) (RC8, CC-1); set gender ignored (GUESS MARCIANO M set → Women set) (CC-2 L.75.2); brand-only line not to signature item (BURBERRY W EDP) (M9, CC-2).
+Gate passes at 0 WRONG LINK. Re-run after every merge that touches matching.ts / normalize.ts / desk.service.ts.
