@@ -17,7 +17,7 @@ const coverageTargets = [
 export default defineConfig({
   root: repoRoot,
   test: {
-    include: ["apps/backend/src/**/*.test.ts", "tests/integration/**/*.test.ts"],
+    include: ["apps/backend/src/**/*.test.ts", "tests/integration/**/*.test.ts", "tools/guards/**/*.test.ts"],
     exclude: ["**/.claude/**", "**/node_modules/**"],
     environment: "node",
     pool: "forks",
