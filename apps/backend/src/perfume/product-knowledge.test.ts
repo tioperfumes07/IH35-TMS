@@ -34,3 +34,14 @@ describe("product knowledge — nicknames and famous products", () => {
     setDeskBrands([]);
   });
 });
+
+describe("L.93 — BLUSH / CREAM / POWDER in a perfume's name are not a body product", () => {
+  it("reads the perfumes as perfumes and the cosmetics as body products", () => {
+    expect(identify({ description: "CAROLINA HERRERA GOOD GIRL BLUSH EDP 80ML (W)", brand: null }).flags).not.toContain("BODY");
+    expect(identify({ description: "A.GRANDE MOD BLUSH W 3.4oz", brand: null }).flags).not.toContain("BODY");
+    expect(identify({ description: "JDOT J ICE CREAM PINK SUGAR EDP 100ML", brand: null }).flags).not.toContain("BODY");
+    expect(identify({ description: "VS BODY CREAM 8OZ", brand: null }).flags).toContain("BODY");
+    expect(identify({ description: "CLINIQUE FACE POWDER", brand: null }).flags).toContain("BODY");
+    expect(identify({ description: "5TH AVE EDP 4.2oz+3.3oz B/L+3.3oz HYDRATING CREAM", brand: null }).flags).toContain("BODY");
+  });
+});

@@ -516,14 +516,17 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // item (a TESTER line on a regular bottle): owner 2026-11-20 21:58 CT, HK "(MT)" testers had been linked to the
   // regular bottle and their $0 cost showed as its last cost. Same rule as the barcode above.
   const skuItem = sku ? ix.vendorSku.get(`${vendorId}|${sku}`) : undefined;
-  const skuKindClash = Boolean(skuItem && ix.items.get(skuItem) && productKind(ix.items.get(skuItem)!.flags) !== productKind(identity.flags));
+  // A body mist is a BODY product whether its file says so with the flag or only with the type MIST (L.93).
+  const kindOfItem = (it: IndexItem) => productKind(it.conc === "MIST" && !it.flags.includes("BODY") ? [...it.flags, "BODY"] : it.flags);
+  const kindOfLine = productKind(identity.conc === "MIST" && !identity.flags.includes("BODY") ? [...identity.flags, "BODY"] : identity.flags);
+  const skuKindClash = Boolean(skuItem && ix.items.get(skuItem) && kindOfItem(ix.items.get(skuItem)!) !== kindOfLine);
   if (skuItem && !skuKindClash) return done(skuItem, "sku");
   // The vendor's own words, linked before (owner 2026-11-26 19:12 CT: "save all the descriptions from different vendors linked
   // to ours … so any will match automatically"). Words the owner confirmed always link; words the engine remembered link
   // unless the line is another KIND of product than that item (same rule as the SKU above).
   const tk = `${vendorId}|${textKey}`;
   const textItem = ix.vendorText.get(tk);
-  const textKindClash = Boolean(textItem && ix.vendorTextAuto.has(tk) && ix.items.get(textItem) && productKind(ix.items.get(textItem)!.flags) !== productKind(identity.flags));
+  const textKindClash = Boolean(textItem && ix.vendorTextAuto.has(tk) && ix.items.get(textItem) && kindOfItem(ix.items.get(textItem)!) !== kindOfLine);
   if (textItem && !textKindClash) return done(textItem, "alias");
   // A line whose name is empty after cleaning ("DIOR HOMME COLOGNE" → brand + type only) never links by key.
   const named = identity.nameWords.length > 0;
