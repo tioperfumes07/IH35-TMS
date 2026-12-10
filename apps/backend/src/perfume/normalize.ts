@@ -387,7 +387,12 @@ export function sizesFar(a: number | null | undefined, b: number | null | undefi
 const FLAG_RULES: Array<[RegExp, string]> = [
   // E-READ fix 1 (2026-12-10): UNBOX / UB / U/B → TESTER (owner M5: unboxed = tester).
   [/\bTESTERS?\b|\bTSTR?\b|\(T\)|\bUNBOX\w*\b|\bU\/B\b|\bUB\b/, "TESTER"],
-  [/\bLOTION\b|\bSHOWER GEL\b|\bBATH\b|\bDEO(DORANT)?\b|\bAFTER ?SHAVE\b|\bBALM\b|\bBODY SPRAY\b|\bBODY CREAM\b|\bHAIR\b|\bCREAM\b|\bSOAP\b|\bSHAMPOO\b|\bLIPSTICK\b|\bLIP GLOSS\b|\bMASCARA\b|\bEYELINER\b|\bFOUNDATION\b|\bMAKE ?UP\b|\bNAIL POLISH\b|\bSKIN ?CARE\b|\bSERUM\b|\bPOWDER\b|\bBLUSH\b|\bSCRUB\b/, "BODY"],
+  [/\bLOTION\b|\bSHOWER GEL\b|\bBATH\b|\bDEO(DORANT)?\b|\bAFTER ?SHAVE\b|\bBALM\b|\bBODY SPRAY\b|\bBODY CREAM\b|\bHAIR\b|\bSOAP\b|\bSHAMPOO\b|\bLIPSTICK\b|\bLIP GLOSS\b|\bMASCARA\b|\bEYELINER\b|\bFOUNDATION\b|\bMAKE ?UP\b|\bNAIL POLISH\b|\bSKIN ?CARE\b|\bSERUM\b|\bSCRUB\b/, "BODY"],
+  // L.93 (12-10): GOOD GIRL BLUSH EDP,
+  // ANGEL BLUSH EDP, J ICE CREAM EDP, MONTALE POWDER FLOWERS EDP are perfumes (measured: 117 items filed as body products).
+  // BLUSH alone is a perfume name in this trade (GOOD GIRL BLUSH, MOD BLUSH, CORAL BLUSH — 92 items), never a cosmetic;
+  // CREAM / POWDER are a body piece inside a set ("+3.3oz HYDRATING CREAM") or on a line that names no fragrance type.
+  [/^(?!.*\b(?:EDP|EDT|EDC|PARFUM|EXTRAIT|EAU DE|COLOGNE)\b).*(?:\bCREAM\b|\bPOWDER\b)|\+.*\b(?:CREAM|POWDER)\b/, "BODY"],
   // Not a fragrance and not a cosmetic: blotters, bags, backpacks and other store/gift items ("various").
   [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b/, "VARIOUS"],
   [/\bCONCENTRATED\b|\bPERFUME OIL\b|\bATTAR\b/, "OIL"],
