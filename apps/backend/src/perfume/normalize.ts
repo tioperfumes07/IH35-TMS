@@ -732,12 +732,13 @@ export function identify(input: IdentityInput): Identity {
   if (!gender && leadGender) gender = leadGender;
   if (leadFlag) for (const f of leadFlag.split(" ")) flags.add(f);
   if (leadMini) flags.add("MINI");
-  const paren = s.match(/\((M|W|U|L)[*.]?\)/);
+  // "( M )" with spaces is the same mark as "(M)" (measured 12-10: "GUESS MARCIANO ( M ) 3PC SET" read no gender → women's set).
+  const paren = s.match(/\(\s*(M|W|U|L)[*.]?\s*\)/);
   if (!gender && paren) gender = GENDER_WORDS[paren[1]];
   // HK / TIO item master (owner 2026-11-20 21:58 CT, costs missing on 212 VIP, CK ONE, OBSESSION): "(MT)", "(WT)", "(UT)"
   // = men's / women's / unisex TESTER. Read as plain gender before, so "OBSESSION MEN EDT 125ML (MT)" ($0.01 tester)
   // was linked to the regular bottle and its $0 cost became the bottle's last cost.
-  const parenT = s.match(/\((M|W|U|L)\s*T\)/);
+  const parenT = s.match(/\(\s*(M|W|U|L)\s*T\s*\)/);
   if (parenT) { flags.add("TESTER"); if (!gender) gender = GENDER_WORDS[parenT[1]]; }
   // E-READ fix 5 (2026-12-10): for SET lines, a single-word component name immediately before a size number in a paren
   // names the main fragrance ("MONT BLANC 2PC SET (LEGEND 3.4oz + SPIRIT…)" → inject "LEGEND").
