@@ -161,7 +161,7 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
         { group: "THIS_TESTER", header: "Aging days", width: 10 },
         { group: "THIS_TESTER", header: "Last received", width: 13 },
         { group: "THIS_TESTER", header: "HK last cost", width: 11, money: true },
-        { group: "THIS_TESTER", header: "HK avg cost", width: 11, money: true },
+        { group: "THIS_TESTER", header: "Avg cost", width: 11, money: true },
         { group: "TESTER_PRICES", header: "Our list price", width: 12, money: true },
         { group: "TESTER_PRICES", header: "Margin at our list", width: 12, pct: true },
         { group: "TESTER_PRICES", header: "HK Price 10", width: 11, money: true },
