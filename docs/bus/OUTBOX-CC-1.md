@@ -1,3 +1,26 @@
+## 2026-12-09 CC-1 L.73.1 DONE — HK D365 on-hand import engine (PR #30417, SHA 62faebed56)
+
+**L.73.1 block complete. Fast-merged.**
+
+Owner action required:
+1. Load the 12-07 D365 file via:
+   `POST /api/v1/perfume/inventory/snapshots/import-d365?as_of=2026-12-07&label=HK+D365+Dec+07`
+   (multipart form-data, field `file`, file = `D365 On hand Report (Formulas) 12072026.xlsb`)
+2. Verify OUTBOX numbers: items=1,607 / pieces=210,859 for warehouse 008
+
+What shipped:
+- `db/migrations/202617690100_hk_onhand_v2_columns.sql` — 13 new cols on inventory_snapshot_lines (purchase_price_cents, sales_price_cents, price_10/20/30/40_cents, vendor_account, on_order_qty, last_received_date, aging_days, barcodes[], brand, category) + 3 on inventory_snapshots (item_count_008, total_qty_008, source_kind)
+- `apps/backend/src/perfume/inventory-import-d365.service.ts` — NEW: parseD365Buffer reads all 7 xlsb tabs via SheetJS, filters FRAGRANCE & BEAUTY, consolidates qty per item+site (SUM), cross-refs Items by barcode + Purch Rec Log for MAX last_received_date, computes aging_days = as_of − last_received; importD365Onhand inserts batches of 2000, sets item_count_008/total_qty_008, computes Nov-vs-Dec item comparison
+- `apps/backend/src/perfume/inventory.routes.ts` — POST /api/v1/perfume/inventory/snapshots/import-d365 (ownerOnly, 32 MiB limit, 10 req/min)
+- `apps/backend/src/perfume/desk.service.ts` — last_received_008 and aging_days_008 columns on every price-desk tab from current snapshot site 008
+
+Remaining (L.73.x):
+- L.73.2 (CC-2): tester engine
+- L.73.3 (CC-3): UPC engine
+- L.73.1.6 (mail engine): auto-import from @hkgdutyfree.com attachments — pending mail infra investigation
+
+---
+
 ## 2026-12-01T01:50Z CC-1 L.72.8-Updated — Perfume desk tabs 1–46 sweep table
 
 LEAD-measured (skip): stock-linkage · notifications · ranking (tab 45) · contacts/view (tab 17) · no-company-name?recs=0 (tab 17) · inventory/home (tab 62) · no-company-name/recommendations (LEAD fixing)
