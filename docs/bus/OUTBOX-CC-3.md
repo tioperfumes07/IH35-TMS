@@ -2,6 +2,27 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-10 ROUND 102.1b — all-reports D1+D2 fix — MERGED #30527
+
+**Merged:** 2026-12-10 ~21:00 UTC · SHA `83b9b3b4c8c2b9cdb934809c23fed35e2f337cfd`
+
+**D1 fix:** Row filter reverted to `HAVING SUM(sl.qty) > 0` (all warehouses). Prior `FILTER (WHERE sl.site = '008')` excluded accessories at non-008 sites and included items with adjustments netting to zero total qty.
+
+**D2 fix:** avg_cost now reads `avg_cost_cents_snap` (= `MAX(sl.avg_cost_cents)` = D365 "Cost" column, snapshot col 5). Prior code read `purchase_price_cents` which is NULL for all items in the current snapshot (column added recently, not yet populated by import) → all 4,763 rows showed FREE GOODS. `market-price.ts` also patched: FREE GOODS flag now only on `avg_cost_cents === 0`, not null.
+
+**3 reference rows (item #, avg cost, suggested, rule):**
+| Item # | Avg cost | Suggested | Rule |
+|--------|----------|-----------|------|
+| 109461 | $16.45 | $19.50 | M4 |
+| 52612 | $18.20 | $18.25 | M4 |
+| 91376 | $12.26 | $13.50 | M4 |
+
+**Reference per-rule counts (all 4,854 rows):** T5 1,059 · M4 875 · M6 627 · M3 545 · M1 528 · T2 469 · M5 284 · M2 218 (+ T3 144 · T1 69 · M1-L/P10 29 · T4 7)
+
+**Expected live re-measure:** Perfumes & body 4,458 · priced 3,978 · NEEDS PRICE 480 · FREE GOODS only on $0.00-cost rows · below cost 0 · Accessories & other 396
+
+**Guards:** all-reports.test.ts (a) all-warehouse filter · (b) avg_cost_cents source · (c) tabs 6/7/9
+
 ## 2026-12-01 L.72.13 — 3 cheapest vendor columns by default — MERGED #30406
 
 **Merged:** 2026-12-01 03:48 UTC · SHA `0fb61f2cf5637758719b2bfa3ce29e7792a5c179`
