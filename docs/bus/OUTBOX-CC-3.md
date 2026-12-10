@@ -424,3 +424,10 @@ Design rows (all DONE-LIVE; PRs #29083 / #29092 / #29105):
 | 125 | `f3855c3116` #27485 | DONE-ENGINE | guard verify-settlements-subnav-stays-in-module PASS |
 | 152 | `864c4db7d8` #27491 | DONE-ENGINE | maintenance money cents |
 | 154 | `ac09dabb4a` #27483 | DONE-ENGINE | every WO column sorts |
+
+## PERFUME ROUND L.73-L.74 — CC-3 — 2026-12-10
+
+| Row | PR/SHA | Status | Notes |
+|-----|--------|--------|-------|
+| L.73.3 | `9b1284815f` #30426 | MERGED | UPC engine + barcode view + UPC report panel; M5+M7 enforcement; desk-isolation guard fix (testers routes); sortable hk_codes column |
+| L.74.1 | pending | PUSHING | RC1+RC2+F21+matching-law.test.ts+repair script; local gate running |

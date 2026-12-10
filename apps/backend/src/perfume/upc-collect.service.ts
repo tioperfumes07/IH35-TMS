@@ -15,9 +15,11 @@
 import type pg from "pg";
 import { normalizeUpc } from "./normalize.js";
 
-const TESTER_RE = /\b(?:TESTER|TST|UNBOXED|TESTERS|UNBOX)\b/i;
+export const TESTER_RE = /\b(?:TESTER|TST|UNBOXED|TESTERS|UNBOX)\b/i;
+// M7: UPCs and aliases are only learned from these match methods (never from name/alias/loose_key).
+export const LEARN_METHODS = ["upc", "confirmed", "key"] as const;
 
-function isTesterItem(productType: string | null, flags: string[] | null): boolean {
+export function isTesterItem(productType: string | null, flags: string[] | null): boolean {
   if (productType && /tester/i.test(productType)) return true;
   return !!(flags && flags.some((f) => /^TESTER$/i.test(f)));
 }
