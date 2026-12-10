@@ -340,6 +340,27 @@ function namePrefixHouses(ix: MatchIndex, brand: string): string[] {
   return [...(m.get(rawWords(brand).join(" ")) ?? [])];
 }
 
+const pieceCount = (t: string): number | null => { const m = t.match(/\b(\d)\s*(?:PC|PCS|PZ|PZS|PZAS|PIECES?)\b/); return m ? Number(m[1]) : null; };
+const PIECE: Array<[RegExp, string]> = [[/S\/?G(?:EL)?|SHOWER\s*GEL|GEL/g, " SG "], [/B\/?L(?:OTION)?|BODY\s*LOTION|BLOTION/g, " BL "],
+  [/A\/?S(?:B|BALM)?|AFTER\s*SHAVE(?:\s*BALM)?/g, " AS "], [/DEO(?:DORANT)?(?:\s*STICK|\s*SPRAY)?/g, " DEO "], [/MIST|BODY\s*SPRAY/g, " MIST "],
+  [/CREAM|SOUFFLE/g, " CREAM "], [/MINI|TRAVEL|POCKET|\d+\s*ML/g, " MINI "], [/BAG|POUCH/g, " BAG "]];
+/** Which kinds of pieces a set text lists (SG, BL, AS, DEO, MIST, CREAM, MINI, BAG). */
+function setPieces(t: string): Set<string> {
+  let u = ` ${t.toUpperCase()} `;
+  for (const [re, w] of PIECE) u = u.replace(re, w);
+  return new Set(u.split(/[^A-Z]+/).filter((w) => ["SG", "BL", "AS", "DEO", "MIST", "CREAM", "MINI", "BAG"].includes(w)));
+}
+/** Rank bonus (−0.4 … +0.2) for a set item against a set line: same piece count, same kinds of pieces. */
+function setLikeness(id: Identity, it: IndexItem): number {
+  const lineText = `${id.nameText} ${id.contents ?? ""}`, itemText = `${it.name} ${it.identityKey.split("|")[6] ?? ""}`;
+  let b = 0;
+  const pa = pieceCount(lineText), pb = pieceCount(itemText);
+  if (pa != null && pb != null) b += pa === pb ? 0.1 : -0.3;
+  const a = setPieces(lineText), c = setPieces(itemText);
+  if (a.size && c.size) { const inter = [...a].filter((x) => c.has(x)).length; b += 0.1 * (inter / Math.max(a.size, c.size)) * 2 - 0.1; }
+  return b;
+}
+
 export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   const lineIsSet = id.flags.includes("SET");
   const lineGender = id.gender || soniaGender(id.nameText);
@@ -432,7 +453,9 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
     if (!id.brand) why.push("line has no brand");
     // Owner M1: a line with no size is the standard large bottle (100 / 105 / 90 ml) — it ranks first.
     const standard = id.sizeMl == null && !lineIsSet && it.sizeMl != null && [90, 100, 105].includes(Math.round(it.sizeMl)) ? 0.04 : 0;
-    const rank = score + standard + (lineExact === productKind(it.flags) ? 0.03 : 0) + (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) <= 0.5 ? 0.03 : 0) + (id.conc && id.conc === it.conc ? 0.02 : 0);
+    // L.92: a gift set is told apart by its piece count and its pieces ("3PC SET (3.3+3.0SG+7.5ML)" is not the 2PC set).
+    const setBonus = lineIsSet ? setLikeness(id, it) : 0;
+    const rank = score + standard + setBonus + (lineExact === productKind(it.flags) ? 0.03 : 0) + (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) <= 0.5 ? 0.03 : 0) + (id.conc && id.conc === it.conc ? 0.02 : 0);
     scored.push({ item_id: it.id, display_name: it.displayName, score: Math.round(score * 100) / 100, why: why.join("; ") || "name differs", rank });
   }
   return scored.sort((a, b) => b.rank - a.rank).slice(0, limit).map(({ rank: _r, ...s }) => s);
