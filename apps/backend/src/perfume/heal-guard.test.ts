@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { planHeal } from "./desk.service.js";
+import { addItem, emptyIndex, type MatchIndex } from "./matching.js";
+import { identify, looseKey } from "./normalize.js";
+
+/** L.87 (Lead 12-10): Rematch's heal only FILLS an item from its one vendor's lines — it never changes a product.
+ *  Measured on the live file 12-10: the unguarded heal planned 1,993 changes (373 merges); guarded, 391 (20 merges). */
+function index(items: Array<{ id: string; brand: string; name: string; size: number | null; conc?: string; gender?: string; flags?: string[] }>): MatchIndex {
+  const ix = emptyIndex({});
+  for (const i of items) {
+    const id = identify({ description: [i.name, i.size ? `${i.size}ML` : "", i.conc ?? "", (i.flags ?? []).join(" ")].join(" "), brand: i.brand, gender: i.gender === "M" ? "Men" : i.gender === "W" ? "Women" : i.gender === "U" ? "Unisex" : null });
+    addItem(ix, { id: i.id, brand: id.brand, name: id.nameText, sizeMl: id.sizeMl, conc: id.conc, gender: id.gender, flags: id.flags, identityKey: id.key, looseKey: looseKey(id), displayName: `${id.brand} ${id.nameText}` });
+  }
+  return ix;
+}
+const read = (description: string, brand: string | null = null) => identify({ description, brand, size: null, gender: null });
+
+describe("planHeal — a heal fills, it never changes the product", () => {
+  it("fills a missing gender the line prints in ( M )", () => {
+    const ix = index([{ id: "a", brand: "BHARARA", name: "CHAMPAGNE BLUE", size: 100, conc: "EDP" }, { id: "z", brand: "BHARARA", name: "KING", size: 100, conc: "EDP", gender: "M" }]);
+    const line = "BHARARA CHAMPAGNE BLUE ( M ) EDP SP 3.4 OZ";
+    const next = planHeal(ix, ix.items.get("a")!, [read(line, "BHARARA")], [line]);
+    expect(next?.gender).toBe("M");
+  });
+  it("never turns a tester into the regular bottle (M5) — the section-header tester mark is not on the line", () => {
+    const ix = index([{ id: "t", brand: "BURBERRY", name: "SPORT", size: 2, conc: "EDT", gender: "M", flags: ["MINI", "TESTER"] }, { id: "r", brand: "BURBERRY", name: "SPORT", size: 2, conc: "EDT", gender: "M", flags: ["MINI"] }]);
+    const line = "BURBERRY SPORT 2ML MINI EDT (M)";
+    expect(planHeal(ix, ix.items.get("t")!, [read(line, "BURBERRY")], [line])).toBeNull();
+  });
+  it("never overwrites a known type, gender or size (M4: PARFUM ≠ EDP)", () => {
+    const ix = index([{ id: "o", brand: "MICHAEL MALUL", name: "OCEAN NOIR", size: 100, conc: "PARFUM", gender: "M", flags: ["TESTER"] }, { id: "q", brand: "MICHAEL MALUL", name: "X", size: 100, conc: "EDP", gender: "M" }]);
+    const line = "MICHAEL MALUL OCEAN NOIR TESTER EDP 100ML (M)";
+    expect(planHeal(ix, ix.items.get("o")!, [read(line, "MICHAEL MALUL")], [line])).toBeNull();
+  });
+  it("never gives a brandless item a house its line does not print", () => {
+    const ix = index([{ id: "h", brand: "", name: "HEAVEN SCENT EGYPTIAN MUSK ROLLON", size: null }, { id: "f", brand: "FREDERIC MALLE", name: "MUSC RAVAGEUR", size: 100, conc: "EDP" }]);
+    const line = "HEAVEN SCENT EGYPTIAN MUSK ROLLON";
+    expect(planHeal(ix, ix.items.get("h")!, [read(line, "FREDERIC MALLE")], [line])).toBeNull();
+  });
+  it("never drops or adds a word that names the fragrance on a rename", () => {
+    const ix = index([{ id: "v", brand: "VERSACE", name: "DYLAN BLUE", size: 10, conc: "EDT", gender: "M", flags: ["MINI"] }, { id: "w", brand: "VERSACE", name: "EROS", size: 100, conc: "EDT", gender: "M" }]);
+    const line = "VERSACE DYLAN BLUE TRAVEL 10ML MINI EDT (M)";
+    expect(planHeal(ix, ix.items.get("v")!, [read(line, "VERSACE")], [line])).toBeNull();
+  });
+  it("never merges two bottles of different gender", () => {
+    const ix = index([{ id: "p", brand: "PRADA", name: "IRIS CEDRE", size: 100, conc: "EDP", gender: "U", flags: [] }, { id: "q", brand: "PRADA", name: "IRIS CEDRE", size: 100, conc: "EDP", gender: "W" }]);
+    // force p's stored key to differ so a heal is considered
+    ix.items.get("p")!.identityKey = "PRADA|LES INFUSIONS CEDRE|100|EDP|U|";
+    const line = "PRADA IRIS CEDRE EDP 100ML";
+    expect(planHeal(ix, ix.items.get("p")!, [read(line, "PRADA")], [line])).toBeNull();
+  });
+});
