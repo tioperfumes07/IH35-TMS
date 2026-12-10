@@ -455,8 +455,13 @@ export const itemCreateSchema = z.object({
 export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeof itemCreateSchema>) {
   const flags = x.flags ?? [];
   await assertConcentration(c, x.conc);
+  // RC12: load brand_aliases so identify() canonicalises the brand before dedup; prevents creating a twin of an item
+  // filed under the canonical brand (e.g. typing "TUBBEES" when GRANDEUR already has that item).
+  const brandAliases = Object.fromEntries(
+    (await c.query<{ alias: string; brand: string }>(`SELECT alias, brand FROM perfume.brand_aliases`)).rows.map(r => [r.alias, r.brand])
+  );
   const id2 = identify({ description: [x.name, x.size_ml != null ? `${x.size_ml}ML` : "", x.conc ?? "", flags.join(" ")].filter(Boolean).join(" "),
-    brand: x.brand, gender: x.gender === "M" ? "Men" : x.gender === "W" ? "Women" : x.gender === "U" ? "Unisex" : null });
+    brand: x.brand, gender: x.gender === "M" ? "Men" : x.gender === "W" ? "Women" : x.gender === "U" ? "Unisex" : null, brandAliases });
   if (!id2.nameWords.length && !id2.brand) throw new ItemInvalid("The item needs a name.");
   const same = (await c.query<{ id: string; display_name: string }>(
     `SELECT id, display_name FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL LIMIT 1`, [id2.key])).rows[0];
