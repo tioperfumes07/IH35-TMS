@@ -774,6 +774,10 @@ export function identify(input: IdentityInput): Identity {
   // A set names its main bottle first; the extra pieces follow a "+" ("100% PASSION 3.4 EDT M + 6.7 H/BW + 15ML").
   // The item is the main bottle's name/size/type — the pieces after the first "+ <size>" are not the name.
   const plus = s.search(/\+\s*\d/);
+  // L.96 (12-10, my-lists line test): HK writes a set as "<bottle size>+<piece>+<piece>" with no size after the "+"
+  // ("B PULSE EDP100ML+SG+BM+BDYMST", "BUNITED EDT100ML+DEO", "EMP 10ML EDT+ETM 10ML EDT+CKF") — a sized bottle joined
+  // by "+" to another piece is a SET. The name is left as read (the items were filed under it).
+  if (plus < 0 && /\d\s*(?:ML|OZ)\s*(?:EDP|EDT|EDC|PARFUM)?\s*\+\s*[A-Z]/.test(s)) flags.add("SET");
   let contents = "";
   if (plus > 0) {
     flags.add("SET");
