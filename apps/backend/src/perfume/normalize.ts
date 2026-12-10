@@ -416,6 +416,8 @@ function cleanSpaces(s: string): string {
 
 /** Ounce sizes on vendor lists → the bottle's real ml. 3.3 and 3.4 are both the 100 ml bottle. */
 const OZ_TO_ML: Array<[number, number]> = [
+  // L.114 (12-10, HAZ vials "PARFUMS DE MARLY … 0.05OZ … VIALS" read 1 ml against 1.5 ml items, 20 lines): sample sizes.
+  [0.04, 1.2], [0.05, 1.5], [0.06, 2], [0.08, 2.5], [0.1, 3],
   [0.17, 5], [0.25, 7.5], [0.33, 10], [0.5, 15], [0.68, 20], [1.0, 30], [1.3, 40], [1.35, 40], [1.6, 50], [1.7, 50],
   [2.0, 60], [2.5, 75], [2.6, 80], [2.7, 80], [3.0, 90], [3.04, 90], [3.1, 90], [3.3, 100], [3.4, 100], [3.5, 100],
   [3.6, 110], [3.7, 110], [4.0, 120], [4.05, 120], [4.2, 125], [5.0, 150], [5.1, 150], [6.0, 180], [6.7, 200],
@@ -425,7 +427,10 @@ const STD_ML = [5, 7.5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 
   160, 180, 200, 236, 250, 300, 500];
 
 export function ozToMl(oz: number): number {
-  for (const [o, ml] of OZ_TO_ML) if (Math.abs(o - oz) < 0.011) return ml;
+  // The closest printed ounce wins (L.114: 0.05 oz sat within 0.011 of 0.04 and read 1.2 ml).
+  let best: [number, number] | null = null;
+  for (const e of OZ_TO_ML) if (Math.abs(e[0] - oz) < 0.011 && (!best || Math.abs(e[0] - oz) < Math.abs(best[0] - oz))) best = e;
+  if (best) return best[1];
   return snapMl(oz * 29.5735);
 }
 export function exactMl(ml: number): number {
@@ -450,8 +455,14 @@ export function parseSize(text: string): { ml: number | null; spans: RegExp[] } 
   m = s.match(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s+BODY\s*MIST\b)/);
   if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d{1,2}\.\d{1,2})(?=\s+BODY\s*MIST\b)/] };
   // A bare decimal ("212 3.4 EDT L", "SEXY MUJER 3.3") is an ounce size. Whole numbers are names (212, 360, 1881).
-  m = s.match(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/);
-  if (m) return { ml: ozToMl(parseFloat(m[1])), spans: [/(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/] };
+  // L.114: "12.12" is Lacoste's product name (L.12.12), never 12.12 oz ("LACOSTE L 12.12 NOIR MEN 3.3 EDT" read 358 ml).
+  // Other large decimals stay sizes: "BHARARA KING M 34.0" is the 1-litre bottle (owner-approved gold line).
+  for (const mm of s.matchAll(/(?:^|[\sA-Z])(\d{1,2}\.\d{1,2})(?=\s|$|[A-Z(])/g)) {
+    const v = parseFloat(mm[1]!);
+    if (mm[1] === "12.12") continue;
+    const lit = mm[1]!.replace(".", "\\.");
+    return { ml: ozToMl(v), spans: [new RegExp(`(?<![\\d.])${lit}(?=\\s|$|[A-Z(])`)] };
+  }
   return { ml: null, spans: [] };
 }
 
