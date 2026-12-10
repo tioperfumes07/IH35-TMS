@@ -288,6 +288,9 @@ export const SAME_NAME_WORD: Record<string, string> = {
  * ORANGE only: items like "REY REYES ORANGE" have the color in the DB item name. BLACK/BLUE/etc.
  * in parens are colorway descriptions not in the item master — keeping them causes key mismatches. */
 const VARIANT_IN_PAREN = new Set(["ORANGE"]);
+/** Type/unit words that open a SET component list in parens — not a name ("(EDP 75ML + BL…)").
+ * Any paren that opens with one of these is stripped; any other uppercase word is kept as a component name. */
+const PAREN_COMPONENT_SKIP = new Set(["EDP", "EDT", "PARFUM", "COLOGNE", "EAU", "SPR", "SPRAY", "BL", "GEL", "PC", "PCS", "FOR", "SET"]);
 
 /** Words that never help name a fragrance. POUR/HOMME/FEMME are kept as gender, not name. */
 const NOISE = new Set([
@@ -375,7 +378,8 @@ export function sizesFar(a: number | null | undefined, b: number | null | undefi
 /* ---------------- flags ---------------- */
 
 const FLAG_RULES: Array<[RegExp, string]> = [
-  [/\bTESTERS?\b|\bTSTR?\b|\(T\)/, "TESTER"],
+  // E-READ fix 1 (2026-12-10): UNBOX / UB / U/B → TESTER (owner M5: unboxed = tester).
+  [/\bTESTERS?\b|\bTSTR?\b|\(T\)|\bUNBOX\w*\b|\bU\/B\b|\bUB\b/, "TESTER"],
   [/\bLOTION\b|\bSHOWER GEL\b|\bBATH\b|\bDEO(DORANT)?\b|\bAFTER ?SHAVE\b|\bBALM\b|\bBODY SPRAY\b|\bBODY CREAM\b|\bHAIR\b|\bCREAM\b|\bSOAP\b|\bSHAMPOO\b|\bLIPSTICK\b|\bLIP GLOSS\b|\bMASCARA\b|\bEYELINER\b|\bFOUNDATION\b|\bMAKE ?UP\b|\bNAIL POLISH\b|\bSKIN ?CARE\b|\bSERUM\b|\bPOWDER\b|\bBLUSH\b|\bSCRUB\b/, "BODY"],
   // Not a fragrance and not a cosmetic: blotters, bags, backpacks and other store/gift items ("various").
   [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b/, "VARIOUS"],
@@ -384,9 +388,11 @@ const FLAG_RULES: Array<[RegExp, string]> = [
   // extract some sets correctly" — 360 CORAL W CANISTER, 360 W TRIO, MARVEL 4X25ML COFFRET, GUESS 3PCS ET).
   [/\b\d+\s*PCS?\b\s*SET\b|\bGIFT SET\b|\bSET\b|\b\d\s*PCS?\b|\bCANISTERS?\b|\bTRIO\b|\bCOF+R?FRETS?\b|\bCOFFRETS?\b|\b\d+\s*X\s*\d+(?:\.\d+)?\s*ML\b/, "SET"],
   [/\bMINI\b|\bMINIATURE\b/, "MINI"],
-  [/\bREFILL\b|\bRECARGA\b/, "REFILL"],
+  // E-READ fix 2 (2026-12-10): REFIL (vendor cut-off) → REFILL flag; \bREFILL?\b catches both spellings.
+  [/\bREFILL?\b|\bRECARGA\b/, "REFILL"],
   [/\bBOX DAMAGE\b|\bDAMAGED?\b|\bDMG\b/, "DAMAGED"],
-  [/\bUNBOXED\b|\bNO BOX\b|\bSIN CAJA\b/, "UNBOXED"],
+  // E-READ fix 1 cont.: NO BOX / SIN CAJA also map to TESTER per owner M5. UNBOXED/UNBOX are covered by the TESTER rule above.
+  [/\bNO BOX\b|\bSIN CAJA\b/, "TESTER"],
 ];
 // "REFILLABLE" is the bottle design, not a refill — it stays out of REFILL on purpose (\bREFILL\b).
 
@@ -454,6 +460,8 @@ export const NAME_BRAND_HINTS: Record<string, string> = {
   "HILLARY WITH LOVE": "HILARY DUFF", "WITHLOVE": "HILARY DUFF", "TOUCH FRED HAY": "FRED HAYMAN", "DECLARATION": "CARTIER",
   "STRONGER WITH YOU": "GIORGIO ARMANI", "CODE": "GIORGIO ARMANI", "ARMANI CODE": "GIORGIO ARMANI",
   "SAUVAGE": "DIOR", "ALLURE": "CHANEL", "COCO": "CHANEL", "BLEU DE CHANEL": "CHANEL",
+  // E-READ fix 4 (2026-12-10): "I WANT CHOO" is a Jimmy Choo fragrance (not JUICY COUTURE via nameBrands).
+  "I WANT CHOO": "JIMMY CHOO",
 };
 let DESK_NAME_BRANDS: Record<string, string> = {};
 /** The desk's cross-reference, loaded from every vendor's items (PCA, MTZ, JIZAN, NANDANSONS …). */
@@ -676,6 +684,10 @@ export function identify(input: IdentityInput): Identity {
   // Flags are read before parentheses are dropped, because PCA writes them as (T), (BOX DAMAGE ONLY).
   const flags = new Set<string>();
   for (const [re, f] of FLAG_RULES) if (re.test(s)) flags.add(f);
+  // E-READ fix 3 (2026-12-10): a "+" inside parentheses signals a multi-piece SET when no explicit SET word exists
+  // ("CHLOE SIGNATURE (EDP 75ML + BL 100ML + …)" has pieces in parens but no literal SET keyword).
+  // Guard: skip for MINI — a MINI collection's paren lists included flavors, not SET composition.
+  if (!flags.has("MINI") && /\([^)]*\+[^)]*\)/.test(s)) flags.add("SET");
   // "GUESS SEDUCTIVE NOIR W 4PCS / BAG": a set that comes in a bag is a SET, not a bag.
   if (flags.has("SET") && flags.has("VARIOUS") && /\b\d\s*PCS?\b/.test(s)) flags.delete("VARIOUS");
   // A set names its main bottle first; the extra pieces follow a "+" ("100% PASSION 3.4 EDT M + 6.7 H/BW + 15ML").
@@ -718,6 +730,14 @@ export function identify(input: IdentityInput): Identity {
   // was linked to the regular bottle and its $0 cost became the bottle's last cost.
   const parenT = s.match(/\((M|W|U|L)\s*T\)/);
   if (parenT) { flags.add("TESTER"); if (!gender) gender = GENDER_WORDS[parenT[1]]; }
+  // E-READ fix 5 (2026-12-10): for SET lines, a single-word component name immediately before a size number in a paren
+  // names the main fragrance ("MONT BLANC 2PC SET (LEGEND 3.4oz + SPIRIT…)" → inject "LEGEND").
+  // Narrow pattern: single word + space + digit (not multi-word flavor lists like "(NIGHT SKY + RED SKY +…)").
+  if (flags.has("SET")) {
+    s = s.replace(/\(([A-Z][A-Z0-9]*)\s+(?=\d)/g, (_, name: string) => {
+      return !PAREN_COMPONENT_SKIP.has(name) ? ` ${name} ` : " ";
+    });
+  }
   // E10 (2026-12-10): variant/color words in parens stay in the name (ORANGE, GOLD, INTENSE…).
   s = s.replace(/\(([^)]*)\)/g, (_, inner: string) => {
     const vs = inner.split(/[^A-Z]+/).filter((w: string) => VARIANT_IN_PAREN.has(w));
@@ -740,7 +760,16 @@ export function identify(input: IdentityInput): Identity {
   for (const re of pc.remove) s = s.replace(re, " ");
 
   // Punctuation → spaces, but keep "&" and "'" inside brand words, and dots inside abbreviations like A.GRANDE.
-  s = s.replace(/[^A-Z0-9&'.% ]+/g, " ").replace(/(?<!\d)%/g, " ").replace(/(?<![A-Z])\.|\.(?![A-Z0-9])/g, " ");
+  // E-READ fix 6 (2026-12-10): preserve the dot ONLY when it follows a gender letter (W/M/L/U) and the char
+  // after the dot is optional-space + uppercase letter — an abbreviation sequence like "STAR W. H." where
+  // "W." means WALKER not Women. All other dots are stripped as before. "W." at end-of-string → dot stripped
+  // → bare "W" at end → gender-safe via existing "lone gender letter at last position" check.
+  s = s.replace(/[^A-Z0-9&'.% ]+/g, " ").replace(/(?<!\d)%/g, " ")
+    .replace(/(?<![A-Z])\.|\.(?![A-Z0-9])/g, (m: string, offset: number, str: string) => {
+      const prev = offset > 0 ? str[offset - 1] : "";
+      if ("WMLU".includes(prev) && /^\s+[A-Z]/.test(str.slice(offset + 1))) return m;
+      return " ";
+    });
   // "VICTORIA'S SECRET" = "VICTORIAS SECRET": an apostrophe never separates two spellings of one word.
   let words = cleanSpaces(s.replace(/'/g, "")).split(" ").filter(Boolean);
 
