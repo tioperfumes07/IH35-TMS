@@ -472,3 +472,79 @@ describe("E9 — price guard: auto link whose price is <50% of item median → R
     expect(m.status).toBe("matched");
   });
 });
+
+// ---------------------------------------------------------------------------
+// E-READ fixes (2026-12-10, CC-1 L.79.1) — UNBOX/UB/U/B → TESTER, REFIL→REFILL,
+// paren+→SET, I WANT CHOO brand, paren component name, W. abbreviation.
+// ---------------------------------------------------------------------------
+describe("E-READ fix 1 — UNBOX/UB/U/B/UNBOXED → TESTER (owner M5, 2026-12-10, CC-1)", () => {
+  it("UNBOXED reads TESTER flag", () => {
+    const id = identify({ description: "VERSACE BRIGHT CRYSTAL 90ML EDT UNBOXED" });
+    expect(id.flags).toContain("TESTER");
+  });
+  it("UNBOX reads TESTER flag", () => {
+    const id = identify({ description: "LANCOME TRESOR 100ML EDP UNBOX" });
+    expect(id.flags).toContain("TESTER");
+  });
+  it("UB reads TESTER flag", () => {
+    const id = identify({ description: "CK ONE 200ML EDT M UB" });
+    expect(id.flags).toContain("TESTER");
+  });
+  it("NO BOX reads TESTER flag", () => {
+    const id = identify({ description: "DIOR SAUVAGE 100ML EDP M NO BOX" });
+    expect(id.flags).toContain("TESTER");
+  });
+});
+
+describe("E-READ fix 2 — REFIL (truncated) reads REFILL flag (2026-12-10, CC-1)", () => {
+  it("PRADA PARADOXE RADICAL ESSENCE 100ML PARFUM REFIL reads REFILL", () => {
+    const id = identify({ description: "PRADA PARADOXE RADICAL ESSENCE 100ML PARFUM REFIL" });
+    expect(id.flags).toContain("REFILL");
+  });
+  it("REFILL (full) still reads REFILL", () => {
+    const id = identify({ description: "CHANEL COCO MADEMOISELLE 200ML EDP REFILL" });
+    expect(id.flags).toContain("REFILL");
+  });
+});
+
+describe("E-READ fix 3 — paren + reads SET (2026-12-10, CC-1)", () => {
+  it("CHLOE SIGNATURE (EDP 75ML + BL 100ML) reads SET", () => {
+    const id = identify({ description: "CHLOE SIGNATURE (EDP 75ML + BL 100ML)", brand: "CHLOE" });
+    expect(id.flags).toContain("SET");
+  });
+  it("size-only paren without + does not set SET", () => {
+    const id = identify({ description: "VERSACE BRIGHT CRYSTAL (100ML) EDT W" });
+    expect(id.flags ?? []).not.toContain("SET");
+  });
+});
+
+describe("E-READ fix 4 — I WANT CHOO brand (2026-12-10, CC-1)", () => {
+  it("SET I WANT CHOO reads JIMMY CHOO brand", () => {
+    const id = identify({ description: "SET I WANT CHOO W EDP 100ML" });
+    expect(id.brand).toBe("JIMMY CHOO");
+  });
+});
+
+describe("E-READ fix 5 — SET paren component name extracted (2026-12-10, CC-1)", () => {
+  it("MONT BLANC 2PC SET (LEGEND 3.4oz + SPIRIT) includes LEGEND in key", () => {
+    const id = identify({ description: "MONT BLANC 2PC SET (LEGEND 3.4oz + SPIRIT)", brand: "MONTBLANC" });
+    expect(id.flags).toContain("SET");
+    expect(id.nameText).toMatch(/LEGEND/i);
+  });
+  it("type-word-led paren (EDP 75ML + …) discards the type, not a name word", () => {
+    const id = identify({ description: "CHLOE SIGNATURE (EDP 75ML + BL 100ML)", brand: "CHLOE" });
+    expect(id.flags).toContain("SET");
+    expect(id.nameText ?? "").not.toMatch(/^EDP/);
+  });
+});
+
+describe("E-READ fix 6 — W. abbreviation not read as Women (2026-12-10, CC-1)", () => {
+  it("MB STAR W. H. → gender is not Women", () => {
+    const id = identify({ description: "MB STAR W. H.", brand: "MONTBLANC" });
+    expect(id.gender).not.toBe("W");
+  });
+  it("plain W at end is still Women", () => {
+    const id = identify({ description: "CHANEL ALLURE 100ML EDP W" });
+    expect(id.gender).toBe("W");
+  });
+});

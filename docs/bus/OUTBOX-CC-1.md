@@ -1,9 +1,56 @@
+## 2026-12-10 CC-1 L.79.1 E-READ fixes DONE — 6 LEAD findings fixed (branch cc-1/l79-1-eread)
+
+**E-READ fixes 1–6 complete. 4 gates green. Fast-merge in progress.**
+
+Gold-replay gate result (branch cc-1/l79-1-eread vs main 141d38ba33):
+
+| Metric | Branch | Main | Gate |
+|--------|--------|------|------|
+| RIGHT | 1551 | 1551 | ≥ main ✅ |
+| WRONG | 7 | 7 | ≤ main ✅ |
+
+What shipped (normalize.ts):
+- Fix 1: UNBOX*/UB/U/B/NO BOX/SIN CAJA → TESTER flag (owner M5; UNBOXED now TESTER)
+- Fix 2: REFIL? regex → catches vendor-truncated "REFIL" as REFILL flag
+- Fix 3: paren "+" → SET flag (guarded: skip when MINI already set)
+- Fix 4: NAME_BRAND_HINTS → "I WANT CHOO": "JIMMY CHOO"
+- Fix 5: SET paren single-word-then-digit extraction for "(LEGEND 3.4oz +…)" cases
+- Fix 6: dot-stripping callback preserves "W." in gender-letter abbreviation chains
+- Tests: 13 new fixtures in matching-law.test.ts; 394 vitest pass; tsc 0 errors
+
+Vitest: 394 pass | 0 fail | gate 3 ✅ · tsc: 0 errors | gate 4 ✅
+
 ## 2026-12-09 20:45 CT CC-1 L.75.1 IN PROGRESS — RC4/RC5/RC8/F19/F20/F22 + migration 202617700100 + matching-law.test.ts
 
 DID: RC4 keptFull display track (GOD IS A WOMAN preserved); RC5 [3.6,105]; F19 ONLY removed from NOISE; F20 displayNameOf flag dedup; RC8 LOLITA LEMPICK→LEMPICKA + POLO→RALPH LAUREN aliases; F22 name stored as typed (not id2.nameText) in createItem/updateItemFile; migration 202617700100 (brands table + GRANT + seed); matching-law.test.ts M3/F17/F19/F20 fixtures; 672 vitest pass; tsc clean
 PROOF: local gate running; claim PR #30429 MERGED; build branch cc-1/l75-1-build commit e3221ab4c1
 BLOCKED: L.73.1 close — Chrome remote debugging off, no DATABASE_URL accessible; gold-replay.test.ts gate not yet built (CC-2 20:00 UTC 12-10 deadline)
 NEXT: push cc-1/l75-1-build when local gate passes → PR → fast-merge → OUTBOX with merged SHA
+## 2026-12-10 CC-1 L.79.3 + L.79.1 E4/E7/E8/E10 DONE — R1/R2/R3 regression fixes + ORANGE-only (PR #30432, SHA 141d38ba33)
+
+**L.79.3 R-fixes + L.79.1 partial E-reads complete. Fast-merged.**
+
+Gold-replay gate result:
+
+| Metric | Result | Gate |
+|--------|--------|------|
+| RIGHT | 1551 | ≥ 1547 ✅ |
+| WRONG | 7 | ≤ 10 ✅ |
+
+What shipped:
+- R1: Removed POLO / POLO SPORT from BUILTIN_BRAND_ALIASES (were clobbering POLO RALPH LAUREN reads)
+- R2: Reverted OZ_TO_ML `[3.6, 105]` → `[3.6, 110]` (3.6 oz = 108.5 mL, rounds to 110)
+- R3: Restored ONLY to NOISE set (THE ONLY ONE should key-equal THE ONE)
+- E10: Narrowed VARIANT_IN_PAREN to `{"ORANGE"}` only (stops false positives from INTENSE, NOIR, etc.)
+- Tests: F17 twin-pair loose keys · F19 ONLY-in-NOISE direction · F20 SET not doubled · entity-isolation allowlist (perfume.brands) · schema-parity + canonical-relations regenerated
+
+LEAD findings queued for next PR (L.79.1 E-READ):
+- UNBOX/U/B/UB/UNBOXED → TESTER (owner M5)
+- REFILL cut-off not read
+- SET not read as SET
+- SET I WANT CHOO brand error (reads JUICY COUTURE)
+- Parentheses content lost (MONT BLANC 2PC SET)
+- MB STAR W. → reads Women, is STAR WALKER
 
 ---
 
