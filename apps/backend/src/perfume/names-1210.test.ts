@@ -119,3 +119,9 @@ describe("L.115 UB and a trailing Tes", () => {
     const b = identify({ brand: null, description: "La Vie Est Belle Inten EDP 50ml Tes" }); expect(b.flags).toContain("TESTER"); expect(b.nameText).not.toContain("TES");
   });
 });
+describe("L.116 version decimal", () => {
+  it("a N.0 version before the bottle size is not the size", () => {
+    expect(identify({ brand: null, description: "ARIANA GRANDE THANK U NEXT 2.0 3.4 EAU DE PARFUM SPRAY" }).sizeMl).toBe(100);
+    expect(identify({ brand: null, description: "CK ONE 2.0 EDT" }).sizeMl).toBe(60);
+  });
+});
