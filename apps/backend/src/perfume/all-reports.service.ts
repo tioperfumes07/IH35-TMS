@@ -1,15 +1,16 @@
 /**
- * ALL-REPORTS WORKBOOK (ROUND 100.1 AMENDED — 2026-12-10)
+ * ALL-REPORTS WORKBOOK (R100.1 AMENDED 2 + R101.3 — 2026-12-10)
  * GET /api/v1/perfume/reports/all-reports/export.xlsx
  * 9 tabs: Summary, Perfumes & body, Accessories & other, Nov vs Dec 008 Laredo, Nov vs Dec summary,
  *         Inventory status, Price book, Vendor tiers, Families
- * Read-only. No writes. Every number from live engines + current HK snapshot.
+ * Read-only. No writes. Suggested price from market-price engine (suggestPrice).
+ * CC-2 loader (market-price.loader.ts) not yet landed — sales_low / sales_last passed as null; swap when loader ships.
  */
 import type pg from "pg";
 import ExcelJS from "exceljs";
 import { MIN_COST_CENTS } from "./accounts.service.js";
 import { familyReport, inventoryStatus, priceBook, reportFilter, tierQuery, vendorPriceTiers } from "./reports.service.js";
-import { priceFromCost } from "./pricing.js";
+import { suggestPrice, type MarketInputs } from "./market-price.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
 
@@ -21,20 +22,23 @@ const margin = (price: number | null | undefined, cost: number | null | undefine
   return (price - cost) / price;
 };
 
-// ── header band fill colours ──────────────────────────────────────────────────
+// ── fills ─────────────────────────────────────────────────────────────────────
 const FILL = {
-  qty:    { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFBDD7EE" } },
-  cost:   { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFCE4D6" } },
-  price:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFFEB9C" } },
-  margin: { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFE2EFDA" } },
-  laredo: { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFC6EFCE" } },
-  vendor: { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFD9D9D9" } },
-  green:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFC6EFCE" } },
-  red:    { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFC7CE" } },
+  qty:     { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFBDD7EE" } },
+  cost:    { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFCE4D6" } },
+  price:   { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFFEB9C" } },
+  engine:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFE8D5F5" } }, // suggested block
+  laredo:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFC6EFCE" } },
+  vendor:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFD9D9D9" } },
+  green:   { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FF92D050" } },
+  redFill: { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFC7CE" } },
+  orange:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFC000" } }, // STOPPED AT COST
+  yellow:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFF00" } }, // LAREDO HIGHER
+  grey:    { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFD9D9D9" } }, // VENDOR BELOW
+  needsPrice: { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFF0000" } }, // NEEDS PRICE
 };
 
-// ── kind classification ──────────────────────────────────────────────────────
-
+// ── kind classification ───────────────────────────────────────────────────────
 export type ItemKind =
   | "Perfume Men" | "Perfume Women" | "Unisex"
   | "Tester Men" | "Tester Women" | "Tester Unisex"
@@ -46,20 +50,20 @@ const KIND_ORDER: ItemKind[] = [
   "Sets", "Body spray", "Body lotion", "Mini", "Other body",
 ];
 
-// AMENDED 2 (10:48 CT): margin RIGHT AFTER each price; vendor = price, margin, name
+// R101.3: replace "Suggested"+"Margin sug" with 6 engine cols (41 total)
 export const TAB2_COLS = [
-  "Kind", "Brand", "Description", "HK item #", "UPC", "Size", "Type", "Gender",
-  "Qty all", "Qty 008", "On order",
-  "Last received", "Last cost", "Avg cost",
-  "Original list", "Margin orig",
-  "Price 10", "Margin P10",
-  "New list", "Margin new",
-  "Suggested", "Margin sug",
-  "Laredo Esperanza", "Laredo Sonia", "Laredo Broadway",
-  "Lowest Laredo", "Lowest Laredo is", "Margin match", "Best price",
-  "Lowest price", "Margin low", "Lowest vendor",
-  "2nd price", "Margin 2nd", "2nd vendor",
-  "# vendors", "App item",
+  "Kind", "Brand", "Description", "HK item #", "UPC", "Size", "Type", "Gender",   // 1-8
+  "Qty all", "Qty 008", "On order",                                                  // 9-11
+  "Last received", "Last cost", "Avg cost",                                          // 12-14
+  "Original list", "Margin orig",                                                    // 15-16
+  "Price 10", "Margin P10",                                                          // 17-18
+  "New list", "Margin new",                                                          // 19-20
+  "Sug cash", "Margin sug", "Sug credit", "How suggested", "Confidence", "Flags",   // 21-26 (engine)
+  "Laredo Esperanza", "Laredo Sonia", "Laredo Broadway",                             // 27-29
+  "Lowest Laredo", "Lowest Laredo is", "Margin match", "Best price",                // 30-33
+  "Lowest price", "Margin low", "Lowest vendor",                                    // 34-36
+  "2nd price", "Margin 2nd", "2nd vendor",                                          // 37-39
+  "# vendors", "App item",                                                           // 40-41
 ] as const;
 
 function itemKind(flags: string[] | null, gender: string | null, displayName: string): { tab: "frag" | "acc"; kind: ItemKind | "GWP/Various" } {
@@ -82,24 +86,7 @@ function itemKind(flags: string[] | null, gender: string | null, displayName: st
   return { tab: "frag", kind: pk };
 }
 
-// ── own price (mirrors wholesaleList logic) ──────────────────────────────────
-
-type LevelRec = { method: "markup" | "margin"; pct: string | null; cost_basis: "avg" | "best_vendor"; tester_pct: string };
-
-function ownPriceCents(level: LevelRec, breaks: Array<{ min_qty: number; price_cents: number }> | null, avgCost: string | null, bestVendor: string | null, atQty = 1): number | null {
-  const br = (breaks ?? []).map((b) => ({ min_qty: Number(b.min_qty), price_cents: Number(b.price_cents) }));
-  const fixed = br.filter((b) => b.min_qty <= atQty).pop();
-  if (fixed) return fixed.price_cents;
-  if (level.pct == null) return null;
-  const cost = level.cost_basis === "avg"
-    ? (avgCost != null ? Math.round(Number(avgCost)) : bestVendor != null ? Number(bestVendor) : null)
-    : (bestVendor != null ? Number(bestVendor) : null);
-  if (cost == null || cost <= 0) return null;
-  return priceFromCost(cost, Number(level.pct), level.method);
-}
-
-// ── main data type ───────────────────────────────────────────────────────────
-
+// ── row type ──────────────────────────────────────────────────────────────────
 export type AllReportsRow = {
   item_id: string | null; item_number: string; display_name: string; brand: string;
   gender: string | null; size_ml: number | null; conc: string | null; upc: string | null;
@@ -109,7 +96,9 @@ export type AllReportsRow = {
   last_cost_cents: number | null; avg_cost_cents: number | null;
   original_list_cents: number | null; price_10_cents: number | null;
   offer_price_cents: number | null;
-  suggested_price_cents: number | null;
+  // engine output (R101.3)
+  sug_cash_cents: number | null; sug_credit_cents: number | null;
+  sug_rule: string; sug_reason: string; sug_confidence: string; sug_flags: string[];
   laredo_esp: number | null; laredo_son: number | null; laredo_bwy: number | null;
   buy_low1: number | null; buy_low1_vendor: string | null;
   buy_low2: number | null; buy_low2_vendor: string | null;
@@ -122,190 +111,7 @@ const LAREDO_SON = "Sonia";
 const LAREDO_BWY = "Broadway (wholesale competition)";
 
 export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]> {
-  // 1. Load level config
-  const level = (await c.query<LevelRec & { id: string }>(
-    `SELECT id, method, pct::text, cost_basis, tester_pct::text FROM perfume.price_levels WHERE id = $1`,
-    [WHOLESALE_LEVEL_ID])).rows[0];
-  if (!level) throw new Error("Wholesale level not found: " + WHOLESALE_LEVEL_ID);
-
-  // 2. Main items from current HK snapshot — one row per item, all sites aggregated
-  const snapItems = (await c.query<{
-    item_id: string | null; item_number: string; product_name: string;
-    brand: string | null; qty_all: number; qty_008: number; on_order: number;
-    last_received: Date | null; purchase_price_cents: number | null;
-    avg_cost_cents_snap: number | null;
-  }>(`
-    WITH snap AS (
-      SELECT id FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1)
-    SELECT
-      sl.item_id::text,
-      sl.item_number,
-      sl.product_name,
-      MAX(sl.brand) AS brand,
-      SUM(sl.qty)::float8 AS qty_all,
-      COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008,
-      COALESCE(MAX(sl.on_order_qty), 0)::float8 AS on_order,
-      GREATEST(
-        MAX(sl.last_received_date),
-        (SELECT MAX(sm.moved_at)::date FROM perfume.stock_moves sm WHERE sm.item_id = sl.item_id AND sm.kind = 'receipt')
-      ) AS last_received,
-      MAX(sl.purchase_price_cents)::bigint AS purchase_price_cents,
-      MAX(sl.avg_cost_cents)::bigint AS avg_cost_cents_snap
-    FROM perfume.inventory_snapshot_lines sl
-    JOIN snap ON sl.snapshot_id = snap.id
-    GROUP BY sl.item_id, sl.item_number, sl.product_name
-    HAVING SUM(sl.qty) > 0`)).rows;
-
-  if (!snapItems.length) return [];
-
-  const itemIds = snapItems.map((r) => r.item_id).filter((id): id is string => id != null);
-
-  // 3. App item details
-  const appItems = itemIds.length ? (await c.query<{
-    id: string; display_name: string; brand: string; gender: string | null;
-    size_ml: number | null; conc: string | null; flags: string[] | null; category: string | null;
-  }>(`SELECT id::text, display_name, brand, gender, size_ml::float8 AS size_ml, conc, flags, category
-       FROM perfume.items WHERE id = ANY($1::uuid[])`, [itemIds])).rows : [];
-  const appMap = new Map(appItems.map((r) => [r.id, r]));
-
-  // 4. Item costs (avg cost from app engine)
-  const costs = itemIds.length ? (await c.query<{ item_id: string; avg_cost_cents: number }>(
-    `SELECT item_id::text, avg_cost_cents FROM perfume.item_costs WHERE item_id = ANY($1::uuid[]) AND avg_cost_cents >= ${MIN_COST_CENTS}`,
-    [itemIds])).rows : [];
-  const costMap = new Map(costs.map((r) => [r.item_id, r.avg_cost_cents]));
-
-  // 5. UPCs
-  const upcs = itemIds.length ? (await c.query<{ item_id: string; upc: string }>(
-    `SELECT item_id::text, min(upc) AS upc FROM perfume.item_upcs WHERE item_id = ANY($1::uuid[]) GROUP BY item_id`,
-    [itemIds])).rows : [];
-  const upcMap = new Map(upcs.map((r) => [r.item_id, r.upc]));
-
-  // 6. Wholesale level price breaks (for suggested price)
-  const brks = itemIds.length ? (await c.query<{ item_id: string; breaks: Array<{ min_qty: number; price_cents: number }> | null }>(
-    `SELECT item_id::text, json_agg(json_build_object('min_qty', min_qty, 'price_cents', price_cents) ORDER BY min_qty) AS breaks
-       FROM perfume.price_level_items WHERE level_id = $1 AND item_id = ANY($2::uuid[]) AND archived_at IS NULL GROUP BY item_id`,
-    [WHOLESALE_LEVEL_ID, itemIds])).rows : [];
-  const brkMap = new Map(brks.map((r) => [r.item_id, r.breaks]));
-
-  // Best vendor price (for wholesale rule)
-  const bvend = itemIds.length ? (await c.query<{ item_id: string; best_vendor: string }>(
-    `SELECT r.item_id::text, min(r.price_cents)::text AS best_vendor
-       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-      WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND r.price_cents >= ${MIN_COST_CENTS}
-        AND v.kind IN ('buy','both') AND v.archived_at IS NULL GROUP BY r.item_id`,
-    [itemIds])).rows : [];
-  const bvendMap = new Map(bvend.map((r) => [r.item_id, r.best_vendor]));
-
-  // Tester regular-item links (for suggested price tester rule)
-  const testers = itemIds.length ? (await c.query<{ id: string; regular_item_id: string | null; is_tester: boolean }>(
-    `SELECT id::text, regular_item_id::text, ('TESTER' = ANY(coalesce(flags, '{}'))) AS is_tester FROM perfume.items WHERE id = ANY($1::uuid[])`,
-    [itemIds])).rows : [];
-  const testerMap = new Map(testers.map((r) => [r.id, r]));
-
-  // 7. Offer list prices (New list price — kind='offer' current list)
-  const offerPrices = itemIds.length ? (await c.query<{ item_id: string; price_cents: number }>(
-    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
-       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-      WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'offer' AND v.archived_at IS NULL
-      ORDER BY r.item_id, r.price_cents DESC`,
-    [itemIds])).rows : [];
-  const offerMap = new Map(offerPrices.map((r) => [r.item_id, r.price_cents]));
-
-  // 8. Laredo competitor prices (by exact vendor name)
-  const laredoPrices = itemIds.length ? (await c.query<{ item_id: string; vendor_name: string; price_cents: number }>(
-    `SELECT DISTINCT ON (r.item_id, v.name) r.item_id::text, v.name AS vendor_name, r.price_cents
-       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-      WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'sell'
-        AND v.name IN ($2, $3, $4) AND v.archived_at IS NULL AND r.price_cents > 0
-      ORDER BY r.item_id, v.name, r.price_cents ASC`,
-    [itemIds, LAREDO_ESP, LAREDO_SON, LAREDO_BWY])).rows : [];
-  const laredoEspMap = new Map<string, number>();
-  const laredoSonMap = new Map<string, number>();
-  const laredoBwyMap = new Map<string, number>();
-  for (const r of laredoPrices) {
-    if (r.vendor_name === LAREDO_ESP) laredoEspMap.set(r.item_id, r.price_cents);
-    else if (r.vendor_name === LAREDO_SON) laredoSonMap.set(r.item_id, r.price_cents);
-    else if (r.vendor_name === LAREDO_BWY) laredoBwyMap.set(r.item_id, r.price_cents);
-  }
-
-  // 9. Buy vendor prices — lowest 2 per item + vendor count
-  const buyRows = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
-    `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
-       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-      WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL
-        AND v.kind IN ('buy','both') AND v.archived_at IS NULL AND r.price_cents >= ${MIN_COST_CENTS}
-      ORDER BY r.item_id, l.vendor_id, r.price_cents ASC`,
-    [itemIds])).rows : [];
-  const buyMap = new Map<string, Array<{ price_cents: number; vendor_name: string }>>();
-  for (const r of buyRows) {
-    if (!buyMap.has(r.item_id)) buyMap.set(r.item_id, []);
-    buyMap.get(r.item_id)!.push({ price_cents: r.price_cents, vendor_name: r.vendor_name });
-  }
-  for (const v of buyMap.values()) v.sort((a, b) => a.price_cents - b.price_cents);
-
-  // 10. Build rows
-  return snapItems.map((snap) => {
-    const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
-    const avg_cost_cents = snap.item_id ? (costMap.get(snap.item_id) ?? snap.avg_cost_cents_snap) : snap.avg_cost_cents_snap;
-
-    // Suggested price (wholesale level engine)
-    let suggestedCents: number | null = null;
-    if (snap.item_id) {
-      const t = testerMap.get(snap.item_id);
-      const bk = brkMap.get(snap.item_id) ?? null;
-      const bv = bvendMap.get(snap.item_id) ?? null;
-      const ac = avg_cost_cents != null ? String(avg_cost_cents) : null;
-      const ownFixed = (bk ?? []).some((b) => Number(b.min_qty) <= 1);
-      if (t?.is_tester && t.regular_item_id && !ownFixed) {
-        const regBk = brkMap.get(t.regular_item_id) ?? null;
-        const regBv = bvendMap.get(t.regular_item_id) ?? null;
-        const regAc = costMap.get(t.regular_item_id);
-        const reg = ownPriceCents(level, regBk, regAc != null ? String(regAc) : null, regBv, 1);
-        if (reg) suggestedCents = Math.round((reg * Number(level.tester_pct)) / 100);
-      }
-      if (suggestedCents == null) suggestedCents = ownPriceCents(level, bk, ac, bv, 1);
-    }
-
-    const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
-    const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name);
-
-    return {
-      item_id: snap.item_id,
-      item_number: snap.item_number,
-      display_name: app?.display_name ?? snap.product_name,
-      brand: app?.brand ?? snap.brand ?? "",
-      gender: app?.gender ?? null,
-      size_ml: app?.size_ml ?? null,
-      conc: app?.conc ?? null,
-      upc: snap.item_id ? (upcMap.get(snap.item_id) ?? null) : null,
-      flags: app?.flags ?? null,
-      category: app?.category ?? null,
-      qty_all: snap.qty_all, qty_008: snap.qty_008, on_order: snap.on_order,
-      last_received: snap.last_received,
-      last_cost_cents: snap.purchase_price_cents,
-      avg_cost_cents,
-      original_list_cents: null, // sales_price_cents not in items; from snapshot if available
-      price_10_cents: null,       // price_10_cents not in items; from snapshot if available
-      offer_price_cents: snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null,
-      suggested_price_cents: suggestedCents,
-      laredo_esp: snap.item_id ? (laredoEspMap.get(snap.item_id) ?? null) : null,
-      laredo_son: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null,
-      laredo_bwy: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null,
-      buy_low1: buy[0]?.price_cents ?? null, buy_low1_vendor: buy[0]?.vendor_name ?? null,
-      buy_low2: buy[1]?.price_cents ?? null, buy_low2_vendor: buy[1]?.vendor_name ?? null,
-      buy_vendor_count: buy.length,
-      kind, tab,
-    };
-  });
-}
-
-// Also get sales_price_cents and price_10_cents from snapshot for a richer join
-export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRow[]> {
-  const level = (await c.query<LevelRec & { id: string }>(
-    `SELECT id, method, pct::text, cost_basis, tester_pct::text FROM perfume.price_levels WHERE id = $1`,
-    [WHOLESALE_LEVEL_ID])).rows[0];
-  if (!level) throw new Error("Wholesale level not found: " + WHOLESALE_LEVEL_ID);
-
+  // 1. Current snapshot — all items on hand, one row per item
   const snapItems = (await c.query<{
     item_id: string | null; item_number: string; product_name: string; brand: string | null;
     qty_all: number; qty_008: number; on_order: number; last_received: Date | null;
@@ -336,44 +142,30 @@ export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRo
     HAVING SUM(sl.qty) > 0`)).rows;
 
   if (!snapItems.length) return [];
-
   const itemIds = snapItems.map((r) => r.item_id).filter((id): id is string => id != null);
+
+  // 2. App items
   const appItems = itemIds.length ? (await c.query<{
     id: string; display_name: string; brand: string; gender: string | null;
     size_ml: number | null; conc: string | null; flags: string[] | null; category: string | null;
-  }>(`SELECT id::text, display_name, brand, gender, size_ml::float8 AS size_ml, conc, flags, category
+    regular_item_id: string | null;
+  }>(`SELECT id::text, display_name, brand, gender, size_ml::float8, conc, flags, category, regular_item_id::text
        FROM perfume.items WHERE id = ANY($1::uuid[])`, [itemIds])).rows : [];
   const appMap = new Map(appItems.map((r) => [r.id, r]));
 
+  // 3. App avg costs
   const costs = itemIds.length ? (await c.query<{ item_id: string; avg_cost_cents: number }>(
     `SELECT item_id::text, avg_cost_cents FROM perfume.item_costs WHERE item_id = ANY($1::uuid[]) AND avg_cost_cents >= ${MIN_COST_CENTS}`,
     [itemIds])).rows : [];
   const costMap = new Map(costs.map((r) => [r.item_id, r.avg_cost_cents]));
 
+  // 4. UPCs
   const upcs = itemIds.length ? (await c.query<{ item_id: string; upc: string }>(
     `SELECT item_id::text, min(upc) AS upc FROM perfume.item_upcs WHERE item_id = ANY($1::uuid[]) GROUP BY item_id`,
     [itemIds])).rows : [];
   const upcMap = new Map(upcs.map((r) => [r.item_id, r.upc]));
 
-  const brks = itemIds.length ? (await c.query<{ item_id: string; breaks: Array<{ min_qty: number; price_cents: number }> | null }>(
-    `SELECT item_id::text, json_agg(json_build_object('min_qty', min_qty, 'price_cents', price_cents) ORDER BY min_qty) AS breaks
-       FROM perfume.price_level_items WHERE level_id = $1 AND item_id = ANY($2::uuid[]) AND archived_at IS NULL GROUP BY item_id`,
-    [WHOLESALE_LEVEL_ID, itemIds])).rows : [];
-  const brkMap = new Map(brks.map((r) => [r.item_id, r.breaks]));
-
-  const bvend = itemIds.length ? (await c.query<{ item_id: string; best_vendor: string }>(
-    `SELECT r.item_id::text, min(r.price_cents)::text AS best_vendor
-       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-      WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND r.price_cents >= ${MIN_COST_CENTS}
-        AND v.kind IN ('buy','both') AND v.archived_at IS NULL GROUP BY r.item_id`,
-    [itemIds])).rows : [];
-  const bvendMap = new Map(bvend.map((r) => [r.item_id, r.best_vendor]));
-
-  const testers = itemIds.length ? (await c.query<{ id: string; regular_item_id: string | null; is_tester: boolean }>(
-    `SELECT id::text, regular_item_id::text, ('TESTER' = ANY(coalesce(flags, '{}'))) AS is_tester FROM perfume.items WHERE id = ANY($1::uuid[])`,
-    [itemIds])).rows : [];
-  const testerMap = new Map(testers.map((r) => [r.id, r]));
-
+  // 5. Offer list prices (New list / my_list)
   const offerPrices = itemIds.length ? (await c.query<{ item_id: string; price_cents: number }>(
     `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -382,6 +174,17 @@ export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRo
     [itemIds])).rows : [];
   const offerMap = new Map(offerPrices.map((r) => [r.item_id, r.price_cents]));
 
+  // 5b. Regular item offer prices (for tester T3 rule)
+  const regularIds = [...new Set(appItems.map((r) => r.regular_item_id).filter((id): id is string => id != null))];
+  const regularOffers = regularIds.length ? (await c.query<{ item_id: string; price_cents: number }>(
+    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
+       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'offer' AND v.archived_at IS NULL
+      ORDER BY r.item_id, r.price_cents DESC`,
+    [regularIds])).rows : [];
+  const regularOfferMap = new Map(regularOffers.map((r) => [r.item_id, r.price_cents]));
+
+  // 6. Laredo competitor prices
   const laredoPrices = itemIds.length ? (await c.query<{ item_id: string; vendor_name: string; price_cents: number }>(
     `SELECT DISTINCT ON (r.item_id, v.name) r.item_id::text, v.name AS vendor_name, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -398,6 +201,7 @@ export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRo
     else if (r.vendor_name === LAREDO_BWY) laredoBwyMap.set(r.item_id, r.price_cents);
   }
 
+  // 7. Buy vendor prices (lowest 2)
   const buyRows = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
     `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
@@ -412,29 +216,34 @@ export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRo
   }
   for (const v of buyMap.values()) v.sort((a, b) => a.price_cents - b.price_cents);
 
+  // 8. Build rows
   return snapItems.map((snap) => {
     const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
     const avg_cost_cents = snap.item_id ? (costMap.get(snap.item_id) ?? snap.avg_cost_cents_snap) : snap.avg_cost_cents_snap;
-
-    let suggestedCents: number | null = null;
-    if (snap.item_id) {
-      const t = testerMap.get(snap.item_id);
-      const bk = brkMap.get(snap.item_id) ?? null;
-      const bv = bvendMap.get(snap.item_id) ?? null;
-      const ac = avg_cost_cents != null ? String(avg_cost_cents) : null;
-      const ownFixed = (bk ?? []).some((b) => Number(b.min_qty) <= 1);
-      if (t?.is_tester && t.regular_item_id && !ownFixed) {
-        const regBk = brkMap.get(t.regular_item_id) ?? null;
-        const regBv = bvendMap.get(t.regular_item_id) ?? null;
-        const regAc = costMap.get(t.regular_item_id);
-        const reg = ownPriceCents(level, regBk, regAc != null ? String(regAc) : null, regBv, 1);
-        if (reg) suggestedCents = Math.round((reg * Number(level.tester_pct)) / 100);
-      }
-      if (suggestedCents == null) suggestedCents = ownPriceCents(level, bk, ac, bv, 1);
-    }
-
+    const offer = snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null;
     const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
     const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name);
+    const isTester = (app?.flags ?? []).includes("TESTER");
+    const regularId = app?.regular_item_id ?? null;
+
+    // Build market inputs — sales_low/sales_last null until CC-2 loader lands
+    const inputs: MarketInputs = {
+      avg_cost_cents: avg_cost_cents ?? null,
+      my_list_cents: offer,
+      laredo: [
+        { store: LAREDO_ESP, cents: snap.item_id ? (laredoEspMap.get(snap.item_id) ?? null) : null },
+        { store: LAREDO_SON, cents: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null },
+        { store: LAREDO_BWY, cents: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null },
+      ],
+      sales_low_cents: null,  // CC-2 loader (market-price.loader.ts) not yet landed
+      sales_last_cents: null, // CC-2 loader (market-price.loader.ts) not yet landed
+      price10_cents: snap.price_10_cents ?? null,
+      vendor_low_cents: buy[0]?.price_cents ?? null,
+      is_tester: isTester,
+      regular_list_cents: regularId ? (regularOfferMap.get(regularId) ?? null) : null,
+      tester_pct: 70,
+    };
+    const sug = suggestPrice(inputs);
 
     return {
       item_id: snap.item_id,
@@ -453,8 +262,13 @@ export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRo
       avg_cost_cents,
       original_list_cents: snap.sales_price_cents,
       price_10_cents: snap.price_10_cents,
-      offer_price_cents: snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null,
-      suggested_price_cents: suggestedCents,
+      offer_price_cents: offer,
+      sug_cash_cents: sug.cash_cents,
+      sug_credit_cents: sug.credit_cents,
+      sug_rule: sug.rule,
+      sug_reason: sug.reason,
+      sug_confidence: sug.confidence,
+      sug_flags: sug.flags,
       laredo_esp: snap.item_id ? (laredoEspMap.get(snap.item_id) ?? null) : null,
       laredo_son: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null,
       laredo_bwy: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null,
@@ -466,8 +280,10 @@ export async function allReportsRowsFull(c: pg.PoolClient): Promise<AllReportsRo
   });
 }
 
-// ── workbook builder ─────────────────────────────────────────────────────────
+// Legacy alias for test compatibility
+export const allReportsRowsFull = allReportsRows;
 
+// ── workbook tabs ─────────────────────────────────────────────────────────────
 export const TAB_NAMES = [
   "Summary",
   "Perfumes & body",
@@ -483,16 +299,17 @@ export const TAB_NAMES = [
 function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow[]) {
   const ws = wb.addWorksheet(name);
 
-  // Header row  — 38 cols (AMENDED 2: margin right after each price)
+  // Header row — 41 cols (R101.3: 6 engine cols replace old 2 suggested cols)
   const hdr = ws.addRow([...TAB2_COLS]);
   hdr.font = { bold: true };
-  // Band header fills by group: qty 9-11 | cost 12-14 | price+margin 15-22 | laredo 23-29 | vendor 30-38
+  // Band fills: qty 9-11 | cost 12-14 | price+margin 15-20 | engine 21-26 | laredo 27-33 | vendor 34-41
   const bandOf = (col: number) => {
     if (col >= 9 && col <= 11) return FILL.qty;
     if (col >= 12 && col <= 14) return FILL.cost;
-    if (col >= 15 && col <= 22) return FILL.price;  // price+margin interleaved
-    if (col >= 23 && col <= 29) return FILL.laredo;
-    if (col >= 30 && col <= 38) return FILL.vendor;
+    if (col >= 15 && col <= 20) return FILL.price;
+    if (col >= 21 && col <= 26) return FILL.engine;
+    if (col >= 27 && col <= 33) return FILL.laredo;
+    if (col >= 34 && col <= 41) return FILL.vendor;
     return null;
   };
   for (let c = 1; c <= TAB2_COLS.length; c++) {
@@ -507,63 +324,68 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
   });
 
   for (const r of sorted) {
-    const lowestLaredo = Math.min(...[r.laredo_esp, r.laredo_son, r.laredo_bwy].filter((x): x is number => x != null));
-    const lowestLaredoIs = lowestLaredo === Infinity ? null
-      : lowestLaredo === r.laredo_esp ? LAREDO_ESP : lowestLaredo === r.laredo_son ? LAREDO_SON : LAREDO_BWY;
-    const lowestLaredoCents = lowestLaredo === Infinity ? null : lowestLaredo;
+    const lowestLaredoCents = (() => {
+      const vals = [r.laredo_esp, r.laredo_son, r.laredo_bwy].filter((x): x is number => x != null);
+      return vals.length ? Math.min(...vals) : null;
+    })();
+    const lowestLaredoIs = lowestLaredoCents == null ? null
+      : lowestLaredoCents === r.laredo_esp ? LAREDO_ESP : lowestLaredoCents === r.laredo_son ? LAREDO_SON : LAREDO_BWY;
+    const marginAtMatch = lowestLaredoCents != null && r.avg_cost_cents != null
+      ? margin(lowestLaredoCents, r.avg_cost_cents) : null;
     const bestPrice = lowestLaredoCents != null && r.offer_price_cents != null
       ? Math.min(r.offer_price_cents, lowestLaredoCents)
       : (r.offer_price_cents ?? lowestLaredoCents);
 
-    // margin at match = (new list − avg cost) / new list when we match the Laredo price
-    const marginAtMatch = lowestLaredoCents != null && r.avg_cost_cents != null
-      ? margin(lowestLaredoCents, r.avg_cost_cents) : null;
     const row = ws.addRow([
-      r.kind,                                           // 1
-      r.brand,                                          // 2
-      r.display_name,                                   // 3
-      r.item_number,                                    // 4
-      r.upc ?? "",                                      // 5
-      r.size_ml,                                        // 6
-      r.conc ?? "",                                     // 7
-      r.gender ?? "",                                   // 8
-      r.qty_all,                                        // 9
-      r.qty_008 || null,                                // 10
-      r.on_order || null,                               // 11
-      r.last_received,                                  // 12
-      dollars(r.last_cost_cents),                       // 13
-      dollars(r.avg_cost_cents),                        // 14
-      dollars(r.original_list_cents),                   // 15
-      margin(r.original_list_cents, r.avg_cost_cents),  // 16
-      dollars(r.price_10_cents),                        // 17
-      margin(r.price_10_cents, r.avg_cost_cents),       // 18
-      dollars(r.offer_price_cents),                     // 19
-      margin(r.offer_price_cents, r.avg_cost_cents),    // 20
-      dollars(r.suggested_price_cents),                 // 21
-      margin(r.suggested_price_cents, r.avg_cost_cents),// 22
-      dollars(r.laredo_esp),                            // 23
-      dollars(r.laredo_son),                            // 24
-      dollars(r.laredo_bwy),                            // 25
-      dollars(lowestLaredoCents),                       // 26
-      lowestLaredoIs ?? "",                             // 27
-      marginAtMatch,                                    // 28
-      dollars(bestPrice),                               // 29
-      dollars(r.buy_low1),                              // 30
-      margin(r.buy_low1, r.avg_cost_cents),             // 31
-      r.buy_low1_vendor ?? "",                          // 32
-      dollars(r.buy_low2),                              // 33
-      margin(r.buy_low2, r.avg_cost_cents),             // 34
-      r.buy_low2_vendor ?? "",                          // 35
-      r.buy_vendor_count || null,                       // 36
-      r.item_id ?? "",                                  // 37
+      r.kind,                                            // 1
+      r.brand,                                           // 2
+      r.display_name,                                    // 3
+      r.item_number,                                     // 4
+      r.upc ?? "",                                       // 5
+      r.size_ml,                                         // 6
+      r.conc ?? "",                                      // 7
+      r.gender ?? "",                                    // 8
+      r.qty_all,                                         // 9
+      r.qty_008 || null,                                 // 10
+      r.on_order || null,                                // 11
+      r.last_received,                                   // 12
+      dollars(r.last_cost_cents),                        // 13
+      dollars(r.avg_cost_cents),                         // 14
+      dollars(r.original_list_cents),                    // 15
+      margin(r.original_list_cents, r.avg_cost_cents),   // 16
+      dollars(r.price_10_cents),                         // 17
+      margin(r.price_10_cents, r.avg_cost_cents),        // 18
+      dollars(r.offer_price_cents),                      // 19
+      margin(r.offer_price_cents, r.avg_cost_cents),     // 20
+      dollars(r.sug_cash_cents),                         // 21
+      margin(r.sug_cash_cents, r.avg_cost_cents),        // 22
+      dollars(r.sug_credit_cents),                       // 23
+      r.sug_reason,                                      // 24
+      r.sug_confidence,                                  // 25
+      r.sug_flags.join("; ") || "",                      // 26
+      dollars(r.laredo_esp),                             // 27
+      dollars(r.laredo_son),                             // 28
+      dollars(r.laredo_bwy),                             // 29
+      dollars(lowestLaredoCents),                        // 30
+      lowestLaredoIs ?? "",                              // 31
+      marginAtMatch,                                     // 32
+      dollars(bestPrice),                                // 33
+      dollars(r.buy_low1),                               // 34
+      margin(r.buy_low1, r.avg_cost_cents),              // 35
+      r.buy_low1_vendor ?? "",                           // 36
+      dollars(r.buy_low2),                               // 37
+      margin(r.buy_low2, r.avg_cost_cents),              // 38
+      r.buy_low2_vendor ?? "",                           // 39
+      r.buy_vendor_count || null,                        // 40
+      r.item_id ?? "",                                   // 41
     ]);
 
-    // Colour cells: green = cheapest of Esp/Son/Bwy/our new list; red = our new list when any Laredo cheaper
-    // Cols: 23=Esp, 24=Son, 25=Bwy, 19=new list
+    // ── cell colours ─────────────────────────────────────────────────────────
+    // Green = cheapest of Esp/Son/Bwy/our new list (cols 27, 28, 29, 19)
     const priceComps: Array<{ col: number; cents: number | null }> = [
-      { col: 23, cents: r.laredo_esp },
-      { col: 24, cents: r.laredo_son },
-      { col: 25, cents: r.laredo_bwy },
+      { col: 27, cents: r.laredo_esp },
+      { col: 28, cents: r.laredo_son },
+      { col: 29, cents: r.laredo_bwy },
       { col: 19, cents: r.offer_price_cents },
     ];
     const filled = priceComps.filter((p) => p.cents != null);
@@ -572,26 +394,37 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
       for (const p of priceComps) {
         if (p.cents != null && p.cents === minCents) row.getCell(p.col).fill = FILL.green;
       }
+      // Red fill on our new list when any Laredo is cheaper
       if (r.offer_price_cents != null && lowestLaredoCents != null && lowestLaredoCents < r.offer_price_cents) {
-        row.getCell(19).fill = FILL.red;
+        row.getCell(19).fill = FILL.redFill;
       }
     }
-    // Red text on margin cells below 0
-    for (const mc of [16, 18, 20, 22, 28, 31, 34]) {
+
+    // Engine flag fills on Sug cash cell (col 21)
+    if (r.sug_flags.some((f) => f.startsWith("NEEDS PRICE"))) {
+      row.getCell(21).fill = FILL.needsPrice;
+    } else if (r.sug_flags.some((f) => f.startsWith("STOPPED AT COST"))) {
+      row.getCell(21).fill = FILL.orange;
+    } else if (r.sug_flags.some((f) => f.startsWith("LAREDO HIGHER"))) {
+      row.getCell(21).fill = FILL.yellow;
+    } else if (r.sug_flags.some((f) => f.startsWith("VENDOR BELOW"))) {
+      row.getCell(21).fill = FILL.grey;
+    }
+
+    // Red text on negative margin cells
+    for (const mc of [16, 18, 20, 22, 32, 35, 38]) {
       const v = row.getCell(mc).value;
       if (typeof v === "number" && v < 0) row.getCell(mc).font = { color: { argb: "FFFF0000" } };
     }
   }
 
-  // Money columns (13-17, 19, 21, 23-26, 29-30, 33)
-  for (const c of [13, 14, 15, 17, 19, 21, 23, 24, 25, 26, 29, 30, 33]) ws.getColumn(c).numFmt = MONEY;
-  // Percent columns (16, 18, 20, 22, 28, 31, 34)
-  for (const c of [16, 18, 20, 22, 28, 31, 34]) ws.getColumn(c).numFmt = PCT;
-  // Date column (12)
+  // Format columns
+  for (const c of [13, 14, 15, 17, 19, 21, 23, 27, 28, 29, 30, 33, 34, 37]) ws.getColumn(c).numFmt = MONEY;
+  for (const c of [16, 18, 20, 22, 32, 35, 38]) ws.getColumn(c).numFmt = PCT;
   ws.getColumn(12).numFmt = "mm/dd/yyyy";
 
   // Column widths
-  const widths: Record<number, number> = { 1: 18, 2: 16, 3: 46, 4: 14, 5: 14, 7: 7, 8: 7, 32: 28, 35: 28, 37: 38 };
+  const widths: Record<number, number> = { 1: 18, 2: 16, 3: 46, 4: 14, 5: 14, 7: 7, 8: 7, 24: 36, 26: 36, 31: 28, 36: 28, 39: 28, 41: 38 };
   for (const [col, w] of Object.entries(widths)) ws.getColumn(Number(col)).width = w;
 
   ws.autoFilter = { from: "A1", to: { row: 1, column: TAB2_COLS.length } };
@@ -600,7 +433,7 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
 
 export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer> {
   const [rows, invStatus, priceBk, tiers, fams] = await Promise.all([
-    allReportsRowsFull(c),
+    allReportsRows(c),
     inventoryStatus(c, reportFilter.parse({})),
     priceBook(c, { level_id: WHOLESALE_LEVEL_ID, zero: false, active_only: true }),
     vendorPriceTiers(c, tierQuery.parse({})),
@@ -614,7 +447,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   sumWs.getRow(1).values = ["TIO Perfumes — items on hand", "", "", "", "", "", new Date().toISOString().slice(0, 10)];
   sumWs.getRow(1).font = { bold: true, size: 13 };
   sumWs.addRow([]);
-  const sumHdr = sumWs.addRow(["Kind", "Tab", "Items", "Units (all)", "Units 008", "Value at avg cost", "New list", "Suggested", "With Laredo", "2+ vendors"]);
+  const sumHdr = sumWs.addRow(["Kind", "Tab", "Items", "Units (all)", "Units 008", "Value at avg cost", "Priced", "NEEDS PRICE", "With Laredo", "2+ vendors"]);
   sumHdr.font = { bold: true };
 
   const fragRows = rows.filter((r) => r.tab === "frag");
@@ -633,10 +466,11 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
     for (const kind of orderedKinds) {
       const kr = byKind.get(kind) ?? [];
       const valCents = kr.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0);
+      const priced = kr.filter((r) => r.sug_cash_cents != null).length;
+      const needsPrice = kr.filter((r) => r.sug_flags.includes("NEEDS PRICE")).length;
       sumWs.addRow([
         kind, tabName, kr.length, kr.reduce((s, r) => s + r.qty_all, 0), kr.reduce((s, r) => s + r.qty_008, 0),
-        dollars(valCents), kr.filter((r) => r.offer_price_cents != null).length,
-        kr.filter((r) => r.suggested_price_cents != null).length,
+        dollars(valCents), priced, needsPrice,
         kr.filter((r) => r.laredo_esp != null || r.laredo_son != null || r.laredo_bwy != null).length,
         kr.filter((r) => r.buy_vendor_count >= 2).length,
       ]);
@@ -645,6 +479,8 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
       "TOTAL", tabName, tabRows.length,
       tabRows.reduce((s, r) => s + r.qty_all, 0), tabRows.reduce((s, r) => s + r.qty_008, 0),
       dollars(tabRows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0)),
+      tabRows.filter((r) => r.sug_cash_cents != null).length,
+      tabRows.filter((r) => r.sug_flags.includes("NEEDS PRICE")).length,
     ]);
     totRow.font = { bold: true };
   }
@@ -653,7 +489,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   for (let i = 3; i <= 10; i++) sumWs.getColumn(i).width = 13;
   sumWs.getColumn(6).numFmt = MONEY;
 
-  // ── Tabs 2 & 3: Perfumes & body / Accessories & other ──────────────────────
+  // ── Tabs 2 & 3 ──────────────────────────────────────────────────────────────
   addItemSheet(wb, "Perfumes & body", fragRows);
   addItemSheet(wb, "Accessories & other", accRows);
 
@@ -686,12 +522,11 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
       const novQty = novMap.get(num) ?? 0;
       const decQty = dec?.qty_008 ?? 0;
       const status = !novMap.has(num) ? `Not on ${prevSnap.as_of} list`
-        : !decMap.has(num) ? `Not on current list`
-        : "On both";
+        : !decMap.has(num) ? `Not on current list` : "On both";
       ndWs.addRow([num, dec?.product_name ?? "", dec?.brand ?? "", novQty || null, decQty || null, status]);
     }
     ndWs.addRow([`Nov (${prevSnap.as_of}) vs Dec (current) — ${allNums.size.toLocaleString()} items`]);
-    (ndWs.lastRow!).font = { bold: true };
+    ndWs.lastRow!.font = { bold: true };
   } else {
     ndWs.addRow(["No previous snapshot found"]);
   }
@@ -702,7 +537,6 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   const ndSumWs = wb.addWorksheet("Nov vs Dec summary");
   ndSumWs.addRow(["Status", "Items", "Nov units 008", "Dec units 008"]);
   ndSumWs.getRow(1).font = { bold: true };
-
   if (prevSnap) {
     const ndData = ndWs.getRows(2, ndWs.lastRow!.number - 2) ?? [];
     const counts = new Map<string, { items: number; nov: number; dec: number }>();
@@ -710,14 +544,14 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
       const status = row.getCell(6).value as string;
       const nov = Number(row.getCell(4).value ?? 0);
       const dec = Number(row.getCell(5).value ?? 0);
-      if (!status || !status.includes(" ")) continue;
+      if (!status || typeof status !== "string" || status.includes("—")) continue;
       if (!counts.has(status)) counts.set(status, { items: 0, nov: 0, dec: 0 });
       const e = counts.get(status)!;
       e.items++; e.nov += nov; e.dec += dec;
     }
     for (const [s, v] of counts) ndSumWs.addRow([s, v.items, v.nov || null, v.dec || null]);
     ndSumWs.addRow([`Owner rule: an item on only one list = "Not on the [date] list" — never sold.`]);
-    (ndSumWs.lastRow!).font = { italic: true };
+    ndSumWs.lastRow!.font = { italic: true };
   } else {
     ndSumWs.addRow(["No previous snapshot"]);
   }
