@@ -114,6 +114,13 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     ).toHaveLength(0);
   });
 
+  it("row count ≥ 630, with_priced ≥ 600, needs_price ≤ 20 (R102.2b count guard)", async () => {
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    expect(r.total, `total rows ${r.total} < 630 — snapshot UNION or item query broken`).toBeGreaterThanOrEqual(630);
+    expect(r.with_priced, `with_priced ${r.with_priced} < 600 — T5 offer-price source or T3 link broken`).toBeGreaterThanOrEqual(600);
+    expect(r.needs_price, `needs_price ${r.needs_price} > 20 — engine getting NEEDS PRICE for too many rows`).toBeLessThanOrEqual(20);
+  });
+
   it("hk_avg_cost_cents column exists in export rows (header 'Avg cost' guard)", async () => {
     const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
     if (!r.rows.length) return;

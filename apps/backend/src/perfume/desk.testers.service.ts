@@ -99,31 +99,47 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
   if (snap) {
     const cols = (await c.query<{ column_name: string }>(
       `SELECT column_name FROM information_schema.columns WHERE table_schema = 'perfume' AND table_name = 'inventory_snapshot_lines' AND column_name = 'last_received_date'`)).rows;
-    const lrCol = cols.length ? `, l.last_received_date::text, (s.as_of - l.last_received_date)::int AS aging_days` : `, NULL::text AS last_received_date, NULL::int AS aging_days`;
+    const hasLR = cols.length > 0;
+    // UNION: alias-sku path + item_id-direct path so items without inventory aliases are included.
+    // aging_days is a snapshot_lines column (pre-computed by the HK import); use it directly.
+    const lrInner = hasLR ? `, l.last_received_date, l.aging_days` : `, NULL::date AS last_received_date, NULL::int AS aging_days`;
+    const lrOuter = hasLR
+      ? `, max(src.last_received_date)::text AS last_received_date, max(src.aging_days)::int AS aging_days`
+      : `, NULL::text AS last_received_date, NULL::int AS aging_days`;
     const sdQ = (await c.query<{ item_id: string; qty_008: number | null; hk_cost_cents: number | null; last_received_date: string | null; aging_days: number | null }>(
-      `SELECT a.item_id::text,
-              sum(l.qty)::int AS qty_008,
-              round(sum(l.avg_cost_cents * l.qty) / NULLIF(sum(l.qty), 0))::int AS hk_cost_cents
-              ${lrCol}
-         FROM perfume.item_aliases a
-         JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
-         JOIN perfume.inventory_snapshot_lines l ON l.item_number = a.sku AND l.site = '008' AND l.snapshot_id = $1::uuid
-         JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id
-        WHERE a.item_id = ANY($2::uuid[]) AND a.sku IS NOT NULL
-        GROUP BY a.item_id${lrCol.includes('last_received_date') ? ', l.last_received_date, s.as_of' : ''}`, [snap.id, ids])).rows;
-    // HK Price 10 from snapshot (by item_id directly — avoids the GROUP BY alias ambiguity)
+      `SELECT src.item_id::text,
+              sum(src.qty)::int AS qty_008,
+              round(sum(src.avg_cost_cents * src.qty) / NULLIF(sum(src.qty), 0))::int AS hk_cost_cents
+              ${lrOuter}
+         FROM (
+           SELECT a.item_id, l.id AS lid, l.qty, l.avg_cost_cents${lrInner}
+             FROM perfume.item_aliases a
+             JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+             JOIN perfume.inventory_snapshot_lines l ON l.item_number = a.sku AND l.site = '008' AND l.snapshot_id = $1::uuid
+            WHERE a.item_id = ANY($2::uuid[]) AND a.sku IS NOT NULL
+           UNION
+           SELECT l.item_id, l.id AS lid, l.qty, l.avg_cost_cents${lrInner}
+             FROM perfume.inventory_snapshot_lines l
+            WHERE l.snapshot_id = $1::uuid AND l.site = '008' AND l.item_id = ANY($2::uuid[])
+         ) src
+        GROUP BY src.item_id`, [snap.id, ids])).rows;
+    // HK Price 10 = tester item's own offer price (vendor.kind='offer').
+    // snapshot_lines.price_10_cents / sales_price_cents are null for testers in this dataset.
     const p10Q = (await c.query<{ item_id: string; price10_cents: number | null }>(
-      `SELECT l.item_id::text, max(l.sales_price_cents)::int AS price10_cents
-         FROM perfume.inventory_snapshot_lines l
-        WHERE l.snapshot_id = $1::uuid AND l.site = '008' AND l.item_id = ANY($2::uuid[])
-        GROUP BY l.item_id`, [snap.id, ids])).rows;
+      `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int AS price10_cents
+         FROM perfume.price_list_rows r
+         JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+         JOIN perfume.vendors v ON v.id = l.vendor_id AND v.kind = 'offer'
+        WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
+        ORDER BY r.item_id, r.price_cents ASC`,
+      [ids])).rows;
     const p10Map = new Map(p10Q.map((r) => [r.item_id, r.price10_cents]));
     snapMap = new Map(sdQ.map((r) => [r.item_id, {
       qty_008: r.qty_008, hk_cost_cents: r.hk_cost_cents,
       last_received_date: r.last_received_date, aging_days: r.aging_days,
       price10_cents: p10Map.get(r.item_id) ?? null,
     }]));
-    // fill price10 for items in p10Q but not in sdQ (snapshot_lines via alias may differ)
+    // fill for items in p10Q but still not in sdQ (no snapshot row via either path)
     for (const r of p10Q) { if (!snapMap.has(r.item_id)) snapMap.set(r.item_id, { qty_008: null, hk_cost_cents: null, last_received_date: null, aging_days: null, price10_cents: r.price10_cents }); }
   }
 
