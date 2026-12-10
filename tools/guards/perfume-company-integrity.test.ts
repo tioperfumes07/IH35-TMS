@@ -35,7 +35,7 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("perfume company integrit
 
   async function mkCo(name: string, overrides: Record<string, unknown> = {}) {
     const cols = ["name", "source", "role", ...Object.keys(overrides)];
-    const vals = [name, "test", "none", ...Object.values(overrides)];
+    const vals = [name, "test", null, ...Object.values(overrides)];
     const { rows } = await db.query<{ id: string }>(
       `INSERT INTO perfume.contact_companies (${cols.join(",")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(",")}) RETURNING id::text`,
       vals

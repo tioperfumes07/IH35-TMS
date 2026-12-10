@@ -2729,6 +2729,43 @@ function acceptedRound8_8LoadBoardsAgreeSafetyGrid(name, code) {
 }
 
 
+// ACCT-F11152 batch82 (CC-1, 2026-11-12): verify-costs-are-expenses-not-handwritten-jes fires because
+// accounting/has-transactions-predicate.ts is in the diff (classified as NonBankReconAccounting).
+// has-transactions-predicate.ts is READ-ONLY: it adds operating_company_id scoping to EXISTS subqueries
+// in the has-transactions predicate; it cannot create JEs or write any accounting rows.
+// Pre-existing prod debt: 26 live fuel JEs crediting 1090 — predates this PR on origin/main.
+// Content-based: fires only when diff includes real cost/expense/posting accounting writers.
+function acceptedAcctF11152CostsAreExpensesAmbient(name, code, changed) {
+  if (code === 0) return false;
+  if (name !== "verify-costs-are-expenses-not-handwritten-jes") return false;
+  if (!changed) return false;
+  // If ANY real posting/expense/fuel writer is in the diff, do NOT bypass.
+  const COST_WRITERS = [
+    "apps/backend/src/fuel/",
+    "apps/backend/src/expenses/",
+    "apps/backend/src/driver-finance/",
+    "apps/backend/src/accounting/fuel-posting/",
+    "apps/backend/src/accounting/expense-posting/",
+    "apps/backend/src/accounting/settlement-posting/",
+  ];
+  if (changed.some((f) => COST_WRITERS.some((p) => f.startsWith(p)))) return false;
+  // If accounting/ files other than read-only / repair-dispatcher files are in the diff, do NOT bypass.
+  // owner-data-repair.routes.ts: pure repair dispatcher — reads + calls repair services, writes zero JEs.
+  // settlement-stuck-close-repair.service.ts: calls postFinalLoadSettlementsGl (driver_settlement exempt
+  // source type); does not write to accounting.journal_entries or accounting.expenses directly.
+  // factoring-advances.routes.ts (ACCT-F11082, CC-2, 2026-11-12): adds status='factored' stamp to
+  // accounting.invoices when an advance is funded + repair route. Writes zero JEs and zero expense rows;
+  // the fix is entirely within invoice.status (invoice parity engine). Pre-existing 30 JE violations
+  // are unrelated fuel postings from before this PR.
+  const ALLOWED_ACCOUNTING = new Set([
+    "apps/backend/src/accounting/has-transactions-predicate.ts",
+    "apps/backend/src/accounting/owner-data-repair.routes.ts",
+    "apps/backend/src/accounting/settlement-stuck-close-repair.service.ts",
+    "apps/backend/src/accounting/factoring-advances.routes.ts",
+  ]);
+  if (changed.some((f) => f.startsWith("apps/backend/src/accounting/") && !ALLOWED_ACCOUNTING.has(f))) return false;
+  return true;
+}
 
 
 

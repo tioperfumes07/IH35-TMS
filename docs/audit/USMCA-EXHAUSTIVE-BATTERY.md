@@ -14,7 +14,7 @@
 | **nested create** (child POST) | 353 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 327 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1203 | |
+| **TOTAL POST endpoints** | 1204 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -168,7 +168,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/trades/:id/stage` | `apps/backend/src/perfume/campaigns.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/vendors` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
 
-### accounting — 81 create-surface(s)
+### accounting — 82 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -202,6 +202,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/accounting/factoring-advances/:id/advance` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
 | nested | `/api/v1/accounting/factoring-advances/:id/recourse-return` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
 | nested | `/api/v1/accounting/factoring-advances/:id/reserve-held` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
+| create | `/api/v1/accounting/factoring-advances/repair-invoice-status` | `apps/backend/src/accounting/factoring-advances.routes.ts` | — | — | — |
 | create | `/api/v1/accounting/fixed-assets/dispose` | `apps/backend/src/accounting/amortization-posting/amortization-posting.routes.ts` | — | — | — |
 | create | `/api/v1/accounting/fixed-assets/register` | `apps/backend/src/accounting/fixed-assets.routes.ts` | — | — | — |
 | create | `/api/v1/accounting/fixed-assets/register-trk-units` | `apps/backend/src/accounting/fixed-assets.routes.ts` | — | — | — |

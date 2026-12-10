@@ -806,6 +806,7 @@ export async function registerFactoringAdvancesRoutes(app: FastifyInstance) {
         `
           UPDATE accounting.invoices
           SET factoring_status = 'advanced',
+              status = CASE WHEN status IN ('void', 'factored') THEN status ELSE 'factored' END,
               updated_at = now(),
               updated_by_user_id = $2
           WHERE factoring_advance_id = $1
@@ -1354,12 +1355,47 @@ export async function registerFactoringAdvancesRoutes(app: FastifyInstance) {
     if ("error" in result) return reply.code(result.code).send({ error: result.error });
     return result.data;
   });
+
+  // ACCT-F11082 — repair route: backfill invoices that were advanced before status='factored' was stamped
+  app.post("/api/v1/accounting/factoring-advances/repair-invoice-status", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const user = currentAuthUser(req, reply);
+    if (!user) return;
+    const query = companyQuerySchema.safeParse(req.query ?? {});
+    if (!query.success) return validationError(reply, query.error);
+    const result = await repairFactoringInvoiceStatusParity(query.data.operating_company_id, user.uuid);
+    return result;
+  });
 }
 
 function recourceResRow(row: Record<string, unknown> | undefined) {
   return { all_recourse: row?.all_recourse };
 }
 
+// ACCT-F11082 — engine: repair invoices that were advanced before the advance route stamped
+// status='factored'. Only touches invoices with factoring_status IN ('advanced','reserve_held',
+// 'collected','released','recourse_returned') that still have status NOT IN ('void','factored').
+export async function repairFactoringInvoiceStatusParity(
+  operatingCompanyId: string,
+  userId: string
+): Promise<{ repaired: number }> {
+  return withCompanyScope(userId, operatingCompanyId, async (client) => {
+    const res = await client.query(
+      `
+        UPDATE accounting.invoices
+        SET status = 'factored',
+            updated_at = now(),
+            updated_by_user_id = $2
+        WHERE operating_company_id = $1
+          AND factoring_status IN ('advanced','reserve_held','collected','released','recourse_returned')
+          AND status NOT IN ('void','factored')
+          AND voided_at IS NULL
+        RETURNING id
+      `,
+      [operatingCompanyId, userId]
+    );
+    return { repaired: res.rowCount ?? 0 };
+  });
+}
 
 export default fp(async (app) => {
   await registerFactoringAdvancesRoutes(app);

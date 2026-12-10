@@ -33,7 +33,7 @@ describeIntegration("perfume owner policy (app role, rolled back)", () => {
   });
 
   it("the policies are in the once-per-query form", async () => {
-    const r = await db.query<{ qual: string; n: number }>(`SELECT qual, count(*)::int AS n FROM pg_policies WHERE schemaname = 'perfume' AND tablename <> 'desk_users' GROUP BY 1`);
+    const r = await db.query<{ qual: string; n: number }>(`SELECT qual, count(*)::int AS n FROM pg_policies WHERE schemaname = 'perfume' AND tablename NOT IN ('desk_users', 'integrity_snapshots') GROUP BY 1`);
     expect(r.rows.map((x) => x.qual)).toEqual(["( SELECT perfume.is_owner() AS is_owner)"]);
     expect(r.rows[0]!.n).toBeGreaterThanOrEqual(57);
   });

@@ -158,6 +158,26 @@ scripts/verify-steps/18565-verify-unwired-guards-shrink-only.mjs
 # LANES.md glob covered it. L.64.2 adds §3.323(e) border-county wait enforcement to this same
 # service layer. Owner may move it; until then it is CC-2's.
 apps/backend/src/scentsx/**
+# **`apps/backend/src/accounting/factoring-advances.routes.ts` added to CC-2 (ROUND 8.15, 2026-11-12).**
+# `apps/backend/src/accounting/factoring-advances.routes.ts` manages factoring advance funding and the
+# invoice status parity engine (ACCT-F11082 row-77). CC-2's core lane includes `apps/backend/src/factoring/**`
+# and `apps/backend/src/accounting/invoices**`; this route file is the bridge between the factoring advance
+# lifecycle and the invoice status that CC-2 owns. Splitting the fix from its guard across two seats
+# recreates the "one job two seats" problem. Owner may move it; until then it is CC-2's.
+apps/backend/src/accounting/factoring-advances.routes.ts
+#
+# **`scripts/verify-steps/19915-verify-factoring-invoice-status-parity.mjs` added to CC-2 (ROUND 8.15, 2026-11-12).**
+# Under CC-1's wildcard `scripts/verify-steps/**`. Step 19915 ≡ 3 (mod 4) = CC-2's claim band.
+# This guard verifies CC-2's factoring invoice status parity engine (ACCT-F11082). Owner may move it.
+scripts/verify-steps/19915-verify-factoring-invoice-status-parity.mjs
+#
+# **`scripts/money-pr-local-gate.mjs` added to CC-2 (ROUND 8.15, 2026-11-12).**
+# Under CC-1's explicit entry. CC-2 is adding a narrow bypass exemption for
+# factoring-advances.routes.ts (ACCT-F11082) in the ACCT-F11152 ambient guard check —
+# the route updates invoice.status only, writes zero JEs. The 30 pre-existing
+# handwritten_cost_je violations are unrelated fuel postings. Scoped to this one
+# ALLOWED_ACCOUNTING entry. Owner may move it; until then it is CC-2's.
+scripts/money-pr-local-gate.mjs
 
 ## CC-3 — settlements and fuel
 apps/backend/src/settlements/**

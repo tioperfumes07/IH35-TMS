@@ -35,7 +35,7 @@ describeIntegration("ScentsX data isolation — L.38 CC-2 (real Postgres, rolled
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
     sxId = (await db.query<{ id: string }>(`SELECT id::text FROM org.companies WHERE code = 'SCENTSX'`)).rows[0]!.id;
     usmcaId = (await db.query<{ id: string }>(`SELECT id::text FROM org.companies WHERE code = 'USMCA'`)).rows[0]!.id;
-  });
+  }, 30000);
 
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});

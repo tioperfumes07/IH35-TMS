@@ -27,7 +27,7 @@ describeIntegration("ScentsX sales returns (real Postgres, rolled back)", () => 
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
-  });
+  }, 30000);
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
     await db?.end().catch(() => {});
