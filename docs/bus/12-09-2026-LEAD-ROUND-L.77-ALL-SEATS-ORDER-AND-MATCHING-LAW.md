@@ -60,3 +60,9 @@ Missed → CC-1 takes it.
 - Every OUTBOX line opens with a Laredo CT time stamp. Reply in your daily file in 4 lines: DID / PROOF / BLOCKED / NEXT.
 - No test / sample / demo rows in production. Perfume app only; trucking frozen.
 - DONE = merged PR + deployed SHA + a re-measurable live number (export, API count) pasted.
+
+## Added 12-09-2026 20:45 CT (12-10 02:45 UTC) — F21 → CC-3 inside L.74.1 (deadline 12:00 UTC 12-10)
+| # | Flaw (read in code, main ec41472f98) | File / rule | Required value | Guard |
+|---|---|---|---|---|
+| F21 | `confirmRow` (desk.service.ts ≈L1068–1075) files the line's UPC on the confirmed item with `ON CONFLICT (upc) DO UPDATE SET item_id` — the barcode MOVES. A TESTER / SET / MINI / REFILL line that prints the regular bottle's UPC (237 live lines in class "UPC match but size/tester differ", LEAD re-measure 12-10 02:30 UTC) cannot be relinked to its tester/set item without stealing the regular's barcode — after that every plain line with that UPC links to the tester. | desk.service.ts confirmRow UPC block | Move the barcode only when the line's kind (tester/set/mini/refill) and class equal the kind of the item that holds it now, or no item holds it. Otherwise keep the barcode where it is and link only this row (M5, M7). Return `upc_kept_on: <item>` so the review tool shows it. | `confirm-keeps-regular-upc-on-tester-relink` in matching-law.test.ts: regular item holds UPC X; tester line with UPC X confirmed to tester item → item_upcs X still on regular; the row on tester; a plain line with X still links regular. |
+LEAD holds the 237 relinks until F21 is deployed.
