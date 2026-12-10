@@ -113,3 +113,9 @@ describe("L.114 sizes", () => {
     expect(identify({ brand: null, description: "X 0.04 OZ EDP" }).sizeMl).toBe(1.2);
   });
 });
+describe("L.115 UB and a trailing Tes", () => {
+  it("are tester marks, not name words", () => {
+    const a = identify({ brand: null, description: "PERRY PORTFOLIO ELITE 3.4 M UB" }); expect(a.flags).toContain("TESTER"); expect(a.nameText).not.toContain("UB");
+    const b = identify({ brand: null, description: "La Vie Est Belle Inten EDP 50ml Tes" }); expect(b.flags).toContain("TESTER"); expect(b.nameText).not.toContain("TES");
+  });
+});
