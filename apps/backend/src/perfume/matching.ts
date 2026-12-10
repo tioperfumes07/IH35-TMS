@@ -319,17 +319,55 @@ function itemFacts(it: IndexItem) {
 /** Brands read from a line that are really a product word (the line names no house): "BODY 360 DAY DREAM",
  *  "212 W 2PC SET W/BODY LOTION" read as house BODY (measured 12-09: 18 gold lines). */
 const PRODUCT_WORD_BRANDS = new Set(["BODY", "MIST", "SPRAY", "SET", "TESTER", "MINI", "GIFT", "LOTION", "FRESH", "SIGNATURE", "CURVE"]);
+const prefixCache = new WeakMap<MatchIndex, Map<string, Set<string>>>();
+/** Houses with 5+ items whose name starts with these words (the first one or two words of the name). */
+function namePrefixHouses(ix: MatchIndex, brand: string): string[] {
+  let m = prefixCache.get(ix);
+  if (!m) {
+    const count = new Map<string, Map<string, number>>();
+    for (const it of ix.items.values()) {
+      const w = rawWords(it.name);
+      for (const k of [w[0], w.slice(0, 2).join(" ")]) {
+        if (!k || k.length < 4) continue;
+        const c = count.get(k) ?? new Map<string, number>(); c.set(it.brand, (c.get(it.brand) ?? 0) + 1); count.set(k, c);
+      }
+    }
+    m = new Map();
+    for (const [k, c] of count) { const hs = [...c].filter(([b, n]) => n >= 5 && b && b !== k).map(([b]) => b); if (hs.length && hs.length <= 2) m.set(k, new Set(hs)); }
+    prefixCache.set(ix, m);
+  }
+  return [...(m.get(rawWords(brand).join(" ")) ?? [])];
+}
+
 export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   const lineIsSet = id.flags.includes("SET");
   const lineGender = id.gender || soniaGender(id.nameText);
-  const lineKind = offerKind(id.flags, id.conc), lineExact = productKind(id.flags);
+  // Sonia writes body mists as "BODY ARI", "BODY ROME D." — the leading BODY / MIST is the KIND, not a house.
+  // Same for a leading TESTER / SET / MINI ("TESTER ARI ARIANA GD", "SET URBAN ELIXIR"): the kind word was read as the house.
+  const leadKind: Record<string, string> = { BODY: "BODY", MIST: "BODY", TESTER: "TESTER", SET: "SET", MINI: "MINI" };
+  const lead = leadKind[id.brand] ?? (!id.brand ? leadKind[rawWords(id.nameText)[0] ?? ""] : undefined);
+  const kindFlags0 = lead && !id.flags.includes(lead) ? [...id.flags, lead] : id.flags;
+  const lineKind = offerKind(kindFlags0, id.conc), lineExact = productKind(kindFlags0);
   const readBrand = PRODUCT_WORD_BRANDS.has(id.brand) ? "" : id.brand;
-  const lineAll = nameTokens(id.nameText);
+  // Sonia's H. / D. are the gender (owner M8), never a word of the name ("SET COACH H." is the men's set, not a set named H).
+  const lineAll = nameTokens(id.nameText).filter((t) => !(soniaGender(id.nameText) && (t === "H" || t === "D")));
   // Which houses to look in: the line's own house and the same house spelled another way (LATTAFA PRIDE, MAISON
   // ALHAMBRA, MOSHINO); a line whose house was not read — its OWN house read from its misspelled / short words
   // (BAHARARA, D.G, MT BLANC, PARIS HIL). Never a house the line does not print.
   const houses = new Map<string, { guessed: boolean; used: Set<string> }>();
   if (readBrand) for (const b of ix.byBrand.keys()) if (sameHouse(readBrand, b)) houses.set(b, { guessed: b !== readBrand, used: new Set(rawWords(readBrand)) });
+  // A product line filed under its maker: the line prints the LINE ("TUBBEES DREAMY TREATS", "ARMAF VENTANA MARINE") and the
+  // item master files it under the house that makes it, with the line's words leading the item's name (GRANDEUR · TUBBEES
+  // DREAMY TREATS, STERLING · ARMAF VENTANA MARINE). Measured 12-10: 12 owner-approved lines never offered their item.
+  // A maker counts only with 5+ items named that way (GRANDEUR: 10 TUBBEES …): JUICY COUTURE holds 4 misfiled "JIMMY CHOO
+  // 3PC …" items, and a JIMMY CHOO line must never be offered a JUICY COUTURE bottle (owner 11-14 "IT MUST BE FROM SAME BRAND").
+  if (readBrand) for (const b of namePrefixHouses(ix, readBrand)) if (!houses.has(b)) houses.set(b, { guessed: true, used: new Set() });
+  // "XS BY PACO RABANE", "SET EROS BY VERSACE": the house printed after BY (misspelled or cut) is the line's house.
+  const byAt = rawWords(`${id.brand} ${id.nameText}`).indexOf("BY");
+  if (byAt >= 0) {
+    const after = rawWords(`${id.brand} ${id.nameText}`).slice(byAt + 1).join(" ");
+    for (const g of guessHouses(after, ix.byBrand.keys())) if (!houses.has(g.house)) houses.set(g.house, { guessed: true, used: new Set(["BY", ...g.used]) });
+  }
   if (!readBrand) {
     const text = `${id.brand} ${id.nameText}`;
     // The house whose PRODUCT the line names ("CURVE CONNECT" = LIZ CLAIBORNE, owner 12-10 "RED JEANS = VERSACE").

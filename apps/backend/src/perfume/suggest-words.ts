@@ -52,6 +52,7 @@ export function nameTokens(s: string): string[] {
       const cut = w.length >= 4 ? Object.keys(SPANISH).find((k) => k.length > w.length && k.startsWith(w) && SPANISH[k]!.length) : undefined;
       if (cut) { out.push(...SPANISH[cut]!); continue; }   // "LEYEN" (cut off) = LEYENDA = LEGEND
       if (/^\d+(?:OZ|ML)$/.test(w)) continue;                     // "100ML"
+      if (/^\d+(?:PC|PCS|PZ|PZS|PZAS)$/.test(w)) continue;          // "3PZ", "4PCS" written together (Sonia)
       if (/^(?:30|50|60|75|80|90|100|105|110|120|125|150|200|236)$/.test(w)) continue; // a bottle size printed bare
       out.push(w);
     }
