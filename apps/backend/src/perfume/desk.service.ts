@@ -1121,6 +1121,20 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
           `SELECT item_id::text FROM perfume.item_upcs WHERE upc = $1 AND item_id <> $2::uuid LIMIT 1`, [upc, itemId])).rows[0];
         if (holder) upcKeptOn = holder.item_id;
       }
+      // L.117 (owner 12-10 14:47 CT "folow pca it is most important"): relinking one line never takes a barcode
+      // away from an item that other lines (any vendor) still carry under it — a mistyped barcode on one list
+      // (HK "BELLA VITA MIST 250ML" carrying the EDP barcode) must not steal it from the PCA/MTZ-backed product.
+      // Moving a barcode on purpose is POST /item-file/:id/upcs.
+      if (!upcKeptOn) {
+        const backed = (await c.query<{ item_id: string }>(
+          `SELECT u.item_id::text FROM perfume.item_upcs u
+            WHERE u.upc = $1 AND u.item_id <> $2::uuid
+              AND EXISTS (SELECT 1 FROM perfume.price_list_rows r
+                           WHERE r.item_id = u.item_id AND r.id <> $3::uuid
+                             AND ltrim(r.upc, '0') = ltrim($1, '0'))
+            LIMIT 1`, [upc, itemId, rowId])).rows[0];
+        if (backed) upcKeptOn = backed.item_id;
+      }
     }
     if (!upcKeptOn) {
       await c.query(
