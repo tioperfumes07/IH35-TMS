@@ -134,5 +134,7 @@ describe("L.118 HK set and tester codes", () => {
     expect(id("COACH EST BLUE + 2 PZAS EDT 100 ml XMAS H A5").gender).toBe("M");
     const v = id("LA VIE EST BELLE EDP 100ML (W)"); expect(v.nameText).toBe("LA VIE EST BELLE"); expect(v.flags).not.toContain("SET");
     expect(id("BE DELICIOUS EDP 100ML").brand).not.toBe("BILLIE EILISH");
+    const l = id("LAC EST L1212 BLANC EDT 100 ml XMAS H A5"); expect(l.brand).toBe("LACOSTE"); expect(l.gender).toBe("M"); expect(l.flags).toContain("SET");
+    expect(id("D&G TST NEW LIGHT BLUE POUR HOMME EDT 100 ML").gender).toBe("M");
   });
 });
