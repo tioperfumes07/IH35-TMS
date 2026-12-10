@@ -88,6 +88,12 @@ describeIntegration("item file + linkage (real Postgres, rolled back)", () => {
     const ea = await getItemFile(db as never, a) as { item: { size_ml: string }; events: Array<{ kind: string }> };
     expect(Number(ea.item.size_ml)).toBe(50);
     expect(ea.events.at(-1)!.kind).toBe("edited");
+    // L.96b: a flag edit never writes the flag word into the key's name, and the size field beats a size in the name.
+    await updateItemFile(db as never, TEST_OWNER_USER_ID, a, { flags: ["SET"] });
+    expect((await db.query(`SELECT identity_key FROM perfume.items WHERE id = $1`, [a])).rows[0].identity_key).toBe("ZZQ|ALPHA|50|EDP|M|SET");
+    await updateItemFile(db as never, TEST_OWNER_USER_ID, a, { name: "ALPHA BODY MIST 250ML", size_ml: 50, flags: [] });
+    expect(Number((await db.query(`SELECT size_ml FROM perfume.items WHERE id = $1`, [a])).rows[0].size_ml)).toBe(50);
+    await updateItemFile(db as never, TEST_OWNER_USER_ID, a, { name: "ALPHA", flags: [] });
 
     // The list finds by code / UPC and shows the codes.
     const byHk = await listItemFile(db as never, { q: "Z200001", limit: 10, offset: 0, scope: "all" });

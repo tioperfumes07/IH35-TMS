@@ -337,8 +337,23 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
   const identityChanged = JSON.stringify(want) !== JSON.stringify(before);
   if (x.conc !== undefined) await assertConcentration(c, x.conc);
   if (identityChanged) {
-    const id2 = identify({ description: [want.name, want.size_ml != null ? `${want.size_ml}ML` : "", want.conc, want.flags.join(" ")].filter(Boolean).join(" "),
+    // L.96b (12-10, measured live): the flags used to be appended to the text that is read ("… 50ML EDP SET"), so a
+    // flag edit wrote the word SET into the item's key ("RAGHBA DEO SET"), and a size printed in the name ("BODY MIST
+    // 250ML") beat the size field. The name is read on its own; the size, type and flags fields are then applied as given.
+    const id0 = identify({ description: [want.name, want.conc].filter(Boolean).join(" "),
       brand: want.brand, gender: want.gender === "M" ? "Men" : want.gender === "W" ? "Women" : want.gender === "U" ? "Unisex" : null });
+    const EDITABLE = new Set(["TESTER", "SET", "MINI", "REFILL", "DAMAGED", "UNBOXED"]);
+    const sizeMl = want.size_ml != null ? Number(want.size_ml) : id0.sizeMl;
+    const fl = new Set<string>([
+      ...(x.flags ?? before.flags.filter((f) => EDITABLE.has(f))),
+      // BODY / VARIOUS are not edited here: they follow the name (and stay when the flags were not edited).
+      ...(x.flags ? id0.flags : [...before.flags, ...id0.flags]).filter((f) => !EDITABLE.has(f)),
+    ]);
+    if (!x.flags && id0.flags.includes("MINI")) fl.add("MINI");
+    if (sizeMl != null && sizeMl <= 15 && !fl.has("SET")) fl.add("MINI");
+    const flags2 = [...fl].sort();
+    const key2 = [id0.brand || "?", id0.nameWords.join(" "), sizeMl ?? "?", id0.conc || "?", id0.gender || "?", flags2.join("+")].join("|");
+    const id2 = { ...id0, sizeMl, flags: flags2, key: id0.contents ? `${key2}|${id0.contents}` : key2 };
     if (!id2.nameWords.length && !id2.brand) throw new ItemInvalid("The item needs a name.");
     const other = (await c.query<{ id: string; display_name: string }>(
       `SELECT id, display_name FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [id2.key, id])).rows[0];
