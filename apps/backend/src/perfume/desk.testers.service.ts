@@ -135,29 +135,44 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     `SELECT to_regclass('perfume.hk_sales_lines') IS NOT NULL AS ex`)).rows[0]?.ex ?? false;
 
   if (hklExists) {
-    // Aggregate: cheapest real sale, only-no-charge flag, total lines
+    // Aggregate: cheapest real sale, only-no-charge flag, total lines.
+    // UNION alias-sku path with item_id-direct path so given-free items without aliases are found.
     const aggQ = (await c.query<{ item_id: string; sales_low_cents: number | null; only_no_charge: boolean; total_lines: number }>(
-      `SELECT a.item_id::text,
-              min(CASE WHEN l.unit_price_cents >= 100 THEN l.unit_price_cents END) AS sales_low_cents,
-              bool_and(l.unit_price_cents < 100) AS only_no_charge,
+      `SELECT item_id::text,
+              min(CASE WHEN unit_price_cents >= 100 THEN unit_price_cents END) AS sales_low_cents,
+              bool_and(unit_price_cents < 100) AS only_no_charge,
               count(*)::int AS total_lines
-         FROM perfume.item_aliases a
-         JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
-         JOIN perfume.hk_sales_lines l ON l.item_number = a.sku
-        WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
-        GROUP BY a.item_id`, [ids])).rows;
-    // Last real sale per item (ordered by ship_date desc)
+         FROM (
+           SELECT a.item_id, l.id AS lid, l.unit_price_cents
+             FROM perfume.item_aliases a
+             JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+             JOIN perfume.hk_sales_lines l ON l.item_number = a.sku
+            WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+           UNION
+           SELECT l.item_id, l.id AS lid, l.unit_price_cents
+             FROM perfume.hk_sales_lines l
+            WHERE l.item_id = ANY($1::uuid[]) AND l.item_id IS NOT NULL
+         ) src
+        GROUP BY item_id`, [ids])).rows;
+    // Last real sale per item (ordered by ship_date desc) — same dual-path union
     const lastQ = (await c.query<{ item_id: string; sold_cents: number; sold_qty: number; sold_date: string }>(
-      `SELECT DISTINCT ON (a.item_id)
-              a.item_id::text,
-              l.unit_price_cents AS sold_cents,
-              l.qty::int AS sold_qty,
-              l.ship_date::text AS sold_date
-         FROM perfume.item_aliases a
-         JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
-         JOIN perfume.hk_sales_lines l ON l.item_number = a.sku AND l.unit_price_cents >= 100
-        WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
-        ORDER BY a.item_id, l.ship_date DESC, l.unit_price_cents ASC`, [ids])).rows;
+      `SELECT DISTINCT ON (item_id)
+              item_id::text,
+              unit_price_cents AS sold_cents,
+              qty::int AS sold_qty,
+              ship_date::text AS sold_date
+         FROM (
+           SELECT a.item_id, l.unit_price_cents, l.qty, l.ship_date
+             FROM perfume.item_aliases a
+             JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+             JOIN perfume.hk_sales_lines l ON l.item_number = a.sku AND l.unit_price_cents >= 100
+            WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+           UNION
+           SELECT l.item_id, l.unit_price_cents, l.qty, l.ship_date
+             FROM perfume.hk_sales_lines l
+            WHERE l.item_id = ANY($1::uuid[]) AND l.item_id IS NOT NULL AND l.unit_price_cents >= 100
+         ) src
+        ORDER BY item_id, ship_date DESC, unit_price_cents ASC`, [ids])).rows;
     const lastMap = new Map(lastQ.map((r) => [r.item_id, r]));
     for (const r of aggQ) {
       const last = lastMap.get(r.item_id) ?? null;
@@ -290,8 +305,10 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     };
   });
 
-  const linked = rows.filter((r) => r.regular_item_id != null).length;
-  return { rows, snapshot_as_of: snap?.as_of ?? null, total_testers: rows.length, linked, unlinked: rows.length - linked };
+  // Only return items with HK on-hand Qty 008 > 0 (owner rule: a row = item with Qty 008 > 0)
+  const filteredRows = rows.filter((r) => (r.qty_008 ?? 0) > 0);
+  const linked = filteredRows.filter((r) => r.regular_item_id != null).length;
+  return { rows: filteredRows, snapshot_as_of: snap?.as_of ?? null, total_testers: filteredRows.length, linked, unlinked: filteredRows.length - linked };
 }
 
 /** Set or clear the per-item tester_pct override; writes an item_events history row. */

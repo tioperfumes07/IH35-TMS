@@ -105,6 +105,23 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     ).toHaveLength(0);
   });
 
+  it("no row has qty_008 = 0 (row set rule: only Qty 008 > 0 items)", async () => {
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    const zeroQty = r.rows.filter((x) => (x.qty_008 ?? 0) <= 0);
+    expect(
+      zeroQty,
+      `Rows with qty_008 = 0 or null in export (must be filtered out): ${zeroQty.map((x) => x.hk_code ?? x.display_name).join(", ")}`,
+    ).toHaveLength(0);
+  });
+
+  it("hk_avg_cost_cents column exists in export rows (header 'Avg cost' guard)", async () => {
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    if (!r.rows.length) return;
+    // The 'Avg cost' column in Excel comes from hk_avg_cost_cents; verify the field is present
+    const row = r.rows[0];
+    expect("hk_avg_cost_cents" in row, "'hk_avg_cost_cents' key missing from TesterPricingExportRow").toBe(true);
+  });
+
   it("every row has all required keys defined (shape completeness)", async () => {
     const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
     for (const row of r.rows.slice(0, 10)) {
