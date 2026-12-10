@@ -33,3 +33,10 @@ describe("HK 5-letter brand codes (L.103)", () => {
     expect(identify({ brand: "ELGANSO", description: "EL GANSO BLUE CODE EDP 100ML (M)" }).brand).toBe("EL GANSO");
   });
 });
+describe("White Diamonds is Elizabeth Taylor (owner 12-10 12:09 CT)", () => {
+  it("singular or plural, with or without the house", () => {
+    for (const d of ["WHITE DIAMOND EDT 100ML (W)", "WHITE DIAMONDS 3.3 EDT SP L", "ELIZABETH TAYLOR WHITE DIAMOND EDT 100ML"]) {
+      const r = identify({ brand: null, description: d }); expect(r.brand).toBe("ELIZABETH TAYLOR"); expect(r.nameText).toContain("WHITE DIAMONDS");
+    }
+  });
+});

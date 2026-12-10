@@ -49,6 +49,8 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\bVIC\.\s*ELIX\.?/g, "VICTORY ELIXIR"],
   [/\bELXIR\b/g, "ELIXIR"],
   [/\bPOCKER\s+FACE\b/g, "POKER FACE"],
+  // Owner 12-10 12:09 CT: "It is Elizabeth Taylor." — WHITE DIAMOND (singular) is the same fragrance as WHITE DIAMONDS.
+  [/\bWHITE\s+DIAMOND\b(?!S)/g, "WHITE DIAMONDS"],
 ];
 
 export function applyNicknames(upper: string): string {
