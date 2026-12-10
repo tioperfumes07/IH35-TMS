@@ -644,3 +644,26 @@ Scenario: regular item holds barcode `123456789`; tester item confirmed onto the
 **CSV:** `docs/perfume/audit/12-10-2026-UPC-OURS-VS-VENDORS.csv`
 
 **DONE criterion:** re-run on prod shows SPLIT=0, KIND_CLASH=0, UNLINKED=0, or each row carries owner decision. No fixes applied — awaiting Lead re-measure.
+
+---
+
+## ROUND 100.1 STATE (CC-3, 2026-12-10 18:15 UTC)
+
+Branch `cc-3/l100-all-reports-workbook` SHA `28d954873a` — PUSHED, gate PASS 253/255.
+
+**What landed:**
+- `GET /api/v1/perfume/reports/all-reports/export.xlsx` — 9-tab workbook, all-reports.test.ts guard
+- `All reports (Excel)` button on PerfumeReportsHubPanel
+- 37-col layout per AMENDED 2: margin right after each price, vendor = price/margin/name
+- Green/red fills, header band colors, freeze D2, filter on
+- Nov vs Dec 008 Laredo + Nov vs Dec summary tabs
+
+**PR blocked:** GitHub server returning HTTP 500 on every PR creation for this branch since ~17:13 UTC (9+ consecutive failures, different error codes each time). Branch is on remote, gate passed. Owner: open PR from GitHub UI → `gh pr merge --squash --admin --delete-branch <PR#>`.
+
+**R101.3 DONE — gate PASS, push in-flight (12:08 CT):**
+- `all-reports.service.ts`: replaced `ownPriceCents` with `suggestPrice()` from `market-price.ts`
+- TAB2_COLS: 37→41 cols; "Sug cash"+"Margin sug"+"Sug credit"+"How suggested"+"Confidence"+"Flags" replaces 2-col Suggested block
+- Engine flag fills on Sug cash cell: orange=STOPPED AT COST, yellow=LAREDO HIGHER, grey=VENDOR BELOW, red=NEEDS PRICE
+- `sales_low/sales_last=null` until CC-2 loader lands (MODULE_PROGRESS 1 of 2)
+- gate_exit=0 · SHA `89685bce99` · PR still GitHub-500-blocked; owner must open from UI
+
