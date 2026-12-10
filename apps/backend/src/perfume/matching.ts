@@ -15,6 +15,7 @@
  * Owner rule: identified correctly or not at all — no fuzzy score ever links an item by itself.
  */
 import { BUILTIN_BRAND_ALIASES, genderHintOf, identify, looseKey, normalizeUpc, type Identity } from "./normalize.js";
+import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
 
 export type IndexItem = {
   id: string;
@@ -210,63 +211,65 @@ function itemFacts(it: IndexItem) {
   }
   return f;
 }
-function similaritySets(A: Set<string>, B: Set<string>): number {
-  let inter = 0;
-  for (const x of A) if (B.has(x)) inter++;
-  return inter / (A.size + B.size - inter || 1);
-}
 
-export function suggest(ix: MatchIndex, id: Identity, limit = 5): Suggestion[] {
-  const out: Suggestion[] = [];
-  // The line's own fragrance words (brand words removed) — a different-brand candidate must share one of them.
-  const lineBrandWords = new Set(wordsOf(id.brand));
-  const lineNameWords = wordsOf(id.nameText).filter((w) => !lineBrandWords.has(w));
-  const lineFull = trigrams(`${id.brand} ${id.nameText}`);
-  // Same brand only (owner 2026-11-14 17:34 CT) — read just that brand's items (measured 01:38Z: scanning all 14,000
-  // items per line kept the server busy past its health check and the rematch died with a 502).
-  for (const iid of id.brand ? ix.byBrand.get(id.brand) ?? [] : []) {
-    const it = ix.items.get(iid);
-    if (!it) continue;
-    if (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) > 0.5) continue;
+/** Brands read from a line that are really a product word (the line names no house): "BODY 360 DAY DREAM",
+ *  "212 W 2PC SET W/BODY LOTION" read as house BODY (measured 12-09: 18 gold lines). */
+const PRODUCT_WORD_BRANDS = new Set(["BODY", "MIST", "SPRAY", "SET", "TESTER", "MINI", "GIFT", "LOTION", "FRESH", "SIGNATURE", "CURVE"]);
+export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
+  const lineIsSet = id.flags.includes("SET");
+  const lineGender = id.gender || soniaGender(id.nameText);
+  const lineKind = offerKind(id.flags), lineExact = productKind(id.flags);
+  const readBrand = PRODUCT_WORD_BRANDS.has(id.brand) ? "" : id.brand;
+  const lineAll = nameTokens(id.nameText);
+  // Which houses to look in: the line's own house and the same house spelled another way (LATTAFA PRIDE, MAISON
+  // ALHAMBRA, MOSHINO); a line whose house was not read — its OWN house read from its misspelled / short words
+  // (BAHARARA, D.G, MT BLANC, PARIS HIL). Never a house the line does not print.
+  const houses = new Map<string, { guessed: boolean; used: Set<string> }>();
+  if (readBrand) for (const b of ix.byBrand.keys()) if (sameHouse(readBrand, b)) houses.set(b, { guessed: b !== readBrand, used: new Set(rawWords(readBrand)) });
+  if (!readBrand) for (const g of guessHouses(`${id.brand} ${id.nameText}`, ix.byBrand.keys())) houses.set(g.house, { guessed: true, used: new Set(g.used.flatMap((u) => [u, u.replace(/\./g, "")])) });
+  type Cand = { it: IndexItem; guessed: boolean; used: Set<string> };
+  const cands = new Map<string, Cand>();
+  for (const [b, h] of houses) for (const iid of ix.byBrand.get(b) ?? []) { const it = ix.items.get(iid); if (it) cands.set(iid, { it, ...h }); }
+  // Owner 2026-11-14 17:34 CT: "IT MUST BE FROM SAME BRAND" — no bottle of another house is ever offered, and a line
+  // whose house cannot be read (not even misspelled) gets no suggestion; it is linked by search in Review.
+  const scored: (Suggestion & { rank: number })[] = [];
+  for (const { it, guessed, used } of cands.values()) {
+    if (!sizeOfferable(id.sizeMl, it.sizeMl, lineIsSet)) continue;
     // An item filed with no gender still has the one its name says (BURBERRY BRIT HER → W, … POUR HIM → M).
     const itGender = it.gender || genderHintOf(it.name);
-    // Men vs Women never; Unisex beside either is allowed. An unstated gender ranks the bottle well below (genderCheck).
-    if (id.gender && itGender && id.gender !== "U" && itGender !== "U" && id.gender !== itGender) continue;
-    const gFactor = id.gender && itGender ? (id.gender === itGender ? 1 : 0.85) : 0.6;
-    // A set is never suggested for a single bottle (or the reverse), nor a tester for a boxed bottle, a mini for a
-    // full bottle, a body product for a fragrance (owner 2026-11-12: "it is not separating sets" — ARMANI CODE 4.2
-    // EDP was offered "ARMANI CODE 125 ml SET").
-    if (productKind(id.flags) !== productKind(it.flags)) continue;
-    // Owner 2026-11-14 17:34 CT: "IT MUST BE FROM SAME BRAND." Only the line's own brand is suggested; a line whose
-    // brand was not read gets no suggestion (it shows in Review with its BRAND blank, linked by search).
-    if (!id.brand || !it.brand || id.brand !== it.brand) continue;
-    const sameBrand = true;
-    let score: number;
-    if (sameBrand) {
-      const f = itemFacts(it);
-      score = Math.max(similarity(id.nameText, it.name), f.stripped ? similarity(id.nameText, f.stripped) : 0);
-      if (score < 0.3) continue;
-    } else {
-      // The item master spells some brands two ways (PINK SUGAR under AQUOLINA, NARCISO vs NARCISO R): a line
-      // whose brand matches nothing still gets the bottle it names — compare brand + name together, require a
-      // shared fragrance word, and rank it below same-brand candidates. Never auto-linked (review only).
-      if (!lineNameWords.length) continue;
-      const f = itemFacts(it);
-      if (!lineNameWords.some((w) => f.words.has(w))) continue;
-      score = similaritySets(lineFull, f.full) * 0.9;
-      if (score < 0.35) continue;
-    }
+    // Men vs Women never; Unisex beside either is allowed. An unstated gender ranks the bottle well below.
+    if (lineGender && itGender && lineGender !== "U" && itGender !== "U" && lineGender !== itGender) continue;
+    // A set is never offered for a single bottle (or the reverse), nor a tester for a boxed bottle, a mini for a full
+    // bottle, a body product for a fragrance (owner 2026-11-12). A set with a body lotion and a set with a mini are both sets.
+    if (lineKind !== offerKind(it.flags)) continue;
+    const gFactor = lineGender && itGender ? (lineGender === itGender ? 1 : 0.85) : 0.6;
+    const f = itemFacts(it);
+    const houseWords = new Set([...rawWords(it.brand), ...used]);
+    const lineToks = lineAll.filter((t) => !houseWords.has(t) && !used.has(t));
+    const itemToks = nameTokens(f.stripped || it.name).filter((t) => !houseWords.has(t));
+    const tri = Math.max(similarity(id.nameText, it.name), f.stripped ? similarity(id.nameText, f.stripped) : 0);
+    const ws = wordScore(lineToks, itemToks);
+    // A line that names only the house ("CALVIN KLEIN M 3.4oz", "TOUS MAN", "PARIS HILTON H.") is the house's own bottle.
+    // … or its name is the house word again ("BURBERRY · BURBERRYS").
+    const houseAgain = itemToks.length > 0 && itemToks.every((t) => [...houseWords].some((h) => shortFormOf(h, t) || shortFormOf(t, h)));
+    const sig = !lineToks.length && (!itemToks.length || houseAgain || isSignatureName(nameTokens(f.stripped).join(" "))) ? 0.55 : 0;
+    let score = Math.max(tri, ws, sig);
+    if (score < 0.3) continue;
+    if (guessed) score = Math.min(score, 0.9) * 0.95;
     score *= gFactor;
     const why: string[] = [];
-    if (!id.gender || !itGender) why.push(!id.gender && !itGender ? "GENDER NOT STATED — check" : !id.gender ? "GENDER NOT STATED on the line — check" : "GENDER NOT STATED on the item — check");
-    else if (id.gender !== itGender) why.push(`gender ${id.gender} vs ${itGender}`);
-    if (!sameBrand) why.push(`brand ${id.brand} vs ${it.brand}`);
+    if (!lineGender || !itGender) why.push(!lineGender && !itGender ? "GENDER NOT STATED — check" : !lineGender ? "GENDER NOT STATED on the line — check" : "GENDER NOT STATED on the item — check");
+    else if (lineGender !== itGender) why.push(`gender ${lineGender} vs ${itGender}`);
+    if (!id.gender && lineGender) why.push(`gender read from ${lineGender === "W" ? "D." : "H."}`);
+    if (guessed) why.push(id.brand ? `house read ${id.brand} — item ${it.brand}; check` : `house not printed — read as ${it.brand}; check`);
+    if (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) > 0.5) why.push(`size ${id.sizeMl} vs ${it.sizeMl} ml`);
     if (id.conc !== it.conc) why.push(`type ${id.conc || "?"} vs ${it.conc || "?"}`);
     if (id.flags.join() !== it.flags.join()) why.push(`flags ${id.flags.join("+") || "none"} vs ${it.flags.join("+") || "none"}`);
     if (!id.brand) why.push("line has no brand");
-    out.push({ item_id: it.id, display_name: it.displayName, score: Math.round(score * 100) / 100, why: why.join("; ") || "name differs" });
+    const rank = score + (lineExact === productKind(it.flags) ? 0.03 : 0) + (id.sizeMl != null && it.sizeMl != null && Math.abs(id.sizeMl - it.sizeMl) <= 0.5 ? 0.03 : 0) + (id.conc && id.conc === it.conc ? 0.02 : 0);
+    scored.push({ item_id: it.id, display_name: it.displayName, score: Math.round(score * 100) / 100, why: why.join("; ") || "name differs", rank });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, limit);
+  return scored.sort((a, b) => b.rank - a.rank).slice(0, limit).map(({ rank: _r, ...s }) => s);
 }
 
 export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: { allowNewItem: boolean; ownList?: boolean }): LineMatch {

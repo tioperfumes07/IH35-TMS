@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { addItem, emptyIndex, suggest } from "./matching.js";
+import { identify } from "./normalize.js";
+import { guessHouses, nameTokens, offerKind, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
+
+describe("suggest-words — reading short, misspelled and Spanish vendor words (gold replay 12-09: 362 → 74 not offered)", () => {
+  it("short forms: cut-off, one slip, letters in order", () => {
+    expect(shortFormOf("MELANC", "MELANCHOLIA")).toBe(true);
+    expect(shortFormOf("HIL", "HILTON")).toBe(true);
+    expect(shortFormOf("GDE", "GRANDE")).toBe(true);
+    expect(shortFormOf("RDZ", "RODRIGUEZ")).toBe(true);
+    expect(shortFormOf("BAHARARA", "BHARARA")).toBe(true);
+    expect(shortFormOf("LATAFFA", "LATTAFA")).toBe(true);
+    expect(shortFormOf("TOY", "TOMMY")).toBe(false);
+    expect(shortFormOf("18", "180")).toBe(false);
+  });
+  it("initials cover several words and only identical words reach 100 %", () => {
+    expect(wordScore(["UOMO", "BIR", "PURPLE"], ["UOMO", "BORN", "IN", "ROMA", "PURPLE", "MELANCHOLIA"])).toBeGreaterThan(0.6);
+    expect(wordScore(["EXTR"], ["EXTREME"])).toBeLessThan(0.95);
+    expect(wordScore(["EROS"], ["EROS"])).toBe(1);
+  });
+  it("one house written two ways", () => {
+    expect(sameHouse("LATTAFA", "LATTAFA PRIDE")).toBe(true);
+    expect(sameHouse("ALHAMBRA", "MAISON ALHAMBRA")).toBe(true);
+    expect(sameHouse("MOSHINO", "MOSCHINO")).toBe(true);
+    expect(sameHouse("PACO RABANE", "PACO RABANNE")).toBe(true);
+    expect(sameHouse("JENNIFER LOP", "JENNIFER LOPEZ")).toBe(true);
+    expect(sameHouse("DIOR", "DKNY")).toBe(false);
+  });
+  it("guesses the house of a brand-less Sonia line", () => {
+    const houses = ["DOLCE & GABBANA", "MONTBLANC", "BHARARA", "PARIS HILTON", "ARIANA GRANDE", "MOSCHINO", "GUCCI"];
+    const g = (t: string) => guessHouses(t, houses).map((x) => x.house);
+    expect(g("D.G LIGHT D.")).toContain("DOLCE & GABBANA");
+    expect(g("MT BLANC EXPLORER 4.5ML")).toContain("MONTBLANC");
+    expect(g("BAHARARA KING 100ML")).toContain("BHARARA");
+    expect(g("PARIS HIL DAZZLE")).toContain("PARIS HILTON");
+    expect(g("ARIANA GDE CLOUD")).toContain("ARIANA GRANDE");
+    expect(g("RED JEANS D.")).toEqual([]);
+  });
+  it("Spanish names, Sonia gender marks, set words", () => {
+    expect(nameTokens("MB LEYENDA H.")).toEqual(["MB", "LEGEND"]);
+    expect(nameTokens("PRIMCESS BLANCANIEVES 3.4oz EDT")).toEqual(["PRIMCESS", "SNOW", "WHITE"]);
+    expect(nameTokens("CK ONE 6.7oz EDT 2PC SET")).toEqual(["CK", "ONE"]);
+    expect(soniaGender("BURBERRY BRIT D")).toBe("W");
+    expect(soniaGender("CK ETERNITY H")).toBe("M");
+  });
+  it("a set is a set whatever it holds; a tester never a boxed bottle", () => {
+    expect(offerKind(["BODY", "SET"])).toBe(offerKind(["SET"]));
+    expect(offerKind(["MINI", "SET"])).toBe(offerKind(["SET"]));
+    expect(offerKind(["TESTER"])).not.toBe(offerKind([]));
+    expect(offerKind(["REFILL"])).not.toBe(offerKind([]));
+  });
+  it("the same bottle at 100 / 105 / 110 / 120 ml; never 60 or 50 for 100", () => {
+    expect(sizeOfferable(110, 105, false)).toBe(true);
+    expect(sizeOfferable(100, 120, false)).toBe(true);
+    expect(sizeOfferable(100, 60, false)).toBe(false);
+    expect(sizeOfferable(100, 50, false)).toBe(false);
+    expect(sizeOfferable(3.4, 100, true)).toBe(true);
+  });
+});
+
+describe("suggest() — the owner's item is offered (exact gold-replay lines)", () => {
+  const ix = emptyIndex();
+  const add = (id: string, brand: string, name: string, sizeMl: number | null, conc: string, gender: string, flags: string[] = []) =>
+    addItem(ix, { id, brand, name, sizeMl, conc, gender, flags, identityKey: `${brand}|${name}|${sizeMl}|${conc}|${gender}|${flags.join("+")}`, looseKey: `${name}|${sizeMl}`, displayName: `${brand} · ${name}` });
+  add("vuomo", "VALENTINO", "UOMO BORN IN ROMA PURPLE MELANCHOLIA", 100, "EDT", "M");
+  add("lpride", "LATTAFA", "LATTAFA PRIDE WAJOOD", 100, "EDP", "");
+  add("mbleg", "MONTBLANC", "LEGEND", 100, "EDT", "M");
+  add("bur", "BURBERRY", "BURBERRYS", 100, "EDP", "W");
+  add("tub", "GRANDEUR", "TUBBEES PINK SUGAR", 50, "EDP", "U");
+  add("pe360", "PERRY ELLIS", "360 CORAL 4PC SET", null, "", "W", ["SET"]);
+  add("cnimale", "ARMAF", "CLUB NUIT MALEKA", 105, "EDP", "W");
+  add("redj", "VERSACE", "RED JEANS", 75, "EDT", "W");
+  add("bxs", "PACO RABANNE", "BLACK XS", 100, "EDT", "M", ["TESTER"]);
+  const offered = (text: string) => suggest(ix, identify({ description: text, brandAliases: ix.brandAliases })).map((s) => s.item_id);
+  it.each([
+    ["VALENTINO UOMO BIR PURPLE 3.4oz EDT M", "vuomo"],
+    ["LATTAFA PRIDE WAJOOD 3.4oz", "lpride"],
+    ["MB LEYENDA H.", "mbleg"],
+    ["BURBERRY D.", "bur"],
+    ["360 CORAL W 4PC SET (3.4oz+4.0 BMIST+3.0 SHOWER GEL+MINI)", "pe360"],
+    ["ARMAF CLUB DE NUIT MALEKA 3.6oz", "cnimale"],
+  ])("%s → offered %s", (text, want) => { expect(offered(text)).toContain(want); });
+  it("never offers a tester for a boxed bottle, nor a 60 ml for a 100 ml", () => {
+    expect(offered("PACO BLACK XS M 3.4oz EDT")).not.toContain("bxs");
+    expect(offered("BURBERRY W 2.0oz EDP")).not.toContain("bur");
+  });
+  it("owner 2026-11-14: never another house — a line that prints no house, or another house, is not offered its bottle", () => {
+    expect(offered("RED JEANS D.")).not.toContain("redj");
+    expect(offered("TUBBEES PINK SUGAR")).not.toContain("tub");
+  });
+  it("a house read from a misspelled word never reaches the 95 % bulk-confirm line", () => {
+    add("bh-king", "BHARARA", "KING", 100, "EDP", "M");
+    const s = suggest(ix, identify({ description: "BAHARARA KING 100ML", brandAliases: ix.brandAliases }));
+    expect(s.map((x) => x.item_id)).toContain("bh-king");
+    for (const x of s) expect(x.score).toBeLessThan(0.95);
+  });
+});
