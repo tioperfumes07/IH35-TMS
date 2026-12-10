@@ -39,3 +39,8 @@ Paste the four outputs (numbers) in the PR body and in your OUTBOX.
 | 12-09 22:30 | 1125bb14 (L.80 #30433) | 1,547 | 1,025 | 135 | 10 | 0 (14 GWP lines Review instead of auto-create) |
 - PR #30432 (CC-1 L.75.1) measured BEFORE merge 12-09 22:12 CT: RIGHT 1,534 · WRONG 11 (22 lines worse) → held, L.79.3 box sent.
 - The boxes for each seat are in docs/bus/boxes/ (same text as the owner's Downloads copies).
+| 12-09 22:58 | 9d35d308 (L.80b #30435) | 1,547 | 1,048 | 112 | 10 | 0 (same 14 GWP) |
+- L.80b safety: all-lines Review lines with a 95 %+ top suggestion 26 → 1 (the 1 left is the right Bvlgari set). Live DB 12-10 04:25 UTC (read-only): 104 waiting lines, 11 with a stored 95 %+ top, 8 of them barcode kind clashes at 100 % ("Hero EDP 100ml" → HERO TESTER, "SOLEIL BLANC EDP 50ML Tester" → regular). bulkReview confirm_best now skips them (kind_clash_decide_alone); new suggestions cap them at 94 %.
+- FINDINGS sent 12-09 22:58 CT: CC-1 (E-READ) UNBOX/U/B/UB = TESTER, REFIL cut off, CHLOE SIGNATURE (…+…) set, SET I WANT CHOO → JUICY COUTURE, MONT BLANC 2PC SET (LEGEND…) name in parentheses, MB STAR W. H. (W. = Walker). CC-2 (E-LINK/E-MERGE) kind-clash score (fixed by Lead), TUBBEES/GRANDEUR, VENTANA MARINE under STERLING, CURVE vs LIZ CLAIBORNE, empty-brand items.
+- 112 still not offered: ≈45 lines print NO house (Sonia "RED JEANS D.", "ONE MILLION H.", "LA VIDA ES BELLA") — blocked by owner rule 11-14 "IT MUST BE FROM SAME BRAND" → owner asked once 12-09 23:05 CT; ≈20 item-master brand data (CC-2); ≈10 reading (CC-1); ≈30 set twins (CC-2 twin census).
+- Rematch NOT run by Lead: the engine still auto-creates items on rematch (all-lines: 126 new_item lines) and CC-2's create-looks-for-twin guard is not in yet — running it now could create twins.
