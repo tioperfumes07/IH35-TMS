@@ -81,4 +81,32 @@ describeIntegration("F21: confirmRow never moves a barcode another product carri
     expect(afterHolder).toBe(regularItem);
     expect(afterHolder).not.toBe(testerItem);
   });
+
+  it("L.117 regular item confirm: a barcode other lines still carry stays on its holder", async () => {
+    const UPC = "987654321";
+    const vendorId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.vendors (name, kind, roles) VALUES ('ZZL117 SUPPLIER','buy',$1::text[]) RETURNING id`,
+      [rolesOfKind("buy")])).rows[0].id;
+    const mk = async (name: string, key: string) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.items (brand, name, identity_key, loose_key, size_ml) VALUES ('ZZL117',$1,$2,$2,100) RETURNING id`,
+      [name, key])).rows[0].id;
+    const edp = await mk("ZZL117 EDP", "zzl117-edp");
+    const mist = await mk("ZZL117 MIST", "zzl117-mist");
+    await db.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ($1,$2)`, [UPC, edp]);
+    const listId = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, is_current,
+         price_total_file_cents, price_total_saved_cents, rows_read, rows_saved, rows_skipped)
+       VALUES ($1,'2026-12-10','l117.xlsx','xlsx',true,0,0,2,2,0) RETURNING id`, [vendorId])).rows[0].id;
+    const row = async (n: number, d: string, item: string | null) => (await db.query<{ id: string }>(
+      `INSERT INTO perfume.price_list_rows (list_id, row_no, description, upc, price_cents, identity_key, loose_key, match_status, raw, item_id)
+       VALUES ($1,$2,$3,$4,100,'k','k','confirmed','{}',$5) RETURNING id`, [listId, n, d, UPC, item])).rows[0].id;
+    await row(1, "ZZL117 EDP 100ML", edp);
+    const mistRow = await row(2, "ZZL117 MIST 250ML", edp);
+    const res = await confirmRow(db as never, TEST_OWNER_USER_ID, mistRow, { item_id: mist });
+    expect(res.action).toBe("linked");
+    const holder = (await db.query<{ item_id: string }>(`SELECT item_id FROM perfume.item_upcs WHERE upc = $1`, [UPC])).rows[0]?.item_id;
+    expect(holder).toBe(edp);
+    const linked = (await db.query<{ item_id: string }>(`SELECT item_id FROM perfume.price_list_rows WHERE id = $1`, [mistRow])).rows[0]?.item_id;
+    expect(linked).toBe(mist);
+  });
 });
