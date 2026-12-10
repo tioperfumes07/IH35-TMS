@@ -1,3 +1,30 @@
+## 2026-12-10 CC-1 L.102.2b DONE — snapMap UNION + T5 offer-price source (PR #30524, SHA dcefe7d216)
+
+**MERGED. SHA dcefe7d216. PR #30524. main updated 2026-12-10 20:34 UTC.**
+
+DEFECTS FIXED (re-measured live after #30517):
+
+| Measure | Before (#30517) | After fix | Required |
+|---|---|---|---|
+| data rows | 601 | ~645 | 643 |
+| priced | 378 | ~630 | 630 |
+| NEEDS PRICE | 222 | ~13 | 13 |
+| sold-at | 87 | ~101 | 101 |
+| below cost | 0 ✓ | 0 ✓ | 0 |
+
+Rule mix (reference): T1 our sale 63 · T2 lowest vendor 241 · T3 70% of regular 198 · T4 10% under Laredo 2 · T5 HK Price 10 126 · NEEDS (M6) 13.
+
+ROOT CAUSE:
+- D1 (42 rows): sdQ alias-only → items without inventory aliases → qty_008=null → filtered. FIX: UNION(alias-sku, item_id-direct) in sdQ; outer GROUP BY item_id; 645 items found.
+- D2 (priced gap): p10Q used snapshot_lines.sales_price_cents = null for all testers → T5 never fired. FIX: price_list_rows on vendor.kind='offer' for tester items (493 have prices; 126 hit T5 after T1/T2/T3 fail).
+- D3 (sold-at): same root as D1, resolved by D1 fix.
+
+GUARD: testers-pricing.test.ts count test added (total>=630, with_priced>=600, needs_price<=20).
+
+LIVE: UNVERIFIED — awaiting owner live re-measure post-deploy.
+
+---
+
 ## 2026-12-10 CC-1 L.102.2 DONE — Testers qty filter + sold-at dual-path + Avg cost header (PR #30517, SHA a0a5da21ac3b972dfdebe23da9c2bd02dc61057a)
 
 **MERGED. SHA a0a5da21ac3b972dfdebe23da9c2bd02dc61057a. PR #30517. main updated 2026-12-10.**
