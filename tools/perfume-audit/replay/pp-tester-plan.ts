@@ -26,7 +26,7 @@ const read = (r: any) => identify({ description: r.description, brand: r.brand, 
 const jobs: any[] = []; const skipped: Record<string, number> = {};
 const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
 for (const [iid, rs] of rowsBy) {
-  const it = byId.get(iid); if (!it || it.flags.includes("TESTER")) continue;
+  const it = byId.get(iid); if (!it) continue;
   const pp = rs.filter((r) => PP.test(r.description)); if (!pp.length) continue;
   const ppIds = pp.map(read);
   if (!ppIds.some((x) => x.flags.includes("TESTER"))) continue;
@@ -35,8 +35,19 @@ for (const [iid, rs] of rowsBy) {
   if (!allTester) { skip("a regular line sits on it"); continue; }
   if (new Set(ppIds.map((x) => x.key)).size > 1) { skip("its tester lines read two products"); continue; }
   const nid = ppIds[0]!;
+  if (nid.key === it.identity_key) continue; // already filed as its tester reading
+  // An item already filed as a tester is only CLEANED: its name may lose packing marks (T, S T, TBX, SLEEVE, UNBOX, a vendor
+  // number) and nothing else — never re-read into a worse name ("THE ONE" must not become "D G ONE").
+  if (it.flags.includes("TESTER")) {
+    const JUNK = /^(?:T|S|ST|TBX|TCBX|BX|B0X|BOX|CAP|SLEEVE|UNBOX|C|\d{4,8})$/;
+    const oldW = String(it.name).toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+    const newW = nid.nameText.split(/\s+/).filter(Boolean);
+    const left = [...oldW]; let ok = true;
+    for (const w of newW) { const k = left.indexOf(w); if (k < 0) { ok = false; break; } left.splice(k, 1); }
+    if (!ok || !left.length || !left.every((w) => JUNK.test(w))) { skip("tester already filed — not a pure clean-up"); continue; }
+  }
   const flags = [...new Set([...it.flags.filter((f: string) => f !== "UNBOXED"), "TESTER"])].sort();
-  if (!nid.brand || !nid.nameWords.length) { jobs.push({ op: "patch", id: iid, body: { flags }, why: "brand-only tester", from: it.display_name }); continue; }
+  if (!nid.brand || !nid.nameWords.length) { if (it.flags.includes("TESTER")) continue; jobs.push({ op: "patch", id: iid, body: { flags }, why: "brand-only tester", from: it.display_name }); continue; }
   const target = byKey.get(nid.key);
   if (target && target.id !== iid) {
     if (target.size_ml != null && it.size_ml != null && Number(target.size_ml) !== Number(it.size_ml)) { skip("size differs from the tester on file"); continue; }
