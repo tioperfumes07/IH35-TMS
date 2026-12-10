@@ -722,6 +722,12 @@ export async function rememberVendorLinks(c: PoolClient, listId: string | null =
     JOIN perfume.vendors v ON v.id = l.vendor_id AND COALESCE(v.short_name, '') <> 'HAZ'
     JOIN perfume.items i ON i.id = r.item_id AND i.merged_into_id IS NULL
     WHERE r.match_status = 'matched' AND r.match_method IN ('upc', 'confirmed', 'key') AND l.voided_at IS NULL ${scope}`;
+  // The vendor's own CODE and WORDS are also remembered for a line whose item the engine CREATED from that very line
+  // (match_method 'new_item' — the item's identity is the line's, exact by construction). Measured 12-10 13:20 UTC: 115
+  // current lines linked by new_item carried a vendor code that was never remembered, and the reader has changed since
+  // (UNBOX, (S/R), CLINI…) — every re-import of those lists would have created the item AGAIN (a twin per line).
+  // Barcodes stay M7: only upc / confirmed / key teach a UPC.
+  const linkedAlias = linked.replace("IN ('upc', 'confirmed', 'key')", "IN ('upc', 'confirmed', 'key', 'new_item')");
   // A barcode two different products carry inside ONE list (the import's shared-UPC rule) is never learned.
   const upcs = await c.query(
     `WITH shared AS (SELECT r2.list_id, r2.upc FROM perfume.price_list_rows r2 JOIN perfume.price_lists l2 ON l2.id = r2.list_id
@@ -735,7 +741,7 @@ export async function rememberVendorLinks(c: PoolClient, listId: string | null =
      ON CONFLICT (upc) DO NOTHING`, args);
   const codes = await c.query(
     `INSERT INTO perfume.item_aliases (item_id, vendor_id, sku, method)
-     SELECT min(r.item_id::text)::uuid, l.vendor_id, btrim(r.sku), 'import' FROM ${linked} AND btrim(coalesce(r.sku, '')) <> ''
+     SELECT min(r.item_id::text)::uuid, l.vendor_id, btrim(r.sku), 'import' FROM ${linkedAlias} AND btrim(coalesce(r.sku, '')) <> ''
       GROUP BY l.vendor_id, btrim(r.sku) HAVING count(DISTINCT r.item_id) = 1
      ON CONFLICT (vendor_id, sku) WHERE sku IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id
       WHERE perfume.item_aliases.method = 'import' AND perfume.item_aliases.item_id <> EXCLUDED.item_id`, args);
@@ -744,7 +750,7 @@ export async function rememberVendorLinks(c: PoolClient, listId: string | null =
      SELECT min(t.item_id::text)::uuid, t.vendor_id, t.text_key, 'import'
        FROM (SELECT r.item_id, l.vendor_id,
                     btrim(regexp_replace(upper(coalesce(r.brand, '') || ' ' || r.description || ' ' || coalesce(r.size_text, '')), '[[:space:]]+', ' ', 'g')) AS text_key
-               FROM ${linked}) t
+               FROM ${linkedAlias}) t
       WHERE t.text_key <> ''
       GROUP BY t.vendor_id, t.text_key HAVING count(DISTINCT t.item_id) = 1
      ON CONFLICT (vendor_id, text_key) WHERE text_key IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id
