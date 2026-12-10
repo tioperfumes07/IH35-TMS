@@ -1,0 +1,70 @@
+=== PASS 1 · 12-10-2026 07:54:42 CT · main 6eec6811
+1 dump: ok (34190 items, 55308 current lines)
+2 tests: Tests 438 passed | 177 skipped | 2 todo (617)
+3 tsc backend errors: 0 · frontend errors: 0
+4 gold (right|offered|not offered|wrong): TOTAL | 1544 | 1132 | 40 | 1 | 0
+5 all lines: 55308 · {'matched': 55132, 'review': 153, 'unmatched': 23} · review offers at 95%+: 1
+6a current lines on a merged item: 0
+6b UPCs held by a merged item: 0
+6c live items with a duplicate identity key: 0
+6d perfume items filed BODY by BLUSH/CREAM/POWDER with a fragrance type: 0
+6e tester lines on a regular item (UPC links): 0
+6f review lines waiting: 93
+7 api: readyz 200 · app 200
+=== END PASS 1
+=== PASS 2 · 12-10-2026 08:12:56 CT · main 609f6500
+1 dump: ok (34145 items, 55308 current lines)
+2 tests: Tests 439 passed | 177 skipped | 2 todo (618)
+3 tsc backend errors: 0 · frontend errors: 0
+4 gold (right|offered|not offered|wrong): TOTAL | 1545 | 1128 | 41 | 3 | 0
+5 all lines: 55308 · {'matched': 55159, 'review': 126, 'unmatched': 23} · review offers at 95%+: 1 · changed vs pass 1: 118
+6a current lines on a merged item: 0
+6b UPCs held by a merged item: 0
+6c live items with a duplicate identity key: 0
+6d perfume items filed BODY by BLUSH/CREAM/POWDER with a fragrance type: 0
+6e tester lines on a regular item (UPC links): 0
+6f review lines waiting: 87
+7 api: readyz 200 · app 200
+=== END PASS 2
+=== PASS 3 · 12-10-2026 08:17:18 CT · main 4b4f78a8
+1 dump: ok (34142 items, 55308 current lines)
+2 tests: Tests 439 passed | 177 skipped | 2 todo (618)
+3 tsc backend errors: 0 · frontend errors: 0
+4 gold (right|offered|not offered|wrong): TOTAL | 1547 | 1128 | 41 | 1 | 0
+5 all lines: 55308 · {'matched': 55160, 'review': 125, 'unmatched': 23} · review offers at 95%+: 1 · changed vs pass 2: 9
+6a current lines on a merged item: 0
+6b UPCs held by a merged item: 0
+6c live items with a duplicate identity key: 0
+6d perfume items filed BODY by BLUSH/CREAM/POWDER with a fragrance type: 0
+6e tester lines on a regular item (UPC links): 0
+6f review lines waiting: 87
+7 api: readyz 200 · app 200
+=== END PASS 3
+=== PASS 4 · 12-10-2026 08:19:24 CT · main 4b4f78a8
+1 dump: ok (34142 items, 55308 current lines)
+2 tests: Tests 439 passed | 177 skipped | 2 todo (618)
+3 tsc backend errors: 0 · frontend errors: 0
+4 gold (right|offered|not offered|wrong): TOTAL | 1547 | 1128 | 41 | 1 | 0
+5 all lines: 55308 · {'matched': 55160, 'review': 125, 'unmatched': 23} · review offers at 95%+: 1 · changed vs pass 3: 0
+6a current lines on a merged item: 0
+6b UPCs held by a merged item: 0
+6c live items with a duplicate identity key: 0
+6d perfume items filed BODY by BLUSH/CREAM/POWDER with a fragrance type: 0
+6e tester lines on a regular item (UPC links): 0
+6f review lines waiting: 87
+7 api: readyz 200 · app 200
+=== END PASS 4
+=== PASS 5 · 12-10-2026 08:21:53 CT · main 4b4f78a8
+1 dump: ok (34142 items, 55308 current lines)
+2 tests: Tests 439 passed | 177 skipped | 2 todo (618)
+3 tsc backend errors: 0 · frontend errors: 0
+4 gold (right|offered|not offered|wrong): TOTAL | 1547 | 1128 | 41 | 1 | 0
+5 all lines: 55308 · {'matched': 55160, 'review': 125, 'unmatched': 23} · review offers at 95%+: 1 · changed vs pass 4: 0
+6a current lines on a merged item: 0
+6b UPCs held by a merged item: 0
+6c live items with a duplicate identity key: 0
+6d perfume items filed BODY by BLUSH/CREAM/POWDER with a fragrance type: 0
+6e tester lines on a regular item (UPC links): 0
+6f review lines waiting: 87
+7 api: readyz 200 · app 200
+=== END PASS 5
