@@ -15,6 +15,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { ContactMatcher, nameKeys, phone10 } from "./contacts.matcher.js";
 import { activeBrandDomainSet } from "./brand-domains.service.js";
+import { normalizePhones, type PhoneCountry } from "./phone-e164.js";
 
 const str = z.string().trim().max(2000).nullable().optional();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
@@ -173,6 +174,9 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
       if (keys.length) pid = (await c.query<{ id: string }>(`SELECT id FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL AND phone_keys && $2::text[] LIMIT 1`, [id, keys])).rows[0]?.id ?? null;
       if (!pid && p.name) pid = (await c.query<{ id: string }>(`SELECT id FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL AND lower(btrim(name)) = lower(btrim($2)) LIMIT 1`, [id, p.name])).rows[0]?.id ?? null;
     }
+    // L.95.2: normalize phones to E.164 before storing; use company.country as the country hint.
+    const countryHint = (co.country?.toUpperCase()?.startsWith("MX") || co.country?.toLowerCase() === "mexico" ? "MX" : "US") as PhoneCountry;
+    const normPhones = normalizePhones(p.phones ?? [], countryHint);
     if (pid) {
       // Owner 2026-11-28 15:01 CT "get the correct data from all the emails": a person already on file gets the blanks filled from
       // this record — name, title, more phones, and more emails — never overwriting what is there (QuickBooks merges, it does not replace).
@@ -183,17 +187,17 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
             updated_at = now()
           WHERE id = $1 AND (name IS NULL AND $2::text IS NOT NULL OR title IS NULL AND $3::text IS NOT NULL
                 OR NOT (phones @> $4::text[]) OR NOT (other_emails @> $5::text[]))`,
-        [pid, p.name ?? null, p.title ?? null, p.phones ?? [], (p.other_emails ?? []).filter((e) => e !== p.email)]);
+        [pid, p.name ?? null, p.title ?? null, normPhones, (p.other_emails ?? []).filter((e) => e !== p.email)]);
       t.people_existing += 1; personIds.push(pid); continue;
     }
-    if (!p.email && !(p.phones ?? []).length && !p.name) { personIds.push(null); continue; }
+    if (!p.email && !normPhones.length && !p.name) { personIds.push(null); continue; }
     // K5 engine fix (L.95.1): never insert a NEW person onto an archived company (existing people already there may still be updated above).
     if (matchedCompanyArchived) { personIds.push(null); continue; }
     const r = await c.query<{ id: string; email: string | null; phone_keys: string[] | null }>(
       `INSERT INTO perfume.contact_people (company_id, name, title, email, other_emails, phones, role, how_started, found_in, first_contact_on, last_email_on,
           email_count, sent_lists, opted_out_at, master_row, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id, email, phone_keys`,
-      [id, p.name ?? null, p.title ?? null, p.email ?? null, p.other_emails ?? [], p.phones ?? [], p.role ?? null, p.how_started ?? null, p.found_in ?? null,
+      [id, p.name ?? null, p.title ?? null, p.email ?? null, p.other_emails ?? [], normPhones, p.role ?? null, p.how_started ?? null, p.found_in ?? null,
         p.first_contact_on ?? null, p.last_email_on ?? null, p.email_count ?? null, Boolean(p.sent_lists), p.opted_out ? new Date() : null, p.master_row ?? null, owner]);
     personIds.push(r.rows[0]!.id); t.people_inserted += 1;
     m.addPerson(id, r.rows[0]!.email, r.rows[0]!.phone_keys ?? []);
