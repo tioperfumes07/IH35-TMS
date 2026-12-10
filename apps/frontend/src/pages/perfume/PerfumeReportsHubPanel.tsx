@@ -59,6 +59,20 @@ const REPORTS: ReportDef[] = [
   { key: "salestax", label: "Sales tax", type: "accounting", Panel: PerfumeSalesTaxPanel },
 ];
 
+function AllReportsButton() {
+  return (
+    <a
+      href="/api/v1/perfume/reports/all-reports/export.xlsx"
+      download
+      data-testid="perfume-reports-all-export"
+      className="inline-flex h-[34px] items-center gap-1.5 rounded-sm border border-[#16A34A] bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D]"
+    >
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true"><path d="M6.5 1v7M6.5 8l-2.5-2.5M6.5 8l2.5-2.5M2 10h9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      All reports (Excel)
+    </a>
+  );
+}
+
 export function PerfumeReportsHubPanel() {
   const [activeType, setActiveType] = useState<ReportTypeId>("sales");
   const [activeReport, setActiveReport] = useState<string>(REPORTS.find((r) => r.type === "sales")!.key);
@@ -87,6 +101,10 @@ export function PerfumeReportsHubPanel() {
 
   return (
     <div className="space-y-3" data-testid="perfume-reports-hub">
+      {/* All-reports workbook download (ROUND 100.1) */}
+      <div className="flex justify-end">
+        <AllReportsButton />
+      </div>
       {/* Type tabs with hover drop-downs */}
       <nav className="flex flex-wrap gap-1" aria-label="Report types" data-testid="perfume-reports-hub-types">
         {REPORT_TYPES.map(({ id, label }) => {
