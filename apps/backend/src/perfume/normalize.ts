@@ -663,7 +663,9 @@ export function readSection(section: string | null | undefined): { gender: Gende
   let gender: Gender = "";
   for (const w of s.split(/[^A-Z]+/)) if (GENDER_WORDS[w] && w.length > 1) gender = GENDER_WORDS[w];
   const flags: string[] = [];
-  if (/\bSETS?\b|\bGIFT\b|\bESTUCHES?\b/.test(s)) flags.push("SET");
+  // L.99 (12-10): HK's "GIFT WITH PURCHASE" section is the free-gift aisle (bags, pouches, purse sprays) — not a set; it filed
+  // 268 single gifts as SET (my-lists line test). "GIFT SET" / "GIFT" alone still mean a set.
+  if (/\bSETS?\b|\bGIFT\b(?!\s+WITH\s+PURCHASE)|\bESTUCHES?\b/.test(s)) flags.push("SET");
   if (/\bTESTERS?\b/.test(s)) flags.push("TESTER");
   if (/\bMINIS?\b|\bMINIATURES?\b/.test(s)) flags.push("MINI");
   return { gender, flags };

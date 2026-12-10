@@ -39,7 +39,7 @@ for (const r of lines) {
   if (!it) fails.push("C1 not linked to any item");
   else if (it.merged_into_id) { fails.push("C2 linked to an item that was merged away"); it = byId.get(it.merged_into_id) ?? it; }
   if (it) {
-    const id = identify({ description: r.description, brand: r.brand, size: r.size_text, gender: r.gender_override, brandAliases: al });
+    const id = identify({ description: r.description, brand: r.brand, size: r.size_text, gender: r.gender_override, section: r.section ?? null, brandAliases: al });
     const f = it.flags ?? [];
     if (distinctProductOf(id.flags) !== distinctProductOf(f)) fails.push(`C3 line ${distinctProductOf(id.flags) || "regular"} vs item ${distinctProductOf(f) || "regular"}`);
     else if (productKind(mist(id.flags, id.conc)) !== productKind(mist(f, it.conc))) fails.push(`C4 line ${productKind(mist(id.flags, id.conc)) || "bottle"} vs item ${productKind(mist(f, it.conc)) || "bottle"}`);
