@@ -485,7 +485,7 @@ const FLAG_RULES: Array<[RegExp, string]> = [
   // CREAM / POWDER are a body piece inside a set ("+3.3oz HYDRATING CREAM") or on a line that names no fragrance type.
   [/^(?!.*\b(?:EDP|EDT|EDC|PARFUM|EXTRAIT|EAU DE|COLOGNE)\b).*(?:\bCREAM\b|\bPOWDER\b)|\+.*\b(?:CREAM|POWDER)\b/, "BODY"],
   // Not a fragrance and not a cosmetic: blotters, bags, backpacks and other store/gift items ("various").
-  [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b|\bPOSTCARDS?\b|\bSTICKERS?\b|\bWATER BOTTLES?\b|\bBRACELETS?\b|\bHAIR (?:BRUSH|TIE|CLIP)S?\b|\bSCRUNCHIES?\b|\bHEADBANDS?\b|\bLANYARDS?\b|\bNOTEBOOKS?\b|\bSUNGLASSES\b|\bLUGGAGE (?:STRAP|TAG)S?\b|\bPICTURE FRAMES?\b|\bSCARF\b|\bSCARVES\b|\bBLANKETS?\b|\bMUGS?\b|\bKEY ?RINGS?\b/, "VARIOUS"],
+  [/\bBLOTTERS?\b|\bBAGS?\b|\bBACKPACKS?\b|\bPOUCH(ES)?\b|\bTOTES?\b|\bKEY ?CHAINS?\b|\bUMBRELLAS?\b|\bWALLETS?\b|\bDISPLAYS?\b|\bPOSTERS?\b|\bMIRRORS?\b|\bCANDLES?\b|\bTOWELS?\b|\bCASES?\b|\bGIFT BOX(ES)?\b|\bSTRIPS?\b/, "VARIOUS"],
   [/\bCONCENTRATED\b|\bPERFUME OIL\b|\bATTAR\b/, "OIL"],
   // A set is also a CANISTER, a TRIO, a COFFRET, "4X25ML" or any "<n>PCS" (owner 2026-11-14 18:23 CT: "you did not
   // extract some sets correctly" — 360 CORAL W CANISTER, 360 W TRIO, MARVEL 4X25ML COFFRET, GUESS 3PCS ET).
@@ -1038,6 +1038,9 @@ export function identify(input: IdentityInput): Identity {
   if (kw.length >= 2 && kw[kw.length - 1] === "S") kw = kw.slice(0, -1);
   if (brand && !brand.includes(" ") && kw.length >= 2 && kw[kw.length - 1] === brand && kw.slice(0, -1).some((w) => !GENERIC_NAME_WORDS.has(w))) kw = kw.slice(0, -1);
   const nameWords = kw.map((w) => SAME_NAME_WORD[w] ?? w);
+  // L.98c: a gift object (postcard, bracelet, scarf, water bottle …) is VARIOUS only when the line names no bottle size
+  // and no type — "BOUCHERON JAIPUR BRACELET 100ML EDP" is a fragrance, "LADY MILLION BRACELET GWP" is a gift.
+  if (GIFT_OBJECT.test(s) && sizeMl == null && !conc) flags.add("VARIOUS");
   if (sizeMl != null && sizeMl <= 15 && !flags.has("SET")) flags.add("MINI");
 
   const flagList = [...flags].sort();
@@ -1051,6 +1054,8 @@ export function identify(input: IdentityInput): Identity {
  * Brand-free key — for lists that name items without a brand (La Esperanza, Clásica): "212 SEXY W 3.4oz".
  * Two lines with the same loose key are the same bottle only if neither side names a DIFFERENT brand.
  */
+const GIFT_OBJECT = /\bPOSTCARDS?\b|\bSTICKERS?\b|\bWATER BOTTLES?\b|\bBRACELETS?\b|\bHAIR (?:BRUSH|TIE|CLIP)S?\b|\bSCRUNCHIES?\b|\bHEADBANDS?\b|\bLANYARDS?\b|\bNOTEBOOKS?\b|\bSUNGLASSES\b|\bLUGGAGE (?:STRAP|TAG)S?\b|\bPICTURE FRAMES?\b|\bSCARF\b|\bSCARVES\b|\bBLANKETS?\b|\bMUGS?\b|\bKEY ?RINGS?\b/;
+
 export function looseKey(id: Identity): string {
   const k = [id.nameWords.join(" "), id.sizeMl ?? "?", id.conc || "?", id.gender || "?", id.flags.join("+")].join("|");
   return id.contents ? `${k}|${id.contents}` : k;
