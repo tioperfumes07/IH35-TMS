@@ -68,6 +68,28 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\(([WMBU]?T)\s*$/g, "($1)"],
   [/\b(?:W\/O|WITHOUT)\s+POUCH\b/g, " "],
   [/\bBELTAG\b/g, "BELT BAG"],
+  // L.118 (owner 12-10 15:36 CT "finish reading hk"): HK inventory writes a house code, then EST (estuche = gift set) or TST
+  // (tester), then "+ 2 PZAS" (pieces), a season "XMAS H|M" (Hombre = men, Mujer = women) and shelf codes "A4 / A5 V1".
+  // Measured on the 11-19 list: 28 lines read no brand, no size and names like "MUG EST NOVA … XMAS M A5".
+  // House codes are read only in front of EST / TST, so "BE DELICIOUS", "MON PARIS" or "MUG" elsewhere are untouched.
+  [/^(\s*[A-Z&]{2,6})\s+EST\s+(.*)$/, "$1 HKSET $2 SET"],
+  [/^\s*AZZ\s+(?=(?:HKSET|TST)\b)/, "AZZARO "],
+  [/^\s*BE\s+(?=(?:HKSET|TST)\b)/, "BILLIE EILISH "],
+  [/^\s*CACH\s+(?=(?:HKSET|TST)\b)/, "CACHAREL "],
+  [/^\s*FRR\s+(?=(?:HKSET|TST)\b)/, "FERRIONI "],
+  [/^\s*JCH\s+(?=(?:HKSET|TST)\b)/, "JIMMY CHOO "],
+  [/^\s*KS\s+(?=(?:HKSET|TST)\b)/, "KATE SPADE "],
+  [/^\s*MOS\s+(?=(?:HKSET|TST)\b)/, "MOSCHINO "],
+  [/^\s*MUG\s+(?=(?:HKSET|TST)\b)/, "MUGLER "],
+  [/^\s*ATL\s+(?=(?:HKSET|TST)\b)/, "VERSACE ATELIER "],
+  [/^\s*MON\s+(?=(?:HKSET|TST)\b)/, "MONCLER "],
+  [/^\s*BW\s+(?=(?:HKSET|TST)\b)/, "BETTER WORLD "],
+  [/\bHKSET\s+/, ""],
+  [/\+\s*\d+\s*(?:PZAS?|PZS|PIEZAS?)\b/g, " "],
+  [/\bXMAS\s+H\b/g, " (M) "],
+  [/\bXMAS\s+M\b/g, " (W) "],
+  [/\bXMAS\b/g, " "],
+  [/(?:\s+[AV][1-9])+\s*(?=SET$|$)/, " "],
 ];
 
 export function applyNicknames(upper: string): string {
