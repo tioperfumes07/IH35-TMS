@@ -1814,6 +1814,7 @@
     "202617680100",
     "202617690100",
     "202617690700",
+    "202617690800",
     "202617700100"
   ],
   "202617690100": {
@@ -1825,5 +1826,10 @@
     "claimed_at": "2026-12-09",
     "claimed_by": "cc-1",
     "purpose": "L.75.1: perfume.brands canonical brand table (canonical_brand, parent_house, hk_code, notes) + wrong-brand data repair + barcode label rebuild for 274 items"
+  },
+  "202617690800": {
+    "claimed_at": "2026-12-09",
+    "claimed_by": "cc-2",
+    "purpose": "L.74.2: GS1 check-digit validator + remove 429 invalid UPCs with item_events audit (RC10 of L.74.2 block)"
   }
 }
