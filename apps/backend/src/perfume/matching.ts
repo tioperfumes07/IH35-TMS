@@ -123,6 +123,8 @@ export function nameMatch(ix: MatchIndex, id: Identity): string | null {
   const fits = cands.filter((cid) => {
     const it = ix.items.get(cid);
     if (!it) return false;
+    // A line that prints its house never takes an item filed under another house — or under none (measured 12-10:
+    // "PERRY ELLIS SKY 3.4oz" linked to the brandless "SKY · 100 ml · EDP · Women").
     if (id.brand && it.brand && it.brand !== id.brand) return false;
     if (!id.nameWords.length && it.brand !== id.brand) return false;
     if (id.conc && it.conc && it.conc !== id.conc) return false;
@@ -130,7 +132,69 @@ export function nameMatch(ix: MatchIndex, id: Identity): string | null {
     if (id.gender && itGender && itGender !== id.gender) return false;
     return true;
   });
+  // An item filed with no house (old imports) is taken only when the line's OWN house has no item that is this bottle
+  // (measured 12-10: "PERRY ELLIS SKY 3.4oz" took the brandless "SKY · EDP · Women" while PERRY ELLIS · PERRY ELLIS SKY
+  // exists; "FACE SPF 50 MIN SUNSCREE" with vendor brand CLINI rightly takes its brandless item — no Clinique twin exists).
+  if (fits.length === 1 && id.brand && !ix.items.get(fits[0]!)?.brand && sameProduct(ix, id)) return null;
   return fits.length === 1 ? fits[0] : null;
+}
+
+/** An item filed with no house whose NAME carries the house ("ANDREW H AC AMERICAN TOBACCO"). */
+function houseInName(house: string, name: string): boolean {
+  const n = new Set(name.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
+  const hw = house.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  return hw.length > 0 && hw.every((w) => n.has(w));
+}
+
+/** The line prints no type and no kind, and the same house + name + size also exists as a body product or a mist
+ *  ("ARMAF ODYSSEY MEGA 6.7oz" at $31: ODYSSEY MEGA 200 EDP and ODYSSEY MEGA BODY 200 MIST) — the words cannot choose
+ *  (owner M4: concentration classes are separate products) → Review with both offered. */
+function typeSilentTwin(ix: MatchIndex, id: Identity, pick: string): string | null {
+  if (id.conc || id.flags.length || id.sizeMl == null || !id.brand) return null;
+  const p = ix.items.get(pick); if (!p) return null;
+  const want = nameSetOf(p.name, p.brand);
+  for (const iid of ix.byBrand.get(id.brand) ?? []) {
+    if (iid === pick) continue;
+    const it = ix.items.get(iid);
+    if (!it || it.sizeMl !== id.sizeMl || (productKind(it.flags) !== "BODY" && it.conc !== "MIST")) continue;
+    const s = nameSetOf(it.name, it.brand); s.delete("BODY"); s.delete("MIST");
+    if (s.size === want.size && [...s].every((w) => want.has(w))) return iid;
+  }
+  return null;
+}
+const medianAny = (p: number[] | undefined): number | null => {
+  if (!p?.length) return null;
+  const s = [...p].sort((a, b) => a - b); const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+/** Which of the two the line's PRICE clearly is (within 0.7–1.4× of its median, and outside 0.6–1.67× of the other), or null. */
+function byPrice(ix: MatchIndex, price: number | null | undefined, a: string, b: string): string | null {
+  if (!price || price <= 0) return null;
+  const ma = medianAny(ix.items.get(a)?.recentPriceCents), mb = medianAny(ix.items.get(b)?.recentPriceCents);
+  const near = (m: number | null) => m != null && price >= 0.7 * m && price <= 1.4 * m;
+  const far = (m: number | null) => m == null || price < 0.6 * m || price > 1.67 * m;
+  if (near(ma) && far(mb)) return a;
+  if (near(mb) && far(ma)) return b;
+  return null;
+}
+
+/** Owner M9: a line that names only the house ("BURBERRY W 3.4oz EDP") is the house's own signature bottle — the item
+ *  whose name is the house again ("BURBERRY · BURBERRYS") or empty — of that size, type, gender and kind. Never a named
+ *  product (BURBERRY · HER is a product, not the signature). One such item, or none. */
+function signatureItem(ix: MatchIndex, id: Identity): string | null {
+  if (!id.brand || id.sizeMl == null) return null;
+  const bw = id.brand.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const hits: string[] = [];
+  for (const iid of ix.byBrand.get(id.brand) ?? []) {
+    const it = ix.items.get(iid);
+    if (!it || it.sizeMl !== id.sizeMl || productKind(it.flags) !== productKind(id.flags)) continue;
+    if (id.conc && it.conc && id.conc !== it.conc) continue;
+    const itGender = it.gender || genderHintOf(it.name);
+    if (id.gender && itGender && id.gender !== "U" && itGender !== "U" && itGender !== id.gender) continue;
+    const words = it.name.toUpperCase().split(/[^A-Z0-9]+/).filter((w) => w && !bw.includes(w));
+    if (words.every((w) => bw.some((b) => w.startsWith(b) && w.length - b.length <= 1))) hits.push(iid);
+  }
+  return hits.length === 1 ? hits[0]! : null;
 }
 
 /** Words that never tell two bottles of one brand apart ("THE DREAMER" = "DREAMER"; a leading TT is Euro's tester mark). */
@@ -150,6 +214,7 @@ function nameSetOf(name: string, brand: string): Set<string> {
 export function sameProduct(ix: MatchIndex, id: Identity): string | null {
   if (!id.brand || id.sizeMl == null || id.contents) return null;
   const line = nameSetOf(id.nameText, id.brand);
+  if (!line.size) return signatureItem(ix, id);
   const hits: string[] = [];
   for (const iid of ix.byBrand.get(id.brand) ?? []) {
     const it = ix.items.get(iid);
@@ -350,7 +415,7 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
     // doubt: the item master holds hundreds of names with a stray letter from old imports ("THE ONE Z", "FREE T").
     const lineSet = nameSetOf(identity.nameText, identity.brand);
     const matchedIt = ix.items.get(matchedId);
-    const exact = matchedIt ? sameWords(nameSetOf(matchedIt.name, matchedIt.brand), lineSet) : false;
+    const exact = matchedIt ? sameWords(nameSetOf(matchedIt.name, matchedIt.brand), lineSet) || (lineSet.size === 0 && signatureItem(ix, identity) === matchedId) : false;
     const ambig = exact ? [matchedId] : ambiguousCandidates(ix, identity);
     if (ambig.length > 1) {
       const ambigSugs: Suggestion[] = ambig
@@ -409,9 +474,14 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
     const c = ix.byLoose.get(looseKey(identity)) ?? [];
     if (c.length === 1) return checkGuards(c[0], "loose_key");
   }
-  if (!upc && (named || identity.brand)) { const n = nameMatch(ix, identity); if (n) return checkGuards(n, "name"); }
+  // A line silent on its type whose name + size is both a fragrance and a body mist: its price decides, or Review.
+  const typeChoice = (pick: string): string | null => {
+    const twin = typeSilentTwin(ix, identity, pick);
+    return twin ? byPrice(ix, line.price_cents, pick, twin) : pick;
+  };
+  if (!upc && (named || identity.brand)) { const n0 = nameMatch(ix, identity); const n = n0 ? typeChoice(n0) : null; if (n) return checkGuards(n, "name"); }
   // A barcode no item carries is a new bottle (5b): the same-spelling rule is for lines without one.
-  if (!upc) { const sp = sameProduct(ix, identity); if (sp) return checkGuards(sp, "name"); }
+  if (!upc) { const sp0 = sameProduct(ix, identity); const sp = sp0 ? typeChoice(sp0) : null; if (sp) return checkGuards(sp, "name"); }
   // A brand-only bottle ("4711 3.4 EDC U") is a strong identity only when the vendor also gives its barcode.
   // With its barcode a line is a strong identity even when the vendor prints no known brand (Lux America
   // "AL HAMBRA ANARCH 100ML EDP"); without a barcode it needs brand + name + size.

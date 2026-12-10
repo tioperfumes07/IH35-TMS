@@ -138,3 +138,36 @@ describe("L.82 — the ambiguity guard never doubts an exact name; unboxed = tes
     expect(productKind(["UNBOXED", "MINI"])).toBe(productKind(["TESTER", "MINI"]));
   });
 });
+
+describe("L.85 — the last gold wrong links (exact vendor lines)", () => {
+  const mk = () => {
+    const ix = emptyIndex();
+    const add = (id: string, brand: string, name: string, sizeMl: number, conc: string, gender: string, flags: string[] = [], prices: number[] = []) =>
+      addItem(ix, { id, brand, name, sizeMl, conc, gender, flags, identityKey: `${brand}|${name}|${sizeMl}|${conc}|${gender}|${flags.join("+")}`, looseKey: `${name}|${sizeMl}`, displayName: `${brand} · ${name}`, recentPriceCents: prices });
+    add("bur-w", "BURBERRY", "BURBERRYS", 100, "EDP", "W"); add("bur-her", "BURBERRY", "HER", 100, "EDP", "W"); add("bur-m", "BURBERRY", "BURBERRYS", 100, "EDT", "M");
+    add("pe-sky", "PERRY ELLIS", "PERRY ELLIS SKY", 100, "EDT", "M"); add("sky", "", "SKY", 100, "EDP", "W");
+    add("om-edp", "ARMAF", "ODYSSEY MEGA", 200, "EDP", "M", [], [2550, 2600, 2500]); add("om-mist", "ARMAF", "ODYSSEY MEGA BODY", 200, "MIST", "M", ["BODY"], [215, 225, 240]);
+    return ix;
+  };
+  it("owner M9: a brand-only line is the house's signature bottle, never a named product", async () => {
+    const { matchLine } = await import("./matching.js");
+    const ix = mk();
+    expect(matchLine(ix, "esp", { description: "BURBERRY W 3.4oz EDP" }, { allowNewItem: false }).itemId).toBe("bur-w");
+    expect(matchLine(ix, "esp", { description: "BURBERRY FOR MEN 3.4oz EDT" }, { allowNewItem: false }).itemId).toBe("bur-m");
+  });
+  it("a line that prints its house never takes an item of no house", async () => {
+    const { matchLine } = await import("./matching.js");
+    expect(matchLine(mk(), "esp", { description: "PERRY ELLIS SKY 3.4oz" }, { allowNewItem: false }).itemId).not.toBe("sky");
+  });
+  it("'( M )' with spaces is Men", () => {
+    expect(identify({ description: "GUESS MARCIANO ( M ) 3PC SET (3.4oz/SHOWER GEL/BODY SPRAY)" }).gender).toBe("M");
+  });
+  it("a line silent on its type: the price decides between the fragrance and the body mist, or Review", async () => {
+    const { matchLine } = await import("./matching.js");
+    const ix = mk();
+    expect(matchLine(ix, "esp", { description: "ARMAF ODYSSEY MEGA 6.7oz", price_cents: 2600 }, { allowNewItem: false }).itemId).toBe("om-edp");
+    expect(matchLine(ix, "esp", { description: "ARMAF ODYSSEY MEGA 6.7oz", price_cents: 230 }, { allowNewItem: false }).itemId).toBe("om-mist");
+    expect(matchLine(ix, "esp", { description: "ARMAF ODYSSEY MEGA 6.7oz", price_cents: 1200 }, { allowNewItem: false }).itemId).toBeNull();
+    expect(matchLine(ix, "esp", { description: "ARMAF ODYSSEY MEGA 6.7oz" }, { allowNewItem: false }).itemId).toBeNull();
+  });
+});
