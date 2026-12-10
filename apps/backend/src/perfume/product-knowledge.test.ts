@@ -45,3 +45,14 @@ describe("L.93 — BLUSH / CREAM / POWDER in a perfume's name are not a body pro
     expect(identify({ description: "5TH AVE EDP 4.2oz+3.3oz B/L+3.3oz HYDRATING CREAM", brand: null }).flags).toContain("BODY");
   });
 });
+
+describe("L.94 — Perfumes Plus tester marks", () => {
+  it("reads SPR T, S T, TBX, T CAP BOX and 3.4T as TESTER, never as name words", () => {
+    const k = (d: string) => identify({ description: d, brand: null });
+    expect(k("M-LACOSTE BLANC 3.3 EDT SPR T CAP BOX- 35975").flags).toContain("TESTER");
+    expect(k("M-LACOSTE BLANC 3.3 EDT SPR T CAP BOX- 35975").nameText).toBe("BLANC");
+    expect(k("L-ARIANA GRANDE MOONLIGHT 3.4sT - 33211").flags).toContain("TESTER");
+    expect(k("L-CK ETERNITY MOMENT 3.4 S TBOX - 1927").nameText).toBe("ETERNITY MOMENT");
+    expect(k("L-SARAH.J PARKER COVET 3.4 EDP SPR - 13827").flags).not.toContain("TESTER");
+  });
+});
