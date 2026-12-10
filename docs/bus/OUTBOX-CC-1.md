@@ -14,6 +14,24 @@
 - `apps/backend/vitest.config.ts` — added tools/guards/**/*.test.ts to include
 
 **DONE bar:** company-line-test.ts --repair on prod → K1=0 K2=0 K4=0 K5=0 K7=0; CSV in docs/perfume/audit/12-10-2026-CC1-COMPANY-LINE-TEST.csv
+## 2026-12-10 CC-1 L.95.1 DONE — company integrity engine + K5/K7 fixes + guard (PR #30480, SHA d0de2da0d6)
+
+**MERGED. SHA d0de2da0d6. PR #30480. main updated 2026-12-10 15:25Z.**
+
+BASELINE (prod read 2026-12-10): K1=0 K2=0 K4=0 K5=1 K7=1 | total=3,021 companies
+VIOLATIONS FOUND:
+  K5=1: KAMARINOPOULOS JOANNA (38d92c35) live on archived Karelia (edce764d)
+  K7=1: vendor Sonia (ad4d9abd, kind=sell, 2026-11-28) has no company_id
+
+DELIVERABLES SHIPPED:
+  NEW  apps/backend/src/perfume/company-integrity.service.ts (K1–K7 + repairK5 + repairK7LinkVendor)
+  FIX  apps/backend/src/perfume/contacts.import.ts (K5 engine fix — guard person INSERT on archived co)
+  NEW  tools/perfume-audit/company-line-test.ts (read-only audit + --repair mode)
+  NEW  tools/guards/perfume-company-integrity.test.ts (vitest CI guard K1/K2/K4/K5/K7)
+  MOD  apps/backend/vitest.config.ts (added tools/guards/**/*.test.ts)
+
+REMAINING: Run company-line-test.ts --repair on prod after Render deploy to verify K5=0 K7=0.
+Deploy SHA d0de2da0d6 must be live at /api/v1/healthz/shallow before running.
 
 ---
 

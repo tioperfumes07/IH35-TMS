@@ -52,6 +52,9 @@ const ALLOWLIST = new Set([
   // filterView → searchRows → sortRows); the page is rows.slice(offset, offset+limit) AFTER the total is taken, so
   // rows.length is the real count, never a page size. No SQL LIMIT exists for COUNT(*) OVER () to see past.
   "apps/backend/src/perfume/desk.routes.ts",
+  // company-integrity.service.ts summarize(): runIntegrityChecks fetches ALL companies with no LIMIT/OFFSET;
+  // rows is the complete set so rows.length is the exact total, not a page-size artefact.
+  "apps/backend/src/perfume/company-integrity.service.ts",
 ]);
 
 function isKpiRowsLengthViolation(line) {

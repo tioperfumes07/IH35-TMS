@@ -16,6 +16,7 @@ import {
 } from "./extract.service.js";
 import { listTesters, setTesterPctOverride, setTesterPctSchema } from "./desk.testers.service.js";
 import { listIntegritySnapshots } from "./integrity-snapshot.service.js";
+import { runIntegrityChecks, summarize, repairK5, repairK7LinkVendor } from "./company-integrity.service.js";
 import { deskListRows,
   buildGrid, bulkReview, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
   canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
@@ -401,6 +402,58 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     const result = await withCurrentUser(uid, (c) => canonicalizeItemBrands(c));
     dataChanged();
     return result;
+  });
+
+  // Company integrity check + repair — L.95.1b (2026-12-10).
+  // dry_run:true (default): read-only, returns counts + planned repairs.
+  // dry_run:false: applies K5 + K7 repairs in one transaction through the service layer (≤1/sec).
+  app.post("/api/v1/perfume/companies/integrity", RL_IMPORT, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const body = z.object({ dry_run: z.boolean().default(true) }).safeParse(req.body ?? {});
+    if (!body.success) return bad(reply, body.error);
+    const { dry_run } = body.data;
+
+    return withCurrentUser(uid, async (c) => {
+      const rows = await runIntegrityChecks(c);
+      const summary = summarize(rows);
+
+      const planned = {
+        k5_to_archive: rows.filter((r) => r.k5_people_on_dead).map((r) => ({ company_id: r.company_id, company_name: r.company_name })),
+        k7_vendors_to_link: [] as Array<{ vendor_id: string; vendor_name: string }>,
+      };
+
+      // Collect unlinked buy/sell vendors for K7 planned repairs
+      const { rows: unlinked } = await c.query<{ id: string; name: string }>(
+        `SELECT v.id::text, v.short_name AS name FROM perfume.vendors v
+         WHERE v.archived_at IS NULL AND v.kind IN ('buy','sell') AND v.company_id IS NULL`
+      );
+      planned.k7_vendors_to_link = unlinked.map((v) => ({ vendor_id: v.id, vendor_name: v.name }));
+
+      if (dry_run) {
+        return { dry_run: true, summary, planned, applied: null };
+      }
+
+      // Apply repairs
+      const k5Result = await repairK5(c, uid);
+      const k7Results: Array<{ vendor_id: string; vendor_name: string; company_id: string }> = [];
+      for (const v of unlinked) {
+        // ≤1/sec between writes per round policy
+        await new Promise((r) => setTimeout(r, 1100));
+        const r = await repairK7LinkVendor(c, uid, v.id, v.name);
+        k7Results.push({ vendor_id: v.id, vendor_name: v.name, company_id: r.company_id });
+      }
+
+      // Re-read counts after repair
+      const afterRows = await runIntegrityChecks(c);
+      const afterSummary = summarize(afterRows);
+
+      return {
+        dry_run: false,
+        before: summary,
+        after: afterSummary,
+        applied: { k5_archived_people: k5Result.archived_people, k7_linked: k7Results },
+      };
+    });
   });
 
   // The rematch reads every waiting line of every current list — minutes, not a request's worth. It runs in the

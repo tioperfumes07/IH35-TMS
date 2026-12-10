@@ -2,7 +2,7 @@
  * COMPANY LINE TEST — L.95.1 (2026-12-10, CC-1 by LEAD order)
  * Owner: "i need the same for the customers and vendors and emails and telephone contacts, the engines created to perfect, fixed etc."
  *
- * Read-only. Tests every live company (3,021 expected) against K1–K7 integrity checks:
+ * READ-ONLY. Tests every live company against K1–K7 integrity checks:
  *   K1 name_key unique           — no two live companies share a name_key
  *   K2 domain unique             — no two live companies share a non-free-mail domain
  *   K3 role agrees               — role matches business records (vendors / quotes / orders)
@@ -13,19 +13,17 @@
  *
  * DONE bar: K1=0 K2=0 K4=0 K5=0 K7=0
  *
+ * Repairs go through the app API: POST /api/v1/perfume/companies/integrity {dry_run:false} (owner only).
+ *
  * Usage:
  *   DATABASE_URL=<prod-readonly-url> npx tsx tools/perfume-audit/company-line-test.ts [out.csv]
- *   DATABASE_URL=<url> npx tsx tools/perfume-audit/company-line-test.ts --repair [out.csv]
- *
- * Never writes to the database in read-only mode (default). Pass --repair to run K5+K7 data repairs.
  */
 import pg from "pg";
 import { mkdirSync } from "node:fs";
 import { createWriteStream } from "node:fs";
 import { dirname } from "node:path";
-import { runIntegrityChecks, summarize, repairK5, repairK7LinkVendor } from "../../apps/backend/src/perfume/company-integrity.service.js";
+import { runIntegrityChecks, summarize } from "../../apps/backend/src/perfume/company-integrity.service.js";
 
-const REPAIR_FLAG = process.argv.includes("--repair");
 const csvArg = process.argv.find((a) => a.endsWith(".csv"));
 const outFile = csvArg ?? "docs/perfume/audit/12-10-2026-CC1-COMPANY-LINE-TEST.csv";
 
@@ -44,38 +42,6 @@ async function main() {
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL app.bypass_rls='lucia'");
-
-    if (REPAIR_FLAG) {
-      console.error("[REPAIR] Running K5 + K7 repairs...");
-      // Find the owner user id to attribute the repair events
-      const { rows: ownerRows } = await client.query<{ id: string }>(
-        `SELECT u.id::text FROM identity.users u JOIN org.user_roles r ON r.user_id = u.id WHERE r.role = 'owner' LIMIT 1`
-      );
-      const uid = ownerRows[0]?.id;
-      if (!uid) throw new Error("No owner user found for repair attribution");
-
-      const k5 = await repairK5(client as unknown as Parameters<typeof repairK5>[0], uid);
-      console.error(`[REPAIR] K5 archived ${k5.archived_people} people on dead companies`);
-
-      // K7: find unlinked buy/sell vendors and repair each
-      const { rows: unlinked } = await client.query<{ id: string; name: string }>(
-        `SELECT v.id::text, v.short_name AS name FROM perfume.vendors v
-         WHERE v.archived_at IS NULL AND v.kind IN ('buy','sell') AND v.company_id IS NULL`
-      );
-      for (const v of unlinked) {
-        const result = await repairK7LinkVendor(
-          client as unknown as Parameters<typeof repairK7LinkVendor>[0],
-          uid, v.id, v.name
-        );
-        console.error(`[REPAIR] K7 linked vendor "${v.name}" → company ${result.company_id}`);
-        await new Promise((r) => setTimeout(r, 1100)); // ≤1 write/sec per round policy
-      }
-
-      await client.query("COMMIT");
-      console.error("[REPAIR] Done. Re-running integrity checks for final numbers...");
-      await client.query("BEGIN");
-      await client.query("SET LOCAL app.bypass_rls='lucia'");
-    }
 
     console.error("Loading all live companies...");
     const rows = await runIntegrityChecks(client as unknown as Parameters<typeof runIntegrityChecks>[0]);
