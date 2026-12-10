@@ -42,7 +42,9 @@ for (const r of lines) {
     const id = identify({ description: r.description, brand: r.brand, size: r.size_text, gender: r.gender_override, section: r.section ?? null, brandAliases: al });
     const f = it.flags ?? [];
     if (distinctProductOf(id.flags) !== distinctProductOf(f)) fails.push(`C3 line ${distinctProductOf(id.flags) || "regular"} vs item ${distinctProductOf(f) || "regular"}`);
-    else if (productKind(mist(id.flags, id.conc)) !== productKind(mist(f, it.conc))) fails.push(`C4 line ${productKind(mist(id.flags, id.conc)) || "bottle"} vs item ${productKind(mist(f, it.conc)) || "bottle"}`);
+    // Two sets: BODY / MINI / VARIOUS only say what is inside the box, and lists word the contents differently ("SET" vs "SET+BODY") —
+    // the set identity is checked by its UPC and contents elsewhere, so only SET itself (and TESTER) must agree here.
+    else if ((id.flags.includes("SET") && f.includes("SET")) ? (id.flags.includes("TESTER") !== f.includes("TESTER")) : productKind(mist(id.flags, id.conc)) !== productKind(mist(f, it.conc))) fails.push(`C4 line ${productKind(mist(id.flags, id.conc)) || "bottle"} vs item ${productKind(mist(f, it.conc)) || "bottle"}`);
     const isz = it.size_ml == null ? null : Number(it.size_ml);
     if (id.sizeMl != null && isz != null && sizesFar(id.sizeMl, isz) && !f.includes("SET")) fails.push(`C5 size ${id.sizeMl} vs ${isz} ml`);
     if (id.conc && it.conc && id.conc !== it.conc && !(id.conc === "PARFUM" && it.conc === "EXTRAIT") && !(id.conc === "EXTRAIT" && it.conc === "PARFUM")) fails.push(`C6 type ${id.conc} vs ${it.conc}`);

@@ -50,3 +50,12 @@ describe("LE PARFUM is the product, never the plain EDP (L.105)", () => {
   });
   it("BLK ORCHID = Black Orchid", () => { expect(k("L-TOMFORD BLK ORCHID 1.7 PARFUM SPR")).toBe(k("TOM FORD BLACK ORCHID PARFUM 50ML (W)")); });
 });
+describe("L.107 set and Kaloo reads", () => {
+  it("type + size + '+' is a set", () => {
+    expect(identify({ brand: null, description: "JPG CL EDT50+Body Lotion 75 HD23 WOMAN" }).flags).toContain("SET");
+    expect(identify({ brand: null, description: "MGFH EDP90+Body Lotion 100 MD26" }).flags).toContain("SET");
+  });
+  it("MINI PATPO is a name, not a mini", () => {
+    expect(identify({ brand: "KALOO", description: "MINI PATPO EDS100ML KALOOBLU(M)" }).flags).not.toContain("MINI");
+  });
+});
