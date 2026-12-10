@@ -132,9 +132,12 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
     if (r.rows[0]!.live === 0 && r.rows[0]!.dead > 0 && covered === new Set(emails).size) { t.skipped_deleted = (t.skipped_deleted ?? 0) + 1; return; }
   }
   let [id, how] = findCompany(m, rec, nameKey);
+  let matchedCompanyArchived = false;
   if (id) {
     t.matched += 1; t.by[how!] = (t.by[how!] ?? 0) + 1;
-    const cur = (await c.query<{ role: string | null }>(`SELECT role FROM perfume.contact_companies WHERE id = $1`, [id])).rows[0]!;
+    const cur = (await c.query<{ role: string | null; archived: boolean }>(`SELECT role, archived_at IS NOT NULL AS archived FROM perfume.contact_companies WHERE id = $1`, [id])).rows[0]!;
+    // K5 engine fix (L.95.1): track whether this matched company is archived so we skip new-person insertion below.
+    matchedCompanyArchived = cur.archived;
     const sets = COMPANY_COLS.filter((k) => !["name", "source", "role", "status", "first_contact_on", "last_email_on", "external_source", "external_directory_id"].includes(k));
     await c.query(
       `UPDATE perfume.contact_companies SET ${sets.map((k, i) => `${k} = coalesce(${k}, $${i + 2})`).join(", ")},
@@ -184,6 +187,8 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
       t.people_existing += 1; personIds.push(pid); continue;
     }
     if (!p.email && !(p.phones ?? []).length && !p.name) { personIds.push(null); continue; }
+    // K5 engine fix (L.95.1): never insert a NEW person onto an archived company (existing people already there may still be updated above).
+    if (matchedCompanyArchived) { personIds.push(null); continue; }
     const r = await c.query<{ id: string; email: string | null; phone_keys: string[] | null }>(
       `INSERT INTO perfume.contact_people (company_id, name, title, email, other_emails, phones, role, how_started, found_in, first_contact_on, last_email_on,
           email_count, sent_lists, opted_out_at, master_row, created_by)

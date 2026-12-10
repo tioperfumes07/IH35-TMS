@@ -1,3 +1,22 @@
+## 2026-12-10 CC-1 L.95.1 COMPANY INTEGRITY ENGINE + GUARD — IN PROGRESS (branch cc-1/l95-1-company-integrity)
+
+**BASELINE (before repair):** K1=0 K2=0 K3=505(role=none/no records) K4=0 K5=1 K6=~unknown K7=1 | total=3,021
+
+**K5=1 violation:** KAMARINOPOULOS JOANNA (38d92c35-e2ea-4441-8854-6701d8761e5a, jkamarin@karelia.gr) — live person on archived company Karelia (edce764d-d186-4fdb-b2ed-f8fc8f6d9cfc, archived_at IS NOT NULL, merged_into_id IS NULL). Root cause: import path matched archived company and inserted new person — K5 engine fix ships with this PR (guard on INSERT).
+
+**K7=1 violation:** Vendor "Sonia" (ad4d9abd-81e5-4bd3-9cfc-21a70d605b9c, kind='sell', 1 price list, created 2026-11-28) — no company_id, no matching contact company. Repair: repairK7LinkVendor creates "Sonia" company (role=vendor) + links vendor. Run via company-line-test.ts --repair.
+
+**SHIPPED:**
+- `apps/backend/src/perfume/company-integrity.service.ts` — K1–K7 check functions + repairK5 + repairK7LinkVendor
+- `apps/backend/src/perfume/contacts.import.ts` — K5 engine fix: skip INSERT of new person onto archived company
+- `tools/perfume-audit/company-line-test.ts` — read-only audit script (3,021 companies, CSV output)
+- `tools/guards/perfume-company-integrity.test.ts` — vitest integration guard (K1/K2/K4/K5/K7 fixtures)
+- `apps/backend/vitest.config.ts` — added tools/guards/**/*.test.ts to include
+
+**DONE bar:** company-line-test.ts --repair on prod → K1=0 K2=0 K4=0 K5=0 K7=0; CSV in docs/perfume/audit/12-10-2026-CC1-COMPANY-LINE-TEST.csv
+
+---
+
 ## 2026-12-10 CC-1 L.79.1 E-READ fixes DONE — 6 LEAD findings fixed (branch cc-1/l79-1-eread)
 
 **MERGED. SHA eb72f34cc5. PR #30441. main updated 2026-12-10.**
