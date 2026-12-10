@@ -52,8 +52,8 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("perfume company integrit
   }
 
   async function integrityFor(nameFilter: string) {
-    const rows = await runIntegrityChecks(db as never);
-    return rows.filter((r) => r.company_name.startsWith(nameFilter));
+    const result = await runIntegrityChecks(db as never);
+    return result.rows.filter((r) => r.company_name.startsWith(nameFilter));
   }
 
   // K1 — duplicate name_key
@@ -61,56 +61,35 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("perfume company integrit
     await mkCo(`${P}_K1_Alpha`);
     await mkCo(`${P}_K1_Alpha LLC`); // same name_key as above
     const rows = await integrityFor(`${P}_K1_Alpha`);
-    // Both should have k1_dup_name_key
     expect(rows.every((r) => r.k1_dup_name_key)).toBe(true);
-    expect(summarize(rows).k1_dup_name_key).toBe(rows.length);
+    const result = await runIntegrityChecks(db as never);
+    expect(summarize(result).k1_dup_name_key).toBeGreaterThanOrEqual(rows.length);
   });
 
   // K4 — merged company points to an archived target
   it("K4: merged company whose merged_into_id is archived → flagged", async () => {
     const target = await mkCo(`${P}_K4_Target`);
     const dupe = await mkCo(`${P}_K4_Dupe`);
-    // Archive the target first, then set merged_into on the dupe
     await db.query(`UPDATE perfume.contact_companies SET archived_at = now(), merged_into_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, [target, target]);
-    // dupe is not archived but points to an archived target
     await db.query(`UPDATE perfume.contact_companies SET merged_into_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, [dupe, target]);
     const rows = await integrityFor(`${P}_K4`);
     const dupeRow = rows.find((r) => r.company_name.includes("K4_Dupe"));
-    // The dupe (live but merged into dead) should be flagged K4
-    // Note: dupe now has merged_into_id IS NOT NULL so it's excluded from "live" (archived_at IS NULL AND merged_into_id IS NULL)
-    // K4 checks: live companies (merged_into_id IS NOT NULL BUT archived_at IS NULL) pointing to archived target
     expect(dupeRow?.k4_bad_merged_into).toBe(true);
   });
 
-  // K5 — live person on archived company
-  it("K5: live person on an archived company → parent company flagged", async () => {
+  // K5 standalone — live person on an archived company (not in live-company loop)
+  it("K5: live person on archived company → appears in k5_people standalone list", async () => {
     const co = await mkCo(`${P}_K5_Archived`);
-    // Insert person while company is live (bypasses company-people service's archived check)
     await mkPerson(co);
-    // Now archive the company directly (simulating the K5 violation — person already there, company archived after)
     await db.query(`UPDATE perfume.contact_companies SET archived_at = now(), updated_at = now() WHERE id = $1::uuid`, [co]);
-    // The company is archived so it won't appear in the live company list directly,
-    // but K5 checks for people on archived companies and flags those companies.
-    // We test via summarize over all companies — the K5 count should be non-zero.
-    const all = await runIntegrityChecks(db as never);
-    const s = summarize(all);
-    // The K5 count should include our planted violation (the archived co might not appear in the live set,
-    // but the K5 check specifically looks at archived companies with live people).
-    // The service returns only live companies (archived_at IS NULL AND merged_into_id IS NULL),
-    // so K5 is surfaced as "this live company was incorrectly flagged". The archived company Karelia
-    // was matched in the pre-computed k5CompanyIds set. But Karelia itself is archived — it won't appear
-    // in the rows array. The K5 flag appears on companies in k5CompanyIds that ARE in the live set.
-    // For this test: the archived company CO is in k5CompanyIds but not in the live rows.
-    // We verify the query itself detects the anomaly:
-    const { rows: anomaly } = await db.query(
-      `SELECT count(*)::int AS n FROM perfume.contact_people p
-       JOIN perfume.contact_companies cc ON cc.id = p.company_id
-       WHERE p.archived_at IS NULL AND (cc.archived_at IS NOT NULL OR cc.merged_into_id IS NOT NULL)
-         AND p.company_id = $1::uuid`,
-      [co]
-    );
-    expect(anomaly[0]!.n).toBe(1); // our planted person is detected
-    expect(s.k5_people_on_dead).toBeGreaterThan(0);
+    const result = await runIntegrityChecks(db as never);
+    // K5 people list must include our planted person's company
+    const hit = result.k5_people.find((p) => p.company_id === co);
+    expect(hit).toBeDefined();
+    expect(result.k5_people.length).toBeGreaterThanOrEqual(1);
+    expect(summarize(result).k5_people_on_dead).toBeGreaterThanOrEqual(1);
+    // And it must be in planned (k5_to_archive equivalent list)
+    expect(result.k5_people.map((p) => p.company_id)).toContain(co);
   });
 
   // K2 — duplicate non-free-mail domain
@@ -120,14 +99,30 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("perfume company integrit
     await mkCo(`${P}_K2_B`, { domain: dom });
     const rows = await integrityFor(`${P}_K2_`);
     expect(rows.every((r) => r.k2_dup_domain)).toBe(true);
-    expect(summarize(rows).k2_dup_domain).toBe(2);
+    const result = await runIntegrityChecks(db as never);
+    expect(summarize(result).k2_dup_domain).toBeGreaterThanOrEqual(2);
   });
 
-  // K7 — vendor-role company with no linked buy/sell vendor
-  it("K7: vendor company with no buy/sell vendor linked → flagged", async () => {
+  // K7b — vendor-role company with no linked buy/sell vendor → WARN (not FAIL)
+  it("K7b: vendor company with no buy/sell vendor linked → WARN verdict", async () => {
     await mkCo(`${P}_K7_VendorNoVendor`, { role: "vendor" });
     const rows = await integrityFor(`${P}_K7_VendorNoVendor`);
     expect(rows.length).toBe(1);
     expect(rows[0]!.k7_company_no_vendor).toBe(true);
+    expect(rows[0]!.verdict).toBe("WARN"); // downgraded from FAIL
+  });
+
+  // K7a standalone — sell vendor with no company_id → appears in k7_vendors list
+  it("K7a: sell vendor with no company_id → appears in k7_vendors standalone list", async () => {
+    const { rows: [v] } = await db.query<{ id: string }>(
+      `INSERT INTO perfume.vendors (short_name, kind, created_by) VALUES ($1, 'sell', $2::uuid) RETURNING id::text`,
+      [`${P}_K7VendorNoCompany`, TEST_OWNER_USER_ID]
+    );
+    const result = await runIntegrityChecks(db as never);
+    const hit = result.k7_vendors.find((x) => x.vendor_id === v!.id);
+    expect(hit).toBeDefined();
+    expect(result.k7_vendors.length).toBeGreaterThanOrEqual(1);
+    expect(summarize(result).k7_vendor_no_company).toBeGreaterThanOrEqual(1);
+    expect(result.k7_vendors.map((x) => x.vendor_id)).toContain(v!.id);
   });
 });

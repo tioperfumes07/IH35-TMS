@@ -44,20 +44,20 @@ async function main() {
     await client.query("SET LOCAL app.bypass_rls='lucia'");
 
     console.error("Loading all live companies...");
-    const rows = await runIntegrityChecks(client as unknown as Parameters<typeof runIntegrityChecks>[0]);
-    const sum = summarize(rows);
+    const result = await runIntegrityChecks(client as unknown as Parameters<typeof runIntegrityChecks>[0]);
+    const sum = summarize(result);
 
     console.error(`Total companies: ${sum.total} | PASS: ${sum.pass} | WARN: ${sum.warn} | FAIL: ${sum.fail}`);
     console.error(`K1=${sum.k1_dup_name_key} K2=${sum.k2_dup_domain} K3=${sum.k3_role_mismatch} K4=${sum.k4_bad_merged_into} K5=${sum.k5_people_on_dead} K6=${sum.k6_near_dup} K7v=${sum.k7_vendor_no_company} K7c=${sum.k7_company_no_vendor}`);
 
     // Print summary to stdout (single-line parseable for CI/OUTBOX)
-    console.log(`K1=${sum.k1_dup_name_key} K2=${sum.k2_dup_domain} K4=${sum.k4_bad_merged_into} K5=${sum.k5_people_on_dead} K7=${sum.k7_vendor_no_company + sum.k7_company_no_vendor} | total=${sum.total} pass=${sum.pass} warn=${sum.warn} fail=${sum.fail}`);
+    console.log(`K1=${sum.k1_dup_name_key} K2=${sum.k2_dup_domain} K4=${sum.k4_bad_merged_into} K5=${sum.k5_people_on_dead} K7=${sum.k7_vendor_no_company} | total=${sum.total} pass=${sum.pass} warn=${sum.warn} fail=${sum.fail}`);
 
     // Write CSV
     mkdirSync(dirname(outFile), { recursive: true });
     const ws = createWriteStream(outFile, "utf8");
     ws.write("company_id,company_name,role,verdict,K1_dup_name_key,K2_dup_domain,K3_role_mismatch,K4_bad_merged_into,K5_people_on_dead,K6_near_dup,K7_vendor_no_company,K7_company_no_vendor\n");
-    for (const r of rows) {
+    for (const r of result.rows) {
       ws.write([
         esc(r.company_id), esc(r.company_name), esc(r.role), esc(r.verdict),
         r.k1_dup_name_key ? "FAIL" : "", r.k2_dup_domain ? "FAIL" : "",

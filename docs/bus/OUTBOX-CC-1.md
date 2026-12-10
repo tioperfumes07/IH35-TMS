@@ -658,3 +658,30 @@ GATE-2: 0 live link changes (all-lines main vs branch)
 GATE-3: vitest 49 passed, 0 failures
 GATE-4: tsc clean
 Branch: cc-1/l84-1-perry-ellis-sky · PR pending
+
+---
+**L.96.1 DONE — 2026-12-10 ~17:30 UTC — CC-1**
+
+File replaced in place: `~/Downloads/12-09-2026-HK-ON-HAND-12-07-LAREDO-008-BEAUTY.xlsx` and `~/Desktop/` copy. Tab "Nov vs Dec 008" now has 6 new columns right of "Qty change":
+- Received 008 11-18→12-07 · Sold 008 11-18→11-22 (Ricardo) · No-charge pieces · Expected 12-07 · Unexplained · Reason
+
+Owner rule 10:12 applied: one-list items have blank Qty change and simple Reason only.
+
+**Summary (7 rows + TOTAL):**
+| Reason | Rows | Total qty 11-17 | Total qty 12-07 |
+|--------|------|-----------------|-----------------|
+| No change | 1,080 | 76,819 | 76,819 |
+| Not on the 11-17 list | 101 | 0 | 9,888 |
+| Not on the 12-07 list | 115 | 19,999 | 0 |
+| Received | 44 | 1,873 | 3,171 |
+| Not explained by the reports — sold after 11-22 or moved to another warehouse | 382 | 119,782 | 120,981 |
+| **TOTAL** | **1,722** | **218,473** | **210,859** |
+
+DONE bar:
+- ✓ 0 one-list rows carry a number in Qty change
+- ✓ 0 one-list rows carry a sold/received reason
+- ✓ All 1,722 rows have a Reason
+- ✓ Expected + Unexplained = Qty 12-07 on every row (assertion verified)
+- ✓ Summary total = 1,722
+
+Sources used: Purch Rec Log (162 receipts in 008 11-18→12-07, 153 unique items). Sales 008 11-18→11-22: 1 row (item 109540, 24 pcs). No no-charge ($0.01) lines in period.
