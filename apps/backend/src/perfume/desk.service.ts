@@ -315,8 +315,14 @@ export async function loadIndex(c: PoolClient): Promise<MatchIndex> {
   const ix = emptyIndex(Object.fromEntries(ba.rows.map((r) => [r.alias, r.brand])));
   const items = await c.query<{ id: string; brand: string; name: string; size_ml: string | null; conc: string; gender: string; flags: string[]; identity_key: string; loose_key: string; display_name: string }>(
     `SELECT id, brand, name, size_ml::text, conc, gender, flags, identity_key, loose_key, display_name FROM perfume.items WHERE merged_into_id IS NULL`);
+  const priceRows = await c.query<{ item_id: string; prices: number[] }>(
+    `SELECT r.item_id, array_agg(r.price_cents::int ORDER BY r.price_cents) AS prices
+     FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+     WHERE r.item_id IS NOT NULL AND r.price_cents IS NOT NULL AND r.price_cents > 0 AND l.is_current = true
+     GROUP BY r.item_id`);
+  const pricemap = new Map(priceRows.rows.map((r) => [r.item_id, r.prices]));
   for (const i of items.rows) addItem(ix, { id: i.id, brand: i.brand, name: i.name, sizeMl: i.size_ml == null ? null : Number(i.size_ml), conc: i.conc,
-    gender: i.gender, flags: i.flags, identityKey: i.identity_key, looseKey: i.loose_key, displayName: i.display_name });
+    gender: i.gender, flags: i.flags, identityKey: i.identity_key, looseKey: i.loose_key, displayName: i.display_name, recentPriceCents: pricemap.get(i.id) ?? [] });
   for (const u of (await c.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs`)).rows) ix.byUpc.set(u.upc, u.item_id);
   for (const a of (await c.query<{ vendor_id: string; sku: string | null; text_key: string | null; item_id: string; method: string }>(
     `SELECT vendor_id, sku, text_key, item_id, method FROM perfume.item_aliases`)).rows) {

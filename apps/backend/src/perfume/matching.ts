@@ -28,6 +28,8 @@ export type IndexItem = {
   identityKey: string;
   looseKey: string;
   displayName: string;
+  /** Recent prices (cents) from current vendor lists — used by the price guard. */
+  recentPriceCents?: number[];
 };
 
 export type MatchIndex = {
@@ -58,6 +60,8 @@ export type LineIn = {
   gender?: string | null;
   type?: string | null;
   section?: string | null;
+  /** Vendor line price in cents — used by the price guard on key/name tier matches. */
+  price_cents?: number | null;
 };
 
 export type Suggestion = { item_id: string; display_name: string; score: number; why: string };
@@ -190,6 +194,32 @@ export function productKind(flags: readonly string[]): string {
 /** What makes a barcode-twin a DIFFERENT product: only tester and refill (sets, body sets and minis share the barcode
  *  of the same product line in the owner's lists). */
 const DISTINCT_PRODUCT_FLAGS = ["TESTER", "REFILL"];
+
+/** Median of a price array; null when fewer than 3 values (guard needs at least 3 data points). */
+function medianOf(prices: number[]): number | null {
+  if (prices.length < 3) return null;
+  const s = [...prices].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 === 0 ? (s[m - 1]! + s[m]!) / 2 : s[m]!;
+}
+
+/** All items of same brand+size+kind+gender where EVERY word in the line's name set appears in the item's name set.
+ *  Returns ≥2 when the line is ambiguous — the engine cannot pick for the owner (E2 / E1 owner law). */
+function ambiguousCandidates(ix: MatchIndex, id: Identity): string[] {
+  if (!id.brand || id.sizeMl == null || id.contents) return [];
+  const line = nameSetOf(id.nameText, id.brand);
+  const result: string[] = [];
+  for (const iid of ix.byBrand.get(id.brand) ?? []) {
+    const it = ix.items.get(iid);
+    if (!it || it.sizeMl !== id.sizeMl || productKind(it.flags) !== productKind(id.flags)) continue;
+    if (id.conc && it.conc && id.conc !== it.conc) continue;
+    const itGender = it.gender || genderHintOf(it.name);
+    if (id.gender && itGender && id.gender !== "U" && itGender !== "U" && itGender !== id.gender) continue;
+    const item = nameSetOf(it.name, it.brand);
+    if ([...line].every((w) => item.has(w))) result.push(iid);
+  }
+  return result;
+}
 export function distinctProductOf(flags: readonly string[]): string {
   return DISTINCT_PRODUCT_FLAGS.filter((f) => flags.includes(f)).join("+");
 }
@@ -297,6 +327,29 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   const textKey = textKeyOf(line);
   const done = (itemId: string, method: LineMatch["method"]): LineMatch => ({ identity, upc, textKey, itemId, method, status: "matched", suggestions: [] });
 
+  // (a) AMBIGUITY GUARD (L.79.2): key/loose_key/name tiers link only when ONE candidate fits.
+  // Two items of same brand+size+gender that both contain the line's name words → REVIEW, both offered.
+  // (b) PRICE GUARD (L.79.2): an auto link whose price is <50% or >200% of the item's median current
+  // price (≥3 prices on current lists) → REVIEW.
+  const checkGuards = (matchedId: string, tier: "key" | "loose_key" | "name"): LineMatch => {
+    const ambig = ambiguousCandidates(ix, identity);
+    if (ambig.length > 1) {
+      const ambigSugs: Suggestion[] = ambig
+        .map((cid) => ix.items.get(cid)).filter((it): it is IndexItem => it != null)
+        .map((it) => ({ item_id: it.id, display_name: it.displayName, score: 0.95, why: "ambiguous — name matches multiple items; check" }));
+      const other = suggest(ix, identity).filter((s) => !ambig.includes(s.item_id));
+      return { identity, upc, textKey, itemId: null, method: null, status: "review", suggestions: [...ambigSugs, ...other].slice(0, 5) };
+    }
+    if (line.price_cents != null && line.price_cents > 0) {
+      const it = ix.items.get(matchedId);
+      const median = it ? medianOf(it.recentPriceCents ?? []) : null;
+      if (median !== null && (line.price_cents < median * 0.5 || line.price_cents > median * 2.0)) {
+        return { identity, upc, textKey, itemId: null, method: null, status: "review", suggestions: suggest(ix, identity) };
+      }
+    }
+    return done(matchedId, tier);
+  };
+
   // A barcode links the line to its item — unless the line itself says it is another KIND of product than that item
   // (REFILL / TESTER / SET / MINI …). Measured 11-14: "AZZ WTD EDT SP100ML REFILL /MAD" rode UPC 3351500016617 onto
   // "AZZARO WANTED 100 ml EDT" because another vendor's plain line had carried that barcode there first. The owner
@@ -324,22 +377,22 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   if (textItem && !textKindClash) return done(textItem, "alias");
   // A line whose name is empty after cleaning ("DIOR HOMME COLOGNE" → brand + type only) never links by key.
   const named = identity.nameWords.length > 0;
-  if (named && identity.brand && ix.byKey.has(identity.key)) return done(ix.byKey.get(identity.key)!, "key");
+  if (named && identity.brand && ix.byKey.has(identity.key)) return checkGuards(ix.byKey.get(identity.key)!, "key");
   // Same bottle, the name only spaced differently ("LOVEME" / "LOVE ME"): exactly one item → linked.
   if (named && identity.brand) {
     const ck = compactKey(identity.key);
     const cc = ck ? ix.byCompact.get(ck) ?? [] : [];
-    if (cc.length === 1) return done(cc[0]!, "key");
+    if (cc.length === 1) return checkGuards(cc[0]!, "key");
   }
   // A brand-less line that carries its OWN barcode (one no known item has) is a different product until the owner
   // says otherwise (measured 11-14: PPW "M-SP KING" UPC 819929011994 $2.95 was glued to BHARARA KING by name).
   if (named && !identity.brand && !upc) {
     const c = ix.byLoose.get(looseKey(identity)) ?? [];
-    if (c.length === 1) return done(c[0], "loose_key");
+    if (c.length === 1) return checkGuards(c[0], "loose_key");
   }
-  if (!upc && (named || identity.brand)) { const n = nameMatch(ix, identity); if (n) return done(n, "name"); }
+  if (!upc && (named || identity.brand)) { const n = nameMatch(ix, identity); if (n) return checkGuards(n, "name"); }
   // A barcode no item carries is a new bottle (5b): the same-spelling rule is for lines without one.
-  if (!upc) { const sp = sameProduct(ix, identity); if (sp) return done(sp, "name"); }
+  if (!upc) { const sp = sameProduct(ix, identity); if (sp) return checkGuards(sp, "name"); }
   // A brand-only bottle ("4711 3.4 EDC U") is a strong identity only when the vendor also gives its barcode.
   // With its barcode a line is a strong identity even when the vendor prints no known brand (Lux America
   // "AL HAMBRA ANARCH 100ML EDP"); without a barcode it needs brand + name + size.

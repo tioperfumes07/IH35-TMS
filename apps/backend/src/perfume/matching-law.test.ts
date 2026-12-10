@@ -415,3 +415,60 @@ describe("E10 — variant word in parens stays in name (2026-12-10, CC-1)", () =
     expect(id.nameText).not.toMatch(/ONLY|USA/);
   });
 });
+
+// ── E2: Ambiguity guard (L.79.2 CC-2) ────────────────────────────────────────────
+
+describe("E2 — ambiguity guard: two same-brand+size+gender items both containing line words → REVIEW (L.79.2)", () => {
+  it("PACO R INVICTUS PARFUM ELIXIR 3.4oz → REVIEW (not linked to INVICTUS ELIXIR when INVICTUS V ELIXIR also fits)", () => {
+    const ix = emptyIndex();
+    makeItem(ix, "elixir-1", "PACO RABANNE", "INVICTUS ELIXIR", 100, "PARFUM", "M", []);
+    makeItem(ix, "v-elixir-1", "PACO RABANNE", "INVICTUS V ELIXIR", 100, "PARFUM", "M", []);
+    const m = matchLine(ix, "v1", { description: "PACO R INVICTUS PARFUM ELIXIR 3.4oz" }, { allowNewItem: false });
+    expect(m.status).toBe("review");
+    const ids = m.suggestions.map((s) => s.item_id);
+    expect(ids).toContain("elixir-1");
+    expect(ids).toContain("v-elixir-1");
+  });
+
+  it("when only one item fits the line words, it still links (no false positive)", () => {
+    const ix = emptyIndex();
+    makeItem(ix, "elixir-only", "PACO RABANNE", "INVICTUS ELIXIR", 100, "PARFUM", "M", []);
+    const m = matchLine(ix, "v1", { description: "PACO R INVICTUS PARFUM ELIXIR 3.4oz" }, { allowNewItem: false });
+    expect(m.status).toBe("matched");
+    expect(m.itemId).toBe("elixir-only");
+  });
+});
+
+// ── E9: Price guard (L.79.2 CC-2) ────────────────────────────────────────────────
+
+describe("E9 — price guard: auto link whose price is <50% of item median → REVIEW (L.79.2)", () => {
+  function makeItemWithPrices(ix: MatchIndex, id: string, brand: string, name: string, sizeMl: number, conc: string, gender: string, flags: string[], priceCents: number[]) {
+    const identity = identify({ description: `${brand} ${name} ${sizeMl}ml ${conc} ${gender}`, brand });
+    const lk = looseKey({ ...identity, brand, nameText: name, sizeMl, conc, gender, flags, nameWords: name.split(/\s+/).filter(Boolean), key: `${brand}|${name}|${sizeMl}|${conc}|${gender}|${flags.join("+")}`, contents: null, flags });
+    addItem(ix, { id, brand, name, sizeMl, conc, gender, flags, identityKey: `${brand}|${name}|${sizeMl}|${conc}|${gender}|${flags.join("+")}`, looseKey: lk, displayName: `${brand} · ${name}`, recentPriceCents: priceCents });
+  }
+
+  it("ARMAF ODYSSEY MEGA 6.7oz at $31 → REVIEW when item median ≥$63 (line < 50% of median)", () => {
+    const ix = emptyIndex();
+    // Item with 3 recent prices at $65, $70, $75 → median = $70 → $31 < $35 (50% of $70)
+    makeItemWithPrices(ix, "mega-edp", "ARMAF", "ODYSSEY MEGA", 200, "EDP", "M", [], [6500, 7000, 7500]);
+    const m = matchLine(ix, "v1", { description: "ARMAF ODYSSEY MEGA 6.7oz", price_cents: 3100 }, { allowNewItem: false });
+    expect(m.status).toBe("review");
+  });
+
+  it("price within 50%-200% band → still links (no false positive)", () => {
+    const ix = emptyIndex();
+    makeItemWithPrices(ix, "mega-edp-2", "ARMAF", "ODYSSEY MEGA", 200, "EDP", "M", [], [6500, 7000, 7500]);
+    // $50 is 71% of $70 median — within band
+    const m = matchLine(ix, "v1", { description: "ARMAF ODYSSEY MEGA 6.7oz", price_cents: 5000 }, { allowNewItem: false });
+    expect(m.status).toBe("matched");
+    expect(m.itemId).toBe("mega-edp-2");
+  });
+
+  it("price guard skips when item has fewer than 3 prices (insufficient data)", () => {
+    const ix = emptyIndex();
+    makeItemWithPrices(ix, "mega-edp-3", "ARMAF", "ODYSSEY MEGA", 200, "EDP", "M", [], [6500, 7000]);
+    const m = matchLine(ix, "v1", { description: "ARMAF ODYSSEY MEGA 6.7oz", price_cents: 3100 }, { allowNewItem: false });
+    expect(m.status).toBe("matched");
+  });
+});

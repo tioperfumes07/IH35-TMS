@@ -36,7 +36,10 @@ const forgetText = new Set<string>(), forgetSku = new Set<string>(), goldLists =
 for (const { r } of goldRows) if (r) { forgetText.add(`${r.vendor_id}|${textKeyOf({ brand: r.brand, description: r.description, size_text: r.size_text })}`); if (r.sku) forgetSku.add(`${r.vendor_id}|${r.sku}`); goldLists.add(r.list_id); }
 
 const ix: MatchIndex = emptyIndex({ ...al });
-for (const i of items) addItem(ix, { id: i.id, brand: i.brand, name: i.name, sizeMl: i.size_ml == null ? null : Number(i.size_ml), conc: i.conc, gender: i.gender, flags: i.flags, identityKey: i.identity_key, looseKey: i.loose_key, displayName: i.display_name });
+// Collect recent prices per item from current rows (price guard needs ≥3 prices)
+const itemPrices = new Map<string, number[]>();
+for (const r of rows) { if (r.item_id && r.price_cents != null && r.price_cents > 0) { const p = itemPrices.get(r.item_id) ?? []; p.push(Number(r.price_cents)); itemPrices.set(r.item_id, p); } }
+for (const i of items) addItem(ix, { id: i.id, brand: i.brand, name: i.name, sizeMl: i.size_ml == null ? null : Number(i.size_ml), conc: i.conc, gender: i.gender, flags: i.flags, identityKey: i.identity_key, looseKey: i.loose_key, displayName: i.display_name, recentPriceCents: itemPrices.get(i.id) ?? [] });
 let forgotUpc = 0, forgotAlias = 0;
 for (const u of upcs) { if (!keepMemory && goldLists.has(u.first_seen_list_id)) { forgotUpc++; continue; } ix.byUpc.set(u.upc, u.item_id); }
 for (const a of aliases) {
@@ -50,7 +53,7 @@ type Res = { vendor: string; row: string; desc: string; expected: string; got: s
 const res: Res[] = [];
 for (const { g, r } of goldRows) {
   if (!r) { res.push({ vendor: g.vendor, row: g.row, desc: g.description, expected: g.expected_item, got: "", method: null, status: "", cls: "ROW NOT FOUND", sugg: "" }); continue; }
-  const m = matchLine(ix, r.vendor_id, { upc: r.upc, sku: r.sku, description: r.description, brand: r.brand, size_text: r.size_text, gender: r.gender_override }, { allowNewItem: false });
+  const m = matchLine(ix, r.vendor_id, { upc: r.upc, sku: r.sku, description: r.description, brand: r.brand, size_text: r.size_text, gender: r.gender_override, price_cents: r.price_cents ?? null }, { allowNewItem: false });
   const exp = byName.get(g.expected_item) ?? new Set<string>();
   const got = m.itemId;
   let cls: string;
