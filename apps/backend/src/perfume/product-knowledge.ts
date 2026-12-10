@@ -84,4 +84,10 @@ export function famousHouse(upper: string, known: (house: string) => boolean, mi
 export const SISTER_HOUSES: Readonly<Record<string, readonly string[]>> = {
   "FRENCH AVENUE": ["FRAGRANCE WORLD"],
   "FRAGRANCE WORLD": ["FRENCH AVENUE"],
+  // Sterling Parfums is the maker of ARMAF; the desk files ARMAF lines under both names (measured 12-10: 300+ lines).
+  "ARMAF": ["STERLING"],
+  "STERLING": ["ARMAF"],
+  // VICTORINOX is SWISS ARMY's own name.
+  "SWISS ARMY": ["VICTORINOX"],
+  "VICTORINOX": ["SWISS ARMY"],
 };

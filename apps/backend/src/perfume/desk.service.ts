@@ -201,6 +201,7 @@ export async function canonicalizeItemBrands(c: PoolClient): Promise<{ checked: 
     const holder = (await c.query<{ id: string }>(
       `SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [key, it.id])).rows[0]?.id;
     if (holder) {
+      await recordEngineMerge(c, it.id, holder, "brand_cleanup");
       await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [it.id, holder]);
       await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [it.id, holder]);
       await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [it.id, holder]);
@@ -253,6 +254,7 @@ export async function rekeyItems(c: PoolClient, opts: { dryRun: boolean }): Prom
     if (samples.length < 80) samples.push({ id: it.id, from: it.identity_key, to: next, merge_into: mergeInto });
     if (opts.dryRun) continue;
     if (mergeInto) {
+      await recordEngineMerge(c, it.id, mergeInto, "rekey");
       await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [it.id, mergeInto]);
       await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [it.id, mergeInto]);
       await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [it.id, mergeInto]);
@@ -1216,7 +1218,7 @@ export async function bulkReview(c: PoolClient, userId: string, b: BulkAction) {
  * the exact lines and barcodes it moved — so Items › Merge history lists it and Unmerge gives back exactly those. Before
  * L.89 the Rematch merges left no history row (measured: 0 item_events for the 26 merges of 12-10 12:30 UTC).
  */
-export async function recordEngineMerge(c: PoolClient, fromId: string, toId: string, source: "rematch_heal" | "rematch_split", movedRowIds: string[] = []) {
+export async function recordEngineMerge(c: PoolClient, fromId: string, toId: string, source: "rematch_heal" | "rematch_split" | "brand_cleanup" | "rekey", movedRowIds: string[] = []) {
   const rowIds = movedRowIds.length ? movedRowIds
     : (await c.query<{ id: string }>(`SELECT id::text FROM perfume.price_list_rows WHERE item_id = $1`, [fromId])).rows.map((r) => r.id);
   const upcs = (await c.query<{ upc: string }>(
