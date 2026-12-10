@@ -4,7 +4,7 @@
  */
 import type { PoolClient } from "pg";
 import ExcelJS from "exceljs";
-import { addItem, compactKey, displayNameOf, distinctProductOf, emptyIndex, matchLine, productKind, similarity, suggest, type LineIn, type MatchIndex } from "./matching.js";
+import { addItem, compactKey, displayNameOf, distinctProductOf, emptyIndex, matchLine, productKind, similarity, suggest, type IndexItem, type LineIn, type MatchIndex } from "./matching.js";
 import { productHouseIndex } from "./product-house.js";
 import { BUILTIN_BRAND_ALIASES, canonicalBrand, categoryOf, identify, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses, looseKey, normalizeUpc, vendorLineTail, type Identity } from "./normalize.js";
 import { readCodedName } from "./mail/readers.js";
@@ -1239,6 +1239,79 @@ export async function healItems(c: PoolClient, heals: Map<string, Identity>): Pr
   return { renamed, merged, mergedTo };
 }
 
+/**
+ * L.87 (Lead 12-10): what a heal may change. Measured 12-10 13:40 UTC on the live item file: the old heal would have
+ * renamed 1,564 items and merged 350 — dropping a gender / type / size the line does not print (TOM FORD SOLEIL BLANC
+ * lost "Unisex", HERMES L'OMBRE lost "EDP") and merging testers into regular bottles when a line's tester mark came from
+ * the list's section header (BURBERRY SPORT 2 ml MINI TESTER → regular mini; owner M5). A heal now:
+ *  - keeps every field the line does not print (gender, type, size) — it only ever adds what the line reads;
+ *  - never adds or removes TESTER / REFILL (a different product, M5), never changes the kind (set / mini / body),
+ *    and merges only into an item of the same kind;
+ *  - does nothing when the filled reading is the item's own identity.
+ */
+const HEAL_BOTTLES = [[100, 105, 106, 110, 118, 120], [80, 85], [236, 240], [125, 130], [200, 207]];
+function healSameBottle(a: number, b: number): boolean { return a === b || HEAL_BOTTLES.some((g) => g.includes(a) && g.includes(b)); }
+const HEAL_NOT_A_HOUSE = new Set(["BODY", "MIST", "SPRAY", "SET", "TESTER", "MINI", "GIFT", "LOTION", "FRESH", "SIGNATURE", "UNASSIGNED", "VARIOUS"]);
+export function planHeal(ix: MatchIndex, cur: IndexItem, ids: Identity[], descriptions: string[] = []): Identity | null {
+  const first = ids[0];
+  if (!first || !ids.every((x) => x.key === first.key) || !first.brand || !first.nameWords.length) return null;
+  // The house must be one the line PRINTS (or its alias) — never one read from the product's name (L.83 hint only:
+  // PARIS ROYALE "BLACK PETALS BLACK OPIUM" is a dupe house, not YSL), never a packaging word, never "UNASSIGNED".
+  if (ids.some((x) => x.brandFrom === "product") || HEAL_NOT_A_HOUSE.has(first.brand)) return null;
+  if (cur.brand && first.brand !== cur.brand) return null;
+  // A house nobody else on the desk carries is a vendor code (OLDHA, PERFU, BEYON), not a house — and a house given to a
+  // brandless item must be PRINTED on its line (its words or one of its aliases): "HEAVEN SCENT … EGYPTIAN MUSK" prints no
+  // FREDERIC MALLE; "BOND 9 CHELSEA NIGHT" prints BOND.
+  if (!cur.brand) {
+    if (![...ix.items.values()].some((i) => i.id !== cur.id && i.brand === first.brand)) return null;
+    const printed = ` ${(descriptions[0] ?? "").toUpperCase().replace(/[^A-Z0-9&]+/g, " ")} `;
+    const names = [first.brand, ...Object.entries(ix.brandAliases).filter(([, b]) => b === first.brand).map(([a]) => a)];
+    if (!names.some((n) => n.length >= 2 && printed.includes(` ${n.toUpperCase().replace(/[^A-Z0-9&]+/g, " ").trim()} `))) return null;
+  }
+  // A heal FILLS what the item lacks; it never overwrites a gender, type or size the item already has (M4: EXTRAIT ≠ PARFUM,
+  // PARFUM ≠ EDP; ERAGON 1.5 ml ≠ 1 ml). A line that disagrees with its item stays for the owner, untouched.
+  if (cur.gender && first.gender && cur.gender !== first.gender) return null;
+  if (cur.conc && first.conc && cur.conc !== first.conc) return null;
+  if (cur.sizeMl != null && first.sizeMl != null && !healSameBottle(cur.sizeMl, first.sizeMl)) return null;
+  const distinct = (f: readonly string[]) => distinctProductOf(f);
+  if (distinct(first.flags) !== distinct(cur.flags)) return null;
+  const sizeMl = first.sizeMl ?? cur.sizeMl;
+  const conc = first.conc || cur.conc || "";
+  const gender = first.gender || cur.gender || "";
+  const filled = (sizeMl === first.sizeMl && conc === first.conc && gender === first.gender) ? first : identify({
+    description: [first.nameText, sizeMl != null ? `${sizeMl}ML` : "", conc, first.flags.join(" "), first.contents ? `+${first.contents}` : ""].filter(Boolean).join(" "),
+    brand: first.brand, gender: gender === "M" ? "Men" : gender === "W" ? "Women" : gender === "U" ? "Unisex" : null, brandAliases: ix.brandAliases,
+  });
+  if (!filled.brand || !filled.nameWords.length || filled.key === cur.identityKey) return null;
+  const holderId = ix.byKey.get(filled.key);
+  if (!holderId || holderId === cur.id) {
+    // A RENAME (no other item holds the reading) only removes noise from the name — the house's own words once the house
+    // is filled, or a printed barcode — and never adds or drops a word that names the fragrance (XERJOFF "1888",
+    // YSL "REFILLABLE", "DYLAN BLUE" → "DYLAN BLUE TRAVEL", DSQUARED2 → "2 WOOD"). A changed name is a merge or the owner's.
+    const oldW = (cur.identityKey.split("|")[1] ?? "").split(" ").filter(Boolean);
+    const newW = (filled.key.split("|")[1] ?? "").split(" ").filter(Boolean);
+    const brandW = new Set(filled.brand.split(/\s+/));
+    if (newW.some((w) => !oldW.includes(w))) return null;
+    if (oldW.some((w) => !newW.includes(w) && !brandW.has(w) && !/^\d{8,}$/.test(w))) return null;
+  }
+  if (distinct(filled.flags) !== distinct(cur.flags)) return null;
+  // The KIND of product never changes by a heal either (set / mini / body / various): a line that does not print
+  // "SET" does not make a coffret a single bottle (measured: KALOO coffret, CH BAD BOY travel set, UNGARO WILD PETALS mist).
+  if (productKind(filled.flags) !== productKind(cur.flags)) return null;
+  // Flags are the same once UNBOXED is read as TESTER (L.79.1) — a heal never adds DAMAGED, EDITION or any other mark.
+  const normFlags = (f: readonly string[]) => [...new Set(f.map((x) => (x === "UNBOXED" ? "TESTER" : x)))].sort().join("+");
+  if (normFlags(filled.flags) !== normFlags(cur.flags)) return null;
+  const holder = ix.byKey.get(filled.key);
+  if (holder && holder !== cur.id) {
+    const h = ix.items.get(holder);
+    if (!h || distinct(h.flags) !== distinct(cur.flags) || productKind(h.flags) !== productKind(cur.flags)) return null;
+    // Two bottles of different gender / type are two products — a merge never joins them (PRADA INFUSION DE CEDRE (U) ≠ IRIS CEDRE (W)).
+    if (cur.gender && h.gender && cur.gender !== h.gender) return null;
+    if (cur.conc && h.conc && cur.conc !== h.conc) return null;
+  }
+  return filled;
+}
+
 /** Rematch's heal: an item only one vendor carries, never confirmed, no internal code, whose every linked line of that
  *  vendor (by barcode, code or as its new item) reads one same identity today that differs from the item's. */
 async function healStaleItems(c: PoolClient, ix: MatchIndex): Promise<{ renamed: number; merged: number }> {
@@ -1257,9 +1330,8 @@ async function healStaleItems(c: PoolClient, ix: MatchIndex): Promise<{ renamed:
     const cur = ix.items.get(itemId);
     if (!cur) continue;
     const ids = lines.map((l) => identify({ description: l.description, brand: l.brand, size: l.size_text, gender: l.gender_override, brandAliases: ix.brandAliases }));
-    const key = ids[0]!.key;
-    if (!ids.every((x) => x.key === key) || key === cur.identityKey || !ids[0]!.brand || !ids[0]!.nameWords.length) continue;
-    heals.set(itemId, ids[0]!);
+    const next = planHeal(ix, cur, ids, lines.map((l) => l.description));
+    if (next) heals.set(itemId, next);
   }
   const h = await healItems(c, heals);
   return { renamed: h.renamed, merged: h.merged };
