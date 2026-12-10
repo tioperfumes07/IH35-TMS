@@ -4,15 +4,17 @@
  * a matcher change is safe only when no line that links today links to another item, and no line that links today stops.
  * Usage: npx tsx tools/perfume-audit/replay/all-lines.ts <dataDir> <out.json>
  */
+import { productHouseIndex } from "../../../apps/backend/src/perfume/product-house.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { addItem, emptyIndex, matchLine, type MatchIndex } from "../../../apps/backend/src/perfume/matching.js";
-import { canonicalBrand, nameBrandIndex, setDeskBrands, setNameBrands } from "../../../apps/backend/src/perfume/normalize.js";
+import { canonicalBrand, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses } from "../../../apps/backend/src/perfume/normalize.js";
 
 const [dir, outFile] = [process.argv[2], process.argv[3]];
 const J = (f: string) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")) ?? [];
 const items: any[] = J("items.json"), upcs: any[] = J("upcs.json"), aliases: any[] = J("aliases.json"), ba: any[] = J("brand_aliases.json"), rows: any[] = J("rows_current.json");
 const al = Object.fromEntries(ba.map((r) => [r.alias, r.brand]));
 setNameBrands(nameBrandIndex(items, al));
+setProductHouses(productHouseIndex(items, (b: string) => canonicalBrand(b, al)));
 const n = new Map<string, number>(); for (const r of items) { const b = canonicalBrand(r.brand, al); if (b) n.set(b, (n.get(b) ?? 0) + 1); }
 setDeskBrands([...n].filter(([, c]) => c >= 5).map(([b]) => b));
 const prices = new Map<string, number[]>(); for (const r of rows) if (r.item_id && r.price_cents > 0) { const p = prices.get(r.item_id) ?? []; p.push(Number(r.price_cents)); prices.set(r.item_id, p); }

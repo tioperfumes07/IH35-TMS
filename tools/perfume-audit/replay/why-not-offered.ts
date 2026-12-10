@@ -4,15 +4,17 @@
  * ranked below the shown list (with its score) or never a candidate (with the line as the engine read it).
  * Usage: npx tsx tools/perfume-audit/replay/why-not-offered.ts <dataDir>   (after gold-replay.ts wrote gold-replay-result.json)
  */
+import { productHouseIndex } from "../../../apps/backend/src/perfume/product-house.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { addItem, emptyIndex, suggest, type MatchIndex } from "../../../apps/backend/src/perfume/matching.js";
-import { canonicalBrand, identify, nameBrandIndex, setDeskBrands, setNameBrands } from "../../../apps/backend/src/perfume/normalize.js";
+import { canonicalBrand, identify, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses } from "../../../apps/backend/src/perfume/normalize.js";
 
 const dir = process.argv[2];
 const J = (f: string) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")) ?? [];
 const items: any[] = J("items.json"), ba: any[] = J("brand_aliases.json"), rows: any[] = J("rows_current.json"), res: any[] = J("gold-replay-result.json");
 const al = Object.fromEntries(ba.map((r) => [r.alias, r.brand]));
 setNameBrands(nameBrandIndex(items, al));
+setProductHouses(productHouseIndex(items, (b: string) => canonicalBrand(b, al)));
 const n = new Map<string, number>(); for (const r of items) { const b = canonicalBrand(r.brand, al); if (b) n.set(b, (n.get(b) ?? 0) + 1); }
 setDeskBrands([...n].filter(([, c]) => c >= 5).map(([b]) => b));
 const ix: MatchIndex = emptyIndex({ ...al });

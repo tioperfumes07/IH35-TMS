@@ -8,9 +8,10 @@
  * Usage: npx tsx tools/perfume-audit/replay/gold-replay.ts <dataDir> [--keep-memory]
  * dataDir = items.json upcs.json aliases.json brand_aliases.json rows_current.json (read-only prod dump, never committed).
  */
+import { productHouseIndex } from "../../../apps/backend/src/perfume/product-house.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { addItem, emptyIndex, matchLine, textKeyOf, type MatchIndex } from "../../../apps/backend/src/perfume/matching.js";
-import { canonicalBrand, nameBrandIndex, normalizeUpc, setDeskBrands, setNameBrands } from "../../../apps/backend/src/perfume/normalize.js";
+import { canonicalBrand, nameBrandIndex, normalizeUpc, setDeskBrands, setNameBrands, setProductHouses } from "../../../apps/backend/src/perfume/normalize.js";
 
 const dir = process.argv[2]; const keepMemory = process.argv.includes("--keep-memory");
 const J = (f: string) => JSON.parse(readFileSync(`${dir}/${f}`, "utf8")) ?? [];
@@ -27,6 +28,7 @@ function parseCsv(s: string): Record<string, string>[] {
 const gold = parseCsv(csv);
 const al = Object.fromEntries(ba.map((r) => [r.alias, r.brand]));
 setNameBrands(nameBrandIndex(items, al));
+setProductHouses(productHouseIndex(items, (b: string) => canonicalBrand(b, al)));
 const n = new Map<string, number>(); for (const r of items) { const b = canonicalBrand(r.brand, al); if (b) n.set(b, (n.get(b) ?? 0) + 1); }
 setDeskBrands([...n].filter(([, c]) => c >= 5).map(([b]) => b));
 

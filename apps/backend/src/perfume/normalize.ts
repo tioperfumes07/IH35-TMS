@@ -14,6 +14,8 @@
  * Pure functions only — no DB, no I/O — so every rule is unit-tested (normalize.test.ts).
  */
 
+import { houseFromProduct, type ProductHouseIndex } from "./product-house.js";
+
 export type Gender = "M" | "W" | "U" | "";
 export type Conc = "EDT" | "EDP" | "PARFUM" | "EXTRAIT" | "EDC" | "MIST" | "";
 
@@ -29,6 +31,8 @@ export type Identity = {
   /** A "+" set's other pieces, normalized ("34SG34BL"); "" for a single bottle. Part of the identity: two sets
    *  with the same main bottle and different contents are different products (audit 2026-11-12, Moonlight). */
   contents?: string;
+  /** "product" when the house was read from the product name only (no house printed) — never enough to create an item. */
+  brandFrom?: "product";
 };
 
 /* ---------------- brands ---------------- */
@@ -466,6 +470,11 @@ export const NAME_BRAND_HINTS: Record<string, string> = {
 let DESK_NAME_BRANDS: Record<string, string> = {};
 /** The desk's cross-reference, loaded from every vendor's items (PCA, MTZ, JIZAN, NANDANSONS …). */
 export function setNameBrands(m: Record<string, string>): void { DESK_NAME_BRANDS = m; identityGeneration += 1; }
+/** Product phrase → house learned from the item master (product-house.ts), for lines that print the product, not the house. */
+let DESK_PRODUCT_HOUSES: ProductHouseIndex | null = null;
+export function setProductHouses(x: ProductHouseIndex | null): void { DESK_PRODUCT_HOUSES = x; identityGeneration += 1; }
+/** The house a text names through its product (no house printed), from the desk's learned product phrases. */
+export function productHouseOf(text: string): string { return houseFromProduct(text, DESK_PRODUCT_HOUSES); }
 /** Bumped whenever identify()'s shared brand tables change, so a cache of identify() answers knows to start over. */
 let identityGeneration = 0;
 export function identifyGeneration(): number { return identityGeneration; }
@@ -799,6 +808,11 @@ export function identify(input: IdentityInput): Identity {
     if (one) brand = canonicalBrand(one, aliases);
   }
   if (!brand) brand = canonicalBrand(brandFromName(words, input.nameBrands ?? DESK_NAME_BRANDS), aliases);
+  // Owner 12-10 05:43 CT: "Red jeans Versace one million Paco man … Our clients wrote in Spanish and English." The line
+  // prints the product, not the house ("RED JEANS D.", "ONE MILLION H.", "LA VIDA ES BELLA"): the house that owns that
+  // product in the item master (one house only; Spanish = English; one typing slip forgiven).
+  let brandFrom: "product" | undefined;
+  if (!brand) { brand = canonicalBrand(houseFromProduct(String(input.description ?? ""), DESK_PRODUCT_HOUSES), aliases); if (brand) brandFrom = "product"; }
   // "ENCORE I by LUNICHE 2.7 EDP SPR (M)": no known brand, so the house printed after BY is the brand and leaves the
   // name (measured 11-16: 105 Classic lines read no brand and could not become an item).
   if (byHouse) {
@@ -896,7 +910,7 @@ export function identify(input: IdentityInput): Identity {
   // A brand-only product ("4711 EAU DE COLOGNE") has no name words: it is shown and matched by its brand.
   const nameText = shownWords.length ? shownWords.join(" ") : brand;
   const key = [brand || "?", nameWords.join(" "), sizeMl ?? "?", conc || "?", gender || "?", flagList.join("+")].join("|");
-  return { brand, nameWords, sizeMl, conc, gender, flags: flagList, key: contents ? `${key}|${contents}` : key, nameText, contents };
+  return { brand, nameWords, sizeMl, conc, gender, flags: flagList, key: contents ? `${key}|${contents}` : key, nameText, contents, ...(brandFrom && brand ? { brandFrom } : {}) };
 }
 
 /**

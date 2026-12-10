@@ -40,7 +40,7 @@ describe("suggest-words — reading short, misspelled and Spanish vendor words (
   it("Spanish names, Sonia gender marks, set words", () => {
     expect(nameTokens("MB LEYENDA H.")).toEqual(["MB", "LEGEND"]);
     expect(nameTokens("PRIMCESS BLANCANIEVES 3.4oz EDT")).toEqual(["PRIMCESS", "SNOW", "WHITE"]);
-    expect(nameTokens("CK ONE 6.7oz EDT 2PC SET")).toEqual(["CK", "ONE"]);
+    expect(nameTokens("CK ONE 6.7oz EDT 2PC SET")).toEqual(["CK", "1"]); // ONE = 1 on both sides ("ONE MILLION" = 1 MILLION)
     expect(soniaGender("BURBERRY BRIT D")).toBe("W");
     expect(soniaGender("CK ETERNITY H")).toBe("M");
   });

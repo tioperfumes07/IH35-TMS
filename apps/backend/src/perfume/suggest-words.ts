@@ -25,13 +25,15 @@ export function rawWords(s: string): string[] {
 }
 /** Spanish words Sonia / Clasica print for an English bottle name (owner's vendors write "MB LEYENDA H.",
  *  "HB HUGO ROJO D.", "PRIMCESS BLANCANIEVES", "LA VIDA ES BELLA", "5TA AVENIDA", "AIRES DEL TIEMPO"). */
-const SPANISH: Record<string, string[]> = {
+export const SPANISH: Record<string, string[]> = {
   LEYENDA: ["LEGEND"], ROJO: ["RED"], ROJA: ["RED"], NEGRO: ["BLACK"], NEGRA: ["BLACK"], BLANCO: ["WHITE"], BLANCA: ["WHITE"],
   AZUL: ["BLUE"], ROSA: ["ROSE"], ORO: ["GOLD"], DORADO: ["GOLD"], PLATA: ["SILVER"], VERDE: ["GREEN"], NOCHE: ["NIGHT"],
   BLANCANIEVES: ["SNOW", "WHITE"], PRINCESA: ["PRINCESS"], AVENIDA: ["AVENUE"], "5TA": ["5TH"], VIDA: ["VIE"], ES: ["EST"],
   BELLA: ["BELLE"], AIRES: ["AIR"], AIRE: ["AIR"], TIEMPO: ["TEMPS"], DEL: ["DU"], AMOR: ["LOVE"], MUJER: [], HOMBRE: [],
   ESTRELLA: ["STAR"], SIRENITA: ["LITTLE", "MERMAID"], CENICIENTA: ["CINDERELLA"], BELLA_DURMIENTE: ["SLEEPING", "BEAUTY"],
 };
+
+const NUMBER_NAMES: Record<string, string> = { ONE: "1", UNO: "1", TWO: "2", DOS: "2", THREE: "3", TRES: "3" };
 
 /** The words that say WHICH fragrance: no type / gender / size / set-count words, no bare numbers of a size. */
 export function nameTokens(s: string): string[] {
@@ -46,6 +48,7 @@ export function nameTokens(s: string): string[] {
       if (GENERIC.has(w) || SET_WORD.test(w)) continue;
       if (/^\d{6,}$/.test(w)) continue;                            // a barcode printed inside a name ("BOSS 6 737052351100")
       if (Object.hasOwn(SPANISH, w)) { out.push(...SPANISH[w]!); continue; }
+      if (Object.hasOwn(NUMBER_NAMES, w)) { out.push(NUMBER_NAMES[w]!); continue; } // "ONE MILLION" = 1 MILLION
       const cut = w.length >= 4 ? Object.keys(SPANISH).find((k) => k.length > w.length && k.startsWith(w) && SPANISH[k]!.length) : undefined;
       if (cut) { out.push(...SPANISH[cut]!); continue; }   // "LEYEN" (cut off) = LEYENDA = LEGEND
       if (/^\d+(?:OZ|ML)$/.test(w)) continue;                     // "100ML"
