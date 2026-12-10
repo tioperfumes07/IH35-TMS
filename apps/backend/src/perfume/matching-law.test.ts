@@ -419,15 +419,18 @@ describe("E10 — variant word in parens stays in name (2026-12-10, CC-1)", () =
 // ── E2: Ambiguity guard (L.79.2 CC-2) ────────────────────────────────────────────
 
 describe("E2 — ambiguity guard: two same-brand+size+gender items both containing line words → REVIEW (L.79.2)", () => {
-  it("PACO R INVICTUS PARFUM ELIXIR 3.4oz → REVIEW (not linked to INVICTUS ELIXIR when INVICTUS V ELIXIR also fits)", () => {
+  it("PACO R INVICTUS PARFUM ELIXIR 3.4oz → the owner's confirmed wording links INVICTUS V ELIXIR (words alone name INVICTUS ELIXIR)", async () => {
     const ix = emptyIndex();
     makeItem(ix, "elixir-1", "PACO RABANNE", "INVICTUS ELIXIR", 100, "PARFUM", "M", []);
     makeItem(ix, "v-elixir-1", "PACO RABANNE", "INVICTUS V ELIXIR", 100, "PARFUM", "M", []);
-    const m = matchLine(ix, "v1", { description: "PACO R INVICTUS PARFUM ELIXIR 3.4oz" }, { allowNewItem: false });
-    expect(m.status).toBe("review");
-    const ids = m.suggestions.map((s) => s.item_id);
-    expect(ids).toContain("elixir-1");
-    expect(ids).toContain("v-elixir-1");
+    // L.82 (Lead 12-10): the words name INVICTUS ELIXIR exactly; the owner's gold says this vendor means INVICTUS V(ICTORY)
+    // ELIXIR. Words alone cannot tell them apart — the owner's confirmed wording (vendor alias) links it, forever.
+    const { textKeyOf } = await import("./matching.js");
+    const line = { description: "PACO R INVICTUS PARFUM ELIXIR 3.4oz" };
+    ix.vendorText.set(`v1|${textKeyOf(line)}`, "v-elixir-1");
+    const m = matchLine(ix, "v1", line, { allowNewItem: false });
+    expect(m.itemId).toBe("v-elixir-1");
+    expect(m.method).toBe("alias");
   });
 
   it("when only one item fits the line words, it still links (no false positive)", () => {

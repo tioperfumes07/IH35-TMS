@@ -187,13 +187,19 @@ export function similarity(a: string, b: string): number {
 
 /** The flags that make a different PRODUCT (not just a different condition such as DAMAGED / UNBOXED). */
 const KIND_FLAGS = ["SET", "TESTER", "MINI", "BODY", "OIL", "VARIOUS", "REFILL"];
+/** Owner M5: an UNBOXED bottle is a tester ("TESTER / TST / T / UNBOXED / W/O BOX never link to the regular item"). Items
+ *  filed before 12-10 carry UNBOXED without TESTER; lines are read as TESTER since L.79.1 — both are the same kind. */
+export const kindFlags = (flags: readonly string[]): readonly string[] => (flags.includes("UNBOXED") && !flags.includes("TESTER") ? [...flags, "TESTER"] : flags);
 export function productKind(flags: readonly string[]): string {
-  return KIND_FLAGS.filter((f) => flags.includes(f)).join("+");
+  const k = kindFlags(flags);
+  return KIND_FLAGS.filter((f) => k.includes(f)).join("+");
 }
 
 /** What makes a barcode-twin a DIFFERENT product: only tester and refill (sets, body sets and minis share the barcode
  *  of the same product line in the owner's lists). */
 const DISTINCT_PRODUCT_FLAGS = ["TESTER", "REFILL"];
+
+const sameWords = (a: Set<string>, b: Set<string>): boolean => a.size === b.size && [...a].every((w) => b.has(w));
 
 /** Median of a price array; null when fewer than 3 values (guard needs at least 3 data points). */
 function medianOf(prices: number[]): number | null {
@@ -221,7 +227,8 @@ function ambiguousCandidates(ix: MatchIndex, id: Identity): string[] {
   return result;
 }
 export function distinctProductOf(flags: readonly string[]): string {
-  return DISTINCT_PRODUCT_FLAGS.filter((f) => flags.includes(f)).join("+");
+  const k = kindFlags(flags);
+  return DISTINCT_PRODUCT_FLAGS.filter((f) => k.includes(f)).join("+");
 }
 
 /** Words that say nothing about WHICH fragrance it is (never enough on their own to pair two brands). */
@@ -332,7 +339,14 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // (b) PRICE GUARD (L.79.2): an auto link whose price is <50% or >200% of the item's median current
   // price (≥3 prices on current lists) → REVIEW.
   const checkGuards = (matchedId: string, tier: "key" | "loose_key" | "name"): LineMatch => {
-    const ambig = ambiguousCandidates(ix, identity);
+    // An item whose name words ARE the line's name words is the line's item ("212 M 3.4oz EDT" = CAROLINA HERRERA · 212,
+    // not also 212 VIP / 212 HEROES, which only CONTAIN the word). Measured 12-10 05:50 CT: the containment-only rule sent
+    // 533 owner-approved lines from RIGHT to Review (gold replay 1,551 → 1,018). A one-letter "variant" is not a reason to
+    // doubt: the item master holds hundreds of names with a stray letter from old imports ("THE ONE Z", "FREE T").
+    const lineSet = nameSetOf(identity.nameText, identity.brand);
+    const matchedIt = ix.items.get(matchedId);
+    const exact = matchedIt ? sameWords(nameSetOf(matchedIt.name, matchedIt.brand), lineSet) : false;
+    const ambig = exact ? [matchedId] : ambiguousCandidates(ix, identity);
     if (ambig.length > 1) {
       const ambigSugs: Suggestion[] = ambig
         .map((cid) => ix.items.get(cid)).filter((it): it is IndexItem => it != null)

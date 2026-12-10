@@ -105,12 +105,11 @@ describe("same bottle, another spelling (owner 2026-11-26 17:48 CT)", () => {
     expect(matchLine(ix, "s", { description: "VERSACE DREAMER 30 ML EDT SP", brand: "VERSACE" }, { allowNewItem: false }).itemId).toBeNull();
     expect(matchLine(ix, "s", { description: "VERSACE DREAMER 100 ML EDP SP", brand: "VERSACE" }, { allowNewItem: false }).itemId).toBeNull();
     expect(matchLine(ix, "s", { description: "TESTER VERSACE DREAMER 100 ML EDT SP", brand: "VERSACE" }, { allowNewItem: false }).itemId).toBeNull();
-    // E2 ambiguity rule (L.79.2): when two items of same brand+size+gender both contain the line's name words,
-    // the engine cannot pick — both are offered in REVIEW (ESSENTIAL ⊆ ESSENTIAL SPORT, so SPORT also fits).
+    // L.82 (Lead 12-10): the line's words ARE "ESSENTIAL" — ESSENTIAL SPORT only contains them. An exact name links;
+    // the containment-only guard of L.79.2 sent 533 owner-approved lines to Review (gold replay 1,551 → 1,018).
     const two = ixWith([["a", "LACOSTE ESSENTIAL 125ML EDT M", "LACOSTE"], ["b", "LACOSTE ESSENTIAL SPORT 125ML EDT M", "LACOSTE"]]);
     const twom = matchLine(two, "s", { description: "LACOSTE ESSENTIAL 125 ML EDT", brand: "LACOSTE" }, { allowNewItem: false });
-    expect(twom.status).toBe("review");
-    expect(twom.suggestions.map((s) => s.item_id)).toContain("a");
+    expect(twom.itemId).toBe("a");
   });
 });
 
