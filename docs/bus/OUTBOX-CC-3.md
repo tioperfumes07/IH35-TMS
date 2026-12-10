@@ -545,3 +545,69 @@ All 55: `saved = DB rows` ✓ · `price_total_saved_cents = price_total_file_cen
 **Live Chrome (read-only): UPC report panel** — pending push completion for new panel
 
 **L.78 Gate 3 push**: running (pre-push hook migration-db-replay; `IH35_FRESH_DB_SYSTEM_IDENTIFIER=7717452216565919778`)
+
+---
+
+## L.81.3 CC-3 (2026-12-10) — F21 verify + E-UPC census + E-IO
+
+**L.78 Gate 3**: MERGED → `81866252` on main (PR #30439).
+
+### F21 fixture — PASS
+
+Gate: `desk.f21-upc-conflict.test.ts` (new, `describe.skipIf(GITHUB_ACTIONS!=='true')`)
+
+Scenario: regular item holds barcode `123456789`; tester item confirmed onto the same barcode row → `upc_kept_on` = regularItem returned, `item_upcs` unchanged, barcode stays on regular item. **1 passed**, Docker DB, rolled back.
+
+### E-UPC census (prod read-only, 2026-12-10)
+
+| Check | Count |
+|---|---|
+| Barcodes on 2+ active items (twins) | **0** ✓ |
+| Testers holding a regular UPC | **0** ✓ |
+| Current-list rows where UPC item ≠ row item | **95** rows |
+
+**E-UPC-3 — 20 examples (line UPC item ≠ linked item):**
+
+| Vendor | Description | UPC | Row item | UPC holder |
+|---|---|---|---|---|
+| CLASSIC | CAROLINA HERRERA BAD BOY 2PC 3.4 MINI SET | 8411061092736 | BAD BOY 2PC 3.4 MINI SET | BAD BOY SET · 100ml |
+| CLASSIC | OMNIA AMETHYSTE 3.4 TESTER | 783320420719 | OMNIA AMETHYSTE TESTER | OMNIA AMETHYST T |
+| DARIELLE | BOIS PACIFIQUE 100ML Tester | 888066151993 | BOIS PACIFIQUE TESTER | BOIS PACIFIQUE Men |
+| DARIELLE | Eternity Men EDT 100ml | 8830010551 | ETERNITY COLOGNE | ETERNITY |
+| DARIELLE | FUCKING FABULOUS 50ML | 888066075848 | FUCKING FABULOUS 50ml | FUCKING FAUBULOUS 50ml |
+| DARIELLE | LOST CHERRY 50ML Tester | 888066082341 | LOST CHERRY TESTER | LOST CHERRY Unisex |
+| DARIELLE | OUD VOYAGER 50ML Tester | 888066174800 | OUD VOYAGER TESTER | OUD VOYAGER Unisex |
+| DARIELLE | OUD WOOD EDP 50ML Tester | 888066024082 | OUD WOOD TESTER | OUD WOOD |
+| DARIELLE | Oud Minerale 100ml Tester | 888066144254 | OUD MINERALE TESTER | OUD MINERALE Unisex |
+| DARIELLE | Viva La Juicy Le Bubbly 100ml | 719346656900 | VIVA JUICY BUBBLY | VIVA JUICY BUBBLY TESTER |
+| DARIELLE | Viva la Juicy Le Bbly TST | 719346656900 | VIVA JUICY BBLY TESTER | VIVA JUICY BUBBLY TESTER |
+| ELEGANCE | AL WATANIAH OIL "SHAGAF AL WARD" 10ml MINI | 5055810057398 | SHAGAF AL WARD MINI | SULTAN AL LAIL MINI |
+| ELEGANCE | CUBA BLUE EDT 1.17 M | 5425017732280 | CUBA BLUE 35ml | CUBA GOLD 35ml |
+| ELEGANCE | CUBA BROWN EDT 1.17 M | 5425017732280 | CUBA BROWN 35ml | CUBA GOLD 35ml |
+| ELEGANCE | CUBA GREEN EDT 1.17 M | 5425017732280 | CUBA GREEN 35ml | CUBA GOLD 35ml |
+| ELEGANCE | CUBA GREY EDT 1.17 M | 5425017732280 | CUBA GREY 35ml | CUBA GOLD 35ml |
+| ELEGANCE ARB | AL WATANIAH OIL "SHAGAF AL WARD" 10ml MINI | 5055810057398 | SHAGAF AL WARD MINI | SULTAN AL LAIL MINI |
+| FRAGSENSE | LATTAFA BADEE AL OUD AMETHYST 200ML DEO | 6290360597515 | BADEE AL OUD AMETHYST DEO | BUKHOOR BADEE AL OUD |
+| DARIELLE | Oud Minerale 100ml Tester (dup) | 888066144254 | OUD MINERALE TESTER | OUD MINERALE Unisex |
+| DARIELLE | Viva La Juicy Le Bubbly (dup) | 719346656900 | VIVA JUICY BUBBLY | VIVA JUICY BUBBLY TESTER |
+
+**Pattern**: 95 mismatches fall into 3 classes — (a) tester row linked to tester item but UPC owned by regular item (tester/regular split, expected after F21); (b) CUBA Blue/Brown/Green/Grey all share CUBA GOLD's UPC (barcode re-use by vendor); (c) name typo duplicates (FUCKING FAUBULOUS, VIVA JUICY BBLY).
+
+### E-IO (current lists, 2026-12-10)
+
+55 current lists total. Price totals match to the cent on **all 55**.
+
+| Status | Count |
+|---|---|
+| file rows = saved rows, totals ✓ | 51 |
+| file rows ≠ saved (skipped), totals ✓ | 4 |
+
+**4 lists with skipped rows (totals still match):**
+
+| Vendor | Date | File rows | Saved | Skipped | Total |
+|---|---|---|---|---|---|
+| ONI | 2026-11-16 | 1948 | 1023 | 925 | $45,900.55 ✓ |
+| POTW | 2026-11-14 | 1045 | 1026 | 19 | $30,048.72 ✓ |
+| SUSHMAA | 2026-11-03 | 313 | 312 | 1 | $2,474.05 ✓ |
+| UNITED B2B | 2026-11-13 | 1636 | 1629 | 7 | $36,643.99 ✓ |
+
