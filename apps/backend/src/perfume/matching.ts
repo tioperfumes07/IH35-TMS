@@ -149,6 +149,8 @@ function houseInName(house: string, name: string): boolean {
 /** The line prints no type and no kind, and the same house + name + size also exists as a body product or a mist
  *  ("ARMAF ODYSSEY MEGA 6.7oz" at $31: ODYSSEY MEGA 200 EDP and ODYSSEY MEGA BODY 200 MIST) — the words cannot choose
  *  (owner M4: concentration classes are separate products) → Review with both offered. */
+/** Owner 12-10 06:55 CT: body mists are usually under $8 for every brand. */
+export const BODY_MIST_MAX_CENTS = 800;
 function typeSilentTwin(ix: MatchIndex, id: Identity, pick: string): string | null {
   if (id.conc || id.flags.length || id.sizeMl == null || !id.brand) return null;
   const p = ix.items.get(pick); if (!p) return null;
@@ -477,7 +479,10 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // A line silent on its type whose name + size is both a fragrance and a body mist: its price decides, or Review.
   const typeChoice = (pick: string): string | null => {
     const twin = typeSilentTwin(ix, identity, pick);
-    return twin ? byPrice(ix, line.price_cents, pick, twin) : pick;
+    if (!twin) return pick;
+    // Owner 12-10 06:55 CT: "at that price is regular goods — body mists are usually under 8 dollars for all brands".
+    // When the two bottles' own prices do not tell, a line at $8 or more is the fragrance, never the body mist.
+    return byPrice(ix, line.price_cents, pick, twin) ?? (line.price_cents != null && line.price_cents >= BODY_MIST_MAX_CENTS ? pick : null);
   };
   if (!upc && (named || identity.brand)) { const n0 = nameMatch(ix, identity); const n = n0 ? typeChoice(n0) : null; if (n) return checkGuards(n, "name"); }
   // A barcode no item carries is a new bottle (5b): the same-spelling rule is for lines without one.

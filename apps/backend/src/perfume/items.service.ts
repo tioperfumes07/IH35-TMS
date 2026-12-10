@@ -878,17 +878,36 @@ export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, 
  *   - its TIO code when the merge moved it (the merge event recorded it) and the survivor still carries exactly that code;
  *   - its ScentsX product (returnItemLinkOnSplit).
  *  Its own cost row was never deleted by the merge, so it is its cost again. One 'split' history row on each item. Never deletes. */
-export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: string) {
+export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: string, opts: { rowIds?: string[] } = {}) {
   const it = (await c.query<{ id: string; display_name: string; merged_into_id: string | null; identity_key: string }>(
     `SELECT id::text, display_name, merged_into_id::text, identity_key FROM perfume.items WHERE id = $1::uuid FOR UPDATE`, [splitId])).rows[0];
   if (!it) throw new ItemNotFound();
   if (!it.merged_into_id) throw new ItemInvalid("That item is not merged into another item.");
   const to = await liveItem(c, it.merged_into_id);
   await c.query(`UPDATE perfume.items SET merged_into_id = NULL, updated_at = now() WHERE id = $1::uuid`, [splitId]);
+  // L.89 (owner 12-10 06:55 CT "Yes unmerge button"): which lines go back, in this order —
+  //  1. the lines the owner picked (row_ids), when they still sit on the item it was merged into;
+  //  2. the exact lines the merge recorded (Rematch merges record row_ids / upcs since L.89);
+  //  3. otherwise the lines whose stored identity_key is the split item's own (the 11-28 rule).
+  const recorded = (await c.query<{ row_ids: string[] | null; upcs: string[] | null }>(
+    `SELECT (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'row_ids') x) AS row_ids,
+            (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'upcs') x) AS upcs
+       FROM perfume.item_events WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail->>'merged_into_item_id' = $2
+      ORDER BY created_at DESC LIMIT 1`, [splitId, to.id])).rows[0];
+  const pick = opts.rowIds?.length ? opts.rowIds : recorded?.row_ids?.length ? recorded.row_ids : null;
   const lines = (await c.query<{ id: string; vendor_id: string; brand: string | null; description: string; size_text: string | null; upc: string | null }>(
-    `SELECT r.id::text, l.vendor_id::text, r.brand, r.description, r.size_text, r.upc FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
-      WHERE r.item_id = $1::uuid AND r.identity_key = $2`, [to.id, it.identity_key])).rows;
+    pick
+      ? `SELECT r.id::text, l.vendor_id::text, r.brand, r.description, r.size_text, r.upc FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+          WHERE r.item_id = $1::uuid AND r.id = ANY($2::uuid[])`
+      : `SELECT r.id::text, l.vendor_id::text, r.brand, r.description, r.size_text, r.upc FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+          WHERE r.item_id = $1::uuid AND r.identity_key = $2`, [to.id, pick ?? it.identity_key])).rows;
+  if (opts.rowIds?.length && lines.length !== new Set(opts.rowIds).size) {
+    throw new ItemInvalid(`${new Set(opts.rowIds).size - lines.length} of the picked lines are not on ${to.display_name}.`);
+  }
   let upcs = 0, aliases = 0;
+  for (const u of recorded?.upcs ?? []) {
+    upcs += (await c.query(`UPDATE perfume.item_upcs SET item_id = $3::uuid WHERE item_id = $1::uuid AND upc = $2`, [to.id, u, splitId])).rowCount ?? 0;
+  }
   for (const r of lines) {
     await c.query(`UPDATE perfume.price_list_rows SET item_id = $2::uuid WHERE id = $1::uuid`, [r.id, splitId]);
     const tk = textKeyOf({ brand: r.brand ?? undefined, description: r.description, size_text: r.size_text ?? undefined } as Parameters<typeof textKeyOf>[0]);
@@ -912,6 +931,26 @@ export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: st
   await event(c, to.id, uid, "split", { split_off_item_id: splitId, item: it.display_name, ...detail });
   invalidateGridCache();
   return { item: it.display_name, from: to.display_name, ...detail };
+}
+
+/** L.89: what Unmerge would give back — every current-list line now on the item it was merged into, marked "suggested" when
+ *  the merge recorded it (row_ids) or its stored identity_key is the merged item's own. The owner ticks the lines that are its. */
+export async function unmergeCandidates(c: pg.PoolClient, splitId: string) {
+  const it = (await c.query<{ id: string; display_name: string; merged_into_id: string | null; identity_key: string }>(
+    `SELECT id::text, display_name, merged_into_id::text, identity_key FROM perfume.items WHERE id = $1::uuid`, [splitId])).rows[0];
+  if (!it) throw new ItemNotFound();
+  if (!it.merged_into_id) throw new ItemInvalid("That item is not merged into another item.");
+  const to = await liveItem(c, it.merged_into_id);
+  const rec = (await c.query<{ row_ids: string[] | null }>(
+    `SELECT (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'row_ids') x) AS row_ids FROM perfume.item_events
+      WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail->>'merged_into_item_id' = $2 ORDER BY created_at DESC LIMIT 1`, [splitId, to.id])).rows[0];
+  const lines = (await c.query<{ id: string; vendor: string; description: string; upc: string | null; price_cents: number | null; match_method: string | null; suggested: boolean }>(
+    `SELECT r.id::text, v.name AS vendor, r.description, r.upc, r.price_cents::int AS price_cents, r.match_method,
+            (r.id = ANY($3::uuid[]) OR (cardinality($3::uuid[]) = 0 AND r.identity_key = $2)) AS suggested
+       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE r.item_id = $1::uuid AND l.is_current AND l.voided_at IS NULL
+      ORDER BY 7 DESC, v.name, r.description LIMIT 500`, [to.id, it.identity_key, rec?.row_ids ?? []])).rows;
+  return { item: it.display_name, into_item_id: to.id, into: to.display_name, lines };
 }
 
 /** The strict rule, shown before anything links: same words (ignoring EDP / EDT / for him / pour homme …), same brand, same size,
@@ -947,6 +986,8 @@ export type ItemMergeHistoryRow = {
   cost_carried: boolean;
   created_at: string;
   by_name: string | null;
+  /** L.89: the "from" item is still merged into the "into" item — Unmerge is offered. */
+  still_merged: boolean;
 };
 
 /** All merge/split events: one canonical row per operation (the item that was retired for merges, the item that was revived for splits). */
@@ -964,7 +1005,9 @@ export async function listItemMergeHistory(c: Pick<pg.PoolClient, "query">): Pro
       COALESCE((e.detail->>'lines')::int, 0) AS lines_moved,
       EXISTS (SELECT 1 FROM perfume.item_costs ic WHERE ic.item_id = e.item_id AND ic.avg_cost_cents IS NOT NULL) AS cost_carried,
       e.created_at,
-      COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''), u.email) AS by_name
+      COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''), u.email,
+               CASE WHEN e.detail ? 'source' THEN 'Engine (Rematch)' END) AS by_name,
+      (e.kind = 'line_linked' AND fi.merged_into_id::text = e.detail->>'merged_into_item_id') AS still_merged
     FROM perfume.item_events e
     LEFT JOIN perfume.items fi ON fi.id = e.item_id
     LEFT JOIN perfume.items ii ON ii.id =
@@ -973,8 +1016,17 @@ export async function listItemMergeHistory(c: Pick<pg.PoolClient, "query">): Pro
     LEFT JOIN identity.users u ON u.id = e.created_by
     WHERE (e.kind = 'line_linked' AND e.detail ? 'merged_into_item_id')
        OR (e.kind = 'split' AND e.detail ? 'split_from_item_id')
-    ORDER BY e.created_at DESC
-    LIMIT 500
+    UNION ALL
+    -- L.89: items the engine merged before merges were written to history (Rematch heal / split, brand clean-up).
+    SELECT m.id::text, 'merged', m.id::text, m.display_name, m.merged_into_id::text, t.display_name,
+           (SELECT count(*)::int FROM perfume.price_list_rows r WHERE r.item_id = m.merged_into_id AND r.identity_key = m.identity_key),
+           EXISTS (SELECT 1 FROM perfume.item_costs ic WHERE ic.item_id = m.id AND ic.avg_cost_cents IS NOT NULL),
+           m.updated_at, 'Engine (no history row)', true
+      FROM perfume.items m JOIN perfume.items t ON t.id = m.merged_into_id
+     WHERE m.merged_into_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM perfume.item_events x WHERE x.item_id = m.id AND x.kind = 'line_linked' AND x.detail ? 'merged_into_item_id')
+    ORDER BY created_at DESC
+    LIMIT 2000
   `);
   return { rows: r.rows };
 }
