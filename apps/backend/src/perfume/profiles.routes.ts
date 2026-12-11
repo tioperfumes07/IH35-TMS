@@ -20,7 +20,8 @@ import { tradersHome } from "./traders-home.service.js";
 import { showsHome } from "./shows-home.service.js";
 import { catalogsHome } from "./catalogs-home.service.js";
 import { mailHome } from "./mail-home.service.js";
-import { addPerson, addPersonTitle, addPersonTitleSchema, archivePersonTitle, listPersonTitles, mergePersonTitle, renamePersonTitle, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, updatePerson } from "./company-people.service.js";
+import { addPerson, addPersonTitle, addPersonTitleSchema, archivePersonTitle, listPersonTitles, mergePersonTitle, renamePersonTitle, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, setHowStarted, updatePerson } from "./company-people.service.js";
+import { howStartedBulkSchema } from "./how-started.js";
 import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -105,6 +106,13 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const p = personSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", message: p.error.issues[0]?.message ?? "Invalid." });
     try { return reply.code(201).send(await withCurrentUser(uid, (c) => addPerson(c, uid, id.data, p.data))); } catch (e) { return peopleFail(reply, e); }
+  });
+  // Owner 2026-12-11 11:42 CT: "How it started" per person, in bulk (up to 2,000 people per call).
+  app.post("/api/v1/perfume/people/how-started", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = howStartedBulkSchema.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => setHowStarted(c, uid, b.data.items));
   });
   app.patch("/api/v1/perfume/people/:id", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
