@@ -103,6 +103,25 @@ describeIntegration("import into the contacts database (real Postgres, rolled ba
     expect((await db.query(`SELECT 1 FROM perfume.contact_companies WHERE name = 'imptest-echo.com'`)).rowCount).toBe(0);
   });
 
+  it("103.5: a new Kumar-only company defaults to customer; a new Copied-by-Parlux company defaults to customer; an existing vendor stays vendor", async () => {
+    // Kumar-only
+    await importRecords(db as never, [rec({ company: { name: "IMPTEST Kumar Only" },
+      origins: [{ occurred_on: "2026-12-11", how: "Kumar shared list", source: "Kumar list 2026" }] })], TEST_OWNER_USER_ID);
+    const co1 = (await db.query(`SELECT role FROM perfume.contact_companies WHERE name = 'IMPTEST Kumar Only' AND archived_at IS NULL`)).rows[0];
+    expect(co1?.role).toBe("customer");
+    // Copied by Parlux
+    await importRecords(db as never, [rec({ company: { name: "IMPTEST Parlux Copy" },
+      origins: [{ occurred_on: "2026-12-11", how: "Copied on vendor email", source: "Copied by Parlux" }] })], TEST_OWNER_USER_ID);
+    const co2 = (await db.query(`SELECT role FROM perfume.contact_companies WHERE name = 'IMPTEST Parlux Copy' AND archived_at IS NULL`)).rows[0];
+    expect(co2?.role).toBe("customer");
+    // existing vendor stays vendor (never change a company that already has a role)
+    const eid = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source, role) VALUES ('IMPTEST Existing Vendor', 'test', 'vendor') RETURNING id::text`)).rows[0]!.id;
+    await importRecords(db as never, [rec({ company: { name: "IMPTEST Existing Vendor" },
+      origins: [{ occurred_on: "2026-12-11", how: "Kumar shared list", source: "Kumar list 2026" }] })], TEST_OWNER_USER_ID);
+    const co3 = (await db.query(`SELECT role FROM perfume.contact_companies WHERE id = $1`, [eid])).rows[0];
+    expect(co3?.role).toBe("vendor");
+  });
+
   it("L.70.2: a company whose domain is in direct_brand_domains is classified vendor + Brand direct on insert; email domain also works; matched company is forced", async () => {
     // seed a test domain
     await db.query(`INSERT INTO perfume.catalog_values (kind, value, created_by) VALUES ('direct_brand_domain', 'imptest-brand.com', $1::uuid)`, [TEST_OWNER_USER_ID]);

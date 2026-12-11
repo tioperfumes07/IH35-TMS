@@ -96,6 +96,18 @@ export function splitImportedCategories(main: string | null | undefined, cats: s
   return { main: mainOut, categories: [...new Set(out)], tags: [...tags] };
 }
 
+type ImportOrigin = NonNullable<ImportRecord["origins"]>[number];
+
+/** 103.5: returns true when an origin is exclusively from the Kumar shared list or a Parlux/QFG exposed list.
+ *  Mirrors the perfume.lead_source_kind GENERATED column logic. */
+function isKumarOrListOrigin(o: ImportOrigin): boolean {
+  const h = (o.how ?? "").toLowerCase();
+  const s = (o.source ?? "").toLowerCase();
+  if (h.startsWith("kumar") || s.startsWith("kumar")) return true;
+  if (s.startsWith("copied by ") && /parlux|qualityfragrancegroup|qualityfragrance group/i.test(s)) return true;
+  return false;
+}
+
 /** Returns the domain that matched a brand domain, or null. Checks company domain then each person email domain. */
 function brandDomainHit(rec: ImportRecord, brandDomains: Set<string>): string | null {
   const co = rec.company;
@@ -151,6 +163,11 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
     // L.70.2: brand domain match always forces vendor + Brand direct, regardless of current type.
     if (brandHit) await c.query(`UPDATE perfume.contact_companies SET role = 'vendor', vendor_type = 'Brand direct', updated_at = now() WHERE id = $1`, [id]);
   } else {
+    // 103.5: a new company whose only origins are from the Kumar shared list or a Parlux/QFG exposed list
+    // defaults to role=customer. Never applies when a role or vendor_type is already set on the record.
+    if (!co.role && !co.vendor_type && (rec.origins ?? []).length > 0 && (rec.origins ?? []).every(isKumarOrListOrigin)) {
+      co.role = "customer";
+    }
     const cols = COMPANY_COLS.filter((k) => co[k] != null);
     const r = await c.query<{ id: string }>(
       `INSERT INTO perfume.contact_companies (${[...cols, "categories", "brands", "created_by"].join(", ")})
