@@ -43,7 +43,7 @@ export const ENRICHMENT_HOWS = ["Phone E.164 repair", "Contact info lookup", "Em
  *  research / Google / trade show / Kumar keep their kind. */
 export function firstOriginSql(co = "co"): string {
   return `(SELECT CASE o.source_kind WHEN 'Phone contact' THEN 'Phone contacts' WHEN 'Email' THEN 'They just email'
-                  WHEN 'Email & phone (Master Database)' THEN 'They just email' ELSE coalesce(o.source_kind, o.how) END
+                  WHEN 'Email & phone (Master Database)' THEN 'They just email' WHEN 'Leaked email' THEN 'Leaked' ELSE coalesce(o.source_kind, o.how) END
       FROM perfume.contact_origins o
      WHERE o.company_id = ${co}.id AND coalesce(o.how, '') NOT IN (${ENRICHMENT_HOWS.map((h) => `'${h}'`).join(", ")})
      ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1)`;
