@@ -1347,5 +1347,14 @@
     "added": "2026-12-10",
     "type": "enforced",
     "source_file": "tools/guards/no-direct-perfume-writes.mjs"
+  },
+  {
+    "id": "L95-2-PERFUME-CONTACT-INTEGRITY",
+    "title": "phone-e164.ts exported and wired into contacts.import.ts; E1/E2/P1/P4 defect classes detectable",
+    "guard": "tools/guards/perfume-contact-integrity.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-10",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/phone-e164.ts"
   }
 ]

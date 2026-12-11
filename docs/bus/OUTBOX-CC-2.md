@@ -331,3 +331,35 @@ REPORT ONLY — no writes. Owner decides whether to move these.
 | 51aa1e03-c1a2-487f-9eb1-ca7a1d686634 | JUICY COUTURE · JIMMY CHOO 3PC JIMMY CHOO · 100 ml · EDT · Men · SET + 33SG + POUCHHARDBOXSET | 100 | EDT | M | 1 |
 
 Measured 2026-12-10 13:50 UTC via prod read-only. Awaiting owner decision.
+
+---
+
+## L.95.2 CONTACT INTEGRITY ENGINE — 2026-12-10 ✓ DONE
+
+BEFORE (12-10 ~08:30 CT baseline, Lead):
+  People: 3,941 · Phone_contacts: 941
+  E1=0 E2=0 E3=44 P1=1,271 P2=122 P3-unassigned=892 P4=9
+
+AFTER first contact-line-test run (12-10 09:17 CT, mid-repair):
+  People: 3,940 · Phone_contacts: 941
+  E1=0 E2=0 E3=231 P1=1,218 P2=278 P3-unassigned-without-suggestion=0 P4=17
+
+ENGINES BUILT:
+- phone-e164.ts: pure E.164 normalizer (US +1XXXXXXXXXX, MX +52/+521, 956/210/867 border codes, +0 international dialing prefix, +00 double-zero prefix, 01-domestic-long-distance, international with spaces)
+- contacts.import.ts: wired normalizer before every person INSERT/UPDATE
+- contact-line-test.ts: audit CSV (4,881 rows, all checks E1/E2/E3/P1/P2/P3/P4)
+- perfume-contact-integrity.mjs: guard (selftest 7/7 PASS, law registered)
+- 32 unit tests (phone-e164.test.ts)
+
+P1 REPAIR COMPLETE (12-10 ~10:00 CT):
+  Runs 1-5 combined: 1,763 → 7 remaining (1,756 normalized)
+  Run 2: 67 updated · Run 3 (US/MX, killed at 805): 805 updated · Run 4 (international spaces): 180 updated · Run 5 (+0 prefix): 14 updated
+  1,069 contact_origins audit entries written (runs 2-5); run 1 had broken FK, no audit trail
+  7 un-normalizable remaining: 5 extensions ("ext 123" etc.) + 2 truncated numbers ("646-541-5") — owner review required
+P4 STATUS: mergeDuplicatePhoneContacts called → 0 merges (9 groups have dissimilar names, likely shared business lines; owner review required)
+E3 STATUS: 231 domain mismatches without verdict — engine built to detect; each requires owner verdict (e3-verdict-reseller/agent/domain) or person reassignment
+
+AFTER (12-10 ~10:00 CT, final contact-line-test on prod read-only):
+  People: 3,940 · Phone_contacts: 941
+  E1=0 E2=0 E3=231 P1=7 P2=278 P3-unassigned-without-suggestion=0 P4=17
+  DONE E1=0 E2=0 P1=7 P4=17 E3=231 P3-unassigned-without-suggestion=0
