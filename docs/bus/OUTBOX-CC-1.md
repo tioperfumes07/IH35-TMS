@@ -1,3 +1,25 @@
+## 2026-12-11 CC-1 R102.2c MERGED — ACCT-TESTERS-002 p10Q offer-alias UNION (PR #30536, SHA b5d4ad7169)
+
+**MERGED. SHA b5d4ad7169. PR #30536. main updated 2026-12-11.**
+
+ROOT CAUSE (ACCT-TESTERS-002):
+- 115 items NEEDS in live (#30524) but T5/T1-priced in reference.
+- `perfume.item_aliases` can hold divergent item_ids for same SKU: inventory alias → item_id_A; offer alias → item_id_B.
+- Old p10Q queried `price_list_rows` for item_id_A → not found → T5 missing → fell to M6 (NEEDS).
+- Same divergence caused aggQ/lastQ to miss offer-alias-only items → sold-at undercount.
+
+FIX (3 changes to `desk.testers.service.ts`):
+- p10Q: UNION branch → inventory alias SKU → offer alias item_id → price_list_rows
+- aggQ: UNION branch → offer alias SKU → hk_sales_lines
+- lastQ: same offer alias path for last-sale lookup
+
+GUARD: `testers-pricing.test.ts` — 5/5 pure-unit T1–T5 fixture (no DB)
+STATIC: `verify-testers-p10q-offer-alias-union.mjs` — asserts UNION pattern in service
+
+LIVE: PENDING — Lead to measure; target 643/630/13/0/101
+
+---
+
 ## 2026-12-10 CC-1 L.102.2b DONE — snapMap UNION + T5 offer-price source (PR #30524, SHA dcefe7d216)
 
 **MERGED. SHA dcefe7d216. PR #30524. main updated 2026-12-10 20:34 UTC.**
