@@ -35,6 +35,20 @@ export function leakedLabelSql(co: string, person?: string): string {
     ORDER BY (o.person_id IS NULL), o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1)`;
 }
 
+/** Enrichment steps, not a way a contact started: never shown as "How it started" (12-11 live: 641 companies read
+ *  "Phone E.164 repair", 264 "Contact info lookup"). */
+export const ENRICHMENT_HOWS = ["Phone E.164 repair", "Contact info lookup", "Email domain", "Email signature", "e3-verdict"] as const;
+
+/** The first real origin, in the owner's words: phone cards → "Phone contacts"; an email we only have on file → "They just email";
+ *  research / Google / trade show / Kumar keep their kind. */
+export function firstOriginSql(co = "co"): string {
+  return `(SELECT CASE o.source_kind WHEN 'Phone contact' THEN 'Phone contacts' WHEN 'Email' THEN 'They just email'
+                  WHEN 'Email & phone (Master Database)' THEN 'They just email' ELSE coalesce(o.source_kind, o.how) END
+      FROM perfume.contact_origins o
+     WHERE o.company_id = ${co}.id AND coalesce(o.how, '') NOT IN (${ENRICHMENT_HOWS.map((h) => `'${h}'`).join(", ")})
+     ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1)`;
+}
+
 /** The company's "How it started" (alias of perfume.contact_companies given as `co`). */
 export function howStartedSql(co = "co"): string {
   return `coalesce(
@@ -44,7 +58,7 @@ export function howStartedSql(co = "co"): string {
        FROM perfume.contact_people p WHERE p.company_id = ${co}.id AND p.archived_at IS NULL),
     CASE WHEN NOT EXISTS (SELECT 1 FROM perfume.contact_origins e WHERE e.company_id = ${co}.id AND e.source_kind = 'Email')
          THEN ${leakedLabelSql(co)} END,
-    (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = ${co}.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1))`;
+    ${firstOriginSql(co)})`;
 }
 
 /** The same answer as howStartedSql, with every leak shown as plain "Leaked" — for the filter box and its counts. One label per
@@ -59,7 +73,7 @@ export function howStartedKindSql(co = "co"): string {
     CASE WHEN NOT EXISTS (SELECT 1 FROM perfume.contact_origins e WHERE e.company_id = ${co}.id AND e.source_kind = 'Email')
           AND EXISTS (SELECT 1 FROM perfume.contact_origins l WHERE l.company_id = ${co}.id AND l.source_kind = 'Leaked email'
                          AND l.source ILIKE 'Copied by %') THEN 'Leaked' END,
-    (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = ${co}.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1))`;
+    ${firstOriginSql(co)})`;
 }
 
 /** One person's "How it started" (person alias `p`, company alias `co`): their label, "Leaked" expanded to who leaked it. */
