@@ -2,6 +2,7 @@
  * PERFUME-CONTACTS service — the TIO Perfumes contacts database (owner 2026-11-25 22:04 / 22:11 CT) and the Google business
  * search that feeds it (22:09 CT). Reads and writes perfume.* only; every call runs as the desk owner (RLS perfume.is_owner()).
  */
+import { howStartedSql, personHowStartedSql } from "./how-started.js";
 import type pg from "pg";
 import { withCurrentUser } from "../auth/db.js";
 import { ContactMatcher, nameKeys } from "./contacts.matcher.js";
@@ -127,7 +128,7 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.relationships?.length) add("co.relationships && ?::text[]", q.relationships);
   if (q.industries?.length) add("co.categories && ?::text[]", q.industries);
   if (q.tags?.length) add("co.review_tags && ?::text[]", q.tags);
-  if (q.hows?.length) add("EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.how = ANY(?::text[]))", q.hows);
+  if (q.hows?.length) add(`(${howStartedSql()}) = ANY(?::text[])`, q.hows);
   if (q.regions?.length) add("co.region = ANY(?::text[])", q.regions);
   if (q.ctypes?.length) add("co.customer_type = ANY(?::text[])", q.ctypes);
   if (q.vtypes?.length) add("co.vendor_type = ANY(?::text[])", q.vtypes);
@@ -160,7 +161,7 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
             co.first_contact_on, co.last_email_on,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL) AS people,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL AND p.email IS NOT NULL) AS with_email,
-            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.occurred_on NULLS LAST, o.created_at LIMIT 1) AS how_started,
+            ${howStartedSql()} AS how_started,
             -- Owner 2026-11-28 14:05 CT: the list shows WHICH contact — the main person (most emails exchanged, then a name), their
             -- email and phone — one row per company, never one row per person.
             mp.name AS main_contact, mp.email AS main_email, coalesce(mp.phones[1], co.phone) AS main_phone
@@ -180,7 +181,7 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
     country: "co.country", state: "co.state", city: "co.city", source: "co.source",
     category: "unnest(array_remove(array_cat(ARRAY[co.main_category], coalesce(co.categories, '{}'::text[])), NULL))",
     relationship: "unnest(co.relationships)", industry: "unnest(co.categories)", tag: "unnest(co.review_tags)",
-    how: "(SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1)",
+    how: `(${howStartedSql()})`,
     region: "co.region", ctype: "co.customer_type", vtype: "co.vendor_type", segment: "unnest(co.business_types)", status: "co.status",
     show: `unnest(ARRAY(SELECT s.name FROM perfume.trade_show_contacts x JOIN perfume.trade_shows s ON s.id = x.show_id
              WHERE x.company_id = co.id AND x.archived_at IS NULL AND s.archived_at IS NULL))`,
@@ -208,7 +209,7 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
                 CASE WHEN pcp.has_email THEN 'Has email'
                      WHEN coalesce(co.phone, '') <> '' OR COALESCE(pcp.has_phone, false) THEN 'Phone only'
                      ELSE 'No email or phone' END AS _reach,
-                ori._how, ori._orig_kinds
+                ${howStartedSql()} AS _how, ori._orig_kinds
          FROM perfume.contact_companies co
          LEFT JOIN (
            SELECT company_id, bool_or(email IS NOT NULL) AS has_email, bool_or(cardinality(coalesce(phones, '{}'::text[])) > 0) AS has_phone
@@ -244,9 +245,11 @@ export async function getContact(c: pg.PoolClient, id: string) {
   const co = (await c.query(`SELECT * FROM perfume.contact_companies WHERE id = $1`, [id])).rows[0];
   if (!co) return null;
   const people = (await c.query(
-    `SELECT id, name, title, title_id, division, email, other_emails, phones, role, how_started, found_in, first_contact_on, last_email_on, email_count, sent_lists,
-            opted_out_at, bounced_at FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL
-      ORDER BY division NULLS LAST, email_count DESC NULLS LAST, name`, [id])).rows;
+    `SELECT p.id, p.name, p.title, p.title_id, p.division, p.email, p.other_emails, p.phones, p.role, ${personHowStartedSql("p", "co")} AS how_started,
+            p.found_in, p.first_contact_on, p.last_email_on, p.email_count, p.sent_lists, p.opted_out_at, p.bounced_at
+       FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
+      WHERE p.company_id = $1 AND p.archived_at IS NULL
+      ORDER BY p.division NULLS LAST, p.email_count DESC NULLS LAST, p.name`, [id])).rows;
   const origins = (await c.query(
     `SELECT o.id, o.occurred_on, o.how, o.source, o.source_url, o.detail, p.name AS person_name, o.created_at
        FROM perfume.contact_origins o LEFT JOIN perfume.contact_people p ON p.id = o.person_id

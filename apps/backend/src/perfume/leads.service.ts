@@ -15,6 +15,7 @@
  *    origin (a leaked row keeps the address the leak came from and the list number), unknown types added to the catalogs.
  */
 import type pg from "pg";
+import { howStartedSql, personHowStartedSql } from "./how-started.js";
 import ExcelJS from "exceljs";
 import { addPickListsSheet, addPickValidation, addReviewSheets, applyReview, personRecommendations, pickLabels, planReview, type ReviewPlan, type ReviewRow } from "./contacts-review.service.js";
 import { z } from "zod";
@@ -285,7 +286,7 @@ export async function exportRows(c: pg.PoolClient, q: ContactListQuery): Promise
             (SELECT string_agg(k, '; ' ORDER BY k) FROM (SELECT o.source_kind AS k FROM perfume.contact_origins o WHERE o.company_id = co.id
                                    UNION SELECT co.source_kind) z WHERE k IS NOT NULL) AS source_kinds,
             co.source,
-            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.occurred_on NULLS LAST, o.created_at LIMIT 1) AS how_started,
+            CASE WHEN p.id IS NOT NULL AND p.how_started IN ('Sends list', 'Email', 'They just email', 'Leaked') THEN ${personHowStartedSql("p", "co")} ELSE ${howStartedSql()} END AS how_started,
             (SELECT string_agg(x, '; ' ORDER BY x) FROM (SELECT concat_ws(' ', substr(o.source, 11), CASE WHEN o.sender_email IS NOT NULL THEN '<' || o.sender_email || '>' END) AS x
                                     FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.source_kind = 'Leaked email' AND o.source ILIKE 'Copied by %'
                                      AND (p.id IS NULL OR o.person_id IS NULL OR o.person_id = p.id) GROUP BY 1) lk) AS leaked_from,
@@ -743,7 +744,7 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
       let rowPersonKey: string | null = null;
       if (okEmail || phones.length || name) {
         const p = { name, title: blank(f.title), email: okEmail, phones, first_contact_on: isoDate(f.first_contact ?? f.date_sent), last_email_on: isoDate(f.last_email ?? f.date_sent),
-          how_started: r.kind === "leaked" ? "Copied on vendor email" : r.kind === "phone" ? "Phone contacts" : r.kind === "email" ? "Email"
+          how_started: r.kind === "leaked" ? "Leaked" : r.kind === "phone" ? "Phone contacts" : r.kind === "email" ? "Email"
             : r.kind === "research" ? researchSources(f.research_source)[0] ?? "Research" : "Excel upload", found_in: blank(f.found_on) };
         // The same person across tabs of one group: same email, or (no email on this row) the same name or one of the same phones.
         let key = personKey(p);

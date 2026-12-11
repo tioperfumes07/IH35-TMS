@@ -1,0 +1,53 @@
+/**
+ * "How it started" — ONE definition for every Leads screen (list, filter box, Excel export, no-company-name list, profile people).
+ * Owner 2026-12-11 11:42 CT: "in all the screens you created in the how it started, if it was directly from my emails, communication
+ * between us then it is email and if they send lists put sends list, if we just have the contact from email they just email. those that
+ * are from leaked emails, in how it started put leaked and from whom, the company and person and email."
+ *
+ * Each person carries one of the labels below in contact_people.how_started (set from the owner's mailbox read: "Sent you lists",
+ * "You asked them (# emails)" = mail the owner sent them, "# Emails" = mail received from them). A company shows its strongest person
+ * label, in this order: Sends list › Email › They just email. When no person has one of those and the company came only from a vendor's
+ * exposed To/CC list, it shows "Leaked — <who leaked it: company · person · email>". Anything else (research, phone contacts, Google …)
+ * keeps the first origin, as before.
+ */
+import { z } from "zod";
+
+export const HOW_STARTED_LABELS = ["Sends list", "Email", "They just email", "Leaked"] as const;
+export type HowStartedLabel = (typeof HOW_STARTED_LABELS)[number];
+
+/** Bulk set of person labels (by person id). */
+export const howStartedBulkSchema = z.object({
+  items: z.array(z.object({ person_id: z.string().uuid(), how_started: z.enum(HOW_STARTED_LABELS) })).min(1).max(2000),
+});
+
+/** "Leaked — Coswell · Ludovica Gualtieri · ludovica.gualtieri@coswell.biz": the first exposed-list origin of the company (or of one
+ *  person when `person` is given). Who leaked it = the sender's company on file (else the "Copied by" name), the sender's name, email. */
+export function leakedLabelSql(co: string, person?: string): string {
+  return `(SELECT 'Leaked — ' || concat_ws(' · ',
+              coalesce(sc.name, nullif(btrim(split_part(substr(o.source, 11), ',', 1)), '')),
+              sp.name, o.sender_email)
+     FROM perfume.contact_origins o
+     LEFT JOIN LATERAL (SELECT x.name, x.company_id FROM perfume.contact_people x
+                         WHERE o.sender_email IS NOT NULL AND x.email = lower(o.sender_email) AND x.archived_at IS NULL LIMIT 1) sp ON true
+     LEFT JOIN perfume.contact_companies sc ON sc.id = sp.company_id
+    WHERE o.company_id = ${co}.id AND o.source_kind = 'Leaked email' AND o.source ILIKE 'Copied by %'
+      ${person ? `AND (o.person_id IS NULL OR o.person_id = ${person}.id)` : ""}
+    ORDER BY (o.person_id IS NULL), o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1)`;
+}
+
+/** The company's "How it started" (alias of perfume.contact_companies given as `co`). */
+export function howStartedSql(co = "co"): string {
+  return `coalesce(
+    (SELECT CASE WHEN bool_or(p.how_started = 'Sends list') THEN 'Sends list'
+                 WHEN bool_or(p.how_started = 'Email') THEN 'Email'
+                 WHEN bool_or(p.how_started = 'They just email') THEN 'They just email' END
+       FROM perfume.contact_people p WHERE p.company_id = ${co}.id AND p.archived_at IS NULL),
+    CASE WHEN NOT EXISTS (SELECT 1 FROM perfume.contact_origins e WHERE e.company_id = ${co}.id AND e.source_kind = 'Email')
+         THEN ${leakedLabelSql(co)} END,
+    (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = ${co}.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1))`;
+}
+
+/** One person's "How it started" (person alias `p`, company alias `co`): their label, "Leaked" expanded to who leaked it. */
+export function personHowStartedSql(p = "p", co = "co"): string {
+  return `CASE WHEN ${p}.how_started = 'Leaked' THEN coalesce(${leakedLabelSql(co, p)}, 'Leaked') ELSE ${p}.how_started END`;
+}

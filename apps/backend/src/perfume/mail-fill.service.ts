@@ -9,6 +9,7 @@
  *    has no street address — a city from research never ends up next to another place's ZIP.
  *  - Every fill writes one history row (from → to, how, the message it came from) and one "how we know" origin row.
  */
+import { howStartedSql, personHowStartedSql } from "./how-started.js";
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
@@ -74,7 +75,7 @@ export async function fillFromMail(c: pg.PoolClient, uid: string, records: MailF
 const NO_NAME_BASE = `
      SELECT co.id::text AS id, co.name, co.role, co.approved_at IS NOT NULL AS approved, co.first_contact_on, co.last_email_on, co.city, co.country,
             p.id::text AS person_id, p.name AS person, p.email, p.phones, p.found_in, false AS shared_provider,
-            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1) AS how_started
+            ${howStartedSql()} AS how_started
        FROM perfume.contact_companies co
        LEFT JOIN LATERAL (SELECT id, name, email, phones, found_in FROM perfume.contact_people x
                            WHERE x.company_id = co.id AND x.archived_at IS NULL ORDER BY x.email_count DESC NULLS LAST, x.created_at LIMIT 1) p ON true
@@ -82,7 +83,7 @@ const NO_NAME_BASE = `
      UNION ALL
      SELECT co.id::text, co.name, co.role, co.approved_at IS NOT NULL, co.first_contact_on, co.last_email_on, co.city, co.country,
             p.id::text, p.name, p.email, p.phones, p.found_in, true,
-            (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = co.id ORDER BY o.created_at LIMIT 1)
+            coalesce(CASE WHEN p.how_started IN ('Sends list', 'Email', 'They just email', 'Leaked') THEN ${personHowStartedSql("p", "co")} END, ${howStartedSql()})
        FROM perfume.contact_companies co JOIN perfume.contact_people p ON p.company_id = co.id AND p.archived_at IS NULL
       WHERE co.archived_at IS NULL AND co.name NOT LIKE '%@%' AND lower(regexp_replace(co.name, '[^A-Za-z]', '', 'g')) = ANY ($1::text[])
         -- only when the name IS the provider of this person's own address ("Bellsouth" ↔ @bellsouth.net) — a real "Orange" stays.

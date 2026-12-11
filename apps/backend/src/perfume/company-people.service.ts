@@ -8,8 +8,9 @@
  */
 import type pg from "pg";
 import { z } from "zod";
-import { logEvent } from "./leads.events.js";
+import { logEvent, logEvents } from "./leads.events.js";
 import { markPhoneContactAssigned } from "./phone-contacts.service.js";
+import type { howStartedBulkSchema } from "./how-started.js";
 
 type Q = pg.PoolClient;
 
@@ -238,4 +239,20 @@ export async function archivePersonTitle(c: pg.PoolClient, uid: string, titleId:
   if (!r) throw new CompanyPeopleError("not_found", "Title not found or already archived.");
   await logEvent(c, uid, { entity: "person_title", entity_id: titleId, action: "title_archived", detail: {} });
   return { ok: true };
+}
+
+/** Owner 2026-12-11 11:42 CT — "How it started" per person (Sends list / Email / They just email / Leaked), set from the owner's mailbox
+ *  read. Only people whose label changes are written; each change is one person_changed history row. */
+export async function setHowStarted(c: Q, uid: string, items: z.infer<typeof howStartedBulkSchema>["items"]) {
+  const ids = items.map((i) => i.person_id), labels = items.map((i) => i.how_started);
+  const r = await c.query<{ id: string; company_id: string; was: string | null; now: string }>(
+    `WITH x AS (SELECT * FROM unnest($1::uuid[], $2::text[]) AS t(id, label)),
+          old AS (SELECT p.id, p.how_started AS was FROM perfume.contact_people p JOIN x ON x.id = p.id
+                   WHERE p.archived_at IS NULL AND p.how_started IS DISTINCT FROM x.label)
+     UPDATE perfume.contact_people p SET how_started = x.label, updated_at = now()
+       FROM x, old WHERE p.id = x.id AND old.id = p.id
+     RETURNING p.id::text, p.company_id::text, old.was, p.how_started AS now`, [ids, labels]);
+  await logEvents(c, uid, r.rows.map((row) => ({ entity: "person", entity_id: row.id, company_id: row.company_id, action: "person_changed",
+    detail: { how_started: { from: row.was, to: row.now } } })));
+  return { changed: r.rows.length, unchanged: items.length - r.rows.length };
 }
