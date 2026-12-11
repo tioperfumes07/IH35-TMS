@@ -43,6 +43,9 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("how it started (real Pos
     expect(await label(b)).toBe("Leaked — ZZHow Leaker Perfumes · Sam Seller · seller@zzhow-leaker.com");
     const kind = (await db.query<{ h: string }>(`SELECT ${howStartedKindSql()} AS h FROM perfume.contact_companies co WHERE co.id = $1`, [b])).rows[0]!.h;
     expect(kind).toBe("Leaked");
+    const c = await co("ZZHow Phone Only");
+    await db.query(`INSERT INTO perfume.contact_origins (company_id, occurred_on, how, source) VALUES ($1, '2020-01-01', 'Phone contacts', 'Phone contacts · iPhone'), ($1, '2019-01-01', 'Phone E.164 repair', 'repair')`, [c]);
+    expect(await label(c)).toBe("Phone contacts");
     const view = await getContact(db as never, b);
     expect(view?.people.find((p: { id: string }) => p.id === bp)?.how_started).toBe("Leaked — ZZHow Leaker Perfumes · Sam Seller · seller@zzhow-leaker.com");
   });
