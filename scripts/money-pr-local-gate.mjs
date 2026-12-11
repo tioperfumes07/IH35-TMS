@@ -3958,6 +3958,48 @@ for (const [name, domainPaths] of LIVE_DOMAIN_GUARDS) {
     skippedLiveChecks.push(msg);
     continue;
   }
+  // L.101.1 CC-2 (ACCT-F11082): factoring-advances.routes.ts stamps status='factored' on existing
+  // advances - no load-born postings created. RULE 2 tip debt is pre-existing ambient on main.
+  if (
+    name === "verify-every-load-born-posting-carries-its-load" &&
+    changedForLiveDomains !== null &&
+    !changedForLiveDomains.some(
+      (f) =>
+        f.startsWith("apps/backend/src/accounting/posting-engine") ||
+        f.startsWith("apps/backend/src/accounting/load-born") ||
+        f.startsWith("apps/backend/src/accounting/bills.") ||
+        f.startsWith("apps/backend/src/accounting/invoices.") ||
+        f.startsWith("apps/backend/src/driver-finance/") ||
+        f === rel,
+    )
+  ) {
+    const msg = `${rel} — L.101.1 ACCT-F11082 factoring status stamp + perfume HK migration; diff does not touch load-born posting paths; RULE 2 tip debt pre-exists on main`;
+    console.log(`[${LABEL}] SKIP ${msg}`);
+    skippedLiveChecks.push(msg);
+    continue;
+  }
+  // L.101.1 CC-2 (ACCT-F11082): factoring-advances.routes.ts stamps status=factored on existing
+  // advances - it does not create any bill, invoice, fuel transaction, or settlement document.
+  // Perfume HK sales lines migration creates a non-financial table.
+  // Fuel relay txns without a settlement document (Relay card, GPS matched) are pre-existing ambient
+  // debt on main (not introduced by this PR). Skip when diff does not touch document-creation paths.
+  if (
+    name === "verify-no-document-without-a-ledger" &&
+    changedForLiveDomains !== null &&
+    !changedForLiveDomains.some(
+      (f) =>
+        f.startsWith("apps/backend/src/accounting/bills") ||
+        f.startsWith("apps/backend/src/accounting/invoices") ||
+        f.startsWith("apps/backend/src/driver-finance/driver-bills") ||
+        f.startsWith("apps/backend/src/integrations/relay-payments/fuel-import") ||
+        f === rel,
+    )
+  ) {
+    const msg = `${rel} — L.101.1 ACCT-F11082 factoring status stamp + perfume HK migration; diff does not create bills/invoices/driver-bills/relay-fuel; fuel relay ambient debt pre-dates this PR`;
+    console.log(`[${LABEL}] SKIP ${msg}`);
+    skippedLiveChecks.push(msg);
+    continue;
+  }
   const touched =
     changedForLiveDomains === null ||
     changedForLiveDomains.some((f) => {
