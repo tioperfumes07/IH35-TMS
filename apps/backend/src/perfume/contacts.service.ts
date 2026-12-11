@@ -2,7 +2,7 @@
  * PERFUME-CONTACTS service — the TIO Perfumes contacts database (owner 2026-11-25 22:04 / 22:11 CT) and the Google business
  * search that feeds it (22:09 CT). Reads and writes perfume.* only; every call runs as the desk owner (RLS perfume.is_owner()).
  */
-import { howStartedSql, personHowStartedSql } from "./how-started.js";
+import { howStartedKindSql, howStartedSql, personHowStartedSql } from "./how-started.js";
 import type pg from "pg";
 import { withCurrentUser } from "../auth/db.js";
 import { ContactMatcher, nameKeys } from "./contacts.matcher.js";
@@ -128,7 +128,7 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.relationships?.length) add("co.relationships && ?::text[]", q.relationships);
   if (q.industries?.length) add("co.categories && ?::text[]", q.industries);
   if (q.tags?.length) add("co.review_tags && ?::text[]", q.tags);
-  if (q.hows?.length) add(`(${howStartedSql()}) = ANY(?::text[])`, q.hows);
+  if (q.hows?.length) add(`(${howStartedKindSql()}) = ANY(?::text[])`, q.hows);
   if (q.regions?.length) add("co.region = ANY(?::text[])", q.regions);
   if (q.ctypes?.length) add("co.customer_type = ANY(?::text[])", q.ctypes);
   if (q.vtypes?.length) add("co.vendor_type = ANY(?::text[])", q.vtypes);
@@ -181,7 +181,7 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
     country: "co.country", state: "co.state", city: "co.city", source: "co.source",
     category: "unnest(array_remove(array_cat(ARRAY[co.main_category], coalesce(co.categories, '{}'::text[])), NULL))",
     relationship: "unnest(co.relationships)", industry: "unnest(co.categories)", tag: "unnest(co.review_tags)",
-    how: `(${howStartedSql()})`,
+    how: `(${howStartedKindSql()})`,
     region: "co.region", ctype: "co.customer_type", vtype: "co.vendor_type", segment: "unnest(co.business_types)", status: "co.status",
     show: `unnest(ARRAY(SELECT s.name FROM perfume.trade_show_contacts x JOIN perfume.trade_shows s ON s.id = x.show_id
              WHERE x.company_id = co.id AND x.archived_at IS NULL AND s.archived_at IS NULL))`,
@@ -209,7 +209,7 @@ export async function contactFacets(c: pg.PoolClient, q: ContactListQuery): Prom
                 CASE WHEN pcp.has_email THEN 'Has email'
                      WHEN coalesce(co.phone, '') <> '' OR COALESCE(pcp.has_phone, false) THEN 'Phone only'
                      ELSE 'No email or phone' END AS _reach,
-                ${howStartedSql()} AS _how, ori._orig_kinds
+                ${howStartedKindSql()} AS _how, ori._orig_kinds
          FROM perfume.contact_companies co
          LEFT JOIN (
            SELECT company_id, bool_or(email IS NOT NULL) AS has_email, bool_or(cardinality(coalesce(phones, '{}'::text[])) > 0) AS has_phone
