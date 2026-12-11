@@ -47,6 +47,21 @@ export function howStartedSql(co = "co"): string {
     (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = ${co}.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1))`;
 }
 
+/** The same answer as howStartedSql, with every leak shown as plain "Leaked" — for the filter box and its counts. One label per
+ *  bucket (not one per leaker) and no per-row sender lookup, so filtering 3,000 companies stays under a second (12-11: the full
+ *  label in the WHERE clause took 16 s). */
+export function howStartedKindSql(co = "co"): string {
+  return `coalesce(
+    (SELECT CASE WHEN bool_or(p.how_started = 'Sends list') THEN 'Sends list'
+                 WHEN bool_or(p.how_started = 'Email') THEN 'Email'
+                 WHEN bool_or(p.how_started = 'They just email') THEN 'They just email' END
+       FROM perfume.contact_people p WHERE p.company_id = ${co}.id AND p.archived_at IS NULL),
+    CASE WHEN NOT EXISTS (SELECT 1 FROM perfume.contact_origins e WHERE e.company_id = ${co}.id AND e.source_kind = 'Email')
+          AND EXISTS (SELECT 1 FROM perfume.contact_origins l WHERE l.company_id = ${co}.id AND l.source_kind = 'Leaked email'
+                         AND l.source ILIKE 'Copied by %') THEN 'Leaked' END,
+    (SELECT o.how FROM perfume.contact_origins o WHERE o.company_id = ${co}.id ORDER BY o.occurred_on NULLS LAST, o.created_at, o.id LIMIT 1))`;
+}
+
 /** One person's "How it started" (person alias `p`, company alias `co`): their label, "Leaked" expanded to who leaked it. */
 export function personHowStartedSql(p = "p", co = "co"): string {
   return `CASE WHEN ${p}.how_started = 'Leaked' THEN coalesce(${leakedLabelSql(co, p)}, 'Leaked') ELSE ${p}.how_started END`;

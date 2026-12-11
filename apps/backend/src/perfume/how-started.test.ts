@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { howStartedBulkSchema, howStartedSql } from "./how-started.js";
+import { howStartedBulkSchema, howStartedKindSql, howStartedSql } from "./how-started.js";
 import { setHowStarted } from "./company-people.service.js";
 import { getContact } from "./contacts.service.js";
 
@@ -41,6 +41,8 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("how it started (real Pos
     await db.query(`INSERT INTO perfume.contact_origins (company_id, person_id, occurred_on, how, source, sender_email)
                     VALUES ($1, $2, '2024-05-01', 'Copied on vendor email', 'Copied by Zzhowleaker', 'seller@zzhow-leaker.com')`, [b, bp]);
     expect(await label(b)).toBe("Leaked — ZZHow Leaker Perfumes · Sam Seller · seller@zzhow-leaker.com");
+    const kind = (await db.query<{ h: string }>(`SELECT ${howStartedKindSql()} AS h FROM perfume.contact_companies co WHERE co.id = $1`, [b])).rows[0]!.h;
+    expect(kind).toBe("Leaked");
     const view = await getContact(db as never, b);
     expect(view?.people.find((p: { id: string }) => p.id === bp)?.how_started).toBe("Leaked — ZZHow Leaker Perfumes · Sam Seller · seller@zzhow-leaker.com");
   });
