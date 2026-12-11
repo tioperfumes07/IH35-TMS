@@ -97,6 +97,9 @@ export type ParityColumn<T> = {
    * (e.g. a computed/derived display column like a running balance). Default: `row[key]`.
    */
   sortValue?: (row: T) => string | number | null | undefined;
+  /** Per-column filter: `true` = text-contains input box; `"picklist"` = dropdown of unique values.
+   *  Filter row appears beneath column headers and state is remembered per storageKey. */
+  filterable?: boolean | "picklist";
   /**
    * PARITY-EXPORT-COMPUTED-COLUMN-BLANK: `exportCsv` used to read `row[key]` directly, never
    * calling `render`. Any column whose value only exists through `render` — a computed field
@@ -700,6 +703,9 @@ function cellTextForMeasurement<T>(column: ParityColumn<T>, row: T): string {
   return String(value);
 }
 
+/** One level in a multi-column sort key (click = primary, Shift+click = add next key). */
+type SortEntry = { key: string; dir: "asc" | "desc" };
+
 type Persisted = {
   hidden?: string[];
   density?: ParityDensity;
@@ -709,6 +715,10 @@ type Persisted = {
    * their original `columns` prop order and are appended after any explicitly ordered ones, so an
    * older saved order never silently hides a column a later release adds. */
   colOrder?: string[];
+  /** Multi-column sort state. Primary key is [0]; Shift+click appends secondary keys. */
+  multiSortKeys?: SortEntry[];
+  /** Per-column filter values keyed by column key. */
+  colFilters?: Record<string, string>;
 };
 
 function loadPersisted(storageKey?: string): Persisted {
@@ -847,10 +857,16 @@ export function ParityTable<T>({
   // Phase A4: external sort passthrough REQUIRES controlled sort — without onSortChange the
   // caller could never apply an order, so "external" falls back to today's internal sort.
   const isSortExternal = sortMode === "external" && isSortControlled;
-  const [internalSortKey, setInternalSortKey] = useState<string>("");
-  const [internalSortDirection, setInternalSortDirection] = useState<"asc" | "desc">("asc");
+  const [internalSortKeys, setInternalSortKeys] = useState<SortEntry[]>(persisted.multiSortKeys ?? []);
+  // Derived for backward compat — controlled sort path uses sortKey/sortDirection directly.
+  const internalSortKey = internalSortKeys[0]?.key ?? "";
+  const internalSortDirection = internalSortKeys[0]?.dir ?? "asc";
   const sortKey = isSortControlled ? controlledSortKey ?? "" : internalSortKey;
   const sortDirection = isSortControlled ? controlledSortDirection ?? "asc" : internalSortDirection;
+  const [colFilters, setColFilters] = useState<Record<string, string>>(persisted.colFilters ?? {});
+  // Captures shift-key state from onMouseDown so the button onClick can stay `() => toggleSort(key)`
+  // (guard verify-sort-law.mjs requires that exact signature).
+  const sortShiftRef = useRef(false);
   // Controlled pagination (Phase A3) mirrors the controlled-sort split: presence of onPageChange
   // switches the page source of truth from internal state to the caller-owned `page` prop.
   const isPageControlled = onPageChange != null;
@@ -1113,31 +1129,49 @@ export function ParityTable<T>({
   // sort pipeline receives that filtered array as its canonical `rows` input.
   const rows = toolbarFilteredRows;
 
+  // Per-column filter (filterable prop) — applied after toolbar search, before sort.
+  const colFilteredRows = useMemo(() => {
+    const active = Object.entries(colFilters).filter(([, v]) => v.trim() !== "");
+    if (active.length === 0) return rows;
+    return rows.filter((row) =>
+      active.every(([key, filterVal]) => {
+        const col = columns.find((c) => String(c.key) === key);
+        const raw = col?.exportValue?.(row) ?? col?.sortValue?.(row) ?? (row as Record<string, unknown>)[key];
+        const cellStr = raw == null ? "" : String(raw).toLowerCase();
+        return cellStr.includes(filterVal.toLowerCase());
+      }),
+    );
+  }, [rows, colFilters, columns]);
+
   const sortedRows = useMemo(() => {
-    // Phase A4 external passthrough: identity — the caller owns row order (server-side sort or a
-    // pre-sorted pipeline like bankTxnSortGroup). No copy, no sort; indicator + onSortChange only.
+    // Phase A4 external passthrough: identity — the caller owns row order.
     if (isSortExternal) return rows;
-    if (!sortKey) return rows;
-    const column = columns.find((c) => String(c.key) === sortKey);
-    const extract = (row: T): string | number | null | undefined =>
-      column?.sortValue
-        ? column.sortValue(row)
-        : ((row as Record<string, unknown>)[sortKey] as string | number | null | undefined);
-    const copy = [...rows];
+    // Multi-column sort (uncontrolled path); single-column for controlled path (backward compat).
+    const keysToSort: SortEntry[] = isSortControlled
+      ? (sortKey ? [{ key: sortKey, dir: sortDirection }] : [])
+      : internalSortKeys;
+    if (keysToSort.length === 0) return colFilteredRows;
+    const copy = [...colFilteredRows];
     copy.sort((a, b) => {
-      const av = extract(a);
-      const bv = extract(b);
-      const aNull = av == null || av === "";
-      const bNull = bv == null || bv === "";
-      // Nulls/blanks always last — do not flip with DESC (negating compareSortValues would).
-      if (aNull && bNull) return 0;
-      if (aNull) return 1;
-      if (bNull) return -1;
-      const cmp = compareSortValues(av, bv);
-      return sortDirection === "asc" ? cmp : -cmp;
+      for (const { key, dir } of keysToSort) {
+        const col = columns.find((c) => String(c.key) === key);
+        const extract = (row: T): string | number | null | undefined =>
+          col?.sortValue ? col.sortValue(row) : ((row as Record<string, unknown>)[key] as string | number | null | undefined);
+        const av = extract(a);
+        const bv = extract(b);
+        const aNull = av == null || av === "";
+        const bNull = bv == null || bv === "";
+        // Nulls/blanks always last — do not flip with DESC.
+        if (aNull && bNull) continue;
+        if (aNull) return 1;
+        if (bNull) return -1;
+        const cmp = compareSortValues(av, bv);
+        if (cmp !== 0) return dir === "asc" ? cmp : -cmp;
+      }
+      return 0;
     });
     return copy;
-  }, [rows, columns, sortKey, sortDirection, isSortExternal]);
+  }, [rows, columns, sortKey, sortDirection, isSortExternal, internalSortKeys, colFilters, colFilteredRows, isSortControlled]);
 
   const total = sortedRows.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -1446,13 +1480,40 @@ export function ParityTable<T>({
   }
 
   function toggleSort(key: string) {
-    const nextDirection: "asc" | "desc" = sortKey === key && sortDirection === "asc" ? "desc" : "asc";
+    // Read shift from the ref captured in onMouseDown (guard requires the `() => toggleSort(key)` signature).
+    const shift = sortShiftRef.current;
+    sortShiftRef.current = false;
     if (isSortControlled) {
+      const nextDirection: "asc" | "desc" = sortKey === key && sortDirection === "asc" ? "desc" : "asc";
       onSortChange?.(key, nextDirection);
       return;
     }
-    setInternalSortKey(key);
-    setInternalSortDirection(nextDirection);
+    const idx = internalSortKeys.findIndex((e) => e.key === key);
+    let newKeys: SortEntry[];
+    if (!shift) {
+      // Plain click — single primary sort; toggle direction if already the sole primary key.
+      const nextDir: "asc" | "desc" =
+        internalSortKeys.length === 1 && internalSortKeys[0]?.key === key && internalSortKeys[0]?.dir === "asc"
+          ? "desc"
+          : "asc";
+      newKeys = [{ key, dir: nextDir }];
+    } else if (idx >= 0) {
+      // Shift+click on existing key — toggle its direction.
+      newKeys = [...internalSortKeys];
+      newKeys[idx] = { key, dir: internalSortKeys[idx]!.dir === "asc" ? "desc" : "asc" };
+    } else {
+      // Shift+click on new key — append as next sort level.
+      newKeys = [...internalSortKeys, { key, dir: "asc" as const }];
+    }
+    setInternalSortKeys(newKeys);
+    persistTable({ hidden: [...hidden], density, pageSize, colWidths, colOrder, multiSortKeys: newKeys, colFilters });
+  }
+
+  function updateColFilter(key: string, value: string) {
+    const newFilters = { ...colFilters, [key]: value };
+    if (!value) delete newFilters[key];
+    setColFilters(newFilters);
+    persistTable({ hidden: [...hidden], density, pageSize, colWidths, colOrder, multiSortKeys: internalSortKeys, colFilters: newFilters });
   }
 
   function changePage(next: number) {
@@ -2108,6 +2169,7 @@ export function ParityTable<T>({
                         role: "columnheader",
                         tabIndex: 0,
                         "aria-sort": sortKey === key ? (sortDirection === "asc" ? "ascending" : "descending") : "none",
+                        onMouseDown: (e: React.MouseEvent) => { sortShiftRef.current = e.shiftKey; },
                         onClick: () => toggleSort(key),
                         onKeyDown: (e: { key: string; preventDefault(): void }) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSort(key); } },
                       }
@@ -2179,7 +2241,13 @@ export function ParityTable<T>({
                   {v3 ? (
                     <>
                       {column.label}
-                      {column.sortable !== false && sortKey === key ? <span aria-hidden="true">{sortDirection === "asc" ? " ▲" : " ▼"}</span> : null}
+                      {column.sortable !== false && (() => {
+                        if (isSortControlled) return sortKey === key ? <span aria-hidden="true">{sortDirection === "asc" ? " ▲" : " ▼"}</span> : null;
+                        const idx = internalSortKeys.findIndex((e) => e.key === key);
+                        if (idx < 0) return null;
+                        const badge = internalSortKeys.length > 1 ? String(idx + 1) : "";
+                        return <span aria-hidden="true"> {badge}{internalSortKeys[idx]!.dir === "asc" ? "▲" : "▼"}</span>;
+                      })()}
                     </>
                   ) : column.sortable !== false ? (
                     <button
@@ -2197,10 +2265,17 @@ export function ParityTable<T>({
                             ? "justify-start"
                             : "justify-center"
                       }`}
+                      onMouseDown={(e) => { sortShiftRef.current = e.shiftKey; }}
                       onClick={() => toggleSort(key)}
                     >
                       {column.label}
-                      {sortKey === key ? (sortDirection === "asc" ? "▲" : "▼") : null}
+                      {(() => {
+                        if (isSortControlled) return sortKey === key ? (sortDirection === "asc" ? "▲" : "▼") : null;
+                        const idx = internalSortKeys.findIndex((e) => e.key === key);
+                        if (idx < 0) return null;
+                        const badge = internalSortKeys.length > 1 ? String(idx + 1) : "";
+                        return <>{badge}{internalSortKeys[idx]!.dir === "asc" ? "▲" : "▼"}</>;
+                      })()}
                     </button>
                   ) : (
                     column.label
@@ -2230,6 +2305,46 @@ export function ParityTable<T>({
             })}
             {rowActions ? <th className="px-2" style={{ width: rowActionsWidth, backgroundColor: resolvedHeaderBg }} /> : null}
           </tr>
+          {/* Per-column filter row — only rendered when at least one column has filterable set. */}
+          {visibleColumns.some((c) => c.filterable) ? (
+            <tr data-testid="parity-col-filter-row">
+              {renderExpanded ? <th style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} /> : null}
+              {selectable ? <th style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} /> : null}
+              {visibleColumns.map((column) => {
+                const fKey = String(column.key);
+                const filterVal = colFilters[fKey] ?? "";
+                if (!column.filterable) {
+                  return <th key={fKey} style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} />;
+                }
+                const sharedStyle: React.CSSProperties = { fontSize: 10, width: "100%", border: "1px solid #E5E7EB", borderRadius: 2, padding: "1px 4px", background: "#fff", boxSizing: "border-box" as const };
+                if (column.filterable === "picklist") {
+                  const opts = Array.from(
+                    new Set(
+                      rows.map((r) => {
+                        const col = columns.find((c) => String(c.key) === fKey);
+                        const raw = col?.exportValue?.(r) ?? col?.sortValue?.(r) ?? (r as Record<string, unknown>)[fKey];
+                        return raw == null ? "" : String(raw);
+                      }).filter(Boolean),
+                    ),
+                  ).sort();
+                  return (
+                    <th key={fKey} style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }}>
+                      <select value={filterVal} onChange={(e) => updateColFilter(fKey, e.target.value)} style={sharedStyle} aria-label={`Filter ${column.label}`}>
+                        <option value="">All</option>
+                        {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    </th>
+                  );
+                }
+                return (
+                  <th key={fKey} style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }}>
+                    <input type="text" value={filterVal} onChange={(e) => updateColFilter(fKey, e.target.value)} placeholder="Filter…" style={sharedStyle} aria-label={`Filter ${column.label}`} />
+                  </th>
+                );
+              })}
+              {rowActions ? <th style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} /> : null}
+            </tr>
+          ) : null}
         </thead>
         <tbody>
           {loading ? (

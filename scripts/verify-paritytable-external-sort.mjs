@@ -67,7 +67,7 @@ function assertComponent(src) {
     }
   }
   // The memo must re-evaluate when the mode flips.
-  if (!/\[rows,\s*columns,\s*sortKey,\s*sortDirection,\s*isSortExternal\]/.test(src)) {
+  if (!/\[rows,\s*columns,\s*sortKey,\s*sortDirection,\s*isSortExternal[\s,\]]/.test(src)) {
     errors.push(`${COMPONENT}: sortedRows useMemo deps must include isSortExternal`);
   }
   // Header clicks must still notify the controlled owner (toggleSort's controlled path).

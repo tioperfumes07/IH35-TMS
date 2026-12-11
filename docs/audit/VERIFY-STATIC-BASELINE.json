@@ -350,6 +350,7 @@
     "verify-reports-scheduled-status-datetime-chrome.mjs",
     "verify-reports-staged-filters-class.mjs",
     "verify-required-surface-inventory-complete.mjs",
+    "verify-responsive-layout.mjs",
     "verify-route-manifest-parity.mjs",
     "verify-runner-filters-entity-pickers.mjs",
     "verify-safety-action-datepicker-label-wrappers.mjs",
