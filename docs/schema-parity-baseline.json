@@ -12421,6 +12421,7 @@
       "cushion_hi_cents",
       "cushion_lo_cents",
       "earn_pct",
+      "exw_country",
       "freight_hi_cents",
       "freight_lo_cents",
       "id",

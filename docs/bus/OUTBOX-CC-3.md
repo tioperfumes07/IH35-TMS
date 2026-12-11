@@ -2,6 +2,20 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-11 ROUND 102.1c — latest snapshot by as_of/imported_at + FREE GOODS test fix — MERGED #30539
+
+**Merged:** 2026-12-11 · SHA `fcab567c6bca38b724ec865ea2cd181d18205072`
+
+**D3 fix (all-reports.service.ts — 2 CTEs):** Replaced `WHERE is_current AND voided_at IS NULL LIMIT 1` with `WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1`. When an import creates a new snapshot but the `is_current` flip fails mid-flight, the old snapshot stays flagged `is_current=true` while the newer one (higher `as_of`) sits unflagged. The old query picked the old snapshot; the fix always picks the most-recent non-voided snapshot by date.
+
+**Root cause of 7,669 → target 4,458:** Live snapshot `as_of='2026-12-10'` was not `is_current`; query fell through to an older snapshot with 3,211 extra rows.
+
+**market-price.test.ts fix:** Test at line 41 used `avg_cost_cents: null` from `base` but expected `FREE GOODS ($0 cost)` flag. After R102.1b's engine change (`if (x.avg_cost_cents === 0)`), null no longer triggers FREE GOODS. Fix: explicitly pass `avg_cost_cents: 0` so the flag fires correctly. Engine unchanged.
+
+**Guard test added (all-reports.test.ts):** Test (d) — item on hand only in an older snapshot does not appear when a newer snapshot exists (simulates failed import flip).
+
+**LIVE PROOF:** UNVERIFIED — owner re-measures live export after deploy.
+
 ## 2026-12-10 ROUND 102.1b — all-reports D1+D2 fix — MERGED #30527
 
 **Merged:** 2026-12-10 ~21:00 UTC · SHA `83b9b3b4c8c2b9cdb934809c23fed35e2f337cfd`
