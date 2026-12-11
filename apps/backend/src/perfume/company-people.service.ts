@@ -140,11 +140,16 @@ export async function movePerson(c: Q, uid: string, personId: string, companyId:
 /** Owner 2026-11-29 14:45 CT: "when assigning a telephone to a person or company or email, we need to be able to assign that person,
  *  as sales, or whatever" — the assign carries an optional catalog title and division for every person it creates or moves. */
 export type AssignAs = { title_id?: string | null; division?: string | null };
+
+/** Last 10 digits of a phone string — same logic as contacts.matcher.ts phone10. */
+const phone10 = (s: unknown): string | null => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : null; };
+
 export async function assignPhoneContacts(c: Q, uid: string, ids: string[], companyId: string, as: AssignAs = {}) {
   const pcs = (await c.query<{ id: string; name: string | null; phones: string[]; emails: string[] }>(
     `SELECT id::text, name, phones, emails FROM perfume.phone_contacts
       WHERE id = ANY($1::uuid[]) AND archived_at IS NULL AND assigned_person_id IS NULL ORDER BY name NULLS LAST`, [ids])).rows;
   const added: string[] = [];
+  const merged: string[] = [];
   const emailKept: Array<{ name: string | null; email: string; at: string }> = [];
   for (const pc of pcs) {
     const emails = (pc.emails ?? []).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
@@ -155,13 +160,53 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
     }
     const phones = (pc.phones ?? []).filter((p) => p.trim().length >= 3).slice(0, 10);
     if (!pc.name?.trim() && !free.length && !phones.length) continue;
+
+    // L.103.1: if a live person at this company already has one of these phones or emails, attach the
+    // card to that person instead of creating a duplicate.
+    const phone10s = phones.map(phone10).filter((x): x is string => x !== null);
+    const existing = phone10s.length || free.length
+      ? (await c.query<{ id: string; phones: string[]; email: string | null; other_emails: string[] }>(
+          `SELECT id::text, coalesce(phones, '{}') AS phones, email, coalesce(other_emails, '{}') AS other_emails
+             FROM perfume.contact_people
+            WHERE company_id = $1::uuid AND archived_at IS NULL
+              AND (
+                ($2::text[] <> '{}' AND EXISTS (
+                  SELECT 1 FROM unnest(phones) AS ph
+                  WHERE RIGHT(REGEXP_REPLACE(ph, '[^0-9]', '', 'g'), 10) = ANY($2::text[])
+                ))
+                OR ($3::text[] <> '{}' AND (
+                  (email IS NOT NULL AND email = ANY($3::text[]))
+                  OR EXISTS (SELECT 1 FROM unnest(other_emails) AS oe WHERE oe = ANY($3::text[]))
+                ))
+              )
+            ORDER BY created_at LIMIT 1`,
+          [companyId, phone10s, free])).rows[0] ?? null
+      : null;
+
+    if (existing) {
+      const existingPhone10s = new Set(existing.phones.map(phone10).filter(Boolean));
+      const newPhones = phones.filter((p) => { const k = phone10(p); return k && !existingPhone10s.has(k); });
+      const existingEmails = new Set([existing.email, ...existing.other_emails].filter(Boolean).map((e) => e!.toLowerCase()));
+      const newFreeEmails = free.filter((e) => !existingEmails.has(e));
+      const updatedPhones = [...existing.phones, ...newPhones];
+      const updatedOtherEmails = [...new Set([...existing.other_emails, ...newFreeEmails].filter((e): e is string => !!e && e !== existing.email))];
+      if (newPhones.length || newFreeEmails.length) {
+        await c.query(`UPDATE perfume.contact_people SET phones = $2::text[], other_emails = $3::text[], updated_at = now() WHERE id = $1::uuid`,
+          [existing.id, updatedPhones, updatedOtherEmails]);
+        await logEvent(c, uid, { entity: "person", entity_id: existing.id, company_id: companyId, action: "person_changed",
+          detail: { ...(newPhones.length ? { phones: { added: newPhones } } : {}), ...(newFreeEmails.length ? { emails: { added: newFreeEmails } } : {}), why: "phone card attached" } });
+      }
+      await markPhoneContactAssigned(c, uid, pc.id, existing.id, companyId);
+      merged.push(pc.id);
+      continue;
+    }
+
     await addPerson(c, uid, companyId, { name: pc.name, email: free[0] ?? null, other_emails: free.slice(1), phones, phone_contact_id: pc.id,
       ...(as.title_id ? { title_id: as.title_id } : {}), ...(as.division?.trim() ? { division: as.division.trim() } : {}) });
     added.push(pc.id);
   }
-  return { assigned: added.length, skipped: ids.length - added.length, email_kept: emailKept };
+  return { assigned: added.length, merged: merged.length, skipped: ids.length - added.length - merged.length, email_kept: emailKept };
 }
-
 /** The title catalog (migration 202617450200), grouped by department, with how many live people hold each title. */
 export async function listPersonTitles(c: Q) {
   const titles = (await c.query(

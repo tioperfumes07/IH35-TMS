@@ -1633,3 +1633,30 @@ export async function downloadPerfumeItemBarcodesExcel() {
   document.body.appendChild(a); a.click();
   window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
 }
+
+// L.103.1 — person-level duplicates
+export type PersonDupPhoneCardMember = {
+  id: string; name: string | null; phones: string[]; emails: string[];
+  books: string | null; assigned_company_id: string | null; assigned_company_name: string | null;
+  assigned_person_id: string | null; imported_at: string;
+};
+export type PersonDupPersonMember = {
+  id: string; name: string | null; email: string | null; phones: string[];
+  company_id: string; company_name: string;
+};
+export type PersonDupPhoneCardGroup = {
+  kind: "phone_card_collision"; key: string; shared_number: string; members: PersonDupPhoneCardMember[];
+};
+export type PersonDupPeopleGroup = {
+  kind: "same_company_same_phone"; key: string; shared_number: string; members: PersonDupPersonMember[];
+};
+export type PersonDupGroup = PersonDupPhoneCardGroup | PersonDupPeopleGroup;
+
+export const getPersonDuplicates = () =>
+  apiRequest<PersonDupGroup[]>("/api/v1/perfume/contacts/person-duplicates");
+export const mergePersonDuplicateCards = (keep_id: string, archive_ids: string[]) =>
+  apiRequest<{ merged: number; kept: string; archived: string[] }>("/api/v1/perfume/contacts/person-duplicates/merge-cards",
+    { method: "POST", body: { keep_id, archive_ids } });
+export const mergePersonDuplicatePeople = (keep_id: string, archive_id: string) =>
+  apiRequest<{ merged: number; kept: string; archived: string }>("/api/v1/perfume/contacts/person-duplicates/merge-people",
+    { method: "POST", body: { keep_id, archive_id } });

@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 452 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 454 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 353 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 327 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1205 | |
+| **TOTAL POST endpoints** | 1207 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 109 create-surface(s)
+### perfume — 111 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -85,6 +85,8 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/perfume/contacts/find-contact-info` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/no-company-name/delete` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/people/merge-same` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/contacts/person-duplicates/merge-cards` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/contacts/person-duplicates/merge-people` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/unapprove` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/uploads` | `apps/backend/src/perfume/leads.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/contacts/uploads/:id/discard` | `apps/backend/src/perfume/leads.routes.ts` | — | — | — |

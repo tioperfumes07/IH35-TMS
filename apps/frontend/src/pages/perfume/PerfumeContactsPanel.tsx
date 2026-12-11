@@ -40,6 +40,7 @@ import { PerfumePhoneContactsReview } from "./PerfumePhoneContactsReview";
 import { PerfumeCreateCompany } from "./PerfumeCreateCompany";
 import { PerfumeDuplicatesCard } from "./PerfumeDuplicatesCard";
 import { PerfumeDupRecommendations } from "./PerfumeDupRecommendations";
+import { PerfumePersonDuplicatesCard } from "./PerfumePersonDuplicatesCard";
 import { SelectCombobox } from "../../components/Combobox";
 
 const DASH = "—";
@@ -326,6 +327,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
             <div className="space-y-3" data-testid="perfume-leads-similar">
               <PerfumeDuplicatesCard onDone={() => { void list.refetch(); void similar.refetch(); }} />
               <PerfumeDupRecommendations onDone={() => { void list.refetch(); void similar.refetch(); }} />
+              <PerfumePersonDuplicatesCard onDone={() => { void list.refetch(); void similar.refetch(); }} />
             </div>
           ) : isLeads && section === "tools" ? (
             <div className="space-y-3" data-testid="perfume-leads-tools">
