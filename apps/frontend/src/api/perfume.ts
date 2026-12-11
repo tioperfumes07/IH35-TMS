@@ -906,7 +906,9 @@ export const getPerfumeContactPicker = (q: { q?: string; section?: string; sourc
 /** Owner 2026-11-28 17:24 CT: Leads › Phone contacts review (migration 202617360100). */
 export type PerfumePhoneReviewRow = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null;
   section: string | null; books: string | null; why: string | null; assigned_company_id: string | null; assigned_company: string | null; assigned_at: string | null;
-  archived_at: string | null; archive_reason: string | null };
+  archived_at: string | null; archive_reason: string | null;
+  /** Owner 2026-12-11 12:03 CT: "Country-Company-Contact-Role" and the company read from the name (suggestion only). */
+  label?: string; suggested_company_id?: string | null; suggested_company?: string | null };
 export const getPerfumePhoneReview = (q: { status: "unassigned" | "assigned" | "deleted"; q?: string; section?: string; limit?: number; offset?: number }) => {
   const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
   return apiRequest<{ total: number; rows: PerfumePhoneReviewRow[]; counts: { unassigned: number; assigned: number; deleted: number }; sections: Array<{ section: string | null; n: number }> }>(`/api/v1/perfume/phone-contacts?${p.toString()}`);
