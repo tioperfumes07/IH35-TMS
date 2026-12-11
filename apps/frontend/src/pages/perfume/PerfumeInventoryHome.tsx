@@ -6,13 +6,13 @@
  * Reads the CURRENT HK "Inventory aging report" snapshot (+ the item sales for its period). Every number is a sum of the report's lines —
  * nothing is typed here. KPIs, the aging bar and the site rows are clickable filters; the item table under them follows every filter.
  */
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useRef, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
-import { getPerfumeInventoryHome, type PerfumeInvHome, type PerfumeAgingBucket, type PerfumeInvHomeFilters, type PerfumeInvHomeRow, type PerfumeInvHomeTop } from "../../api/perfume";
+import { getPerfumeInventoryHome, importPerfumeHkSalesLines, type PerfumeInvHome, type PerfumeAgingBucket, type PerfumeInvHomeFilters, type PerfumeInvHomeRow, type PerfumeInvHomeTop } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { scrollToList } from "./perfumeKpiDrill";
 import { ctl, DASH, DocLink, money, usDate } from "./perfumeDocParts";
@@ -40,6 +40,26 @@ const section = "space-y-2 rounded-[3px] border border-[#D8E0E8] bg-white p-3";
 const h2 = "text-card-title";
 
 export function PerfumeInventoryHome() {
+  const qc = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+
+  const handleHkImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    setImporting(true); setImportMsg(null);
+    try {
+      const r = await importPerfumeHkSalesLines(file);
+      setImportMsg(`Imported ${r.inserted} lines (${r.linked} linked), ${r.date_min} – ${r.date_max}`);
+      void qc.invalidateQueries({ queryKey: ["perfume", "inventory"] });
+    } catch (err) {
+      setImportMsg(`Import failed: ${(err as Error).message ?? "unknown error"}`);
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   const [q, setQ] = useState("");
   const [sites, setSites] = useState<string[]>([]);
   const [bucket, setBucket] = useState<PerfumeAgingBucket | "">("");
@@ -88,8 +108,15 @@ export function PerfumeInventoryHome() {
             {s.source_file ? <> · {s.source_file}</> : null}
           </p>
         </div>
-        {filtered ? <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={clear} data-testid="perfume-invhome-clear">{tr("perfume.invhome.clear", "Clear all filters")}</Button> : null}
+        <div className="flex items-center gap-2">
+          {filtered ? <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" onClick={clear} data-testid="perfume-invhome-clear">{tr("perfume.invhome.clear", "Clear all filters")}</Button> : null}
+          <input ref={fileRef} type="file" accept=".xlsx,.xlsb,.xls" className="hidden" data-testid="perfume-invhome-hk-import-input" onChange={(e) => void handleHkImport(e)} />
+          <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" disabled={importing} onClick={() => fileRef.current?.click()} data-testid="perfume-invhome-hk-import-btn">
+            {importing ? tr("perfume.invhome.importing", "Importing…") : tr("perfume.invhome.import_hk_sales", "Import HK Sales")}
+          </Button>
+        </div>
       </div>
+      {importMsg ? <p className="rounded-sm border border-[#D8E0E8] bg-white px-3 py-1.5 text-xs text-[#1B2B3A]" data-testid="perfume-invhome-import-msg">{importMsg}</p> : null}
       {groups.length ? (
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={tr("perfume.invhome.groups", "Item group")} data-testid="perfume-invhome-groups">
           {[{ code: "", name: "All groups", n: groups.reduce((t, g) => t + g.n, 0), value_cents: groups.reduce((t, g) => t + Number(g.value_cents), 0) }, ...groups].map((g) => (

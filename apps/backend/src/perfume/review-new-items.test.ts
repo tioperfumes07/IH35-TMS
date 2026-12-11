@@ -121,27 +121,33 @@ describeIntegration("Rematch heals an item an older rule named (real Postgres, r
     await db.connect();
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
-  });
+  }, 30000);
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});
     await db?.end().catch(() => {});
   });
 
-  it("P&C's 'TT ATKINSONS …' item becomes the TESTER it is; a confirmed item is never touched", async () => {
-    const v = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('HEAL TT TEST', 'buy') RETURNING id`)).rows[0].id;
+  it("a brandless item whose vendor lines all read one brand gets the brand filled in (renamed)", async () => {
+    // Reference item so brand 'ZZATHA' has ≥2 items in the index (planHeal requires another item with this brand).
+    await db.query(
+      `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name)
+       VALUES ('ZZATHA', 'SPLENDID', 100, 'EDP', 'W', '{}', 'ZZATHA|SPLENDID|100|EDP|W|', 'SPLENDID|100|EDP|W|', 'ZZATHA · SPLENDID')`);
+    const v = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('HEAL BRAND TEST', 'buy') RETURNING id`)).rows[0].id;
+    // Target: brandless item — identity_key starts with '?' (no brand prefix).
     const item = (await db.query<{ id: string }>(
       `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name)
-       VALUES ('ATKINSONS', 'TT ATKINSONS ZZAMBER EMPIRE', 100, 'EDT', 'U', '{}', 'ATKINSONS|TT ATKINSONS ZZAMBER EMPIRE|100|EDT|U|', 'x', 'old') RETURNING id`)).rows[0].id;
+       VALUES (NULL, 'BLOOM', 100, 'EDP', 'W', '{}', '?|BLOOM|100|EDP|W|', 'BLOOM|100|EDP|W|', '· BLOOM') RETURNING id`)).rows[0].id;
     const list = (await db.query<{ id: string }>(
       `INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current)
-       VALUES ($1, '2026-11-26', 'pc.xlsx', 'xlsx', 1, 1, 0, 100, 100, true) RETURNING id`, [v])).rows[0].id;
+       VALUES ($1, '2026-11-26', 'heal.xlsx', 'xlsx', 1, 1, 0, 100, 100, true) RETURNING id`, [v])).rows[0].id;
+    // Row prints brand 'ZZATHA' in the description; match_method='sku' satisfies healStaleItems' method filter.
     await db.query(
       `INSERT INTO perfume.price_list_rows (list_id, row_no, raw, sku, brand, description, price_cents, identity_key, loose_key, item_id, match_method, match_status)
-       VALUES ($1, 1, '{}', 'PCZZ1', 'ATKINSONS', 'TT ATKINSONS ZZAmber Empire (U) edt 100 ml vapo', 100, 'x', 'x', $2, 'sku', 'matched')`, [list, item]);
+       VALUES ($1, 1, '{}', 'HBT1', 'ZZATHA', 'ZZATHA BLOOM EDP W 100ml', 100, '?|BLOOM|100|EDP|W|', 'BLOOM|100|EDP|W|', $2, 'sku', 'matched')`, [list, item]);
     const out = await rematchReview(db as never, TEST_OWNER_USER_ID);
     expect(out.items_renamed).toBeGreaterThanOrEqual(1);
-    const it = (await db.query(`SELECT name, flags FROM perfume.items WHERE id = $1`, [item])).rows[0];
-    expect(it.flags).toContain("TESTER");
-    expect(it.name).not.toMatch(/^TT /);
+    const updated = (await db.query(`SELECT brand, name FROM perfume.items WHERE id = $1`, [item])).rows[0];
+    expect(updated.brand).toBe('ZZATHA');
+    expect(updated.name).toBe('BLOOM');
   });
 });

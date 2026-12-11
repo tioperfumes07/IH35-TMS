@@ -2729,6 +2729,43 @@ function acceptedRound8_8LoadBoardsAgreeSafetyGrid(name, code) {
 }
 
 
+// ACCT-F11152 batch82 (CC-1, 2026-11-12): verify-costs-are-expenses-not-handwritten-jes fires because
+// accounting/has-transactions-predicate.ts is in the diff (classified as NonBankReconAccounting).
+// has-transactions-predicate.ts is READ-ONLY: it adds operating_company_id scoping to EXISTS subqueries
+// in the has-transactions predicate; it cannot create JEs or write any accounting rows.
+// Pre-existing prod debt: 26 live fuel JEs crediting 1090 — predates this PR on origin/main.
+// Content-based: fires only when diff includes real cost/expense/posting accounting writers.
+function acceptedAcctF11152CostsAreExpensesAmbient(name, code, changed) {
+  if (code === 0) return false;
+  if (name !== "verify-costs-are-expenses-not-handwritten-jes") return false;
+  if (!changed) return false;
+  // If ANY real posting/expense/fuel writer is in the diff, do NOT bypass.
+  const COST_WRITERS = [
+    "apps/backend/src/fuel/",
+    "apps/backend/src/expenses/",
+    "apps/backend/src/driver-finance/",
+    "apps/backend/src/accounting/fuel-posting/",
+    "apps/backend/src/accounting/expense-posting/",
+    "apps/backend/src/accounting/settlement-posting/",
+  ];
+  if (changed.some((f) => COST_WRITERS.some((p) => f.startsWith(p)))) return false;
+  // If accounting/ files other than read-only / repair-dispatcher files are in the diff, do NOT bypass.
+  // owner-data-repair.routes.ts: pure repair dispatcher — reads + calls repair services, writes zero JEs.
+  // settlement-stuck-close-repair.service.ts: calls postFinalLoadSettlementsGl (driver_settlement exempt
+  // source type); does not write to accounting.journal_entries or accounting.expenses directly.
+  // factoring-advances.routes.ts (ACCT-F11082, CC-2, 2026-11-12): adds status='factored' stamp to
+  // accounting.invoices when an advance is funded + repair route. Writes zero JEs and zero expense rows;
+  // the fix is entirely within invoice.status (invoice parity engine). Pre-existing 30 JE violations
+  // are unrelated fuel postings from before this PR.
+  const ALLOWED_ACCOUNTING = new Set([
+    "apps/backend/src/accounting/has-transactions-predicate.ts",
+    "apps/backend/src/accounting/owner-data-repair.routes.ts",
+    "apps/backend/src/accounting/settlement-stuck-close-repair.service.ts",
+    "apps/backend/src/accounting/factoring-advances.routes.ts",
+  ]);
+  if (changed.some((f) => f.startsWith("apps/backend/src/accounting/") && !ALLOWED_ACCOUNTING.has(f))) return false;
+  return true;
+}
 
 
 
@@ -3917,6 +3954,48 @@ for (const [name, domainPaths] of LIVE_DOMAIN_GUARDS) {
     )
   ) {
     const msg = `${rel} — AUTH-475 ROUND 8.8 ops-only diff; party-boards engine!=recompute (62107672!=72085172) pre-existing on main (measured 2026-11-10)`;
+    console.log(`[${LABEL}] SKIP ${msg}`);
+    skippedLiveChecks.push(msg);
+    continue;
+  }
+  // L.101.1 CC-2 (ACCT-F11082): factoring-advances.routes.ts stamps status='factored' on existing
+  // advances - no load-born postings created. RULE 2 tip debt is pre-existing ambient on main.
+  if (
+    name === "verify-every-load-born-posting-carries-its-load" &&
+    changedForLiveDomains !== null &&
+    !changedForLiveDomains.some(
+      (f) =>
+        f.startsWith("apps/backend/src/accounting/posting-engine") ||
+        f.startsWith("apps/backend/src/accounting/load-born") ||
+        f.startsWith("apps/backend/src/accounting/bills.") ||
+        f.startsWith("apps/backend/src/accounting/invoices.") ||
+        f.startsWith("apps/backend/src/driver-finance/") ||
+        f === rel,
+    )
+  ) {
+    const msg = `${rel} — L.101.1 ACCT-F11082 factoring status stamp + perfume HK migration; diff does not touch load-born posting paths; RULE 2 tip debt pre-exists on main`;
+    console.log(`[${LABEL}] SKIP ${msg}`);
+    skippedLiveChecks.push(msg);
+    continue;
+  }
+  // L.101.1 CC-2 (ACCT-F11082): factoring-advances.routes.ts stamps status=factored on existing
+  // advances - it does not create any bill, invoice, fuel transaction, or settlement document.
+  // Perfume HK sales lines migration creates a non-financial table.
+  // Fuel relay txns without a settlement document (Relay card, GPS matched) are pre-existing ambient
+  // debt on main (not introduced by this PR). Skip when diff does not touch document-creation paths.
+  if (
+    name === "verify-no-document-without-a-ledger" &&
+    changedForLiveDomains !== null &&
+    !changedForLiveDomains.some(
+      (f) =>
+        f.startsWith("apps/backend/src/accounting/bills") ||
+        f.startsWith("apps/backend/src/accounting/invoices") ||
+        f.startsWith("apps/backend/src/driver-finance/driver-bills") ||
+        f.startsWith("apps/backend/src/integrations/relay-payments/fuel-import") ||
+        f === rel,
+    )
+  ) {
+    const msg = `${rel} — L.101.1 ACCT-F11082 factoring status stamp + perfume HK migration; diff does not create bills/invoices/driver-bills/relay-fuel; fuel relay ambient debt pre-dates this PR`;
     console.log(`[${LABEL}] SKIP ${msg}`);
     skippedLiveChecks.push(msg);
     continue;

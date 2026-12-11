@@ -298,11 +298,13 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
     await db.query("BEGIN");
     await db.query("SET LOCAL app.bypass_rls = 'lucia'");
 
-    // Create an existing item with a known loose_key
-    const lk = "TWIN TEST|100|EDP|W|";
+    // Create an existing item with a known loose_key.
+    // Single-word name 'ZZRC11' (count=1 < 2 for productHouseIndex single-word threshold) so identify() on a
+    // brand-less description cannot read the brand from the product-house index → identity_key lookup misses → RC11 fires.
+    const lk = "ZZRC11|100|EDP|W|";
     const ins = await db.query<{ id: string }>(
       `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name)
-       VALUES ('ZZTWIN', 'TWIN TEST', 100, 'EDP', 'W', '{}', 'ZZTWIN|TWIN TEST|100|EDP|W|', $1, 'ZZTWIN · TWIN TEST') RETURNING id`, [lk]);
+       VALUES ('ZZTWIN', 'ZZRC11', 100, 'EDP', 'W', '{}', 'ZZTWIN|ZZRC11|100|EDP|W|', $1, 'ZZTWIN · ZZRC11') RETURNING id`, [lk]);
     existingItemId = ins.rows[0].id;
 
     // Create a vendor line with same loose_key (spelling variant)
@@ -312,11 +314,10 @@ describeIntegration("RC11 — twin check before create_new (real Postgres, rolle
        VALUES ($1, current_date, 'zzrc11.xlsx', 'xlsx', 1, 1, 0, 0, 0, false) RETURNING id`, [vendor.rows[0].id]);
     listId = lst.rows[0].id;
 
-    // Description is brand-less (no 'ZZTWIN' prefix) so identify() reads brand=null → identity_key ≠ existing item's
-    // → identity_key lookup misses → RC11 twin check fires on loose_key match.
+    // Description is brand-less so identify() returns brand="" → identity_key ≠ existing item's → RC11 fires on loose_key.
     const r = await db.query<{ id: string }>(
       `INSERT INTO perfume.price_list_rows (list_id, row_no, raw, description, identity_key, loose_key, match_status)
-       VALUES ($1, 1, '{}', 'TWIN TEST EDP W 100ml', '|TWIN TEST|100|EDP|W|', $2, 'review') RETURNING id`,
+       VALUES ($1, 1, '{}', 'ZZRC11 EDP W 100ml', '|ZZRC11|100|EDP|W|', $2, 'review') RETURNING id`,
       [listId, lk]);
     rowId = r.rows[0].id;
   });

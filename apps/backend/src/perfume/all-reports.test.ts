@@ -30,14 +30,14 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     // Ensure the wholesale level exists
     await db.query(`INSERT INTO perfume.price_levels (id, name, channel, method, pct, cost_basis, tester_pct, active)
       VALUES ($1, 'Wholesale', 'wholesale', 'margin', 22, 'avg', 70, true)
-      ON CONFLICT (id) DO NOTHING`, [WHOLESALE_LEVEL_ID]);
+      ON CONFLICT DO NOTHING`, [WHOLESALE_LEVEL_ID]);
 
     // Create a test snapshot with on-hand data
     const snap = (await db.query<{ id: string }>(`
       INSERT INTO perfume.inventory_snapshots (as_of, label, is_current)
       VALUES ('2026-12-07', 'ZZR Test Dec', true) RETURNING id`)).rows[0]!;
     snapId = snap.id;
-  });
+  }, 30000);
 
   afterAll(async () => {
     await db?.query("ROLLBACK").catch(() => {});

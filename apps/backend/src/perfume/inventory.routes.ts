@@ -14,6 +14,9 @@ import { PoInvalid } from "./purchases.service.js";
 import { appendSnapshotLines, appendSnapshotSales, createSnapshot, finishSnapshot, inventoryHome, inventoryHomeQuery, InventoryHomeError,
   snapshotCreateSchema, snapshotLinesSchema, snapshotSalesSchema } from "./inventory-home.service.js";
 import { D365ImportError, importD365Onhand, importD365Schema } from "./inventory-import-d365.service.js";
+import { HkSalesImportError, importHkSalesLines } from "./hk-sales-lines.service.js";
+import { marketInputs } from "./market-price.loader.js";
+import { suggestPrice } from "./market-price.js";
 import {
   addTransferLine, cancelCount, cancelTransfer, countSelectionSchema, countSheetBody, createCount, createTransfer, getCount, getTransfer, InvInvalid, InvNotFound, itemLots, listCounts, listMoves,
   listSites, listTransfers, openingApply, openingPreview, postCount, receiveTransfer, removeTransferLine, setCountLine, setReorder, itemSites, shipTransfer, siteSchema,
@@ -315,6 +318,74 @@ export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
     ws.getColumn(4).numFmt = '"$"#,##0.00'; ws.getColumn(5).numFmt = '"$"#,##0.00';
     return reply.header("Content-Type", XLSX).header("Content-Disposition", `attachment; filename="Stock valuation ${m}-${d}-${y}.xlsx"`).send(Buffer.from(await wb.xlsx.writeBuffer()));
   });
+  // ── HK sales lines import (L.101.1) ────────────────────────────────────────
+  // POST /api/v1/perfume/hk-sales-lines/import — owner uploads Invoiced_Sales_Order_Lines.xlsx
+  // A new upload replaces the previous import of the same date range (owner rule).
+  const RL_HK_IMPORT = { bodyLimit: 32 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } } as const;
+  app.post("/api/v1/perfume/hk-sales-lines/import", RL_HK_IMPORT, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const part = await req.file();
+    if (!part) return reply.code(400).send({ error: "xlsx_required" });
+    const buf = await part.toBuffer();
+    const filename = part.filename ?? null;
+    try {
+      const result = await withCurrentUser(uid, (c) => importHkSalesLines(c, uid, buf, filename));
+      return reply.code(201).send(result);
+    } catch (e) {
+      if (e instanceof HkSalesImportError) return reply.code(400).send({ error: "import_error", message: e.message });
+      throw e;
+    }
+  });
+
+  // ── Suggested pricing endpoint (L.101.1) ────────────────────────────────────
+  // GET /api/v1/perfume/pricing/suggested?in_stock=1&q=&kind=tester|regular&cursor=&limit=
+  const pricingQuery = z.object({
+    in_stock: z.enum(["1", "0"]).optional(),
+    q: z.string().max(200).optional(),
+    kind: z.enum(["tester", "regular"]).optional(),
+    limit: z.string().regex(/^\d+$/).optional(),
+    cursor: z.string().uuid().optional(),
+  });
+  app.get("/api/v1/perfume/pricing/suggested", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = pricingQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "invalid_query" });
+    const { in_stock, q: search, kind, limit: limitStr, cursor } = q.data;
+    const pageSize = Math.min(parseInt(limitStr ?? "200", 10), 500);
+    return withCurrentUser(uid, async (c) => {
+      // Build item filter
+      const wheres: string[] = ["i.merged_into_id IS NULL"];
+      const params: unknown[] = [];
+      let p = 1;
+      if (in_stock === "1") { wheres.push(`EXISTS (SELECT 1 FROM perfume.item_stock s WHERE s.item_id = i.id AND s.qty > 0 AND s.location_code = '008')`); }
+      if (search) { wheres.push(`(i.display_name ILIKE $${p} OR i.brand ILIKE $${p})`); params.push(`%${search}%`); p++; }
+      if (kind === "tester") { wheres.push(`'TESTER' = ANY(coalesce(i.flags, '{}'))`); }
+      if (kind === "regular") { wheres.push(`NOT ('TESTER' = ANY(coalesce(i.flags, '{}')))`); }
+      if (cursor) { wheres.push(`i.id > $${p}::uuid`); params.push(cursor); p++; }
+      const whereClause = wheres.join(" AND ");
+      const rows = (await c.query<{ id: string; display_name: string; brand: string; flags: string[] }>(
+        `SELECT i.id::text, i.display_name, i.brand, i.flags
+           FROM perfume.items i WHERE ${whereClause}
+           ORDER BY i.brand, i.display_name, i.id
+           LIMIT $${p}`,
+        [...params, pageSize + 1]
+      )).rows;
+      const hasMore = rows.length > pageSize;
+      const page = rows.slice(0, pageSize);
+      const pageIds = page.map((r) => r.id);
+      const inputs = await marketInputs(c, pageIds);
+      const result = page.map((item) => {
+        const inp = inputs.get(item.id) ?? {
+          avg_cost_cents: null, my_list_cents: null, laredo: [], sales_low_cents: null,
+          sales_last_cents: null, price10_cents: null, vendor_low_cents: null, is_tester: false,
+        };
+        const suggestion = suggestPrice(inp);
+        return { item_id: item.id, display_name: item.display_name, brand: item.brand, flags: item.flags, inputs: inp, suggestion };
+      });
+      return { items: result, next_cursor: hasMore ? page[page.length - 1]!.id : null, count: page.length };
+    });
+  });
+
   // Opening stock from the owner's inventory file
   app.get("/api/v1/perfume/inventory/opening", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
