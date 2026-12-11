@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import { addPerson, CompanyPeopleError, personPatchSchema, personSchema, removePerson, updatePerson } from "./company-people.service.js";
+import { addPerson, assignPhoneContacts, CompanyPeopleError, personPatchSchema, personSchema, removePerson, updatePerson } from "./company-people.service.js";
 import { companyHistory } from "./leads.events.js";
 
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company people (real Postgres, rolled back)", () => {
@@ -52,5 +52,27 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company people (real Pos
     expect(r.person).toMatchObject({ name: "Ajay Singh", title: "President", email: "zz.ajay@zzpatch.com", phones: ["(954) 555-0101"], role: "vendor" });
     expect(r.changed).toEqual(["title"]);
     await expect(updatePerson(db as never, TEST_OWNER_USER_ID, p.person.id, personPatchSchema.parse({ name: null, email: null, phones: [] }))).rejects.toThrow(/needs a name/);
+  });
+
+  // L.103.1: assignPhoneContacts dedup — if a card's phone already belongs to a live person at the company, merge into that person (0 new people).
+  it("L.103.1: assigning a card whose phone a person already has → 0 new people, phones merged", async () => {
+    const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('ZZ Dedup Co', 'test') RETURNING id::text`)).rows[0]!.id;
+    // Create a person with a known phone
+    const existing = await addPerson(db as never, TEST_OWNER_USER_ID, co, personSchema.parse({ name: "Maria Reyes", phones: ["+526641041751"] }));
+    const existingId = existing.person.id;
+    // Insert a phone card with the same 10-digit tail but slightly different E.164 form (MX)
+    const { rows: [pc] } = await db.query<{ id: string }>(
+      `INSERT INTO perfume.phone_contacts (name, phones, phone_keys, emails, books, imported_at)
+       VALUES ('Maria Reyes-Gomez', ARRAY['+526641041751'], ARRAY['6641041751'], '{}', null, now())
+       RETURNING id::text`);
+    const result = await assignPhoneContacts(db as never, TEST_OWNER_USER_ID, [pc!.id], co, {});
+    // No new person created; phone contact merged into existing person
+    expect(result.merged).toBe(1);
+    expect(result.assigned).toBe(0);
+    const countRow = (await db.query<{ n: number }>(`SELECT count(*)::int n FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL`, [co])).rows[0]!;
+    expect(countRow.n).toBe(1); // still exactly 1 person
+    // The phone card should be assigned to the existing person
+    const pcRow = (await db.query<{ assigned_person_id: string | null }>(`SELECT assigned_person_id::text FROM perfume.phone_contacts WHERE id = $1`, [pc!.id])).rows[0]!;
+    expect(pcRow.assigned_person_id).toBe(existingId);
   });
 });

@@ -30,6 +30,7 @@ import { assignBody, assignSalesperson, companySalesperson, createSalesperson, l
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
 import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.service.js";
+import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -421,5 +422,24 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const id = String((req.params as { id?: string }).id ?? "");
     return { stopping: stopBatch(id) };
+  });
+
+  // L.103.1: person-level duplicates — phone card collisions and same-company same-phone people pairs.
+  app.get("/api/v1/perfume/contacts/person-duplicates", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listPersonDuplicates(c));
+  });
+  const mergeCardSchema = z.object({ keep_id: z.string().uuid(), archive_ids: z.array(z.string().uuid()).min(1).max(20) });
+  app.post("/api/v1/perfume/contacts/person-duplicates/merge-cards", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = mergeCardSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => mergePhoneCardGroup(c, uid, b.data.keep_id, b.data.archive_ids));
+  });
+  const mergePeopleSchema = z.object({ keep_id: z.string().uuid(), archive_id: z.string().uuid() });
+  app.post("/api/v1/perfume/contacts/person-duplicates/merge-people", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = mergePeopleSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => mergePeoplePair(c, uid, b.data.keep_id, b.data.archive_id)); }
+    catch (e) { const m = (e as Error).message; if (m === "person_not_found" || m === "different_companies") return reply.code(400).send({ error: m }); throw e; }
   });
 }
