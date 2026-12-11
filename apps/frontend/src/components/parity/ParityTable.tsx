@@ -756,7 +756,7 @@ function savePersisted(storageKey: string | undefined, value: Persisted) {
 /** Defaults a whole area of the app can give every ParityTable inside it (a table's own prop still wins). Owner 2026-11-29 17:14 CT
  *  ("the leads screen and all screens are not autoadjusting, to screen"): the perfume app wraps headers so a list shrinks to the window
  *  — measured live at 1024 px, the one-line header floors pushed Vendors to 2,747 px inside an 844 px box. Nothing outside a provider changes. */
-export const ParityTableDefaults = createContext<{ wrapHeaders?: boolean; fitToWidth?: boolean }>({});
+export const ParityTableDefaults = createContext<{ wrapHeaders?: boolean; fitToWidth?: boolean; filterColumns?: boolean }>({});
 
 export function ParityTable<T>({
   columns,
@@ -1093,6 +1093,15 @@ export function ParityTable<T>({
     return ordered;
   }, [columns, colOrder]);
   const visibleColumns = orderedColumns.filter((c) => c.alwaysVisible || !hidden.has(String(c.key)));
+  // Owner 12-11-2026 12:16 CT ("i need the filters in all the tabs, so i can sort various ways, by country, then by name, or by name and
+  // telephone, or by company and country"): inside a provider with filterColumns, every column whose value can be read (exportValue,
+  // sortValue, or a plain field on the row) gets a filter box; a column's own `filterable` still wins, `false` opts out.
+  const filterSample = sourceRows[0] as Record<string, unknown> | undefined;
+  const colFilterMode = (c: ParityColumn<T>): boolean | "picklist" => {
+    if (c.filterable !== undefined) return c.filterable;
+    if (!tableDefaults.filterColumns) return false;
+    return Boolean(c.exportValue || c.sortValue || (filterSample && String(c.key) in filterSample));
+  };
 
   // COLUMNS-MUST-DISTINGUISH LAW (owner ruling 2026-09-04) — column-key -> the owning group's `bg`
   // (if any), for tinting body cells the full column height to match the group band above them.
@@ -2306,18 +2315,19 @@ export function ParityTable<T>({
             {rowActions ? <th className="px-2" style={{ width: rowActionsWidth, backgroundColor: resolvedHeaderBg }} /> : null}
           </tr>
           {/* Per-column filter row — only rendered when at least one column has filterable set. */}
-          {visibleColumns.some((c) => c.filterable) ? (
+          {visibleColumns.some((c) => colFilterMode(c)) ? (
             <tr data-testid="parity-col-filter-row">
               {renderExpanded ? <th style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} /> : null}
               {selectable ? <th style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} /> : null}
               {visibleColumns.map((column) => {
                 const fKey = String(column.key);
                 const filterVal = colFilters[fKey] ?? "";
-                if (!column.filterable) {
+                const fMode = colFilterMode(column);
+                if (!fMode) {
                   return <th key={fKey} style={{ backgroundColor: resolvedHeaderBg, padding: "2px 4px", borderBottom: `1px solid ${colors.tableColumnRule}` }} />;
                 }
                 const sharedStyle: React.CSSProperties = { fontSize: 10, width: "100%", border: "1px solid #E5E7EB", borderRadius: 2, padding: "1px 4px", background: "#fff", boxSizing: "border-box" as const };
-                if (column.filterable === "picklist") {
+                if (fMode === "picklist") {
                   const opts = Array.from(
                     new Set(
                       rows.map((r) => {
