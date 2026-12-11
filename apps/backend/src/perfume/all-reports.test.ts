@@ -124,6 +124,17 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     expect(r2?.sug_flags.some((f) => f.includes("FREE GOODS"))).toBe(false);
   });
 
+  // (d) Latest-snapshot guard: item on hand only in an older snapshot does not appear
+  it("(d) item on hand only in an older snapshot does not appear when a newer snapshot exists", async () => {
+    // Create a newer empty snapshot (is_current stays false — simulates import that flip failed)
+    await db.query(`INSERT INTO perfume.inventory_snapshots (as_of, label) VALUES ('2026-12-10', 'ZZR Test Dec New')`);
+    const z = (await createItem(db as never, U, { brand: "ZZR", name: "OLD SNAP EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR015" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
+      VALUES ($1, $2, 'ZZR-AR015', 'OLD SNAP EDP', '008', 5, 1000)`, [snapId, z]);
+    const rows = await allReportsRowsFull(db as never);
+    expect(rows.some((r) => r.item_id === z)).toBe(false);
+  });
+
   // (c) Defect 3 guard: tabs 6/7/9 have ≥ 2 data rows when source has ≥ 2 on-hand items
   it("(c) Inventory status / Price book / Families tabs each have ≥ 2 data rows when ≥ 2 on-hand items exist", async () => {
     // Insert 2 more items with offer prices to satisfy price book
