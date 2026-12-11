@@ -11508,7 +11508,11 @@
       "sent_lists",
       "title",
       "title_id",
-      "updated_at"
+      "updated_at",
+      "linkedin_checked_at",
+      "linkedin_location",
+      "linkedin_title",
+      "linkedin_url"
     ],
     "perfume.contact_segments": [
       "archived_at",

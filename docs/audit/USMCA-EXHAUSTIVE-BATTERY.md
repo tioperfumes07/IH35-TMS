@@ -15,6 +15,8 @@
 | action (NOT a create) | 327 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
 | **TOTAL POST endpoints** | 1207 | |
+| **TOTAL POST endpoints** | 1205 | |
+| **TOTAL POST endpoints** | 1204 | |
 | UI files with `+ Create`/`+ Book` | 201 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -55,6 +57,8 @@ expected downstream effect (balanced JE, both-way link) — that is CC-3's verif
 after creation; a GL/posting failure goes to CC-1.
 
 ### perfume — 111 create-surface(s)
+### perfume — 109 create-surface(s)
+### perfume — 110 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -139,6 +143,7 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/people/:id/move` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/people/:id/remove` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/people/how-started` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/people/linkedin` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/person-titles` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/person-titles/:id/rename` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/phone-contacts/delete` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
