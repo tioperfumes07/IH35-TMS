@@ -11,6 +11,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
+import { contactLabel, suggestCompany, type SuggestCompany } from "./phone-suggest.js";
 
 type Q = pg.PoolClient;
 
@@ -93,6 +94,9 @@ export const assignSchema = z.object({ ids: z.array(z.string().uuid()).min(1).ma
   title_id: z.string().uuid().nullable().optional(), division: z.string().trim().max(60).nullable().optional() });
 
 /** Unassigned / assigned / deleted phone contacts, with the counts of each and of every section (the review tab's chips). */
+type PhoneReviewRow = { id: string; name: string | null; company_text: string | null; phones: string[]; emails: string[]; country: string | null;
+  assigned_company_id: string | null; assigned_company: string | null; archived_at: string | null; assigned_country: string | null;
+  assigned_person: string | null; assigned_title: string | null; suggested_company_id?: string | null; suggested_company?: string | null; label?: string };
 export async function reviewPhoneContacts(c: Q, f: z.infer<typeof reviewQuery>) {
   const where = [f.status === "deleted" ? "pc.archived_at IS NOT NULL" : "pc.archived_at IS NULL"];
   if (f.status === "unassigned") where.push("pc.assigned_person_id IS NULL");
@@ -112,9 +116,23 @@ export async function reviewPhoneContacts(c: Q, f: z.infer<typeof reviewQuery>) 
   const rows = (await c.query(
     `SELECT pc.id::text, pc.name, pc.company_text, pc.phones, pc.emails, pc.country, pc.section, pc.books, pc.why,
             pc.assigned_company_id::text AS assigned_company_id, ac.name AS assigned_company, pc.assigned_at::text,
-            pc.archived_at::text, pc.archive_reason
+            pc.archived_at::text, pc.archive_reason, ac.country AS assigned_country, ap.name AS assigned_person, ap.title AS assigned_title
        FROM perfume.phone_contacts pc LEFT JOIN perfume.contact_companies ac ON ac.id = pc.assigned_company_id
-      WHERE ${w} ORDER BY pc.section NULLS LAST, pc.name NULLS LAST, pc.id LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args, f.limit, f.offset])).rows;
+       LEFT JOIN perfume.contact_people ap ON ap.id = pc.assigned_person_id
+      WHERE ${w} ORDER BY pc.section NULLS LAST, pc.name NULLS LAST, pc.id LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args, f.limit, f.offset])).rows as PhoneReviewRow[];
+  // Owner 2026-12-11 12:03 CT: suggest the company read from the name ("Cdmx-Franslux Rodrigo" → Franslux) and show
+  // "Country-Company-Contact-Role" first. Suggestion only — nothing is assigned until the owner presses Assign.
+  const open = rows.filter((r) => !r.assigned_company_id && !r.archived_at);
+  const companies = open.length ? (await c.query<SuggestCompany>(
+    `SELECT id::text, name, domain, country FROM perfume.contact_companies WHERE archived_at IS NULL AND merged_into_id IS NULL`)).rows : [];
+  for (const r of rows) {
+    const s = !r.assigned_company_id && !r.archived_at ? suggestCompany(r, companies) : null;
+    r.suggested_company_id = s?.id ?? null;
+    r.suggested_company = s?.name ?? null;
+    r.label = r.assigned_company_id
+      ? contactLabel(r.assigned_country ?? r.country, r.assigned_company, r.assigned_person ?? r.name, r.assigned_title)
+      : contactLabel(s?.country ?? r.country, s?.name ?? r.company_text, r.name, null);
+  }
   const counts = (await c.query<{ unassigned: number; assigned: number; deleted: number }>(
     `SELECT count(*) FILTER (WHERE archived_at IS NULL AND assigned_person_id IS NULL)::int AS unassigned,
             count(*) FILTER (WHERE archived_at IS NULL AND assigned_person_id IS NOT NULL)::int AS assigned,

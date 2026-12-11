@@ -112,6 +112,16 @@ export function PerfumePhoneContactsReview({ onChanged }: { onChanged?: () => vo
         exportFilename="TIO phone contacts" exportExcel
         emptyText={status === "unassigned" ? "Every phone contact is assigned or deleted." : status === "assigned" ? "None assigned yet." : "Nothing deleted."}
         columns={[
+          { key: "label", label: "Country-Company-Contact-Role", sortable: true, className: "text-left", cellClass: "text-left",
+            render: (r) => <span className="font-semibold text-[#14314F]">{r.label || r.name || DASH}</span>, exportValue: (r) => r.label ?? r.name ?? "" },
+          ...(status === "unassigned" ? [{ key: "suggested_company", label: "Suggested company", sortable: true as const, className: "text-left", cellClass: "text-left",
+            render: (r: PerfumePhoneReviewRow) => (r.suggested_company_id ? (
+              <span className="inline-flex items-center gap-2">
+                <a className="underline" href={`/perfume?tab=contacts&open=${r.suggested_company_id}`}>{r.suggested_company}</a>
+                <Button type="button" variant="secondary" className="h-[24px] px-2 text-xs" disabled={busy} data-testid={`perfume-phone-suggest-assign-${r.id}`}
+                  onClick={() => void act(async () => `${(await assignPerfumePhoneContacts([r.id], r.suggested_company_id!)).assigned.toLocaleString("en-US")} assigned to ${r.suggested_company}`)}>Assign</Button>
+              </span>) : DASH),
+            exportValue: (r: PerfumePhoneReviewRow) => r.suggested_company ?? "" }] : []),
           { key: "name", label: "Name", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <span className="font-semibold text-[#14314F]">{r.name ?? DASH}</span>, exportValue: (r) => r.name ?? "" },
           { key: "company_text", label: "Company (as saved in the phone)", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => r.company_text ?? DASH, exportValue: (r) => r.company_text ?? "" },
           { key: "phones", label: "Phones", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => r.phones.join(" · ") || DASH, exportValue: (r) => r.phones.join(", ") },
