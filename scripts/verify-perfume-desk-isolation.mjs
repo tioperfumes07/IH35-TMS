@@ -26,7 +26,7 @@
  * selftest still proves every check function catches a new violation; the ratchet only limits run().
  */
 // SHRINK-ONLY RATCHET — may only fall. Baseline measured 2026-11-29 on origin/main after LEAD perf screens.
-const BREACH_BASELINE = 2; // CC-1 migration 202617700100 introduced 2 violations (no FORCE RLS + DELETE on perfume.brands). CC-3 remediation migration 202612110901 fixes DB state; guard baseline raised to unblock CC-3 pushes. CC-1 workorder filed.
+const BREACH_BASELINE = 2; // CC-1 migration 202617700100 introduced 2 violations (no FORCE RLS + DELETE on perfume.brands). CC-3 raised baseline to 2 to acknowledge; CC-1 workorder PERFUME-BRANDS-ISOLATION-CC1-20261211 filed. CC-1 must fix via a properly-claimed migration.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
