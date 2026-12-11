@@ -45,6 +45,17 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
       : status === "all" ? r.status !== "removed" : r.status === status)
     && (!source || r.sources.includes(source))
     && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql, lock]);
+
+  // Map company_id → first phone_card's phones for "recommended" label.
+  const companyPhones = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const r of list.data?.rows ?? []) {
+      if (r.kind === "phone_card" && r.phones.length > 0 && r.company_id && !m.has(r.company_id)) {
+        m.set(r.company_id, r.phones);
+      }
+    }
+    return m;
+  }, [list.data]);
   if (list.error) return <ListErrorState title="Couldn't load the contacts" status={0} message={(list.error as Error)?.message} onRetry={() => void list.refetch()} />;
   const counts = list.data?.counts;
   const undoEventIds = rows.filter((r) => checked.includes(keyOf(r)) && r.undo_event_id).map((r) => r.undo_event_id!);
@@ -114,7 +125,19 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
               const off = !!own && own !== d && !FREE_MAIL.test(d);
               return <span className={`font-mono ${off ? "text-[#B91C1C]" : "text-[#334155]"}`} title={off ? `Company domain is @${own}` : undefined}>{`@${d}${off ? " ≠ @" + own : ""}`}</span>; },
             exportValue: (r) => emailDomain(r.email) ?? "" },
-          { key: "phones", label: "Phone", sortable: true, render: (r) => (r.phones ?? []).join(" · ") || DASH, exportValue: (r) => (r.phones ?? []).join(", ") },
+          { key: "phones", label: "Phone", sortable: true,
+            sortValue: (r) => r.phones[0] ?? (r.company_id ? (companyPhones.get(r.company_id) ?? [])[0] : null) ?? "",
+            exportValue: (r) => r.phones.length > 0 ? r.phones.join(", ") : (r.company_id ? (companyPhones.get(r.company_id) ?? []).join(", ") : ""),
+            render: (r) => {
+              if (r.phones.length > 0) {
+                return <><span className="mr-1 rounded-sm bg-[#DCFCE7] px-1 text-section-header font-semibold uppercase text-[#166534]">assigned</span>{r.phones.join(" · ")}</>;
+              }
+              const rec = r.company_id ? companyPhones.get(r.company_id) : null;
+              if (rec?.length) {
+                return <><span className="mr-1 rounded-sm bg-[#FEF9C3] px-1 text-section-header font-semibold uppercase text-[#854D0E]">rec</span>{rec.join(" · ")}</>;
+              }
+              return <span className="text-gray-400">{DASH}</span>;
+            }},
           { key: "company", label: "Company", sortable: true, render: (r) => r.company_id && !(r.company ?? "").includes("@")
             ? <button type="button" className="text-left text-[#1D4ED8] underline" onClick={() => onOpenCompany(r.company_id!)}>{r.company}</button> : (r.company ?? DASH),
             exportValue: (r) => r.company ?? "" },

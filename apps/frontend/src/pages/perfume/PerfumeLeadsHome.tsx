@@ -114,7 +114,7 @@ export function PerfumeLeadsHome() {
         exportExcel
         emptyText="No companies on file."
         columns={[
-          { key: "country", label: "Country", sortable: true, render: (r) => r.country },
+          { key: "country", label: "Country", sortable: true, filterable: "picklist", exportValue: (r) => r.country, render: (r) => r.country },
           { key: "leads", label: "Leads", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => n(r.leads) },
           { key: "approved", label: "Approved", sortable: true, kind: "number", cellClass: "text-right tabular-nums", render: (r) => n(r.approved) },
         ]}

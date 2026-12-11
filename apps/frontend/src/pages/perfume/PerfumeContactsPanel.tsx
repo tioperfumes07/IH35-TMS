@@ -444,7 +444,8 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
             { key: "tier", label: "Tier", sortable: true, defaultHidden: true, sortValue: (r) => tierByCompany[r.id] ?? "",
               render: (r) => { const tierVal = tierByCompany[r.id]; return tierVal ? <span className={`rounded-sm px-2 py-[1px] text-xs font-semibold ${TIER_CLASS[tierVal]}`}>{tierVal}</span> : <span className="text-[#64748B]">—</span>; },
               exportValue: (r) => tierByCompany[r.id] ?? "" },
-            { key: "city", label: "City · state · country", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => [r.city, r.state, r.country].filter(Boolean).join(" · ") || DASH },
+            { key: "country", label: "Country", sortable: true, filterable: "picklist", exportValue: (r) => r.country ?? "", render: (r) => r.country ?? DASH },
+            { key: "city", label: "City · state", sortable: true, className: "text-left", cellClass: "text-left", exportValue: (r) => [r.city, r.state].filter(Boolean).join(" · "), render: (r) => [r.city, r.state].filter(Boolean).join(" · ") || DASH },
             { key: "how_started", label: "How it started", sortable: true, render: (r) => r.how_started ?? DASH },
             { key: "compliance", label: "Compliance", sortable: true, render: (r) => {
               const kyc = kycByContactId.get(r.id);
