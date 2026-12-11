@@ -1837,5 +1837,10 @@
     "claimed_at": "2026-12-10",
     "claimed_by": "cc-3",
     "purpose": "L.78 Gate 3: perfume.integrity_snapshots — nightly UPC integrity class counts (upc_verified/attribute_wrong/wrong_check/twin/not_linked) + bell alerts (verified_to_wrong_check/multi_product_upc); CC-3 band HH=09"
+  },
+  "202617730000": {
+    "claimed_at": "2026-12-11",
+    "claimed_by": "lead",
+    "purpose": "L.120 perfume.vendors.exw_country — EXW origin of imported vendor lists; landed = list × 1.10 + $1, up to $0.25"
   }
 }

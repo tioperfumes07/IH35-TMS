@@ -14,7 +14,7 @@ export type MarketInputs = {
   sales_low_cents: number | null;     // cheapest real sale (>= $1)
   sales_last_cents: number | null;    // last real sale (>= $1)
   price10_cents: number | null;       // HK Price 10
-  vendor_low_cents: number | null;    // lowest current buy-vendor list price (>= $1)
+  vendor_low_cents: number | null;    // lowest current buy-vendor price (>= $1), EXW vendors at their landed price (L.120)
   is_tester: boolean;
   regular_list_cents?: number | null; // tester: its regular's my-list price
   tester_pct?: number | null;         // tester: % of regular (default 70; per-item override e.g. 75)
@@ -29,6 +29,18 @@ const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
 /** Up to the next $0.25 (only for prices this engine calculates). */
 export const up25 = (cents: number) => Math.ceil(Math.round(cents * 1e6) / 1e6 / 25) * 25;
 const pos = (c: number | null | undefined): number | null => (c != null && c > 0 ? c : null);
+
+/** L.120 (owner 12-11-2026 11:45 CT): a vendor outside the US lists EXW (Dubai, Panama, Netherlands, Hong Kong …). Its offer is
+ *  shown as listed, then 10% tariff, then the estimated landed price = offer × 1.10 + $1.00 freight per piece, up to the next
+ *  $0.25. Every comparison (cheapest vendor, the engine's vendor low) uses the landed price; a US vendor's landed = its offer. */
+export const EXW_TARIFF_PCT = 10;
+export const EXW_FREIGHT_CENTS = 100;
+export function exwTariffCents(offerCents: number): number { return Math.round((offerCents * EXW_TARIFF_PCT) / 100); }
+export function landedCents(offerCents: number, exwCountry: string | null | undefined): number {
+  if (!exwCountry) return offerCents;
+  return up25(offerCents + exwTariffCents(offerCents) + EXW_FREIGHT_CENTS);
+}
+export const exwLabel = (exwCountry: string | null | undefined): string => (exwCountry ? `EXW ${exwCountry.toUpperCase()}` : "");
 
 /** Credit = cash + $0.50 (< $20) / $0.75 ($20–$40) / $1.00 (>= $40); a price matched DOWN to Laredo keeps credit = cash (12-03). */
 export function creditOf(cash: number, laredoLow: number | null, matchedDown: boolean): number {

@@ -6818,6 +6818,10 @@
     {
       "filename": "202617710900_perfume_integrity_snapshots.sql",
       "checksum": "87df675339be16eb2bfbb556b5675c976c1cf8e145aeb6c2e5409e6e6813ca76"
+    },
+    {
+      "filename": "202617730000_perfume_vendor_exw_origin.sql",
+      "checksum": "9e874c08a14c44a0c72709dfb493cc3752fff0c54a7a49074be8cd9b530c685f"
     }
   ]
 }
