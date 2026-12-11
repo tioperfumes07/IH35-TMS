@@ -10,7 +10,7 @@ import type pg from "pg";
 import ExcelJS from "exceljs";
 import { MIN_COST_CENTS } from "./accounts.service.js";
 import { tierQuery, vendorPriceTiers } from "./reports.service.js";
-import { suggestPrice, type MarketInputs } from "./market-price.js";
+import { exwLabel, exwTariffCents, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
 
@@ -36,7 +36,10 @@ const FILL = {
   yellow:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFF00" } }, // LAREDO HIGHER
   grey:    { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFD9D9D9" } }, // VENDOR BELOW
   needsPrice: { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFF0000" } }, // NEEDS PRICE
+  exw:     { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF8CBAD" } }, // L.120 vendor outside the US (EXW)
 };
+/** L.120: "<vendor> · EXW <COUNTRY>" for a vendor outside the US, the vendor name alone for a US vendor. */
+const vendorCell = (name: string | null, exw: string | null): string => (name ? (exw ? `${name} · ${exwLabel(exw)}` : name) : "");
 
 // ── kind classification ───────────────────────────────────────────────────────
 export type ItemKind =
@@ -61,9 +64,11 @@ export const TAB2_COLS = [
   "Sug cash", "Margin sug", "Sug credit", "How suggested", "Confidence", "Flags",   // 21-26 (engine)
   "Laredo Esperanza", "Laredo Sonia", "Laredo Broadway",                             // 27-29
   "Lowest Laredo", "Lowest Laredo is", "Margin match", "Best price",                // 30-33
-  "Lowest price", "Margin low", "Lowest vendor",                                    // 34-36
-  "2nd price", "Margin 2nd", "2nd vendor",                                          // 37-39
-  "# vendors", "App item",                                                           // 40-41
+  // L.120 (owner 12-11 11:45 CT): an EXW vendor's offer as listed, then +10% tariff, then est. landed (+$1 freight, up to $0.25);
+  // vendors rank by landed price, the vendor cell reads "<vendor> · EXW <COUNTRY>" and the EXW cells are highlighted.
+  "Lowest price", "Tariff 10%", "Est. landed", "Margin low", "Lowest vendor",       // 34-38
+  "2nd price", "Tariff 10% (2nd)", "Est. landed (2nd)", "Margin 2nd", "2nd vendor", // 39-43
+  "# vendors", "App item",                                                           // 44-45
 ] as const;
 
 function itemKind(flags: string[] | null, gender: string | null, displayName: string): { tab: "frag" | "acc"; kind: ItemKind | "GWP/Various" } {
@@ -100,8 +105,8 @@ export type AllReportsRow = {
   sug_cash_cents: number | null; sug_credit_cents: number | null;
   sug_rule: string; sug_reason: string; sug_confidence: string; sug_flags: string[];
   laredo_esp: number | null; laredo_son: number | null; laredo_bwy: number | null;
-  buy_low1: number | null; buy_low1_vendor: string | null;
-  buy_low2: number | null; buy_low2_vendor: string | null;
+  buy_low1: number | null; buy_low1_vendor: string | null; buy_low1_exw: string | null; buy_low1_landed: number | null;
+  buy_low2: number | null; buy_low2_vendor: string | null; buy_low2_exw: string | null; buy_low2_landed: number | null;
   buy_vendor_count: number;
   kind: ItemKind | "GWP/Various"; tab: "frag" | "acc";
 };
@@ -196,19 +201,21 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
   }
 
   // 6. Buy vendor prices (lowest 2)
-  const buyRows = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
-    `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
+  const buyRows = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string; exw_country: string | null }>(
+    `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name, v.exw_country
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL
         AND v.kind IN ('buy','both') AND v.archived_at IS NULL AND r.price_cents >= ${MIN_COST_CENTS}
       ORDER BY r.item_id, l.vendor_id, r.price_cents ASC`,
     [itemIds])).rows : [];
-  const buyMap = new Map<string, Array<{ price_cents: number; vendor_name: string }>>();
+  const buyMap = new Map<string, Array<{ price_cents: number; vendor_name: string; exw_country: string | null; landed_cents: number }>>();
   for (const r of buyRows) {
     if (!buyMap.has(r.item_id)) buyMap.set(r.item_id, []);
-    buyMap.get(r.item_id)!.push({ price_cents: r.price_cents, vendor_name: r.vendor_name });
+    buyMap.get(r.item_id)!.push({ price_cents: r.price_cents, vendor_name: r.vendor_name, exw_country: r.exw_country ?? null,
+      landed_cents: landedCents(r.price_cents, r.exw_country) });
   }
-  for (const v of buyMap.values()) v.sort((a, b) => a.price_cents - b.price_cents);
+  // L.120: the cheapest vendor is the cheapest LANDED in Laredo — an EXW list is never cheapest on its ex-works price.
+  for (const v of buyMap.values()) v.sort((a, b) => a.landed_cents - b.landed_cents || a.price_cents - b.price_cents);
 
   // 7. Build rows
   return snapItems.map((snap) => {
@@ -233,7 +240,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       sales_low_cents: null,  // CC-2 loader (market-price.loader.ts) not yet landed
       sales_last_cents: null, // CC-2 loader (market-price.loader.ts) not yet landed
       price10_cents: snap.price_10_cents ?? null,
-      vendor_low_cents: buy[0]?.price_cents ?? null,
+      vendor_low_cents: buy[0]?.landed_cents ?? null,
       is_tester: isTester,
       regular_list_cents: regularId ? (regularOfferMap.get(regularId) ?? null) : null,
       tester_pct: 70,
@@ -268,7 +275,9 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       laredo_son: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null,
       laredo_bwy: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null,
       buy_low1: buy[0]?.price_cents ?? null, buy_low1_vendor: buy[0]?.vendor_name ?? null,
+      buy_low1_exw: buy[0]?.exw_country ?? null, buy_low1_landed: buy[0]?.landed_cents ?? null,
       buy_low2: buy[1]?.price_cents ?? null, buy_low2_vendor: buy[1]?.vendor_name ?? null,
+      buy_low2_exw: buy[1]?.exw_country ?? null, buy_low2_landed: buy[1]?.landed_cents ?? null,
       buy_vendor_count: buy.length,
       kind, tab,
     };
@@ -304,12 +313,14 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
     if (col >= 15 && col <= 20) return FILL.price;
     if (col >= 21 && col <= 26) return FILL.engine;
     if (col >= 27 && col <= 33) return FILL.laredo;
-    if (col >= 34 && col <= 41) return FILL.vendor;
+    if (col >= 34 && col <= 45) return FILL.vendor;
     return null;
   };
   for (let c = 1; c <= TAB2_COLS.length; c++) {
     const f = bandOf(c); if (f) hdr.getCell(c).fill = f;
   }
+  // L.120: the EXW columns (tariff, est. landed) carry the EXW colour in the header.
+  for (const c of [35, 36, 40, 41]) hdr.getCell(c).fill = FILL.exw;
 
   // Sort: Kind order then brand then item
   const sorted = [...tabRows].sort((a, b) => {
@@ -365,14 +376,18 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
       lowestLaredoIs ?? "",                              // 31
       marginAtMatch,                                     // 32
       dollars(bestPrice),                                // 33
-      dollars(r.buy_low1),                               // 34
-      margin(r.buy_low1, r.avg_cost_cents),              // 35
-      r.buy_low1_vendor ?? "",                           // 36
-      dollars(r.buy_low2),                               // 37
-      margin(r.buy_low2, r.avg_cost_cents),              // 38
-      r.buy_low2_vendor ?? "",                           // 39
-      r.buy_vendor_count || null,                        // 40
-      r.item_id ?? "",                                   // 41
+      dollars(r.buy_low1),                               // 34 offer as listed
+      r.buy_low1_exw && r.buy_low1 != null ? dollars(exwTariffCents(r.buy_low1)) : null, // 35
+      r.buy_low1_exw ? dollars(r.buy_low1_landed) : null, // 36
+      margin(r.buy_low1_landed ?? r.buy_low1, r.avg_cost_cents), // 37
+      vendorCell(r.buy_low1_vendor, r.buy_low1_exw),     // 38
+      dollars(r.buy_low2),                               // 39
+      r.buy_low2_exw && r.buy_low2 != null ? dollars(exwTariffCents(r.buy_low2)) : null, // 40
+      r.buy_low2_exw ? dollars(r.buy_low2_landed) : null, // 41
+      margin(r.buy_low2_landed ?? r.buy_low2, r.avg_cost_cents), // 42
+      vendorCell(r.buy_low2_vendor, r.buy_low2_exw),     // 43
+      r.buy_vendor_count || null,                        // 44
+      r.item_id ?? "",                                   // 45
     ]);
 
     // ── cell colours ─────────────────────────────────────────────────────────
@@ -406,20 +421,24 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
       row.getCell(21).fill = FILL.grey;
     }
 
+    // L.120: a vendor outside the US — its price, tariff, landed and name cells are highlighted EXW.
+    if (r.buy_low1_exw) for (const c of [34, 35, 36, 38]) row.getCell(c).fill = FILL.exw;
+    if (r.buy_low2_exw) for (const c of [39, 40, 41, 43]) row.getCell(c).fill = FILL.exw;
+
     // Red text on negative margin cells
-    for (const mc of [16, 18, 20, 22, 32, 35, 38]) {
+    for (const mc of [16, 18, 20, 22, 32, 37, 42]) {
       const v = row.getCell(mc).value;
       if (typeof v === "number" && v < 0) row.getCell(mc).font = { color: { argb: "FFFF0000" } };
     }
   }
 
   // Format columns
-  for (const c of [13, 14, 15, 17, 19, 21, 23, 27, 28, 29, 30, 33, 34, 37]) ws.getColumn(c).numFmt = MONEY;
-  for (const c of [16, 18, 20, 22, 32, 35, 38]) ws.getColumn(c).numFmt = PCT;
+  for (const c of [13, 14, 15, 17, 19, 21, 23, 27, 28, 29, 30, 33, 34, 35, 36, 39, 40, 41]) ws.getColumn(c).numFmt = MONEY;
+  for (const c of [16, 18, 20, 22, 32, 37, 42]) ws.getColumn(c).numFmt = PCT;
   ws.getColumn(12).numFmt = "mm/dd/yyyy";
 
   // Column widths
-  const widths: Record<number, number> = { 1: 18, 2: 16, 3: 46, 4: 14, 5: 14, 7: 7, 8: 7, 24: 36, 26: 36, 31: 28, 36: 28, 39: 28, 41: 38 };
+  const widths: Record<number, number> = { 1: 18, 2: 16, 3: 46, 4: 14, 5: 14, 7: 7, 8: 7, 24: 36, 26: 36, 31: 28, 38: 36, 43: 36, 45: 38 };
   for (const [col, w] of Object.entries(widths)) ws.getColumn(Number(col)).width = w;
 
   ws.autoFilter = { from: "A1", to: { row: 1, column: TAB2_COLS.length } };

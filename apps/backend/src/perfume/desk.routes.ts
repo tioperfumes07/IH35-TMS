@@ -237,6 +237,21 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     return result;
   });
 
+  // L.120 (owner 12-11-2026 11:45 CT): mark a vendor outside the US — "EXW DUBAI / PANAMA / NETHERLANDS / HONG KONG …".
+  // null = a US vendor. Kept apart from the vendor form so saving the form never clears it.
+  app.patch("/api/v1/perfume/vendors/:id/exw", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
+    const p = z.object({ exw_country: z.string().trim().min(2).max(40).nullable() }).safeParse(req.body ?? {});
+    if (!id.success || !p.success) return reply.code(400).send({ error: "validation_error" });
+    const row = await withCurrentUser(uid, async (c) => (await c.query<{ id: string; name: string; exw_country: string | null }>(
+      `UPDATE perfume.vendors SET exw_country = $2, updated_at = now() WHERE id = $1 AND archived_at IS NULL RETURNING id, name, exw_country`,
+      [id.data, p.data.exw_country ? p.data.exw_country.toUpperCase() : null])).rows[0]);
+    if (!row) return reply.code(404).send({ error: "not_found" });
+    invalidateGridCache(); dataChanged();
+    return row;
+  });
+
   app.get("/api/v1/perfume/lists", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return { lists: await withCurrentUser(uid, (c) => listLists(c)) };
