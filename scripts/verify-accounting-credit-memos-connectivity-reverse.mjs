@@ -7,6 +7,7 @@ const FILES = {
   page: "apps/frontend/src/pages/accounting/CreditMemosPage.tsx",
   api: "apps/frontend/src/api/credit-memos.ts",
   backend: "apps/backend/src/accounting/credit-memos.routes.ts",
+  backendCreate: "apps/backend/src/accounting/credit-memo-create.service.ts",
   routes: "apps/frontend/src/routes/manifest.tsx",
   matrix: "docs/specs/scoreboard/modules/accounting.required.json",
 };
@@ -34,7 +35,8 @@ function verify(candidate) {
   need("api", "/credit-memos/${encodeURIComponent(creditMemoId)}?operating_company_id=${encodeURIComponent(operatingCompanyId)}", "detail API must encode id and company scope");
   need("backend", 'const conditions: string[] = ["cm.operating_company_id = $1::uuid"]', "backend list must predicate credit memos by company");
   need("backend", 'app.post("/api/v1/accounting/credit-memos"', "backend must mount the canonical credit-memo create route");
-  need("backend", "INSERT INTO accounting.credit_memos", "credit-memo create must persist to the canonical table");
+  // INSERT lives in credit-memo-create.service.ts (extracted for reuse); check the create service
+  need("backendCreate", "INSERT INTO accounting.credit_memos", "credit-memo create must persist to the canonical table");
   need("backend", "c.operating_company_id = cm.operating_company_id", "customer label join must be same-company");
   need("backend", "AND cm.operating_company_id = $2::uuid", "detail row must be explicitly company-scoped");
   need("backend", "AND i.operating_company_id = cma.operating_company_id", "invoice reverse join must be same-company");
@@ -80,7 +82,7 @@ if (process.argv.includes("--selftest") || process.argv.includes("--self-test"))
     ["api", "/credit-memos/${encodeURIComponent(creditMemoId)}?operating_company_id=${encodeURIComponent(operatingCompanyId)}"],
     ["backend", 'const conditions: string[] = ["cm.operating_company_id = $1::uuid"]'],
     ["backend", 'app.post("/api/v1/accounting/credit-memos"'],
-    ["backend", "INSERT INTO accounting.credit_memos"],
+    ["backendCreate", "INSERT INTO accounting.credit_memos"],
     ["backend", "c.operating_company_id = cm.operating_company_id"],
     ["backend", "AND cm.operating_company_id = $2::uuid"],
     ["backend", "AND i.operating_company_id = cma.operating_company_id"],
