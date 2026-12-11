@@ -123,15 +123,29 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
             WHERE l.snapshot_id = $1::uuid AND l.site = '008' AND l.item_id = ANY($2::uuid[])
          ) src
         GROUP BY src.item_id`, [snap.id, ids])).rows;
-    // HK Price 10 = tester item's own offer price (vendor.kind='offer').
-    // snapshot_lines.price_10_cents / sales_price_cents are null for testers in this dataset.
+    // HK Price 10 = offer price for this tester's SKU.
+    // UNION: (1) direct — price_list_rows.item_id = tester item_id;
+    //         (2) via SKU — inventory alias sku → offer alias item_id (handles divergent item_ids
+    //             where the offer alias's item_id differs from the inventory alias's item_id).
     const p10Q = (await c.query<{ item_id: string; price10_cents: number | null }>(
-      `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int AS price10_cents
-         FROM perfume.price_list_rows r
-         JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
-         JOIN perfume.vendors v ON v.id = l.vendor_id AND v.kind = 'offer'
-        WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
-        ORDER BY r.item_id, r.price_cents ASC`,
+      `SELECT DISTINCT ON (item_id_key) item_id_key::text AS item_id, min_price::int AS price10_cents
+         FROM (
+           SELECT r.item_id AS item_id_key, r.price_cents AS min_price
+             FROM perfume.price_list_rows r
+             JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+             JOIN perfume.vendors v ON v.id = l.vendor_id AND v.kind = 'offer'
+            WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
+           UNION
+           SELECT a_inv.item_id AS item_id_key, r.price_cents AS min_price
+             FROM perfume.item_aliases a_inv
+             JOIN perfume.vendors v_inv ON v_inv.id = a_inv.vendor_id AND v_inv.kind = 'inventory'
+             JOIN perfume.item_aliases a_off ON a_off.sku = a_inv.sku
+             JOIN perfume.vendors v_off ON v_off.id = a_off.vendor_id AND v_off.kind = 'offer'
+             JOIN perfume.price_list_rows r ON r.item_id = a_off.item_id AND r.price_cents > 0
+             JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+            WHERE a_inv.item_id = ANY($1::uuid[]) AND a_inv.sku IS NOT NULL
+         ) p10_combined
+        ORDER BY item_id_key, min_price ASC`,
       [ids])).rows;
     const p10Map = new Map(p10Q.map((r) => [r.item_id, r.price10_cents]));
     snapMap = new Map(sdQ.map((r) => [r.item_id, {
@@ -152,7 +166,8 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
   if (hklExists) {
     // Aggregate: cheapest real sale, only-no-charge flag, total lines.
-    // UNION alias-sku path with item_id-direct path so given-free items without aliases are found.
+    // Three paths: (1) inventory alias sku, (2) offer alias sku (items with no inventory alias),
+    // (3) item_id-direct (hk_sales_lines.item_id set).
     const aggQ = (await c.query<{ item_id: string; sales_low_cents: number | null; only_no_charge: boolean; total_lines: number }>(
       `SELECT item_id::text,
               min(CASE WHEN unit_price_cents >= 100 THEN unit_price_cents END) AS sales_low_cents,
@@ -165,12 +180,18 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
              JOIN perfume.hk_sales_lines l ON l.item_number = a.sku
             WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
            UNION
+           SELECT a.item_id, l.id AS lid, l.unit_price_cents
+             FROM perfume.item_aliases a
+             JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'offer'
+             JOIN perfume.hk_sales_lines l ON l.item_number = a.sku
+            WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+           UNION
            SELECT l.item_id, l.id AS lid, l.unit_price_cents
              FROM perfume.hk_sales_lines l
             WHERE l.item_id = ANY($1::uuid[]) AND l.item_id IS NOT NULL
          ) src
         GROUP BY item_id`, [ids])).rows;
-    // Last real sale per item (ordered by ship_date desc) — same dual-path union
+    // Last real sale per item (ordered by ship_date desc) — three-path union.
     const lastQ = (await c.query<{ item_id: string; sold_cents: number; sold_qty: number; sold_date: string }>(
       `SELECT DISTINCT ON (item_id)
               item_id::text,
@@ -181,6 +202,12 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
            SELECT a.item_id, l.unit_price_cents, l.qty, l.ship_date
              FROM perfume.item_aliases a
              JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+             JOIN perfume.hk_sales_lines l ON l.item_number = a.sku AND l.unit_price_cents >= 100
+            WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
+           UNION
+           SELECT a.item_id, l.unit_price_cents, l.qty, l.ship_date
+             FROM perfume.item_aliases a
+             JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'offer'
              JOIN perfume.hk_sales_lines l ON l.item_number = a.sku AND l.unit_price_cents >= 100
             WHERE a.item_id = ANY($1::uuid[]) AND a.sku IS NOT NULL
            UNION

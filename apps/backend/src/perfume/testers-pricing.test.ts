@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { testersPricingExport, type TesterPricingExportRow } from "./testers-pricing.service.js";
+import { suggestPrice } from "./market-price.js";
 
 const REQUIRED_KEYS: Array<keyof TesterPricingExportRow> = [
   "section", "brand", "display_name", "size_ml", "conc", "gender",
@@ -136,5 +137,44 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
         expect(key in row, `Key "${key}" missing from row ${row.hk_code ?? row.display_name}`).toBe(true);
       }
     }
+  });
+});
+
+// Pure-unit guard: engine rule mix for T1–T5 (no DB needed)
+// Box 102.2c: "the testers test asserts the reference rule mix on a fixture of one row per rule T1–T5"
+describe("suggestPrice tester rule fixture (pure unit — no DB)", () => {
+  const noLaredo = [{ store: "Esperanza", cents: null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }];
+  const laredo3000 = [{ store: "Esperanza", cents: 3000 as number | null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }];
+
+  it("T1 fires when sales_last_cents >= 100 (last real sale wins)", () => {
+    const r = suggestPrice({ avg_cost_cents: 500, my_list_cents: null, laredo: noLaredo, sales_last_cents: 5000, sales_low_cents: 4000, price10_cents: null, vendor_low_cents: null, is_tester: true, regular_list_cents: null, tester_pct: 70 });
+    expect(r.rule, "expected T1").toBe("T1");
+    expect(r.cash_cents).toBe(5000);
+  });
+
+  it("T2 fires when vendor_low_cents set and no T1 (cheapest vendor list)", () => {
+    const r = suggestPrice({ avg_cost_cents: 500, my_list_cents: null, laredo: noLaredo, sales_last_cents: null, sales_low_cents: null, price10_cents: null, vendor_low_cents: 3000, is_tester: true, regular_list_cents: null, tester_pct: 70 });
+    expect(r.rule, "expected T2").toBe("T2");
+    expect(r.cash_cents).toBe(3000);
+  });
+
+  it("T3 fires when regular_list_cents set and no T1/T2 (regular × pct%)", () => {
+    const r = suggestPrice({ avg_cost_cents: 500, my_list_cents: null, laredo: noLaredo, sales_last_cents: null, sales_low_cents: null, price10_cents: null, vendor_low_cents: null, is_tester: true, regular_list_cents: 4000, tester_pct: 70 });
+    expect(r.rule, "expected T3").toBe("T3");
+    // up25(4000 * 70 / 100) = up25(2800) = 2800
+    expect(r.cash_cents).toBe(2800);
+  });
+
+  it("T4 fires when Laredo is cheaper than T1/T2/T3/T5 price (10% under)", () => {
+    // Laredo 3000 is lower than T2 price 5000; T4 = up25(3000 * 0.9) = 2700
+    const r = suggestPrice({ avg_cost_cents: 500, my_list_cents: null, laredo: laredo3000, sales_last_cents: null, sales_low_cents: null, price10_cents: null, vendor_low_cents: 5000, is_tester: true, regular_list_cents: null, tester_pct: 70 });
+    expect(r.rule, "expected T4").toBe("T4");
+    expect(r.cash_cents).toBe(2700);
+  });
+
+  it("T5 fires when price10_cents set and no T1/T2/T3/T4 (HK Price 10)", () => {
+    const r = suggestPrice({ avg_cost_cents: 500, my_list_cents: null, laredo: noLaredo, sales_last_cents: null, sales_low_cents: null, price10_cents: 2500, vendor_low_cents: null, is_tester: true, regular_list_cents: null, tester_pct: 70 });
+    expect(r.rule, "expected T5").toBe("T5");
+    expect(r.cash_cents).toBe(2500);
   });
 });
