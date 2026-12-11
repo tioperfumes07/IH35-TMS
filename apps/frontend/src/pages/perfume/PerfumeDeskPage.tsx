@@ -70,7 +70,7 @@ import { usePerfumeHeldXls } from "./usePerfumeHeldXls";
 import { perfumeModuleOf } from "./perfumeModules";
 import { ParityTableDefaults } from "../../components/parity/ParityTable";
 
-const PERFUME_TABLE_DEFAULTS = { wrapHeaders: true, fitToWidth: true } as const;
+const PERFUME_TABLE_DEFAULTS = { wrapHeaders: true, fitToWidth: true, filterColumns: true } as const;
 import { NavyPageSubNav } from "../../components/layout/NavyPageSubNav";
 import { PerfumeStatementsPanel } from "./PerfumeStatementsPanel";
 import { PerfumeJournalPanel } from "./PerfumeJournalPanel";

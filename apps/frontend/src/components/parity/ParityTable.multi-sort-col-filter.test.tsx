@@ -94,3 +94,34 @@ describe("ParityTable per-column filter", () => {
     expect(countryCells.every((v) => v === "Mexico")).toBe(true);
   });
 });
+
+describe("ParityTable filterColumns default (owner 12-11: filters on every tab)", () => {
+  type P = { id: string; country: string; phone: string; computed?: never };
+  const pcols: Array<ParityColumn<P>> = [
+    { key: "country", label: "Country", sortable: true },
+    { key: "phone", label: "Phone", sortable: true },
+    { key: "computed", label: "Computed", render: () => "x" },
+    { key: "country", label: "Hidden filter", filterable: false } as ParityColumn<P>,
+  ];
+  const prows: P[] = [
+    { id: "1", country: "Mexico", phone: "+5281" },
+    { id: "2", country: "USA", phone: "+1305" },
+  ];
+  it("gives every readable column a filter box inside the provider, none for a render-only column", async () => {
+    const { ParityTableDefaults } = await import("./ParityTable");
+    render(
+      <ParityTableDefaults.Provider value={{ filterColumns: true }}>
+        <ParityTable<P> columns={pcols.slice(0, 3)} rows={prows} rowKey={(r) => r.id} storageKey="test-filter-default-v1" />
+      </ParityTableDefaults.Provider>,
+    );
+    const filterRow = screen.getByTestId("parity-col-filter-row");
+    expect(filterRow.querySelectorAll("input").length).toBe(2);
+    fireEvent.change(screen.getByLabelText("Filter Phone"), { target: { value: "+52" } });
+    expect(screen.queryByText("USA")).toBeNull();
+    expect(screen.getByText("Mexico")).toBeTruthy();
+  });
+  it("draws no filter row outside the provider", () => {
+    render(<ParityTable<P> columns={pcols.slice(0, 3)} rows={prows} rowKey={(r) => r.id} storageKey="test-filter-default-v2" />);
+    expect(screen.queryByTestId("parity-col-filter-row")).toBeNull();
+  });
+});
