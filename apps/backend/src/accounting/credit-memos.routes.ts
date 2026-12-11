@@ -13,7 +13,7 @@ import {
 } from "./reinstate-document.service.js";
 import { statusListCondition, statusListParam } from "../lib/status-list.js";
 import { applyCreditMemoToInvoicesInClientTx } from "./credit-memo-apply.service.js";
-import { createBodySchema, createCreditMemoInClientTx } from "./credit-memo-create.service.js";
+import { createBodySchema, createCreditMemoInClientTx, CREDIT_MEMO_REASONS } from "./credit-memo-create.service.js";
 import { liveRefundCentsForCreditMemo } from "./customer-refunds.service.js";
 
 // ACCT-F5606 — AR credit memo CRUD + apply-to-invoice + void, mirroring vendor-credits.routes.ts's
@@ -39,8 +39,22 @@ const applyBodySchema = z.object({
   ).min(1).max(50),
 });
 
+// FACT-PLEDGE-NET-CM: reason must be a typed code — factoring pledge netting uses these codes to
+// classify which credits reduce the pledge amount. Codes match CREDIT_MEMO_REASONS in create service.
+const VOID_REASON_CODES = [
+  "billing_error_ours",
+  "penalty_assessed",
+  "agreed_concession",
+  "quick_pay_discount",
+  "unauthorized_deduction",
+  ...CREDIT_MEMO_REASONS.filter(
+    (r) =>
+      !["billing_error_ours", "penalty_assessed", "agreed_concession", "quick_pay_discount", "unauthorized_deduction"].includes(r),
+  ),
+] as const;
+
 const voidBodySchema = z.object({
-  reason: z.string().trim().min(1).max(500),
+  reason: z.enum(VOID_REASON_CODES),
 });
 
 const listQuerySchema = companyQuerySchema.extend({
