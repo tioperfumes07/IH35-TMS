@@ -144,6 +144,15 @@ export type AssignAs = { title_id?: string | null; division?: string | null };
 /** Last 10 digits of a phone string — same logic as contacts.matcher.ts phone10. */
 const phone10 = (s: unknown): string | null => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : null; };
 
+/** L.103.1c: a card attaches to a person only if their names share a word (or either side has no name). */
+function nameMatches(cardName: string | null | undefined, personName: string | null | undefined): boolean {
+  const cw = (cardName ?? "").toLowerCase().split(/[^a-z0-9áéíóúüñ]+/u).filter((w) => w.length >= 2);
+  const pw = (personName ?? "").toLowerCase().split(/[^a-z0-9áéíóúüñ]+/u).filter((w) => w.length >= 2);
+  if (!cw.length || !pw.length) return true; // no name on either side → accept
+  const ps = new Set(pw);
+  return cw.some((w) => ps.has(w));
+}
+
 export async function assignPhoneContacts(c: Q, uid: string, ids: string[], companyId: string, as: AssignAs = {}) {
   const pcs = (await c.query<{ id: string; name: string | null; phones: string[]; emails: string[] }>(
     `SELECT id::text, name, phones, emails FROM perfume.phone_contacts
@@ -163,10 +172,12 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
 
     // L.103.1: if a live person at this company already has one of these phones or emails, attach the
     // card to that person instead of creating a duplicate.
+    // L.103.1c: among candidates, prefer the one whose name shares a word with the card; if none match by
+    // name, create a new person (never merge "Jill Si" into "Erin Lillis" just because they share an office line).
     const phone10s = phones.map(phone10).filter((x): x is string => x !== null);
-    const existing = phone10s.length || free.length
-      ? (await c.query<{ id: string; phones: string[]; email: string | null; other_emails: string[] }>(
-          `SELECT id::text, coalesce(phones, '{}') AS phones, email, coalesce(other_emails, '{}') AS other_emails
+    const candidates = phone10s.length || free.length
+      ? (await c.query<{ id: string; name: string | null; phones: string[]; email: string | null; other_emails: string[] }>(
+          `SELECT id::text, name, coalesce(phones, '{}') AS phones, email, coalesce(other_emails, '{}') AS other_emails
              FROM perfume.contact_people
             WHERE company_id = $1::uuid AND archived_at IS NULL
               AND (
@@ -179,9 +190,10 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
                   OR EXISTS (SELECT 1 FROM unnest(other_emails) AS oe WHERE oe = ANY($3::text[]))
                 ))
               )
-            ORDER BY created_at LIMIT 1`,
-          [companyId, phone10s, free])).rows[0] ?? null
-      : null;
+            ORDER BY created_at`,
+          [companyId, phone10s, free])).rows
+      : [];
+    const existing = candidates.find((p) => nameMatches(pc.name, p.name)) ?? null;
 
     if (existing) {
       const existingPhone10s = new Set(existing.phones.map(phone10).filter(Boolean));
