@@ -61,3 +61,9 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 - P6 files: on-hand priced EXACT vs owner (P&B 3,978 = 3,978; Acc 249 = 249), 0 below cost; 1 item (68294) tab differs. Testers 641 / 619 / 22 NEEDS (honest: no Price 10, owner's 12-10 vendor prices gone). Both files replaced on Desktop + Downloads 10:21 CT.
 - P1/P2 OPEN: Van Caem (prestigesupply.com) and B&S Group BV (bs-htg.com) have no vendor or price list in the app — create when their lists arrive / owner confirms which country each.
 - P14 fast-merge law: re-sent to CC-1/2/3 10:18 CT; lead PRs #30600 #30601 #30602 #30603 merged same minute.
+
+### 11:04 CT — owner: "Yes I need you to finish all pending" — status 11:17 CT
+- Sales tabs in the workbook: DONE L.135 #30616 (totals = HK source $1,441,903.31 net). Color defect: DONE L.136 #30617. Files replaced 11:15 CT.
+- Desk engine Suggested + Apply: DONE CC-2 #30614 (live 15:39 UTC).
+- IMH Dec PDFs: no prices (availability chart) — nothing to import. Quester Dec 11: imported.
+- OPEN: Downloads cleanup (204 items) needs an owner-confirmed delete list; 68294 C&E mini set tab (1 item vs owner file).
