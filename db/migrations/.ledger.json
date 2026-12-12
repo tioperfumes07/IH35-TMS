@@ -6830,6 +6830,10 @@
     {
       "filename": "202617730100_perfume_brands_rls.sql",
       "checksum": "64af4bebf49c80733d175c9460f41966729488d09636f433969b49ffe5ce2b28"
+    },
+    {
+      "filename": "202617730200_perfume_hk_sales_lines_grant.sql",
+      "checksum": "3bd4081f2ae112f35d6b3fce50869d7bd0438f6a7ca4d3bf46b70a126b32ef59"
     }
   ]
 }

@@ -84,6 +84,18 @@ export async function appendSnapshotSales(c: Q, id: string, rows: z.infer<typeof
 /** Links every line to the desk's item (the same HK item number the desk already matched), then makes this snapshot the current one. */
 export async function finishSnapshot(c: Q, id: string) {
   await openSnapshot(c, id);
+  const relinked = await linkSnapshotItems(c, id);
+  await c.query(`UPDATE perfume.inventory_snapshots SET is_current = false WHERE is_current AND id <> $1::uuid`, [id]);
+  await c.query(`UPDATE perfume.inventory_snapshots SET is_current = true WHERE id = $1::uuid`, [id]);
+  const n = (await c.query<{ lines: number; linked: number; sales: number }>(
+    `SELECT (SELECT count(*)::int FROM perfume.inventory_snapshot_lines WHERE snapshot_id = $1::uuid) AS lines,
+            (SELECT count(*)::int FROM perfume.inventory_snapshot_lines WHERE snapshot_id = $1::uuid AND item_id IS NOT NULL) AS linked,
+            (SELECT count(*)::int FROM perfume.item_sales_periods WHERE snapshot_id = $1::uuid) AS sales`, [id])).rows[0]!;
+  return { ...n, relinked };
+}
+
+/** Links a snapshot's lines (and its sales periods) to the desk item by HK item number. Returns lines touched. */
+export async function linkSnapshotItems(c: Q, id: string): Promise<number> {
   const link = `WITH m AS (
        SELECT DISTINCT ON (r.sku) r.sku, r.item_id FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
         WHERE l.voided_at IS NULL AND l.label ILIKE 'HK inventory%' AND r.sku IS NOT NULL AND r.item_id IS NOT NULL
@@ -95,13 +107,7 @@ export async function finishSnapshot(c: Q, id: string) {
   await c.query(`${link} UPDATE perfume.item_sales_periods s SET item_id = l.item_id
      FROM (SELECT DISTINCT ON (item_number) item_number, item_id FROM perfume.inventory_snapshot_lines WHERE snapshot_id = $1::uuid AND item_id IS NOT NULL) l
     WHERE s.snapshot_id = $1::uuid AND s.item_number = l.item_number`, [id]);
-  await c.query(`UPDATE perfume.inventory_snapshots SET is_current = false WHERE is_current AND id <> $1::uuid`, [id]);
-  await c.query(`UPDATE perfume.inventory_snapshots SET is_current = true WHERE id = $1::uuid`, [id]);
-  const n = (await c.query<{ lines: number; linked: number; sales: number }>(
-    `SELECT (SELECT count(*)::int FROM perfume.inventory_snapshot_lines WHERE snapshot_id = $1::uuid) AS lines,
-            (SELECT count(*)::int FROM perfume.inventory_snapshot_lines WHERE snapshot_id = $1::uuid AND item_id IS NOT NULL) AS linked,
-            (SELECT count(*)::int FROM perfume.item_sales_periods WHERE snapshot_id = $1::uuid) AS sales`, [id])).rows[0]!;
-  return { ...n, relinked: a.rowCount ?? 0 };
+  return a.rowCount ?? 0;
 }
 
 export const inventoryHomeQuery = z.object({

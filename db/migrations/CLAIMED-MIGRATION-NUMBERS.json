@@ -1853,5 +1853,10 @@
     "desc": "perfume.brands RLS ENABLE+FORCE + owner-only policy + REVOKE DELETE",
     "lane": "CC-1",
     "round": "103.6"
+  },
+  "202617730200": {
+    "claimed_at": "2026-12-11",
+    "claimed_by": "lead",
+    "purpose": "L.121 perfume.hk_sales_lines + imports: owner-only policy + GRANT to ih35_app (testers export 500)"
   }
 }
