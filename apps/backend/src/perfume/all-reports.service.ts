@@ -184,13 +184,21 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
   const upcMap = new Map(upcs.map((r) => [r.item_id, r.upc]));
 
   // 4. Offer list prices (New list / my_list)
-  const offerPrices = itemIds.length ? (await c.query<{ item_id: string; price_cents: number }>(
-    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
+  // L.147: one rule for "my list" across every reader — the LOWEST price on my offer list (loader, desk, testers file all read ASC;
+  // this export alone read DESC). Measured 12-12: 10 items carry two offer rows at two prices (e.g. Malul Ocean Noir $52 / $39).
+  // The export is one row per HK line, so the offer row whose SKU is that HK number wins first (111198 → $52, 109560 → $39).
+  const offerRows = itemIds.length ? (await c.query<{ item_id: string; sku: string | null; price_cents: number }>(
+    `SELECT r.item_id::text, NULLIF(btrim(r.sku), '') AS sku, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'offer' AND v.archived_at IS NULL
-      ORDER BY r.item_id, r.price_cents DESC`,
+        AND r.price_cents > 0`,
     [itemIds])).rows : [];
-  const offerMap = new Map(offerPrices.map((r) => [r.item_id, r.price_cents]));
+  const offerMap = new Map<string, number>();
+  const offerBySku = new Map<string, number>();
+  for (const r of offerRows) {
+    const cur = offerMap.get(r.item_id); if (cur == null || r.price_cents < cur) offerMap.set(r.item_id, r.price_cents);
+    if (r.sku) { const k = `${r.item_id}|${r.sku}`; const cs = offerBySku.get(k); if (cs == null || r.price_cents < cs) offerBySku.set(k, r.price_cents); }
+  }
 
   // 4b. Regular item offer prices (for tester T3 rule)
   const regularIds = [...new Set(appItems.map((r) => r.regular_item_id).filter((id): id is string => id != null))];
@@ -198,7 +206,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'offer' AND v.archived_at IS NULL
-      ORDER BY r.item_id, r.price_cents DESC`,
+      ORDER BY r.item_id, r.price_cents ASC`,
     [regularIds])).rows : [];
   const regularOfferMap = new Map(regularOffers.map((r) => [r.item_id, r.price_cents]));
 
@@ -255,7 +263,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
     // Avg cost = HK Cost (column 5 of snapshot line) — null stays null, never coerce to 0 (R102.1 D2)
     const avg_cost_cents = snap.avg_cost_cents_snap ?? null;
-    const offer = snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null;
+    const offer = snap.item_id ? (offerBySku.get(`${snap.item_id}|${snap.item_number}`) ?? offerMap.get(snap.item_id) ?? null) : null;
     const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
     const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name, snap.hk_category ?? null, app?.conc ?? null, app?.size_ml ?? null);
     const isTester = (app?.flags ?? []).includes("TESTER");
