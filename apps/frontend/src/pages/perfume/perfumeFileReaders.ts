@@ -109,6 +109,8 @@ export function locationColumns(header: unknown[], codes: string[]): Map<number,
   return out;
 }
 
+/** L.142: summary lines of an order / quote / invoice are never products ("Net Order:", "Order Total:", "Subtotal", "Tax", "Shipping"…). */
+export const TOTAL_LINE_RE = /^\s*(sub\s*-?\s*total|grand\s*total|net\s*order|order\s*total|net\s*total|total|sales\s*tax|tax|shipping|freight|handling|discount|balance(\s*due)?|amount\s*due)\b[\s:.$0-9,-]*$/i;
 export function extractRows(sheet: Sheet, headerRow: number, map: Mapping, opts: { keepPriceless?: boolean; locationCodes?: string[] } = {}): Extracted {
   const rows: PerfumeImportRow[] = [];
   const locCols = opts.locationCodes?.length ? locationColumns(sheet.cells[headerRow] ?? [], opts.locationCodes) : new Map<number, string>();
@@ -120,6 +122,7 @@ export function extractRows(sheet: Sheet, headerRow: number, map: Mapping, opts:
     const nonEmpty = r.filter((c) => String(c ?? "").trim() !== "");
     if (!nonEmpty.length) continue;
     const priceCents = priceToCents(get(r, "price"));
+    if (!cellText(get(r, "upc")) && !cellText(get(r, "sku")) && TOTAL_LINE_RE.test(cellText(get(r, "desc")) || nonEmpty.map(cellText).join(" "))) continue;
     const namesItem = Boolean(cellText(get(r, "desc")) || cellText(get(r, "upc")) || cellText(get(r, "sku")));
     if (priceCents == null && !(opts.keepPriceless && namesItem && nonEmpty.length > 2)) {
       if (nonEmpty.length <= 2) { section = nonEmpty.map(cellText).join(" "); sections++; }
