@@ -70,7 +70,7 @@ export function findCompany(m: ContactMatcher, rec: ImportRecord, nameKey: strin
   return m.find({
     externalSource: co.external_source ?? null, externalId: co.external_directory_id ?? null, placeId: co.google_place_id ?? null, phones,
     emails: rec.people.map((p) => p.email).filter((x): x is string => Boolean(x)), domain: co.domain ?? null,
-    nameKey: co.city ? nameKey : null, city: co.city ?? null,
+    nameKey, city: co.city ?? null,
   }, { notSameDirectory: src, freeMail: FREE_MAIL });
 }
 

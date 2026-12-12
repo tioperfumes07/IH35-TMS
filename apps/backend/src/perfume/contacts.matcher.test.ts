@@ -34,6 +34,18 @@ describe("contact matcher — the same keys and order as the SQL it replaces", (
     expect(m.find({ phones: ["8670000001"], emails: [] })).toEqual(["b", "phone"]);
   });
 
+  it("a record with no city and no directory id joins the live company of the same name (L.130: LinkedIn made Puig x10)", () => {
+    const n = new ContactMatcher();
+    n.addCompanyRow(row("p", { name_key: "puig" }));
+    n.addCompanyRow(row("z", { name_key: "coty", archived: true }));
+    expect(n.find({ phones: [], emails: [], nameKey: "puig", city: null })).toEqual(["p", "name"]);
+    expect(n.find({ phones: [], emails: [], nameKey: "coty", city: null })).toEqual([null, null]); // archived never
+    // a directory listing keeps name + city: two "Sin Nombre" depots never merge by name alone
+    expect(n.find({ externalSource: "INEGI DENUE", externalId: "d-9", phones: [], emails: [], nameKey: "puig", city: null }, { notSameDirectory: "INEGI DENUE" })).toEqual([null, null]);
+    // a record WITH a city still needs the same city
+    expect(n.find({ phones: [], emails: [], nameKey: "puig", city: "Laredo" })).toEqual([null, null]);
+  });
+
   it("uses the last 10 digits, 10 or more digits only", () => {
     expect(phone10("+52 1 867 123 4567")).toBe("8671234567");
     expect(phone10("555-0101")).toBeNull();
