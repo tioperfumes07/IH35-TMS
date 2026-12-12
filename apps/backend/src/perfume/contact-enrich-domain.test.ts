@@ -20,3 +20,16 @@ describe("L.155 place on the company's domain", () => {
     expect(domainFitsName("grandlux-intl.com", "Grandlux Intl")).toBe(true);
   });
 });
+
+import { cleanWebsite, nameIsMailProvider } from "./contact-enrich.service.js";
+describe("L.162 website hygiene", () => {
+  it("strips Google tracking tags", () => {
+    expect(cleanWebsite("https://albertocortes.com/?utm_source=google&utm_medium=organic&utm_campaign=gbp_listing")).toBe("https://albertocortes.com/");
+    expect(cleanWebsite("https://x.com/shop?id=4&utm_source=g")).toBe("https://x.com/shop?id=4");
+  });
+  it("a company named Yahoo / Gmail is not researched", () => {
+    expect(nameIsMailProvider("Yahoo")).toBe(true);
+    expect(nameIsMailProvider("Gmail")).toBe(true);
+    expect(nameIsMailProvider("Sheralven")).toBe(false);
+  });
+});
