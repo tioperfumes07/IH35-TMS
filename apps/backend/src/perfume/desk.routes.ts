@@ -252,6 +252,21 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     return row;
   });
 
+  // L.131 (owner 12-12-2026 09:57 CT): a vendor that sends partial daily offers (WCDI) keeps each item's price until it sends a
+  // newer one — its new list carries the older lists' items it does not price. Kept apart from the vendor form like EXW.
+  app.patch("/api/v1/perfume/vendors/:id/keeps-items", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
+    const p = z.object({ keeps_items_until_replaced: z.boolean() }).strict().safeParse(req.body ?? {});
+    if (!id.success || !p.success) return reply.code(400).send({ error: "validation_error" });
+    const row = await withCurrentUser(uid, async (c) => (await c.query<{ id: string; name: string; keeps_items_until_replaced: boolean }>(
+      `UPDATE perfume.vendors SET keeps_items_until_replaced = $2, updated_at = now() WHERE id = $1 AND archived_at IS NULL
+       RETURNING id, name, keeps_items_until_replaced`, [id.data, p.data.keeps_items_until_replaced])).rows[0]);
+    if (!row) return reply.code(404).send({ error: "not_found" });
+    dataChanged();
+    return row;
+  });
+
   app.get("/api/v1/perfume/lists", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return { lists: await withCurrentUser(uid, (c) => listLists(c)) };

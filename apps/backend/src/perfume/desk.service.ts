@@ -109,6 +109,8 @@ export function toCents(v: unknown): number | null {
 export type VendorRow = {
   id: string; name: string; short_name: string | null; kind: "buy" | "sell" | "both" | "offer" | "inventory";
   exw_country: string | null;
+  /** L.131: the vendor sends partial daily offers — a new list carries the older lists' items it does not price. */
+  keeps_items_until_replaced?: boolean;
   /** Which desk tabs the vendor's list feeds (owner 2026-11-23 12:32 CT): purchase, trading, wholesale. */
   roles: VendorRole[];
   cushion_lo_cents: number | null; cushion_hi_cents: number | null; freight_lo_cents: number | null; freight_hi_cents: number | null;
@@ -146,7 +148,7 @@ export function orderVendors<V extends { name: string; short_name: string | null
 }
 export async function listVendors(c: PoolClient): Promise<VendorRow[]> {
   return orderVendors((await c.query<VendorRow>(
-    `SELECT id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping, exw_country
+    `SELECT id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping, exw_country, keeps_items_until_replaced
        FROM perfume.vendors WHERE archived_at IS NULL ORDER BY lower(name)`,
   )).rows);
 }
@@ -364,6 +366,8 @@ export type ImportCheck = {
   rows_read: number; rows_saved: number; rows_skipped: number;
   price_total_file_cents: number; price_total_saved_cents: number; totals_match: boolean;
   by_method: Record<string, number>; review: number; unmatched: number; items_created: number; items_renamed: number; items_merged: number; upcs_on_two_products: number;
+  /** L.131: lines carried from the vendor's older lists (keeps_items_until_replaced vendors only). */
+  rows_carried?: number;
 };
 
 /** A purchase date as the owner's file gives it: 2026-11-01, 11/1/26, 11/01/2026 or an Excel day number → YYYY-MM-DD; else null. */
@@ -492,7 +496,7 @@ function tally(check: ImportCheck, method: string | null, status: string) {
 }
 
 async function vendorById(c: PoolClient, id: string): Promise<VendorRow> {
-  const v = (await c.query<VendorRow>(`SELECT id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping FROM perfume.vendors WHERE id = $1 AND archived_at IS NULL`, [id])).rows[0];
+  const v = (await c.query<VendorRow>(`SELECT id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping, exw_country, keeps_items_until_replaced FROM perfume.vendors WHERE id = $1 AND archived_at IS NULL`, [id])).rows[0];
   if (!v) throw new Error("vendor_not_found");
   return v;
 }
@@ -541,6 +545,13 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
       check.price_total_file_cents, check.price_total_saved_cents, userId]);
   const listId = list.rows[0].id;
   const own = vendor.kind === "offer" || vendor.kind === "inventory";
+  // L.131 (owner 12-12-2026 09:57 CT, WCDI): a vendor that sends partial offers keeps each item's price until it sends a newer
+  // one. Its new list always replaces (one list in use), and the lines of its older lists that the new list does not price
+  // are carried into it below — read from these lists after they are voided (voiding keeps every row).
+  const keeps = !own && vendor.keeps_items_until_replaced === true;
+  if (keeps) body = { ...body, replaces_current: true };
+  const prior = keeps ? (await c.query<{ id: string }>(
+    `SELECT id FROM perfume.price_lists WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL AND is_current`, [vendor.id, listId])).rows.map((r) => r.id) : [];
   if (own && body.save_as_new) {
     // Saved list: every other list of mine is KEPT (never voided) and only taken out of use; this one is in use.
     await c.query(`UPDATE perfume.price_lists SET is_current = false WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL`, [vendor.id, listId]);
@@ -557,7 +568,7 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   if (body.replaces_current !== false && !(own && body.save_as_new)) {
     // A full list REPLACES the vendor's older lists (owner 2026-11-12: "we cannot have old lists we replace with the new
     // ones"): they are voided — gone from the Lists tab, the grid and review — and kept only as the audit record.
-    const why = `Replaced by ${body.file_name} (${body.list_date})`;
+    const why = keeps ? `Items carried into ${body.file_name} (${body.list_date}); the lines it priced were replaced` : `Replaced by ${body.file_name} (${body.list_date})`;
     const gone = await c.query<{ id: string }>(
       `UPDATE perfume.price_lists SET is_current = false, voided_at = now(), void_reason = $3
         WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL RETURNING id`,
@@ -696,8 +707,69 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   if (stored.rows[0].n !== check.rows_saved || Number(stored.rows[0].total) !== check.price_total_saved_cents) {
     throw new Error(`import_store_mismatch: stored ${stored.rows[0].n} rows / ${stored.rows[0].total}¢, expected ${check.rows_saved} / ${check.price_total_saved_cents}¢`);
   }
+  if (keeps && prior.length) check.rows_carried = await carryForwardLines(c, listId, prior);
   await rememberVendorLinks(c, listId);
   return { list_id: listId, check };
+}
+
+/** L.131 — the keys a price line is known by: its item, its barcode, its vendor code. Two lines of one vendor that share any
+ *  key are the same product, so the newer line's price replaces the older one. A line with none of them is known by its
+ *  identity key. Pure; exported for the test. */
+export function lineKeys(r: { item_id: string | null; upc: string | null; sku: string | null; identity_key: string | null }): string[] {
+  const k: string[] = [];
+  if (r.item_id) k.push(`i:${r.item_id}`);
+  if (r.upc) k.push(`u:${r.upc}`);
+  if (r.sku) k.push(`s:${r.sku.trim().toUpperCase()}`);
+  if (!k.length && r.identity_key) k.push(`k:${r.identity_key}`);
+  return k;
+}
+
+type CarryRow = { id: string; list_id: string; item_id: string | null; upc: string | null; sku: string | null; identity_key: string | null };
+/** L.131 — which older lines to carry: older lists come newest first; a line is carried when none of its keys is priced by the
+ *  new list or by a newer line already carried (so each product keeps exactly one price: its newest). Pure; exported for the test. */
+export function carryPlan(newLines: CarryRow[], olderNewestFirst: CarryRow[]): string[] {
+  const seen = new Set<string>();
+  for (const r of newLines) for (const k of lineKeys(r)) seen.add(k);
+  const carry: string[] = [];
+  for (const r of olderNewestFirst) {
+    const ks = lineKeys(r);
+    if (!ks.length || ks.some((k) => seen.has(k))) continue;
+    for (const k of ks) seen.add(k);
+    carry.push(r.id);
+  }
+  return carry;
+}
+
+/** L.131 — copies into `listId` every line of the `prior` lists whose product `listId` does not price (newest older line wins).
+ *  Items merged since are followed to the item that stayed. Each carried line records where it came from in raw. */
+async function carryForwardLines(c: PoolClient, listId: string, prior: string[]): Promise<number> {
+  const cols = `r.id::text, r.list_id::text, coalesce(i.merged_into_id, r.item_id)::text AS item_id, r.upc, r.sku, r.identity_key`;
+  const fresh = (await c.query<CarryRow>(
+    `SELECT ${cols} FROM perfume.price_list_rows r LEFT JOIN perfume.items i ON i.id = r.item_id WHERE r.list_id = $1`, [listId])).rows;
+  const older = (await c.query<CarryRow>(
+    `SELECT ${cols} FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id LEFT JOIN perfume.items i ON i.id = r.item_id
+      WHERE r.list_id = ANY($1::uuid[]) AND r.price_cents IS NOT NULL
+      ORDER BY l.list_date DESC, l.imported_at DESC, r.row_no`, [prior])).rows;
+  const ids = carryPlan(fresh, older);
+  if (!ids.length) return 0;
+  const n = (await c.query(
+    `INSERT INTO perfume.price_list_rows (list_id, sheet, row_no, raw, upc, sku, brand, description, size_text, price_cents, qty, case_pack,
+       purchase_date, qty_purchased, qty_sold, qty_by_location, identity_key, loose_key, item_id, match_method, match_status, suggestions)
+     SELECT $1, r.sheet, base.mx + row_number() OVER (ORDER BY ord.o)::int,
+            coalesce(r.raw, '{}'::jsonb) || jsonb_build_object('carried_from_list_id', l.id::text, 'carried_from_file', l.file_name,
+              'carried_from_date', l.list_date::text, 'carried_from_row_no', r.row_no),
+            r.upc, r.sku, r.brand, r.description, r.size_text, r.price_cents, r.qty, r.case_pack,
+            r.purchase_date, r.qty_purchased, r.qty_sold, r.qty_by_location, r.identity_key, r.loose_key,
+            coalesce(i.merged_into_id, r.item_id), r.match_method, r.match_status, r.suggestions
+       FROM unnest($2::uuid[]) WITH ORDINALITY AS ord(id, o)
+       JOIN perfume.price_list_rows r ON r.id = ord.id
+       JOIN perfume.price_lists l ON l.id = r.list_id
+       LEFT JOIN perfume.items i ON i.id = r.item_id
+       CROSS JOIN (SELECT coalesce(max(row_no), 0) AS mx FROM perfume.price_list_rows WHERE list_id = $1) base`,
+    [listId, ids])).rowCount ?? 0;
+  if (n !== ids.length) throw new Error(`carry_forward_mismatch: planned ${ids.length}, stored ${n}`);
+  await c.query(`UPDATE perfume.price_lists SET rows_carried = $2 WHERE id = $1`, [listId, n]);
+  return n;
 }
 
 /**
