@@ -14,7 +14,7 @@
  *   7. anything else → "review" with up to 5 suggestions. Never counted in a price until confirmed.
  * Owner rule: identified correctly or not at all — no fuzzy score ever links an item by itself.
  */
-import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, genderHintOf, identify, looseKey, normalizeUpc, productHouseOf, type Identity } from "./normalize.js";
+import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, embeddedUpcsOf, genderHintOf, identify, looseKey, normalizeUpc, productHouseOf, type Identity } from "./normalize.js";
 import { SISTER_HOUSES } from "./product-knowledge.js";
 import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
 
@@ -466,7 +466,8 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
     description: line.description, brand: line.brand, size: line.size_text, gender: line.gender, type: line.type,
     section: line.section, brandAliases: ix.brandAliases,
   });
-  const upc = normalizeUpc(line.upc);
+  // L.122: no UPC column → the barcode printed in the description is the UPC (step 1 then finds the item that owns it).
+  const upc = normalizeUpc(line.upc) || (embeddedUpcsOf(line.description)[0] ?? "");
   const textKey = textKeyOf(line);
   const done = (itemId: string, method: LineMatch["method"]): LineMatch => ({ identity, upc, textKey, itemId, method, status: "matched", suggestions: [] });
 

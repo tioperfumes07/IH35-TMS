@@ -340,7 +340,10 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
 
 export function canonicalBrand(raw: string, extra: Record<string, string> = {}): string {
   // Apostrophes and trailing dots are spelling noise: VICTORIA'S = VICTORIAS, FABERGE CO. = FABERGE CO.
-  const s = cleanSpaces(stripAccents(String(raw ?? "")).toUpperCase().replace(/[`’']/g, "").replace(/\.$/, ""));
+  // L.122 (owner 12-11 20:37 CT "items should not exist twice"): a vendor column that prints "- CAROLINA HERRERA" made a
+  // second CAROLINA HERRERA house (56 items measured with a brand starting in a dash or symbol). Leading / trailing symbols
+  // are never part of a house name.
+  const s = cleanSpaces(stripAccents(String(raw ?? "")).toUpperCase().replace(/[`’']/g, "").replace(/\.$/, "")).replace(/^[^A-Z0-9]+/, "").replace(/[^A-Z0-9.)]+$/, "");
   if (!s) return "";
   return extra[s] ?? BUILTIN_BRAND_ALIASES[s] ?? s;
 }
@@ -746,10 +749,25 @@ function stripSetPieces(t: string): string {
 }
 function setTailName(seg: string): string { return stripSetPieces(seg); }
 
+/** L.122 (owner 12-11 20:37 CT): the barcode a vendor printed INSIDE the description ("- CAROLINA HERRERA 212 HEROES FOREVER
+ *  YOUNG 8411061023655"). Measured live: 332 items carried a UPC in their name, 275 of them a UPC already on another item — each
+ *  a duplicate of that item, because the line's UPC column was empty and the digits never reached the UPC step. A digit run is a
+ *  barcode only when it passes the GS1 check digit (12/13/14 digits, or 11 with its dropped leading 0). */
+export function embeddedUpcsOf(description: string | null | undefined): string[] {
+  const out: string[] = [];
+  for (const m of String(description ?? "").matchAll(/(?<![\d.])\d{11,14}(?![\d.])/g)) {
+    const u = normalizeUpc(m[0]);
+    if (u && (m[0].length >= 12 || m[0].length === 11) && !out.includes(u)) out.push(u);
+  }
+  return out;
+}
+
 export function identify(input: IdentityInput): Identity {
   const aliases = input.brandAliases ?? EMPTY_ALIASES;
   // L.91: vendor nicknames and slips put back into the product's real words first ("LIGHT BL" = LIGHT BLUE).
   let s = applyNicknames(stripAccents(String(input.description ?? "")).toUpperCase());
+  // L.122: a barcode printed in the description is the UPC (matching reads it), never a name word.
+  for (const u of embeddedUpcsOf(s)) s = s.replace(new RegExp(`(?<![\\d.])0*${u}(?![\\d.])`, "g"), " ");
 
   // Classic Wholesale's distribution mark is never part of a name.
   s = s.replace(/\*\s*APPROVED RETAILERS?\s*(?:ONLY)?\s*\*?/g, " ");
@@ -1072,6 +1090,15 @@ export function identify(input: IdentityInput): Identity {
   let kw = keyWords.flatMap((w) => (/^[A-Z0-9]+&[A-Z0-9]+$/.test(w) ? w.split("&") : [w]));
   if (kw.length >= 2 && kw[kw.length - 1] === "S") kw = kw.slice(0, -1);
   if (brand && !brand.includes(" ") && kw.length >= 2 && kw[kw.length - 1] === brand && kw.slice(0, -1).some((w) => !GENERIC_NAME_WORDS.has(w))) kw = kw.slice(0, -1);
+  // L.122: the house printed again at the start of the name ("DIESEL DIESEL BRAVE", "CAROLINA HERRERA CAROLINA HERRERA BAD BOY
+  // ELIXIR") is the house, not the fragrance — dropped while a name remains ("SALVATORE FERRAGAMO · SALVATORE FERRAGAMO" keeps it).
+  let shown = shownWords;
+  if (brand) {
+    const bw = brand.split(" ");
+    const lead = (a: string[]) => a.length > bw.length && bw.every((w, i) => a[i] === w);
+    while (lead(kw)) kw = kw.slice(bw.length);
+    while (lead(shown)) shown = shown.slice(bw.length);
+  }
   const nameWords = kw.map((w) => SAME_NAME_WORD[w] ?? w);
   // L.98c: a gift object (postcard, bracelet, scarf, water bottle …) is VARIOUS only when the line names no bottle size
   // and no type — "BOUCHERON JAIPUR BRACELET 100ML EDP" is a fragrance, "LADY MILLION BRACELET GWP" is a gift.
@@ -1080,7 +1107,7 @@ export function identify(input: IdentityInput): Identity {
 
   const flagList = [...flags].sort();
   // A brand-only product ("4711 EAU DE COLOGNE") has no name words: it is shown and matched by its brand.
-  const nameText = shownWords.length ? shownWords.join(" ") : brand;
+  const nameText = shown.length ? shown.join(" ") : brand;
   const key = [brand || "?", nameWords.join(" "), sizeMl ?? "?", conc || "?", gender || "?", flagList.join("+")].join("|");
   return { brand, nameWords, sizeMl, conc, gender, flags: flagList, key: contents ? `${key}|${contents}` : key, nameText, contents, ...(brandFrom && brand ? { brandFrom } : {}) };
 }
