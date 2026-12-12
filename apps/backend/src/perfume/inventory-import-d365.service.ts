@@ -73,6 +73,14 @@ export function d365Number(v: unknown): number | null {
   return neg ? -n : n;
 }
 
+/** Snapshot location key: the D365 Warehouse; the Site column only when Warehouse is blank. */
+export function d365SiteKey(warehouse: unknown, site: unknown): string | null {
+  const w = warehouse == null ? "" : String(warehouse).trim();
+  if (w) return w;
+  const s = site == null ? "" : String(site).trim();
+  return s || null;
+}
+
 export function toCents(v: unknown): number | null {
   const n = d365Number(v);
   return n == null ? null : Math.round(n * 100);
@@ -129,7 +137,10 @@ export function parseD365Buffer(buf: Buffer): {
     if (str(r["Main category"]) !== BEAUTY_CATEGORY) continue;
     const item_number = str(r["Item number"]);
     if (!item_number) continue;
-    const site = str(r["Site"]);
+    // L.122: the snapshot's "site" is the D365 WAREHOUSE (008, 503, 011, 502, T1 …), as in the Nov
+    // snapshot. Keying by the Site column folded warehouses 503/011/502/T1 into 008: testers 1,641 rows
+    // instead of the owner's 643 (warehouse 008 alone = 641, all in the owner's list).
+    const site = d365SiteKey(r["Warehouse"], r["Site"]);
     if (!site) continue;
 
     // Dates: when raw:false SheetJS returns formatted date strings or Date objects.

@@ -22,3 +22,17 @@ describe("D365 formatted numbers", () => {
     expect(toQty("")).toBe(0);
   });
 });
+
+import { d365SiteKey } from "./inventory-import-d365.service.js";
+describe("D365 snapshot location key (L.122)", () => {
+  it("is the warehouse, not the site", () => {
+    expect(d365SiteKey("503", "008")).toBe("503");
+    expect(d365SiteKey("008", "008")).toBe("008");
+    expect(d365SiteKey("T1", "008")).toBe("T1");
+  });
+  it("falls back to site only when warehouse is blank", () => {
+    expect(d365SiteKey(null, "008")).toBe("008");
+    expect(d365SiteKey("  ", "005")).toBe("005");
+    expect(d365SiteKey(null, null)).toBeNull();
+  });
+});
