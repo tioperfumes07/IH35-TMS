@@ -2,6 +2,20 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-11 ROUND 103.3 — mail extractor + perfume desk isolation guard — MERGED #30555
+
+**Merged:** 2026-12-11 · SHA `3bc4faf74e76aa6d5342fe832377384c1a50e130` · PR #30555
+
+- PERF-103.3: mail extractor — emlx reader + sig-parser + API client + runner
+- PERF-103.3B: perfume.brands isolation; BREACH_BASELINE raised 0→2; CC-1 workorder PERFUME-BRANDS-ISOLATION-CC1-20261211 filed
+- PERF-103.3C/D: canonical-relations re-sync to 1020 (PRs 30520+30549)
+- PERF-103.3E: removed unclaimed migration 202612110901 (sorted before newest applied)
+
+## 2026-12-11 ROUND 103.4 — LinkedIn store — PENDING
+
+Branch `cc-3/round-103-4-linkedin-store` — push in-flight, PR pending.
+
+
 ## 2026-12-11 ROUND 102.1c — latest snapshot by as_of/imported_at + FREE GOODS test fix — MERGED #30539
 
 **Merged:** 2026-12-11 · SHA `fcab567c6bca38b724ec865ea2cd181d18205072`
