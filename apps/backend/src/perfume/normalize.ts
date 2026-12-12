@@ -352,7 +352,7 @@ export function canonicalBrand(raw: string, extra: Record<string, string> = {}):
 
 /** L.161: a house's short forms that are separate product lines, never the house abbreviation (owner 12-12 16:59 CT: "CH by Carolina
  *  Herrera and the other is the Herrera man — make sure not to confuse"). "CH MEN" = CH Men; "HERRERA MEN" = Herrera for Men. */
-export const PRODUCT_LINE_SHORTS: Record<string, readonly string[]> = { "CAROLINA HERRERA": ["CH", "HERRERA"] };
+export const PRODUCT_LINE_SHORTS: Record<string, readonly string[]> = { "CAROLINA HERRERA": ["CH", "HERRERA"], "HUGO BOSS": ["HUGO", "BOSS"] };
 const GENDER_WORDS: Record<string, Gender> = {
   W: "W", L: "W", WOMAN: "W", WOMEN: "W", WOMENS: "W", LADY: "W", LADIES: "W", MUJER: "W", MUJERES: "W",
   DAMA: "W", DAMAS: "W", SENORA: "W", SENORAS: "W", FEMENINO: "W", FEMENINA: "W", FEM: "W", WMN: "W", WM: "W", WOM: "W",
@@ -981,7 +981,8 @@ export function identify(input: IdentityInput): Identity {
         // Scoped to houses whose short forms ARE separate product lines (PRODUCT_LINE_SHORTS): measured 12-12, the general rule changed
         // 195 of 55,558 current lines and split "D&G POUR HOMME" into "D G" / "DG" — narrowed so only the owner's case changes.
         const onlyFiller = (PRODUCT_LINE_SHORTS[canon] ?? []).includes(sp.join(" ")) && after.length > 0
-          && after.every((w) => NOISE.has(w) || GENDER_WORDS[w] != null || w === "HOMME" || w === "FEMME");
+          // L.162: "BOSS FEMME" is the product Femme by Boss — FEMME is its name, never filler, for Hugo Boss.
+          && after.every((w) => NOISE.has(w) || GENDER_WORDS[w] != null || w === "HOMME" || (w === "FEMME" && canon !== "HUGO BOSS"));
         if (!(isShortAlias && (after.length === 0 || after[0] === "BY" || onlyFiller))) words = after;
       }
       break;
