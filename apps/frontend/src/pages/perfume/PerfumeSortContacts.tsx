@@ -300,8 +300,8 @@ export function PerfumeSortContacts() {
         {box("Not relevant", counts?.deleted, "set aside · can be put back")}
       </div>
 
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-[3_1_640px] flex-col rounded-lg border border-[#D8E0E8] bg-white">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-testid="perfume-sort-layout">
+        <div className="flex min-w-0 flex-col rounded-lg border border-[#D8E0E8] bg-white">
           <div className="flex flex-col gap-[10px] border-b border-[#E3E9EF] p-3">
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#3D4F63]">Search
               <input type="search" className={input} placeholder="Name, email, phone or company" value={search}
@@ -365,7 +365,7 @@ export function PerfumeSortContacts() {
           )}
         </div>
 
-        <div className="flex min-w-0 flex-[2_1_440px] flex-col gap-[18px] rounded-lg border border-[#D8E0E8] bg-white p-5" data-testid="perfume-sort-panel">
+        <div className="flex min-w-0 flex-col gap-[18px] rounded-lg border border-[#D8E0E8] bg-white p-5 lg:sticky lg:top-4 lg:self-start" data-testid="perfume-sort-panel">
           {!working.length ? <div className="text-sm text-[#5B6B7E]">Nothing left to sort here.</div> : (<>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="m-0 text-[22px] font-bold" data-testid="perfume-sort-current">{head}</h3>
