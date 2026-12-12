@@ -461,6 +461,40 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   return scored.sort((a, b) => b.rank - a.rank).slice(0, limit).map(({ rank: _r, ...s }) => s);
 }
 
+/**
+ * L.107.1 — returns true when the line's known facts contradict the UPC-linked item and the link should be
+ * refused (sent to Review) instead of auto-accepted. Only fires when there is NO kind clash already.
+ * Four cases: (1) size >12% apart and the line is NOT a set, (2) tester on one side only (defence-in-depth
+ * beyond the kind-clash gate), (3) concentration EDT↔EDP, (4) brand: both sides name a brand, neither is
+ * the other's brand, and the brand was not read from the product name only (brandFrom="product").
+ */
+function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex): boolean {
+  // (1) Size >12% and not a set line (a set line may differ from each piece; we do not refuse those).
+  const isSetLine = line.flags.includes("SET");
+  if (!isSetLine && line.sizeMl != null && item.sizeMl != null && line.sizeMl > 0 && item.sizeMl > 0) {
+    if (Math.abs(line.sizeMl - item.sizeMl) / Math.max(line.sizeMl, item.sizeMl) > 0.12) return true;
+  }
+  // (2) Tester on exactly one side (the kind-clash gate catches TESTER in distinctProductOf, but covers the
+  // item side too — a plain-bottle item linked to a tester line).
+  const lineTester = line.flags.includes("TESTER");
+  const itemTester = item.flags.includes("TESTER");
+  if (lineTester !== itemTester) return true;
+  // (3) Concentration: EDT vs EDP (and other known pairs). Both sides must name a type for this check.
+  const knownConc = (c: string) => c && c !== "UNK" && c !== "?" && c !== "PARFUM";
+  if (knownConc(line.conc) && knownConc(item.conc) && line.conc !== item.conc) {
+    const CONC_CLASHES = new Set([`EDT|EDP`, `EDP|EDT`, `EDT|EDC`, `EDC|EDT`, `EDP|EDC`, `EDC|EDP`]);
+    if (CONC_CLASHES.has(`${line.conc}|${item.conc}`)) return true;
+  }
+  // (4) Brand: both sides name a brand, they differ, and neither is an alias of the other.
+  if (line.brand && line.brandFrom !== "product" && item.brand) {
+    const normalize = (b: string) => (ix.brandAliases[b.toUpperCase()] ?? b).toUpperCase();
+    const lb = normalize(line.brand);
+    const ib = normalize(item.brand);
+    if (lb !== ib) return true;
+  }
+  return false;
+}
+
 export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: { allowNewItem: boolean; ownList?: boolean }): LineMatch {
   const identity = identify({
     description: line.description, brand: line.brand, size: line.size_text, gender: line.gender, type: line.type,
@@ -511,7 +545,17 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // 2026-11-20 21:58 CT tester cost; 11-14 AZZARO WANTED REFILL): those still go to Review with the item first.
   const upcItem = upc ? ix.byUpc.get(upc) : undefined;
   const upcKindClash = Boolean(upcItem && ix.items.get(upcItem) && distinctProductOf(ix.items.get(upcItem)!.flags) !== distinctProductOf(identity.flags));
-  if (upcItem && !upcKindClash) return done(upcItem, "upc");
+  // L.107.1 — contradict check: a UPC link is REFUSED when the line and the item disagree on a fact that
+  // identifies a DIFFERENT product. The owner resolves it in Review; the UPC item is offered first.
+  // Rules (spec 12-12-2026): size >12% difference (not a set line), tester mismatch (already in kindClash
+  // for TESTER|REFILL, but cover the item side too), EDT↔EDP, brand neither side names.
+  const upcContradicts = !upcKindClash && upcItem ? upcContradiction(identity, ix.items.get(upcItem)!, ix) : false;
+  if (upcItem && !upcKindClash && !upcContradicts) return done(upcItem, "upc");
+  if (upcItem && !upcKindClash && upcContradicts) {
+    const upcIt = ix.items.get(upcItem)!;
+    const first: Suggestion = { item_id: upcIt.id, display_name: upcIt.displayName, score: 0.9, why: "upc_contradicts — confirm or pick another" };
+    return { identity, upc, textKey, itemId: null, method: null, status: "review", suggestions: [first, ...suggest(ix, identity).filter((s) => s.item_id !== upcIt.id)].slice(0, 5) };
+  }
   const sku = (line.sku ?? "").trim();
   // A SKU this vendor's earlier list linked links again — unless the line says it is another KIND of product than that
   // item (a TESTER line on a regular bottle): owner 2026-11-20 21:58 CT, HK "(MT)" testers had been linked to the
