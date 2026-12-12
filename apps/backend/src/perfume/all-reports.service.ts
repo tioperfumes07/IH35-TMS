@@ -533,7 +533,33 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
   const band = (i: number) => (i >= 9 && i <= 11 ? FILL.qty : i >= 12 && i <= 13 ? FILL.cost : i >= 14 && i <= 17 ? FILL.price
     : i >= 18 && i <= 24 ? FILL.laredo : i >= 25 && i <= 29 ? FILL.engine : null);
   for (let i = 1; i <= LAREDO_COLS.length; i++) { const f = band(i); if (f) hdr.getCell(i).fill = f; }
-  const rows = all.filter((r) => r.qty_008 > 0).sort((a, b) =>
+  // L.158 (owner 12-12 14:04 CT "nothing should be listed twice"): HK carries some bottles under two or three HK numbers (measured
+  // live: 15 items, e.g. Versace Pour Homme 27675 / 27720) — one row per item here: HK numbers joined, qty summed, cost weighted by
+  // qty, newest received, freshest aging; the price block is the line holding most of the stock.
+  const byItem = new Map<string, AllReportsRow[]>();
+  const single: AllReportsRow[] = [];
+  for (const r of all.filter((x) => x.qty_008 > 0)) {
+    if (!r.item_id) { single.push(r); continue; }
+    const a = byItem.get(r.item_id) ?? []; a.push(r); byItem.set(r.item_id, a);
+  }
+  const combined: AllReportsRow[] = [...single];
+  for (const lines of byItem.values()) {
+    if (lines.length === 1) { combined.push(lines[0]!); continue; }
+    const main = [...lines].sort((a, b) => b.qty_008 - a.qty_008)[0]!;
+    const qty = lines.reduce((t, l) => t + l.qty_008, 0);
+    const wavg = (f: (l: AllReportsRow) => number | null) => {
+      const w = lines.filter((l) => f(l) != null); const q = w.reduce((t, l) => t + l.qty_008, 0);
+      return q > 0 ? Math.round(w.reduce((t, l) => t + f(l)! * l.qty_008, 0) / q) : null;
+    };
+    const rec = lines.map((l) => l.last_received).filter((d): d is Date => d != null).sort((a, b) => +b - +a)[0] ?? null;
+    const recLine = lines.find((l) => l.last_received != null && rec != null && +l.last_received === +rec);
+    const ages = lines.map((l) => l.aging_days_008).filter((n): n is number => n != null);
+    combined.push({ ...main, item_number: [...lines].sort((a, b) => b.qty_008 - a.qty_008).map((l) => l.item_number).join(" / "),
+      qty_008: qty, avg_cost_cents: wavg((l) => l.avg_cost_cents), last_cost_cents: recLine?.last_cost_cents ?? main.last_cost_cents,
+      last_received: rec, aging_days_008: ages.length ? Math.min(...ages) : null,
+      upc: lines.map((l) => l.upc).find((u) => u) ?? null });
+  }
+  const rows = combined.sort((a, b) =>
     (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? "") || a.item_number.localeCompare(b.item_number));
   const store: Array<[string, (r: AllReportsRow) => number | null]> = [
     ["Esperanza", (r) => r.laredo_esp], ["Broadway", (r) => r.laredo_bwy], ["Omni", (r) => r.laredo_omn], ["Sonia", (r) => r.laredo_son]];

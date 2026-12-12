@@ -12,5 +12,9 @@ describe("L.155 workbook: Laredo 008 stock first, then the desk reports", () => 
       "Esperanza", "Broadway", "Omni", "Sonia", "Lowest Laredo", "Margin at lowest", "New price (cash)", "New margin"]) expect(LAREDO_COLS).toContain(c);
     expect(src).toContain("AND v.name IN ($2, $3, $4, $5)");
   });
-  it("only items in stock at 008", () => { expect(src).toContain("all.filter((r) => r.qty_008 > 0)"); });
+  it("only items in stock at 008", () => { expect(src).toContain("all.filter((x) => x.qty_008 > 0)"); });
+  it("L.158 one row per item: HK numbers joined, qty summed", () => {
+    expect(src).toContain('.map((l) => l.item_number).join(" / ")');
+    expect(src).toContain("const qty = lines.reduce((t, l) => t + l.qty_008, 0);");
+  });
 });
