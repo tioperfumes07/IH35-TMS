@@ -6834,6 +6834,10 @@
     {
       "filename": "202617740100_perfume_people_linkedin_columns.sql",
       "checksum": "297317ef6ebe9f6f45706cb32a0436e3950df03ae66848b32bdfaebe24312730"
+    },
+    {
+      "filename": "202617740200_perfume_hk_sales_lines_grant.sql",
+      "checksum": "19e708ecce93f5284de75aeb36f673376316cd637982ca4006f865643b2724b6"
     }
   ]
 }

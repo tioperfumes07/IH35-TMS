@@ -13,7 +13,7 @@
 import * as XLSX from "xlsx";
 import type pg from "pg";
 import { z } from "zod";
-import { createSnapshot } from "./inventory-home.service.js";
+import { createSnapshot, linkSnapshotItems } from "./inventory-home.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -59,15 +59,27 @@ function cellDate(v: unknown): string | null {
   return null;
 }
 
-function toCents(v: unknown): number | null {
-  const n = Number(v);
+/** D365 cells read with raw:false arrive formatted: " $31.48 ", "1,200", "($5.00)", "" or "-". */
+export function d365Number(v: unknown): number | null {
+  if (v == null) return null;
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  let t = String(v).trim();
+  if (t === "" || t === "-") return null;
+  const neg = /^\(.*\)$/.test(t) || t.startsWith("-");
+  t = t.replace(/[()$,\s-]/g, "");
+  if (t === "") return null;
+  const n = Number(t);
   if (!isFinite(n)) return null;
-  return Math.round(n * 100);
+  return neg ? -n : n;
 }
 
-function toQty(v: unknown): number {
-  const n = Number(v);
-  return isFinite(n) ? n : 0;
+export function toCents(v: unknown): number | null {
+  const n = d365Number(v);
+  return n == null ? null : Math.round(n * 100);
+}
+
+export function toQty(v: unknown): number {
+  return d365Number(v) ?? 0;
 }
 
 function str(v: unknown): string {
@@ -194,7 +206,7 @@ export function parseD365Buffer(buf: Buffer): {
 }
 
 /** Consolidate parsed on-hand rows into per-item/site summaries. */
-function consolidate(
+export function consolidate(
   onhand: OnHandRow[],
   barcodes: Map<string, Set<string>>,
   purchRecMaxDate: Map<string, string>,
@@ -401,6 +413,10 @@ export async function importD365Onhand(
       [snapshot_id, JSON.stringify(batch)],
     );
   }
+
+  // Link every line to the desk item (same rule as finishSnapshot) — L.121: the import never linked,
+  // so the Dec-07 snapshot read 0 of 16,797 lines linked and every export row fell to NEEDS PRICE.
+  await linkSnapshotItems(c, snapshot_id);
 
   // Update snapshot summary
   await c.query(
