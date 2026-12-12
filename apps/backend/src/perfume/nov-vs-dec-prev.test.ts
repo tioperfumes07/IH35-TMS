@@ -8,4 +8,8 @@ describe("Nov vs Dec previous snapshot (L.143)", () => {
     expect(src).toContain("s.as_of < cur.as_of");
     expect(src).not.toMatch(/WHERE voided_at IS NULL AND NOT is_current\s+ORDER BY as_of DESC LIMIT 1/);
   });
+  it("L.145 previous side limited to the current report's main item group or its item numbers", () => {
+    expect(src).toContain("main_group AS (SELECT sl.item_group");
+    expect(src).toContain("OR sl.item_number IN (SELECT item_number FROM cur_items)");
+  });
 });
