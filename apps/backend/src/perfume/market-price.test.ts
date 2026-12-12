@@ -68,3 +68,17 @@ describe("L.137 never raise — testers", () => {
     expect(r.rule).toBe("T2");
   });
 });
+
+// L.139 guard: every Laredo vendor name resolves to its store (exact-name lookups missed Esperanza and Broadway).
+import { laredoStoreOf } from "./market-price.js";
+describe("L.139 laredoStoreOf", () => {
+  it("resolves the live vendor names", () => {
+    expect(laredoStoreOf("La Esperanza Fragrances (Clasica / Versailles - Vikram)")).toBe("Esperanza");
+    expect(laredoStoreOf("Broadway (wholesale competition)")).toBe("Broadway");
+    expect(laredoStoreOf("Sonia")).toBe("Sonia");
+  });
+  it("other vendors are not Laredo stores", () => {
+    expect(laredoStoreOf("Omni (wholesale competition)")).toBeNull();
+    expect(laredoStoreOf("Perfume Center of America (Kanak)")).toBeNull();
+  });
+});

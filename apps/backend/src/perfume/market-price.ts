@@ -48,6 +48,15 @@ export function creditOf(cash: number, laredoLow: number | null, matchedDown: bo
   return cash + (cash < 2000 ? 50 : cash < 4000 ? 75 : 100);
 }
 
+/** L.139: the Laredo store a competitor vendor is ("La Esperanza Fragrances (Clasica / Versailles - Vikram)" → "Esperanza",
+ *  "Broadway (wholesale competition)" → "Broadway", "Sonia" → "Sonia"); null for any other vendor. Exact-name lookups missed 2 of 3. */
+export const LAREDO_STORES = ["Esperanza", "Sonia", "Broadway"] as const;
+export function laredoStoreOf(vendorName: string | null | undefined): (typeof LAREDO_STORES)[number] | null {
+  const n = (vendorName ?? "").toLowerCase();
+  for (const s of LAREDO_STORES) if (new RegExp(`\\b${s.toLowerCase()}\\b`).test(n)) return s;
+  return null;
+}
+
 export function suggestPrice(x: MarketInputs): MarketSuggestion {
   const flags: string[] = [];
   const lar = x.laredo.filter((l) => pos(l.cents) != null) as Array<{ store: string; cents: number }>;
