@@ -547,9 +547,12 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   ndWs.getRow(1).font = { bold: true };
 
   const prevSnap = (await c.query<{ id: string; as_of: string; label: string }>(
-    `SELECT id, as_of::text, label FROM perfume.inventory_snapshots
-      WHERE voided_at IS NULL AND NOT is_current
-      ORDER BY as_of DESC LIMIT 1`)).rows[0];
+    // L.143: the previous report is the latest one dated BEFORE the current report — re-imports of the same date (Dec-07 ×3 on 12-12)
+    // are not a previous month. "NOT is_current" picked a superseded Dec-07 import: Nov units 008 = 230,966 (Dec vs Dec).
+    `WITH cur AS (SELECT as_of FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1)
+     SELECT s.id, s.as_of::text, s.label FROM perfume.inventory_snapshots s, cur
+      WHERE s.voided_at IS NULL AND s.as_of < cur.as_of
+      ORDER BY s.as_of DESC, s.imported_at DESC LIMIT 1`)).rows[0];
 
   if (prevSnap) {
     const decLines = (await c.query<{ item_number: string; product_name: string; brand: string | null; qty_008: number }>(
