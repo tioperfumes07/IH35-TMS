@@ -12,6 +12,7 @@ import { lineGender, offerCandidates, type OfferItem } from "./offer-review.js";
 import { likelyLines, type CompetitorLine, type LineCandidate } from "./my-unlinked.js";
 import { MIN_COST_CENTS } from "./accounts.service.js";
 import { closeCents, costFromPrice, marginPct, markupPct, priceFromCost, rankOffers, type RoundDir, type RoundStep } from "./pricing.js";
+import { exwTariffCents, landedCents as exwLandedCents } from "./market-price.js";
 
 /* ---------------- rules ---------------- */
 
@@ -106,6 +107,7 @@ export function toCents(v: unknown): number | null {
 
 export type VendorRow = {
   id: string; name: string; short_name: string | null; kind: "buy" | "sell" | "both" | "offer" | "inventory";
+  exw_country: string | null;
   /** Which desk tabs the vendor's list feeds (owner 2026-11-23 12:32 CT): purchase, trading, wholesale. */
   roles: VendorRole[];
   cushion_lo_cents: number | null; cushion_hi_cents: number | null; freight_lo_cents: number | null; freight_hi_cents: number | null;
@@ -143,7 +145,7 @@ export function orderVendors<V extends { name: string; short_name: string | null
 }
 export async function listVendors(c: PoolClient): Promise<VendorRow[]> {
   return orderVendors((await c.query<VendorRow>(
-    `SELECT id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping
+    `SELECT id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping, exw_country
        FROM perfume.vendors WHERE archived_at IS NULL ORDER BY lower(name)`,
   )).rows);
 }
@@ -151,7 +153,10 @@ export type VendorInput = Partial<Omit<VendorRow, "id" | "earn_pct">> & { id?: s
 /** The column header for a vendor: the owner's short name (PCA, MTZ, NAND, PPW …), else the full name. */
 /** Owner 2026-11-27 15:47 CT: "name of vendor should be complete, b&s, should be b&s fragrances, etc, so we do not confuse with
  *  another" — the vendor's full name everywhere; the short name stays for search and for the vendor order (PCA, MTZ … first). */
-export const vendorLabel = (v: Pick<VendorRow, "name" | "short_name">): string => (v.name?.trim() || v.short_name?.trim() || "");
+export const vendorLabel = (v: Pick<VendorRow, "name" | "short_name" | "exw_country">): string => {
+  const base = v.name?.trim() || v.short_name?.trim() || "";
+  return v.exw_country ? `${base} · EXW ${v.exw_country.toUpperCase()}` : base;
+};
 export async function upsertVendor(c: PoolClient, userId: string, v: VendorInput): Promise<VendorRow> {
   const kind0 = v.kind ?? "buy";
   const own = kind0 === "offer" || kind0 === "inventory";
@@ -2054,6 +2059,10 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
   // Owner 2026-11-12: "in purchase … I just need their list price and the price after the cushion."
   for (const v of buyV) {
     cols.push({ key: `v:${v.id}:price`, label: "List price", group: vendorLabel(v), kind: "money" });
+    if (v.exw_country) {
+      cols.push({ key: `v:${v.id}:tariff`, label: "Tariff 10%", group: vendorLabel(v), kind: "money" });
+      cols.push({ key: `v:${v.id}:landed`, label: "Est. landed", group: vendorLabel(v), kind: "money" });
+    }
     cols.push({ key: `v:${v.id}:net`, label: "Cushion", group: vendorLabel(v), kind: "money" });
     // Formula input (never on screen by default): the $ cushion, so "Cushion" (list − cushion) is a live Excel formula.
     cols.push({ key: `v:${v.id}:cush`, label: "Cushion $", group: vendorLabel(v), kind: "money" });
@@ -2168,16 +2177,24 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     // search. 1 = shown on the lists, 0 = only when searched (desk.routes filters on it).
     row.listed = it.is_active === false || it.is_stock_item === false ? 0 : 1;
     row.margin_pct = rowTarget;
-    const offers = presBuy.map((v) => ({
-      vendorId: v.id, listedCents: offersMap.get(v.id)!.price,
-      cushionLoCents: v.cushion_lo_cents ?? rules.cushion_lo_cents, cushionHiCents: v.cushion_hi_cents ?? rules.cushion_hi_cents,
-      freightLoCents: v.freight_lo_cents ?? rules.freight_lo_cents, freightHiCents: v.freight_hi_cents ?? rules.freight_hi_cents,
-    }));
+    const buyVById = new Map(presBuy.map((v) => [v.id, v]));
+    // EXW vendors rank by landed cost (offer × 1.10 + $1.00 rounded up to $0.25); others rank by cushion-adjusted cost.
+    const offers = presBuy.map((v) => {
+      const rawP = offersMap.get(v.id)!.price;
+      if (v.exw_country) return { vendorId: v.id, listedCents: exwLandedCents(rawP, v.exw_country), cushionLoCents: 0, cushionHiCents: 0, freightLoCents: 0, freightHiCents: 0 };
+      return { vendorId: v.id, listedCents: rawP, cushionLoCents: v.cushion_lo_cents ?? rules.cushion_lo_cents, cushionHiCents: v.cushion_hi_cents ?? rules.cushion_hi_cents, freightLoCents: v.freight_lo_cents ?? rules.freight_lo_cents, freightHiCents: v.freight_hi_cents ?? rules.freight_hi_cents };
+    });
     const ranked = rankOffers(offers);
     for (const o of ranked) {
-      row[`v:${o.vendorId}:price`] = o.listedCents;
-      row[`v:${o.vendorId}:net`] = Math.max(0, o.listedCents - o.cushionLoCents);
-      row[`v:${o.vendorId}:cush`] = o.cushionLoCents;
+      const v = buyVById.get(o.vendorId)!;
+      const rawP = offersMap.get(o.vendorId)!.price;
+      row[`v:${o.vendorId}:price`] = rawP;
+      row[`v:${o.vendorId}:net`] = Math.max(0, rawP - (v.cushion_lo_cents ?? rules.cushion_lo_cents));
+      row[`v:${o.vendorId}:cush`] = v.cushion_lo_cents ?? rules.cushion_lo_cents;
+      if (v.exw_country) {
+        row[`v:${o.vendorId}:tariff`] = exwTariffCents(rawP);
+        row[`v:${o.vendorId}:landed`] = exwLandedCents(rawP, v.exw_country);
+      }
     }
     const best = ranked[0];
     if (best) {
