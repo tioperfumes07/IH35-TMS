@@ -120,3 +120,9 @@ Points read:
 - L.159 #30664 (the other session also used "L.159" for #30662 contacts): All reports (Excel) from the app with conditions — Reports hub panel (17 tabs; Kind, Gender, Brand, Size, Competitors, My list, search, margin percent) and a desk button that carries the desk's current conditions; "Conditions" tab first. Live proof: the button sent tabs=laredo&category=Tester+Women → 260 items / 11,102 units = read-only DB 260 / 11,102; unknown tab → 400.
 - Files replaced (Desktop + Downloads): on-hand 18 tabs, Laredo 1,537 rows / 210,859 units / 0 below cost / 0 cost $0; testers 641 / 630 priced / 0 above own list.
 - Owner calls pending: Carolina Herrera "CH MEN" 8411061665091 vs "HERRERA MEN" 8411061080573 (which is NEW); Halloween Man vanity case '25; Items > Duplicates: 22 gift-set groups, 88 old/new-barcode groups, 11 gender-ambiguous groups; Omni price list needed; Sonia "9AM CAJA NARAN" unverified.
+
+### 12-12 16:50 CT — owner "continue" (16:30): search + filter audit
+- L.160 #30684 live: desk search — 1–2 character words are whole words; spaces optional. Before: "9am" 9 items, "9 am" 2,805 (AM matched PARMA/CAMELIA). After: "9am" = "9 am" = "9 AM" = 21.
+- Filter audit, live GET /grid, 6 tabs × Kind/Gender/Brand/Size (top 3 each) = 72 checks: picked count = picker count on all 72. My list: offer 1,044 / inventory 4,653 / need 38 on every tab (List analysis = my 1,056 offer lines by design).
+- Items › Duplicates live: 82 groups (70 two-barcode, 12 written two ways) — waiting on owner rules.
+- Owner calls pending: Carolina Herrera CH MEN 8411061665091 vs HERRERA MEN 8411061080573 (which is NEW); Sonia "AFNAN 9AM CAJA NARAN" ($19.50, item 5aefa426) — same 9am in an orange box, or another product?; Omni price list.
