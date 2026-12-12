@@ -58,4 +58,13 @@ describe("Edit company — contacts", () => {
     fireEvent.click(screen.getByTestId("perfume-coedit-save"));
     await waitFor(() => expect(calls.find(([p, m]) => p === "/api/v1/perfume/companies/c1/details" && m === "PATCH")?.[2]).toMatchObject({ payment_method_id: "pm-ach" }));
   });
+  it("L.151 Individual (no company) checkbox saves is_individual", async () => {
+    mount();
+    fireEvent.click(screen.getByTestId("perfume-company-edit"));
+    const box = await screen.findByTestId("perfume-coedit-individual") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByTestId("perfume-coedit-save"));
+    await waitFor(() => expect(calls.find(([p, m]) => p === "/api/v1/perfume/companies/c1/details" && m === "PATCH")?.[2]).toMatchObject({ is_individual: true }));
+  });
 });
