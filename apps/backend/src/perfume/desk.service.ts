@@ -74,6 +74,17 @@ export function tieredCushionCents(priceCents: number, tiers: DeskRules["competi
   return best?.cushion_cents ?? 0;
 }
 
+/** L.152 (owner 12-12 14:04 CT "afnan 9am appears twice … nothing should be duplicated … not mislabeled"): the desk's Name carries
+ *  the product kind, so a tester / set / mini never reads the same as the bottle when the Kind column is hidden. Measured live 12-12:
+ *  Purchase tab search "9 am" → two rows "AFNAN 9 AM 100 EDP" ($16.00 bottle, $11.00 tester T2) with identical Brand/Name/Size/Type. */
+export const DESK_NAME_KINDS = ["TESTER", "SET", "MINI", "REFILL", "UNBOXED", "DAMAGED"] as const;
+export function deskNameOf(name: string | null | undefined, flags: readonly string[] | null | undefined): string {
+  const base = (name ?? "").trim();
+  const words = new Set(base.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
+  const add = DESK_NAME_KINDS.filter((k) => (flags ?? []).includes(k) && !words.has(k));
+  return add.length ? `${base} · ${add.join(" ")}` : base;
+}
+
 export async function getRules(c: PoolClient): Promise<DeskRules> {
   const r = await c.query<{ rules: Partial<DeskRules> }>(`SELECT rules FROM perfume.settings WHERE id = 1`);
   return { ...DEFAULT_RULES, ...(r.rows[0]?.rules ?? {}) };
@@ -2269,7 +2280,7 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     const presSell = present(offersMap.keys(), sellIdx, sellV);
     const presTrade = present(offersMap.keys(), tradeIdx, tradeV);
     const row: GridRow = {
-      id: it.id, code: it.internal_code, upc: it.upcs?.[0] ?? null, upc_count: it.upcs?.length ?? 0, brand: it.brand, name: it.name,
+      id: it.id, code: it.internal_code, upc: it.upcs?.[0] ?? null, upc_count: it.upcs?.length ?? 0, brand: it.brand, name: deskNameOf(it.name, it.flags),
       size_ml: it.size_ml == null ? null : Number(it.size_ml), conc: it.conc, gender: it.gender, category: categoryOf(it.gender, it.flags), flags: it.flags.join(" "), display_name: it.display_name,
       upcs: (it.upcs ?? []).join(" "),
       line_text: [...(lineText.get(it.id) ?? [])].join(" | "),
