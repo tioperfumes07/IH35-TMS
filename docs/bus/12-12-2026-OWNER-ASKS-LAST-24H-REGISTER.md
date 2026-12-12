@@ -86,3 +86,7 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 - Live: app vs file 1,574 same / 19 per-HK-line / 0 gaps (was 3). On-hand 4,012 priced / 445 NEEDS / 0 below cost. Testers 630/641, 0 above own list.
 - For the matching lane (not touched, L.141b #30638 unboxed testers): VS Pure Seduction tester 4be8f18a vs NP fb6da1f7 (offer row 960 sku 101316 $5 on 4be8f18a, HK puts 101316 on fb6da1f7); Aqua Kiss 882450c1 vs NP 81889454 (row 948 sku 101346).
 - Offer-list duplicates for owner decision: Malul Ocean Noir Parfum $52 (UPC 810181100617) vs EDP $39 (745178710411) — one item, two UPCs; Tous Kids Girl NEW tester (8436603331029) vs tester (8436038838216); Paco 82990 rows 637/639 $18.50/$18.55; JPG Le Male tester 102470/43204 $41/$43.
+
+### 12-12 12:49 CT — Malul Ocean Noir split DONE (owner 13:33)
+- PARFUM item 7a8a7ef9 (UPC 810181100617, HK 111198, list $52) split from EDP e13f9d52 (UPC 745178710411, HK 109560, $39). L.150 #30640, L.150b #30641.
+- Moved: 2 current list rows, HK aliases, 10 stock lines, 3 sales periods, 5 sales lines. Old non-current list rows stay as history.
