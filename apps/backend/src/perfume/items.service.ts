@@ -15,7 +15,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
-import { identify, looseKey, normalizeUpc } from "./normalize.js";
+import { embeddedUpcsOf, identify, looseKey, normalizeUpc } from "./normalize.js";
 import { displayNameOf } from "./matching.js";
 import { itemProfile } from "./profiles.service.js";
 import { confirmRow, invalidateGridCache } from "./desk.service.js";
@@ -867,10 +867,20 @@ export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, 
   const kind = (f: string[] | null) => (f ?? []).filter((x) => ["SET", "TESTER", "MINI", "BODY", "OIL", "VARIOUS", "REFILL"].includes(x)).sort().join("+");
   const fromSize = from.size_ml == null ? null : Number(from.size_ml);
   const toSize = to.size_ml == null ? null : Number(to.size_ml);
+  // L.122 (owner 12-11 20:37 CT "items should not exist twice"; 11-28 "UPC is the item"): one barcode is one product. When the
+  // item being merged carries, in a UPC row or printed in its own name, a barcode that belongs to the item it merges into, the
+  // two are the same bottle — the size / kind written on the duplicate (110 vs 105 ml, a BODY flag one vendor left off) does not
+  // block it. Measured: 11 of the first 85 live duplicate merges were refused only by that.
+  const fromUpcs = new Set([
+    ...(await c.query<{ upc: string }>(`SELECT upc FROM perfume.item_upcs WHERE item_id = $1`, [fromId])).rows.map((r) => r.upc),
+    ...embeddedUpcsOf(`${from.name ?? ""} ${from.display_name ?? ""}`),
+  ]);
+  const sameUpc = fromUpcs.size > 0 && (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.item_upcs WHERE item_id = $1 AND upc = ANY($2::text[])`, [toId, [...fromUpcs]])).rows[0]!.n > 0;
   // A size written two ways (118 vs 120 ml, 4.5 vs 5 ml) is one bottle only when this link says so (same_bottle_sizes) and the
   // two are within the owner's 13:09 CT rule (SAME_BOTTLE_SIZE_RATIO); 90 vs 30 stays refused.
   const roundedSize = fromSize != null && toSize != null && fromSize !== toSize;
-  if (roundedSize && !(opts.sameBottleSizes && sizesAreSameBottle(fromSize, toSize))) {
+  if (roundedSize && !sameUpc && !(opts.sameBottleSizes && sizesAreSameBottle(fromSize, toSize))) {
     throw new ItemInvalid(sizesAreSameBottle(fromSize, toSize)
       ? `Different sizes: ${fromSize} ml vs ${toSize} ml. If this is the same bottle written two ways, link it with "same bottle sizes".`
       : `Different sizes: ${fromSize} ml vs ${toSize} ml.`);
@@ -879,7 +889,7 @@ export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, 
   // ("SG" vs "shower gel"): the contents are what the owner checks when he links a set, so sets compare on SET / TESTER / REFILL.
   const bothSets = kind(from.flags).split("+").includes("SET") && kind(to.flags).split("+").includes("SET");
   const boxKind = (f: string[] | null) => (f ?? []).filter((x) => ["SET", "TESTER", "REFILL"].includes(x)).sort().join("+");
-  if (bothSets ? boxKind(from.flags) !== boxKind(to.flags) : kind(from.flags) !== kind(to.flags)) {
+  if (!sameUpc && (bothSets ? boxKind(from.flags) !== boxKind(to.flags) : kind(from.flags) !== kind(to.flags))) {
     throw new ItemInvalid(`Different kind of product: ${kind(from.flags) || "regular"} vs ${kind(to.flags) || "regular"}.`);
   }
   const rows = (await c.query<{ id: string }>(`SELECT id FROM perfume.price_list_rows WHERE item_id = $1`, [fromId])).rows;
@@ -896,7 +906,7 @@ export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, 
   await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [fromId, toId]);
   // The merged-away item's ScentsX product moves to the survivor, or is made inactive when the survivor already has one.
   const scentsx = await carryItemLinkOnMerge(c, uid, fromId, toId, to.display_name);
-  const sizes = roundedSize ? { same_bottle_sizes: { from_ml: fromSize, to_ml: toSize } } : {};
+  const sizes = { ...(roundedSize ? { same_bottle_sizes: { from_ml: fromSize, to_ml: toSize } } : {}), ...(sameUpc ? { same_upc: true } : {}) };
   await event(c, fromId, uid, "line_linked", { merged_into_item_id: toId, into: to.display_name, lines: rows.length, ...sizes });
   await event(c, toId, uid, "line_linked", { merged_from_item_id: fromId, from: from.display_name, lines: rows.length, tio_code: from.internal_code, ...sizes });
   invalidateGridCache();
