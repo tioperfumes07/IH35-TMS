@@ -26,7 +26,7 @@ const margin = (price: number | null | undefined, cost: number | null | undefine
 const FILL = {
   qty:     { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFBDD7EE" } },
   cost:    { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFCE4D6" } },
-  price:   { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFFEB9C" } },
+  price:   { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFEB9C" } },
   engine:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFE8D5F5" } }, // suggested block
   laredo:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFC6EFCE" } },
   vendor:  { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFD9D9D9" } },
