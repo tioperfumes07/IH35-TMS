@@ -100,3 +100,23 @@ Points read:
 3. Afnan 9am appears twice in the app — find root cause, fix engines: never duplicates, never mislabeled. Check how the app actually works (live screens), all filters and additions.
 4. Excel tab 1 = ONE tab: every inventory item from both lists (regulars + testers) in stock at Laredo 008 — last cost, avg cost, received date, aging, uploaded offer price, Price 10 if different, margins on each; Laredo competition Esperanza, Broadway, Omni, Sonia; lowest price with new margins.
 5. Excel other tab(s): purchase compare vendors, trading (sell to my vendors), wholesale vs competition, list analysis, etc.
+
+### 12-12 14:35 CT — OWNER MESSAGE (verbatim)
+> The app is supposed to be able to produce These reports on excel, make sure the app produces all these reports in one excel tab by tab etc with all the conditions selected etc design that and get it built as well
+
+Points read:
+1. The APP itself (a button, not the lead) must produce the workbook: all these reports in one Excel file, tab by tab.
+2. "With all the conditions selected": the owner picks the conditions (filters: which reports/tabs, brands, kinds, gender, sizes, my lists, vendors/competitors, Laredo-only, margin %) and the file honours them.
+3. Design it, then build it live (L.159).
+
+### 12-12 15:30 CT — L.152–L.159 status (owner 14:04 + 14:35)
+- Afnan 9am twice, root causes: (1) desk Name hid TESTER — L.152 #30647 shows "· TESTER / SET / MINI"; (2) Items > Duplicates only matched identical keys, always 0 — L.153 #30648 finds near-duplicates.
+- 151 same-product duplicate items merged via /stock-linkage/link (all verified merged). 1 wrong merge (9 AM POUR FEMME tester) split back with its 27 lines. 2 Brit Rhythm tester lines moved to tester items.
+- Afnan 9am: Esperanza "9AM M (WHITE)", Sonia "9AM BLANCO", B&S row (barcode in SKU) moved to UPC 6290171002345; "9AM WHITE" retired. Pour Femme items renamed "9 AM POUR FEMME". Afnan 9PM Women renamed "9PM POUR FEMME" (UPC 6290171072607); Sonia plain "9PM" moved to 9PM Men.
+- Splits (owner yes): Tous Kids Girl NEW (HK 109666), Tous Kids Boy NEW tester (HK 109665) + sample NEW (HK 109737), Malul Ocean Noir PARFUM tester (HK 111278), D&G Devotion women tester (HK 108934).
+- L.154 #30649 typed names shown as typed; L.157 #30655 re-save fixes a stale shown name.
+- L.155/L.156 #30654: workbook tab 1 "Laredo 008 stock" + Purchase / Trading / Wholesale / List analysis tabs; Omni added as Laredo store (no Omni list anywhere); blank HK cost no longer shows $0 on the desk (was 226–235 rows).
+- L.158 #30657: Laredo tab one row per item (0 descriptions twice; 11 joined rows).
+- L.159 #30664 (the other session also used "L.159" for #30662 contacts): All reports (Excel) from the app with conditions — Reports hub panel (17 tabs; Kind, Gender, Brand, Size, Competitors, My list, search, margin percent) and a desk button that carries the desk's current conditions; "Conditions" tab first. Live proof: the button sent tabs=laredo&category=Tester+Women → 260 items / 11,102 units = read-only DB 260 / 11,102; unknown tab → 400.
+- Files replaced (Desktop + Downloads): on-hand 18 tabs, Laredo 1,537 rows / 210,859 units / 0 below cost / 0 cost $0; testers 641 / 630 priced / 0 above own list.
+- Owner calls pending: Carolina Herrera "CH MEN" 8411061665091 vs "HERRERA MEN" 8411061080573 (which is NEW); Halloween Man vanity case '25; Items > Duplicates: 22 gift-set groups, 88 old/new-barcode groups, 11 gender-ambiguous groups; Omni price list needed; Sonia "9AM CAJA NARAN" unverified.
