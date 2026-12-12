@@ -374,9 +374,9 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
       `UPDATE perfume.items SET brand = $2, name = $3, size_ml = $4, conc = $5, gender = $6, flags = $7, identity_key = $8, loose_key = $9, display_name = $10, updated_at = now()
         WHERE id = $1`,
       // F22: store the owner's typed name, not id2.nameText (which strips CAP/FOR/MAN and rewrites)
-      [id, id2.brand || want.brand, want.name, id2.sizeMl, concOut(want.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2)]);
+      [id, id2.brand || want.brand, want.name, id2.sizeMl, concOut(want.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), ownerDisplayName(id2, want.name)]);
     await noteSize(c, id2.sizeMl);
-    await event(c, id, uid, "edited", { from: { ...before, display_name: b.display_name }, to: { ...want, display_name: displayNameOf(id2) } });
+    await event(c, id, uid, "edited", { from: { ...before, display_name: b.display_name }, to: { ...want, display_name: ownerDisplayName(id2, want.name) } });
     }
   }
   // Descriptive attributes: written as typed (blank = cleared), one event with every field that changed.
@@ -480,6 +480,17 @@ export const itemCreateSchema = z.object({
   is_exclusive: z.boolean().optional(),
   is_new_launch: z.boolean().optional(),
 });
+/** L.154 (owner 12-12 14:04 CT "the newest one should say new … not mislabeled"): a name the owner TYPES is shown as typed. The
+ *  reader drops NEW as vendor noise ("(NEW PACK)") and reads GIRL / FEMME as gender, so "KIDS GIRL NEW" showed "GIRL KIDS" and
+ *  "9 AM POUR FEMME" showed "9 AM" (measured live 12-12). The identity key still comes from the reader. */
+export function ownerDisplayName(id2: Parameters<typeof displayNameOf>[0], typed: string | null | undefined): string {
+  const t = (typed ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+  if (!t) return displayNameOf(id2);
+  const bw = (id2.brand ?? "").toUpperCase();
+  const name = bw && t.startsWith(bw + " ") && t.length > bw.length + 1 ? t.slice(bw.length + 1) : t;
+  return displayNameOf({ ...id2, nameText: name });
+}
+
 export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeof itemCreateSchema>) {
   const flags = x.flags ?? [];
   await assertConcentration(c, x.conc);
@@ -520,20 +531,20 @@ export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeo
     `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name, internal_code, model, product_type, category, description, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
     // F22: store owner's typed name; use id2 only for brand/size/conc/gender/flags/key
-    [id2.brand || x.brand || '', x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
+    [id2.brand || x.brand || '', x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), ownerDisplayName(id2, x.name), code,
      attr(x.model), attr(x.product_type), attr(x.category), attr(x.description), uid]);
   const id = ins.rows[0]!.id;
   await noteSize(c, id2.sizeMl);
   if (upc) await c.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ($1, $2)`, [upc, id]);
   await event(c, id, uid, "created", { ...x, flags, upc });
-  if (x.family_id) await setItemFamily(c, uid, id, x.family_id, displayNameOf(id2));
+  if (x.family_id) await setItemFamily(c, uid, id, x.family_id, ownerDisplayName(id2, x.name));
   if (hk) await addHkCode(c, uid, id, hk);
   const trade = TRADE.filter((k) => x[k] != null);
   if (trade.length) await c.query(`UPDATE perfume.items SET ${trade.map((k, i) => `${k} = $${i + 2}`).join(", ")} WHERE id = $1`, [id, ...trade.map((k) => x[k])]);
   const ctl = CONTROL.filter((k) => control[k] !== CONTROL_DEFAULT[k]);
   if (ctl.length) await c.query(`UPDATE perfume.items SET ${ctl.map((k, i) => `${k} = $${i + 2}`).join(", ")} WHERE id = $1`, [id, ...ctl.map((k) => control[k])]);
   invalidateGridCache();
-  return { id, display_name: displayNameOf(id2) };
+  return { id, display_name: ownerDisplayName(id2, x.name) };
 }
 
 /** The choices the creator offers: brands, models and sizes already in the file (most used first). */
