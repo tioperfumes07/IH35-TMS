@@ -1,6 +1,6 @@
 // L.134 (owner 12-12-2026 10:09 CT): verify every price line is linked to the right item.
 import { describe, expect, it } from "vitest";
-import { auditLink, median } from "./match-audit.js";
+import { auditLink, median, sameBrandLoose } from "./match-audit.js";
 import type { IndexItem } from "./matching.js";
 import type { Identity } from "./normalize.js";
 
@@ -38,6 +38,17 @@ describe("L.134 match audit", () => {
   it("L.141 real wrong items stay flagged", () => {
     expect(auditLink({ ...base, line: line({ sizeMl: 30, flags: ["MINI"] }), storedItem: item() })).toEqual(expect.arrayContaining(["size", "tester_set_mini"]));
     expect(auditLink({ ...base, line: line({ brand: "CHANEL", nameText: "BLEU" }), storedItem: item(), description: "CHANEL BLEU 100ML EDT" })).toContain("brand");
+  });
+  it("L.141b brand spellings, vials, unboxed testers and EDT/EDC are one product", () => {
+    expect(sameBrandLoose("SO...", "SO...?", "Paris Romance Body Mist", "PARIS ROMANCE SO BODY MIST")).toBe(true);
+    expect(sameBrandLoose("FRAGRANCE COUTURE", "FC ARABIC HAVVAS", "HAVVAS", "FC ARABIC HAVVAS")).toBe(true);
+    expect(sameBrandLoose("BCBG MAXAZRIA", "MAX AZARIA", "BON CHIC", "BCBG MAX AZRIA BON CHIC")).toBe(true);
+    expect(sameBrandLoose("CLEAN", "CAROLINA HERRERA", "GOOD GIRL", "GOOD GIRL")).toBe(true);
+    expect(sameBrandLoose("CHANEL", "DIOR", "CHANEL BLEU", "SAUVAGE")).toBe(false);
+    expect(auditLink({ ...base, line: line({ sizeMl: 1.2, flags: ["MINI"] }), storedItem: item({ sizeMl: 1, flags: ["MINI"] }) })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ flags: ["TESTER"] }), storedItem: item({ flags: ["TESTER", "UNBOXED"] }) })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ conc: "EDT" }), storedItem: item({ conc: "EDC" }) })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ flags: ["TESTER"] }), storedItem: item() })).toContain("tester_set_mini");
   });
   it("median", () => { expect(median([3, 1, 2])).toBe(2); expect(median([1, 2, 3, 4])).toBe(3); expect(median([])).toBeNull(); });
 });

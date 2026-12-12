@@ -27,19 +27,45 @@ export function auditLink(a: {
   // (matching.ts upcContradiction): size >12% apart and neither side a set; tester/set/refill/unboxed/damaged differ (MINI only
   // when the sizes also differ); EDT/EDP/EDC clash; a brand neither side names.
   const isSet = a.line.flags.includes("SET") || it.flags.includes("SET");
-  const sizesFar = !!(a.line.sizeMl && it.sizeMl && Math.abs(a.line.sizeMl - it.sizeMl) / Math.max(a.line.sizeMl, it.sizeMl) > 0.12);
+  // L.141b: vials (both ≤ 2 ml) are one product whatever the vendor writes (0.03 oz / 1 ml / 1.2 ml).
+  const vials = !!(a.line.sizeMl && it.sizeMl && a.line.sizeMl <= 2 && it.sizeMl <= 2);
+  const sizesFar = !vials && !!(a.line.sizeMl && it.sizeMl && Math.abs(a.line.sizeMl - it.sizeMl) / Math.max(a.line.sizeMl, it.sizeMl) > 0.12);
   if (sizesFar && !isSet) f.push("size");
-  const kinds = (xs: string[]) => xs.filter((x) => KIND_FLAGS.includes(x) && (x !== "MINI" || sizesFar)).sort().join(",");
+  // L.141b: an unboxed bottle is a tester ("UNBOXED" on the line = "TESTER UNBOXED" on the item).
+  const kinds = (xs: string[]) => [...new Set(xs.flatMap((x) => (x === "UNBOXED" ? ["TESTER"] : [x])))]
+    .filter((x) => KIND_FLAGS.includes(x) && (x !== "MINI" || sizesFar)).sort().join(",");
   if (kinds(a.line.flags) !== kinds(it.flags)) f.push("tester_set_mini");
   if (a.line.brand && it.brand && a.line.brandFrom !== "product") {
     const al = a.brandAliases ?? {}; const norm = (b: string) => (al[b.toUpperCase()] ?? b).toUpperCase();
     const lineText = { nameText: `${a.line.nameText ?? ""} ${a.description ?? ""}` };
-    if (norm(a.line.brand) !== norm(it.brand) && !brandNamedEitherSide(a.line.brand, it.brand, lineText, it)) f.push("brand");
+    if (norm(a.line.brand) !== norm(it.brand) && !brandNamedEitherSide(a.line.brand, it.brand, lineText, it)
+      && !sameBrandLoose(a.line.brand, it.brand, `${a.description ?? ""} ${a.line.nameText ?? ""}`, `${it.displayName ?? ""} ${it.name ?? ""}`)) f.push("brand");
   }
-  const CLASH = new Set(["EDT|EDP", "EDP|EDT", "EDT|EDC", "EDC|EDT", "EDP|EDC", "EDC|EDP"]);
+  // L.141b: EDT↔EDC is how vendors and the catalog name the same men's cologne (Clinique Happy, Liz Claiborne Curve,
+  // Michael Jordan) — only a clash with EDP is a different product.
+  const CLASH = new Set(["EDT|EDP", "EDP|EDT", "EDP|EDC", "EDC|EDP"]);
   if (CLASH.has(`${a.line.conc}|${it.conc}`)) f.push("conc");
   if (a.priceCents && a.medianOthersCents && (a.priceCents < a.medianOthersCents * 0.4 || a.priceCents > a.medianOthersCents * 2.5)) f.push("price_outlier");
   return f;
+}
+
+/** L.141b — words the line reader takes as a brand that are not one ("(L) CLEAN", "BODY", an empty brand cell). */
+const NOT_A_BRAND = new Set(["CLEAN", "BODY", "UNDEFINED", "NULL", "N/A"]);
+const words = (t: string) => t.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+const compact = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const initials = (t: string) => words(t).map((w) => w[0]).join("");
+/** L.141b — the same brand spelled another way: "SO..." / "SO...?", "BCBG MAXAZRIA" / "MAX AZARIA · BCBG MAX AZRIA",
+ *  "FRAGRANCE COUTURE" / "FC", "ISSEY" in "L'Eau D Issey" for ISSEY MIYAKE, "LUCKY BRAND" / "LUCKY YOU". */
+export function sameBrandLoose(lineBrand: string, itemBrand: string, lineText: string, itemText: string): boolean {
+  if (NOT_A_BRAND.has(compact(lineBrand)) || !compact(lineBrand)) return true;
+  if (compact(lineBrand) === compact(itemBrand)) return true;
+  const lt = new Set(words(lineText)), itx = new Set([...words(itemText), ...words(itemBrand)]);
+  if (words(lineBrand).some((w) => w.length >= 4 && itx.has(w))) return true;
+  if (words(itemBrand).some((w) => w.length >= 4 && lt.has(w))) return true;
+  const ib0 = words(itemBrand)[0] ?? "", lb0 = words(lineBrand)[0] ?? "";
+  if (ib0.length >= 2 && ib0 === initials(lineBrand)) return true;
+  if (lb0.length >= 2 && lb0 === initials(itemBrand)) return true;
+  return false;
 }
 
 export function median(xs: number[]): number | null {
