@@ -89,6 +89,27 @@ function withDuplicate(s: Extract<SortSuggestion, { kind: "company" }>, companie
 }
 
 /** One suggestion per row — pure, so the guard can pin every rule. */
+const GENERIC_TRADE = /^(perfumes?|perfumeria|perfumerias|parfums?|fragrances?|fragancias?|cosmetics?|cosmeticos|beauty|import|imports|importadora|export|exports|trading|traders?|trade|wholesale|distribution|distributors?|distribuidora|distribuzione|international|intl|global|group|world|worldwide|fashion|store|stores|shop|outlet|inc|llc|ltd|corp|co|company|sa|de|cv|srl|the|and|y|of|scents?|brands?|supply|supplies|center|centre|farmacias?|pharma|duty|free|dutyfree|boutique|discount|descuentos|almacen|mx|usa|us)$/;
+
+/** The company's own words: its name without generic trade words, letters only. "1Angie's Import" → "angies"; "99Perfume" → "". */
+export function companyOwnKey(name: string): string {
+  return name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/)
+    .map((w) => w.replace(/^[0-9]+|[0-9]+$/g, "")).filter((w) => w && !GENERIC_TRADE.test(w)).join("");
+}
+
+/** L.163: the one company whose own words appear whole in a free-mail local part (≥5 letters); none or several → null. */
+export function emailNamesCompany<T extends { name: string }>(local: string, companies: T[]): T | null {
+  const loc = local.toLowerCase().replace(/[^a-z0-9]/g, "");
+  let found: T | null = null;
+  for (const co of companies) {
+    const k = companyOwnKey(co.name);
+    if (k.length < 5 || !loc.includes(k)) continue;
+    if (found && companyOwnKey(found.name) !== k) return null;
+    found = found ?? co;
+  }
+  return found;
+}
+
 export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "phones" | "company" | "company_id" | "role">, ctx: SortCtx): SortSuggestion {
   const text = [r.name, r.company, r.email].filter(Boolean).join(" ");
   const perfume = PERFUME_SIGN.test(text);
@@ -121,35 +142,16 @@ export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "
     if (co) return withDuplicate({ kind: "company", reason: `email domain ${dom}`, company_id: co.id, company_name: co.name, role: role(co.role) }, ctx.companies);
     return { kind: "company", reason: `business email ${dom} — new company`, company_id: null, company_name: titleCase(dom.split(".")[0]!), role: "customer" };
   }
-  // 106.3(a): free-mail local part contains a known company's core name (≥6 letters) → suggest that company.
+  // L.163: one rule for "the free-mail address names the company" (replaces 106.3(a) and L.107.2, which matched generic words:
+  // 90 addresses → "99Perfume", "azizafragrance" → "Fragrance"). The company's own words, whole, ≥5 letters, exactly one company.
   if (dom && isFreeMail(dom) && r.email) {
-    const localNorm = r.email.split("@")[0]!.toLowerCase().replace(/[^a-z]/g, "");
-    if (localNorm.length >= 6) {
-      for (const co of ctx.companies) {
-        const cn = coreName(co.name);
-        if (cn.length >= 6 && localNorm.includes(cn)) {
-          return withDuplicate({ kind: "company", reason: "the email names the company", company_id: co.id, company_name: co.name, role: role(co.role) }, ctx.companies);
-        }
-      }
-    }
+    const fits = emailNamesCompany(r.email.split("@")[0]!, ctx.companies);
+    if (fits) return withDuplicate({ kind: "company", reason: "the email names the company", company_id: fits.id, company_name: fits.name, role: role(fits.role) }, ctx.companies);
   }
   if (/^\s*tpmx/i.test(r.name ?? "")) return { kind: "individual", reason: "TPMX — Mexico customer", role: "customer" };
   const local = (r.email ?? "").split("@")[0] ?? "";
   if (!r.name && BUSINESS_NAME.test(local.replace(/[._-]+/g, " "))) {
     return { kind: "company", reason: "business word in the email", company_id: null, company_name: titleCase(local), role: "customer" };
-  }
-  // L.107.2: free-mail address whose stripped local part shares ≥6 consecutive chars with a known company name
-  // (angiesimportpr@gmail.com → "angiesimportpr" ⊃ "angies" ∈ "1angiesimport" → 1Angie's Import)
-  if (dom && isFreeMail(dom) && local.length >= 6) {
-    const loc = local.toLowerCase().replace(/[^a-z0-9]/g, "");
-    for (const co of ctx.companies) {
-      const coKey = co.name.toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (coKey.length < 6) continue;
-      let hit = false;
-      for (let i = 0; i + 6 <= loc.length && !hit; i++) if (coKey.includes(loc.slice(i, i + 6))) hit = true;
-      if (!hit) for (let i = 0; i + 6 <= coKey.length && !hit; i++) if (loc.includes(coKey.slice(i, i + 6))) hit = true;
-      if (hit) return { kind: "company", reason: `email name "${local}" names the company`, company_id: co.id, company_name: co.name, role: role(co.role) };
-    }
   }
   return { kind: "individual", reason: r.email ? "personal email, no company found" : "person's name, no company found", role: "customer" };
 }
