@@ -116,10 +116,14 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
   // L.140: Price 10 straight from the current HK snapshot lines linked to the item (as the exports read it); the alias-only join
   // missed HK numbers with no inventory alias (e.g. Burberry Men tester 16974: Price 10 $17.00 in the file, null here).
   const price10Q = (await c.query<{ item_id: string; price10: number }>(
-    `SELECT l.item_id::text, min(l.price_10_cents)::int AS price10
+    // L.148: Price 10 is an HK item price, not a warehouse price (identical across sites for 3,848 of 3,858 HK numbers, measured 12-12).
+    // 008 with stock first; otherwise any line of the item in the current report. Measured: 2,424 items had Price 10 only off 008, e.g.
+    // CK One Summer tester — 008 line HK 39776 has none; its HK 104113/103103/41032 carry $18/$15/$15 (file priced it, app said NEEDS).
+    `SELECT l.item_id::text,
+            COALESCE(min(l.price_10_cents) FILTER (WHERE l.site = '008' AND l.qty > 0), min(l.price_10_cents))::int AS price10
        FROM perfume.inventory_snapshot_lines l
        JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
-      WHERE l.item_id = ANY($1::uuid[]) AND l.site = '008' AND l.qty > 0 AND l.price_10_cents > 0
+      WHERE l.item_id = ANY($1::uuid[]) AND l.price_10_cents > 0
       GROUP BY l.item_id`,
     [ids]
   )).rows;
