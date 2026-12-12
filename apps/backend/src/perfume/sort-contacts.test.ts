@@ -115,6 +115,8 @@ describe("L.152 sort suggestions", () => {
     expect(emailNamesCompany("beautymaximas", cos)).toBeNull();
     expect(emailNamesCompany("abroche44", cos)).toBeNull();
     expect(emailNamesCompany("angiesimportpr", cos)?.id).toBe("an");
+    // L.173: own key "perfu" never matches inside "perfume"
+    expect(emailNamesCompany("perfumehut21", [...cos, { id: "pg", name: "Perfu Group" }])).toBeNull();
     // two different companies fit → no guess
     expect(emailNamesCompany("angiestokyocentral", cos)).toBeNull();
   });
