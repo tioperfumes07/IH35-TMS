@@ -15,6 +15,13 @@ const EXACT = [
   "qq.com", "163.com", "126.com", "naver.com", "libero.it", "orange.fr", "free.fr", "wanadoo.fr", "terra.com.br", "uol.com.br", "bol.com.br",
   "btinternet.com", "sky.com", "telus.net", "shaw.ca", "rogers.com", "sympatico.ca", "bigpond.com", "optusnet.com.au", "emirates.net.ae",
   "singnet.com.sg", "forthnet.gr", "otenet.gr", "rediffmail.com", "zoho.com", "aim.com", "inbox.com", "earthlink.com", "cableone.net",
+  // L.155c (live 12-12-2026 15:06 CT: "Btconnect" got website https://btconnect.com): more ISP / personal mail domains.
+  "btconnect.com", "btopenworld.com", "ntlworld.com", "virginmedia.com", "talktalk.net", "tiscali.co.uk", "tiscali.it", "alice.it", "tin.it",
+  "laposte.net", "sfr.fr", "neuf.fr", "bluewin.ch", "hetnet.nl", "home.nl", "ziggo.nl", "planet.nl", "telenet.be", "skynet.be", "arcor.de",
+  "freenet.de", "wp.pl", "o2.pl", "interia.pl", "seznam.cz", "abv.bg", "netscape.net", "excite.com", "lycos.com", "sina.com", "sohu.com",
+  "hanmail.net", "daum.net", "nate.com", "globo.com", "ig.com.br", "eim.ae", "netvigator.com", "pacific.net.sg", "telmexmail.com",
+  "infinitummail.com", "att.net.mx", "embarqmail.com", "centurylink.net", "q.com", "suddenlink.net", "mediacombb.net", "wowway.com",
+  "twc.com", "hughes.net", "peoplepc.com", "bigpond.net.au", "iinet.net.au", "xtra.co.nz", "vodafone.com", "tutanota.com", "fastmail.com",
 ];
 /** The full set, for callers that look a domain up directly. */
 export const FREE_MAIL: ReadonlySet<string> = new Set(EXACT);
