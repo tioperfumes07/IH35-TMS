@@ -350,6 +350,9 @@ export function canonicalBrand(raw: string, extra: Record<string, string> = {}):
 
 /* ---------------- words ---------------- */
 
+/** L.161: a house's short forms that are separate product lines, never the house abbreviation (owner 12-12 16:59 CT: "CH by Carolina
+ *  Herrera and the other is the Herrera man — make sure not to confuse"). "CH MEN" = CH Men; "HERRERA MEN" = Herrera for Men. */
+export const PRODUCT_LINE_SHORTS: Record<string, readonly string[]> = { "CAROLINA HERRERA": ["CH", "HERRERA"] };
 const GENDER_WORDS: Record<string, Gender> = {
   W: "W", L: "W", WOMAN: "W", WOMEN: "W", WOMENS: "W", LADY: "W", LADIES: "W", MUJER: "W", MUJERES: "W",
   DAMA: "W", DAMAS: "W", SENORA: "W", SENORAS: "W", FEMENINO: "W", FEMENINA: "W", FEM: "W", WMN: "W", WM: "W", WOM: "W",
@@ -972,7 +975,14 @@ export function identify(input: IdentityInput): Identity {
         // PACO"). Stripping it here and later removing "BY <alias>" via byHouse leaves nameWords=[]
         // — matching any other brandless item of the same size/conc/gender (e.g. POUR HOMME).
         const isShortAlias = sp.length < canon.split(" ").length;
-        if (!(isShortAlias && (after.length === 0 || after[0] === "BY"))) words = after;
+        // L.161 (owner 12-12 16:59 CT: "ch by Carolina Herrera and the other is the Herrera man — make sure not to confuse"):
+        // the short form also stays when nothing but gender / filler words follow it. Measured: "CH MEN" and "HERRERA MEN" both
+        // read as name "MEN" (HK filed CH Men and Herrera for Men on one item); "CH NEW" and "HERRERA FOR MEN" read as no name.
+        // Scoped to houses whose short forms ARE separate product lines (PRODUCT_LINE_SHORTS): measured 12-12, the general rule changed
+        // 195 of 55,558 current lines and split "D&G POUR HOMME" into "D G" / "DG" — narrowed so only the owner's case changes.
+        const onlyFiller = (PRODUCT_LINE_SHORTS[canon] ?? []).includes(sp.join(" ")) && after.length > 0
+          && after.every((w) => NOISE.has(w) || GENDER_WORDS[w] != null || w === "HOMME" || w === "FEMME");
+        if (!(isShortAlias && (after.length === 0 || after[0] === "BY" || onlyFiller))) words = after;
       }
       break;
     }
