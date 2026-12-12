@@ -2836,7 +2836,15 @@ export function searchRows(rows: GridRow[], q: string): GridRow[] {
   return rows.filter((r) => {
     if (digits.length >= 6 && /^[\d\s-]+$/.test(s) && String(r.upcs ?? "").includes(digits)) return true;
     const hay = stripAccentsLite(`${r.code ?? ""} ${r.upcs ?? ""} ${r.sku ?? ""} ${r.brand ?? ""} ${r.name ?? ""} ${r.display_name ?? ""} ${r.line_text ?? ""}`).toUpperCase();
-    return words.length > 0 && words.every((w) => hay.includes(w));
+    // L.160 (measured live 12-12: "9am" → 9 items, "9 am" → 2,805 — "AM" matched PARMA / CAMELIA, "9" any 9): a word of one or two
+    // characters must be a whole word; longer words may be part of a word (typing "khamra" still finds KHAMRAH). The query with its
+    // spaces removed also matches a name written without them, and the other way ("9 am" ↔ "9AM").
+    const tokens = new Set(hay.split(/[^A-Z0-9.&']+/).filter(Boolean));
+    const byWords = words.length > 0 && words.every((w) => (w.length <= 2 ? tokens.has(w) : hay.includes(w)));
+    const compact = s.replace(/[^A-Z0-9]/g, "");
+    const byCompact = compact.length >= 3 && words.length > 1 && hay.replace(/[^A-Z0-9]/g, "").includes(compact);
+    const byJoined = compact.length >= 3 && words.length === 1 && /[0-9][A-Z]|[A-Z][0-9]/.test(compact) && hay.replace(/[^A-Z0-9]/g, "").includes(compact);
+    return byWords || byCompact || byJoined;
   });
 }
 
