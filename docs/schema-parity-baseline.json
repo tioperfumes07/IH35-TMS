@@ -11671,6 +11671,7 @@
       "sales_order",
       "ship_date",
       "site",
+      "source_row_ordinal",
       "unit_price_cents",
       "warehouse"
     ],

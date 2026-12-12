@@ -49,7 +49,14 @@ async function copyFirstSheet(wb: ExcelJS.Workbook, buf: Buffer, name: string): 
     if (row.height) out.height = row.height;
     row.eachCell({ includeEmpty: true }, (cell, cn) => {
       const o = out.getCell(cn);
-      o.value = cell.value;
+      const cv = cell.value;
+      // ExcelJS drops result:0 from cell.value on round-trip read; read cell.result directly so
+      // zero-result formula cells (a:margin/a:markup with no last cost) keep their cached value.
+      if (cv !== null && typeof cv === "object" && "formula" in (cv as object)) {
+        o.value = { formula: (cv as ExcelJS.CellFormulaValue).formula, result: cell.result };
+      } else {
+        o.value = cv;
+      }
       o.style = JSON.parse(JSON.stringify(cell.style ?? {}));
     });
   });

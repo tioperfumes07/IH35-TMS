@@ -204,7 +204,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008,
       COALESCE(MAX(sl.on_order_qty), 0)::float8 AS on_order,
       GREATEST(
-        MAX(sl.last_received_date),
+        MAX(sl.last_received_date) FILTER (WHERE sl.site = '008'),
         (SELECT MAX(sm.moved_at)::date FROM perfume.stock_moves sm WHERE sm.item_id = sl.item_id AND sm.kind = 'receipt')
       ) AS last_received,
       MAX(sl.purchase_price_cents)::int AS purchase_price_cents,
@@ -810,21 +810,23 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
     // item number the current report carries.
     // L.164: both sides = HK item group 03 (Fragrance & beauty). The L.145 "main group + any current item number" rule pulled the
     // November BuzzBalls liquor (14,304 units) in because HK tags them FRAGRANCE & BEAUTY in December.
-    const novLines = (await c.query<{ item_number: string; qty_008: number }>(
-      `SELECT sl.item_number, COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
+    const novLines = (await c.query<{ item_number: string; product_name: string; brand: string | null; qty_008: number }>(
+      `SELECT sl.item_number, MAX(sl.product_name) AS product_name, MAX(sl.brand) AS brand,
+              COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
          FROM perfume.inventory_snapshot_lines sl
         WHERE sl.snapshot_id = $1 AND ${isFragranceLine("sl")}
         GROUP BY sl.item_number`, [prevSnap.id])).rows.filter((r) => keepNum(r.item_number));
-    const novMap = new Map(novLines.map((r) => [r.item_number, r.qty_008]));
+    const novMap = new Map(novLines.map((r) => [r.item_number, r]));
     const decMap = new Map(decLines.map((r) => [r.item_number, r]));
     const allNums = new Set([...novMap.keys(), ...decMap.keys()]);
     for (const num of allNums) {
       const dec = decMap.get(num);
-      const novQty = novMap.get(num) ?? 0;
+      const nov = novMap.get(num);
+      const novQty = nov?.qty_008 ?? 0;
       const decQty = dec?.qty_008 ?? 0;
       const status = !novMap.has(num) ? `Not on ${prevSnap.as_of} list`
         : !decMap.has(num) ? `Not on current list` : "On both";
-      ndWs.addRow([num, dec?.product_name ?? "", dec?.brand ?? "", novQty || null, decQty || null, status]);
+      ndWs.addRow([num, dec?.product_name ?? nov?.product_name ?? "", dec?.brand ?? nov?.brand ?? "", novQty || null, decQty || null, status]);
     }
     ndWs.addRow([`Nov (${prevSnap.as_of}) vs Dec (current) — ${allNums.size.toLocaleString()} items`]);
     ndWs.lastRow!.font = { bold: true };
