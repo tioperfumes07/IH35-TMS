@@ -549,10 +549,11 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   // L.131 (owner 12-12-2026 09:57 CT, WCDI): a vendor that sends partial offers keeps each item's price until it sends a newer
   // one. Its new list always replaces (one list in use), and the lines of its older lists that the new list does not price
   // are carried into it below — read from these lists after they are voided (voiding keeps every row).
+  // L.131c: the price that wins is the one on the NEWEST-DATED offer, not the last one imported — an older offer that arrives
+  // late only adds the items no newer offer prices. So a keeps vendor's list never voids on import; consolidateVendorLists runs
+  // after the rows are stored and keeps the newest-dated list in use, carrying every other list's items it does not price.
   const keeps = !own && vendor.keeps_items_until_replaced === true;
-  if (keeps) body = { ...body, replaces_current: true };
-  const prior = keeps ? (await c.query<{ id: string }>(
-    `SELECT id FROM perfume.price_lists WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL AND is_current`, [vendor.id, listId])).rows.map((r) => r.id) : [];
+  if (keeps) body = { ...body, replaces_current: false };
   if (own && body.save_as_new) {
     // Saved list: every other list of mine is KEPT (never voided) and only taken out of use; this one is in use.
     await c.query(`UPDATE perfume.price_lists SET is_current = false WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL`, [vendor.id, listId]);
@@ -569,7 +570,7 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   if (body.replaces_current !== false && !(own && body.save_as_new)) {
     // A full list REPLACES the vendor's older lists (owner 2026-11-12: "we cannot have old lists we replace with the new
     // ones"): they are voided — gone from the Lists tab, the grid and review — and kept only as the audit record.
-    const why = keeps ? `Items carried into ${body.file_name} (${body.list_date}); the lines it priced were replaced` : `Replaced by ${body.file_name} (${body.list_date})`;
+    const why = `Replaced by ${body.file_name} (${body.list_date})`;
     const gone = await c.query<{ id: string }>(
       `UPDATE perfume.price_lists SET is_current = false, voided_at = now(), void_reason = $3
         WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL RETURNING id`,
@@ -708,7 +709,7 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   if (stored.rows[0].n !== check.rows_saved || Number(stored.rows[0].total) !== check.price_total_saved_cents) {
     throw new Error(`import_store_mismatch: stored ${stored.rows[0].n} rows / ${stored.rows[0].total}¢, expected ${check.rows_saved} / ${check.price_total_saved_cents}¢`);
   }
-  if (keeps && prior.length) check.rows_carried = await carryForwardLines(c, listId, prior);
+  if (keeps) check.rows_carried = (await consolidateVendorLists(c, userId, vendor.id)).carried;
   await rememberVendorLinks(c, listId);
   return { list_id: listId, check };
 }
