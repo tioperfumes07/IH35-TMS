@@ -85,8 +85,21 @@ async function readEmail(website: string, fetchImpl: typeof fetch): Promise<stri
 }
 
 /** L.155: is this website on the company's own email domain (sheralven.com ↔ https://www.sheralven.com/contact)? Free mail never counts. */
+/** Bulk-mail / sending-service domains — an email sent through them carries THEIR domain, not the company's (live 12-12: French Perfumes
+ *  Int'l on ccsend.com = Constant Contact). Never a company website. */
+const SENDER_DOMAINS = /(^|\.)(ccsend\.com|constantcontact\.com|mailchimp\.com|mcsv\.net|mcdlv\.net|list-manage\.com|rsgsv\.net|sendgrid\.(net|com)|amazonses\.com|mailgun\.(org|net)|sparkpostmail\.com|exacttarget\.com|hubspot(email)?\.(com|net)|hs-email\.net|klaviyo(mail)?\.com|sendinblue\.com|brevo\.com|mailjet\.com|zohocorp\.com|salesforce\.com|force\.com|cmail\d*\.com|createsend\.com|emarsys\.net|bounce\.[a-z.]+)$/i;
+export function senderDomain(domain: string | null): boolean { return SENDER_DOMAINS.test((domain ?? "").toLowerCase()); }
+/** The domain plausibly IS this company's (its root shares 4+ letters with the company's name, either way). */
+export function domainFitsName(domain: string, name: string): boolean {
+  const root = domain.toLowerCase().replace(/^www\./, "").split(".")[0]!.replace(/[^a-z0-9]/g, "");
+  const core = coreName(name).replace(/[^a-z0-9]/g, "");
+  if (root.length < 4 || core.length < 4) return false;
+  for (let i = 0; i + 4 <= root.length; i++) if (core.includes(root.slice(i, i + 4))) return true;
+  return false;
+}
 export function placeOnDomain(website: string | null, domain: string | null): boolean {
   const d = (domain ?? "").toLowerCase().replace(/^www\./, "");
+  if (senderDomain(d)) return false;
   const h = siteHost(website);
   return !!d && !!h && !isFreeMail(d) && (h === d || h.endsWith("." + d));
 }
@@ -193,14 +206,14 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
      VALUES ($1::uuid, (now() AT TIME ZONE 'America/Chicago')::date, 'Contact info lookup', 'Google Places', $2, $3, $4::uuid)`, [co.id, url, detail, uid]);
   // L.155: the company's own email domain is the strongest sign — a Google place whose website is on that domain is this company.
   const dom0 = (co.domain ?? "").replace(/^www\./, "");
-  const dom = dom0 && !isFreeMail(dom0) ? dom0 : "";
+  const dom = dom0 && !isFreeMail(dom0) && !senderDomain(dom0) ? dom0 : "";
   const onDomain = (r: ProspectRow) => placeOnDomain(r.website ?? null, dom);
   let hit = page.rows.find((r, i) => r.business_status !== "CLOSED_PERMANENTLY" && (onDomain(r) || sameCompany(co, r, keys[i] ?? null)));
   if (!hit && dom) {
     const byDomain = await search(dom, { maxResults: 5 });
     hit = byDomain.rows.find((r) => r.business_status !== "CLOSED_PERMANENTLY" && onDomain(r));
   }
-  if (!hit && dom) {
+  if (!hit && dom && domainFitsName(dom, co.name)) {
     // Google has no place for it: the website is still the company's own domain — written, and said so in its history.
     return db(async (c) => {
       await c.query(`UPDATE perfume.contact_companies SET website = coalesce(nullif(website, ''), $2), updated_at = now() WHERE id = $1::uuid`, [co.id, `https://${dom}`]);
