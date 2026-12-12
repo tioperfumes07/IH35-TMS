@@ -130,7 +130,13 @@ export async function importHkSalesLines(c: PoolClient, uid: string, buf: Buffer
   const dateMaxStr = datestrs[datestrs.length - 1]!;
 
   // Owner rule: replace the previous import for the same date range
-  await c.query(`DELETE FROM perfume.hk_sales_lines WHERE ship_date >= $1 AND ship_date <= $2`, [dateMinStr, dateMaxStr]);
+  // L.123: only a re-upload over existing lines needs the replace; the first load deletes nothing and
+  // must not require a DELETE grant (none is given — deleting owner data needs the owner's approval).
+  const existing = (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.hk_sales_lines WHERE ship_date >= $1 AND ship_date <= $2`, [dateMinStr, dateMaxStr])).rows[0]!.n;
+  if (existing > 0) {
+    await c.query(`DELETE FROM perfume.hk_sales_lines WHERE ship_date >= $1 AND ship_date <= $2`, [dateMinStr, dateMaxStr]);
+  }
 
   // Create import record
   const importRow = (await c.query<{ id: string }>(
