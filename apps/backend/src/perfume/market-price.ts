@@ -6,7 +6,7 @@
  * Esperanza / Sonia / Broadway; never raise (flag when Laredo is higher); never below average cost ($0-cost free goods: no floor).
  * Design: project doc claude/12-10-2026-LEAD-MARKET-PRICE-ENGINE-DESIGN.md. Mirror of tools/perfume-audit/market_engine.py.
  */
-export type LaredoPrice = { store: string; cents: number | null };
+export type LaredoPrice = { store: string; cents: number | null; checkLink?: string };
 export type MarketInputs = {
   avg_cost_cents: number | null;      // HK average cost (the floor); 0 / null = free goods
   my_list_cents: number | null;       // my offer list cash price (typed — never rounded)
@@ -42,6 +42,45 @@ export function landedCents(offerCents: number, exwCountry: string | null | unde
 }
 export const exwLabel = (exwCountry: string | null | undefined): string => (exwCountry ? `EXW ${exwCountry.toUpperCase()}` : "");
 
+/** B7 (109.3): a list whose name contains "thru <date>", "until <date>", "valid to <date>" etc. expires on that date.
+ *  Returns the parsed expiry Date, or null if none found. Year defaults to current year when omitted. */
+const MONTH_NAMES: Record<string, number> = {
+  jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12,
+  january:1, february:2, march:3, april:4, june:6, july:7, august:8, september:9, october:10, november:11, december:12,
+};
+const EXPIRY_RE = /(?:thru|through|until|valid\s+to|valid\s+thru|good\s+thru)\s+([A-Za-z]+\.?)\s+(\d{1,2})(?:\s+(\d{4}))?/i;
+export function parseLabelExpiry(text: string, today: Date = new Date()): Date | null {
+  const m = EXPIRY_RE.exec(text);
+  if (!m) return null;
+  const [, monthStr, dayStr, yearStr] = m;
+  const month = MONTH_NAMES[(monthStr ?? "").toLowerCase().replace(/\./g, "")];
+  if (!month) return null;
+  const day = parseInt(dayStr ?? "0", 10);
+  if (!day) return null;
+  const year = yearStr ? parseInt(yearStr, 10) : today.getFullYear();
+  return new Date(year, month - 1, day);
+}
+/** Returns true when the list/vendor name contains an expiry date that is before today. */
+export function isListNameExpired(text: string, today: Date = new Date()): boolean {
+  const expiry = parseLabelExpiry(text, today);
+  if (!expiry) return false;
+  return expiry < new Date(today.getFullYear(), today.getMonth(), today.getDate());
+}
+
+/** B1 (109.3): returns true when a competitor price is an outlier — below 50 % of the item's avg cost
+ *  OR below 50 % of the median of the other Laredo prices (≥1 other present). */
+export function isLaredoOutlier(price: number, avgCost: number | null, otherPrices: number[]): boolean {
+  if (avgCost != null && avgCost > 0 && price < avgCost * 0.5) return true;
+  const others = otherPrices.filter((p) => p > 0);
+  if (others.length > 0) {
+    const sorted = [...others].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
+    if (median > 0 && price < median * 0.5) return true;
+  }
+  return false;
+}
+
 /** Credit = cash + $0.50 (< $20) / $0.75 ($20–$40) / $1.00 (>= $40); a price matched DOWN to Laredo keeps credit = cash (12-03). */
 export function creditOf(cash: number, laredoLow: number | null, matchedDown: boolean): number {
   if (matchedDown || (laredoLow != null && cash >= laredoLow)) return cash;
@@ -60,7 +99,9 @@ export function laredoStoreOf(vendorName: string | null | undefined): (typeof LA
 
 export function suggestPrice(x: MarketInputs): MarketSuggestion {
   const flags: string[] = [];
-  const lar = x.laredo.filter((l) => pos(l.cents) != null) as Array<{ store: string; cents: number }>;
+  // B1: skip checkLink prices; they are not used for matching, only for display.
+  for (const l of x.laredo) if (l.checkLink && pos(l.cents) != null) flags.push(l.checkLink);
+  const lar = x.laredo.filter((l) => pos(l.cents) != null && !l.checkLink) as Array<{ store: string; cents: number }>;
   // tie → alphabetical store (same as the Excel engine)
   const low = lar.length ? lar.reduce((a, b) => (b.cents < a.cents || (b.cents === a.cents && b.store < a.store) ? b : a)) : null;
   const L = low?.cents ?? null;

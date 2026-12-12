@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creditOf, suggestPrice, up25, type MarketInputs } from "./market-price.js";
+import { creditOf, isLaredoOutlier, isListNameExpired, landedCents, parseLabelExpiry, suggestPrice, up25, type MarketInputs } from "./market-price.js";
 
 const base: MarketInputs = { avg_cost_cents: null, my_list_cents: null, laredo: [], sales_low_cents: null, sales_last_cents: null, price10_cents: null, vendor_low_cents: null, is_tester: false };
 const lar = (e?: number, s?: number, b?: number) => [{ store: "Esperanza", cents: e ?? null }, { store: "Sonia", cents: s ?? null }, { store: "Broadway", cents: b ?? null }];
@@ -91,5 +91,78 @@ describe("L.140 tester with only my list", () => {
     expect(r.cash_cents).toBe(805);
     expect(r.rule).toBe("M1");
     expect(r.flags).not.toContain("NEEDS PRICE");
+  });
+});
+
+// ── B6 (109.3) — EXW vendors use landed price in testers ──────────────────────
+describe("B6 (109.3) — landedCents for EXW vendors", () => {
+  it("US vendor: landed = offer (no tariff)", () => {
+    expect(landedCents(1000, null)).toBe(1000);
+    expect(landedCents(1000, "")).toBe(1000);
+  });
+  it("EXW DUBAI $16.90: landed = $16.90 × 1.10 + $1.00, up to next $0.25 → $19.75", () => {
+    // 1690 × 1.10 = 1859; + 100 = 1959; up25(1959) = 1975 (1959 / 25 = 78.36 → 79 × 25 = 1975)
+    expect(landedCents(1690, "DUBAI")).toBe(1975);
+  });
+  it("EXW HK $40.80: landed = $40.80 × 1.10 + $1.00, up to $0.25 → $46.00", () => {
+    // 4080 × 1.10 = 4488; + 100 = 4588; up25(4588) = 4600
+    expect(landedCents(4080, "HK")).toBe(4600);
+  });
+  it("checkLink prices are skipped by suggestPrice (B1)", () => {
+    // No cost, no list, no sales — only an outlier Laredo that is flagged as check_link.
+    const r = suggestPrice({ ...base, avg_cost_cents: null, laredo: [{ store: "Esperanza", cents: 650, checkLink: "check link: Esperanza $6.50 looks like another product" }, { store: "Sonia", cents: null }] });
+    // $6.50 is excluded from matching → no Laredo match → no price → M6
+    expect(r.rule).toBe("M6");
+    expect(r.flags.some((f) => f.includes("check link: Esperanza"))).toBe(true);
+  });
+});
+
+// ── B7 (109.3) — expired list date filter ─────────────────────────────────────
+describe("B7 (109.3) — parseLabelExpiry + isListNameExpired", () => {
+  const dec12 = new Date(2026, 11, 12); // 2026-12-12
+
+  it("'BLACK FRIDAY specials (240+ each, thru Nov 30)' → Nov 30 2026 → expired on Dec 12", () => {
+    const exp = parseLabelExpiry("BLACK FRIDAY specials (240+ each, thru Nov 30)", dec12);
+    expect(exp).not.toBeNull();
+    expect(exp!.getFullYear()).toBe(2026);
+    expect(exp!.getMonth()).toBe(10); // 0-indexed: 10 = November
+    expect(exp!.getDate()).toBe(30);
+    expect(isListNameExpired("BLACK FRIDAY specials (240+ each, thru Nov 30)", dec12)).toBe(true);
+  });
+  it("'valid to Dec 31' → Dec 31 2026 → NOT expired on Dec 12", () => {
+    expect(isListNameExpired("valid to Dec 31", dec12)).toBe(false);
+  });
+  it("'until Jan 15' → Jan 15 2026 → expired on Dec 12 2026 (same year, earlier month)", () => {
+    expect(isListNameExpired("until Jan 15", dec12)).toBe(true);
+  });
+  it("plain list name with no expiry → not expired", () => {
+    expect(isListNameExpired("La Esperanza Fragrances (Clasica / Versailles - Vikram)", dec12)).toBe(false);
+    expect(parseLabelExpiry("Sonia", dec12)).toBeNull();
+  });
+  it("'thru Dec 12' on the exact expiry day → expired (date < today, same day is NOT yet past)", () => {
+    // Expiry is Dec 12 itself; today is Dec 12 → NOT expired (expiry < today is false when equal)
+    expect(isListNameExpired("special thru Dec 12", dec12)).toBe(false);
+  });
+  it("'thru Dec 11' one day before today → expired", () => {
+    expect(isListNameExpired("special thru Dec 11", dec12)).toBe(true);
+  });
+});
+
+// ── B1 (109.3) — Laredo outlier check ─────────────────────────────────────────
+describe("B1 (109.3) — isLaredoOutlier (competitor price sanity check)", () => {
+  it("Disney Daisy $6.50 vs Marc Jacobs Daisy avg cost ~$48 → outlier (< 50% of cost)", () => {
+    expect(isLaredoOutlier(650, 4800, [])).toBe(true);
+  });
+  it("normal price $18.00 vs avg cost $14.00 → not an outlier", () => {
+    expect(isLaredoOutlier(1800, 1400, [])).toBe(false);
+  });
+  it("outlier vs median: $6.50 when other stores are $45/$48 → < 50% of median", () => {
+    expect(isLaredoOutlier(650, null, [4500, 4800])).toBe(true);
+  });
+  it("slightly low but not outlier: $20 vs $38/$40 median → NOT < 50% of $39", () => {
+    expect(isLaredoOutlier(2000, null, [3800, 4000])).toBe(false);
+  });
+  it("no avg cost, no other prices → never outlier", () => {
+    expect(isLaredoOutlier(100, null, [])).toBe(false);
   });
 });

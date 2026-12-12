@@ -7,7 +7,7 @@
  */
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { laredoStoreOf, suggestPrice, type MarketInputs } from "./market-price.js";
+import { landedCents, laredoStoreOf, suggestPrice, type MarketInputs } from "./market-price.js";
 
 export const setTesterPctSchema = z.object({ pct: z.number().min(1).max(100).nullable() });
 
@@ -227,14 +227,22 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     }
   }
 
-  const vendorQ = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
-    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
+  // B6 (109.3): select exw_country so EXW vendors use the landed price (same as all-reports.service.ts L.120).
+  const vendorQ = itemIds.length ? (await c.query<{ item_id: string; price_cents: number; vendor_name: string; exw_country: string | null }>(
+    `SELECT DISTINCT ON (r.item_id, l.vendor_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name, v.exw_country
        FROM perfume.price_list_rows r
        JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
        JOIN perfume.vendors v ON v.id = l.vendor_id AND ('purchase' = ANY(v.roles) OR v.kind IN ('buy', 'both'))
       WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
-      ORDER BY r.item_id, r.price_cents ASC`, [itemIds])).rows : [];
-  const vendorMap = new Map(vendorQ.map((r) => [r.item_id, { price_cents: r.price_cents, name: r.vendor_name }]));
+      ORDER BY r.item_id, l.vendor_id, r.price_cents ASC`, [itemIds])).rows : [];
+  // Sort by landed per item, pick the cheapest landed.
+  const vendorByItem = new Map<string, { price_cents: number; landed_cents: number; name: string }>();
+  for (const r of vendorQ) {
+    const lc = landedCents(r.price_cents, r.exw_country);
+    const ex = vendorByItem.get(r.item_id);
+    if (!ex || lc < ex.landed_cents) vendorByItem.set(r.item_id, { price_cents: r.price_cents, landed_cents: lc, name: r.vendor_name });
+  }
+  const vendorMap = vendorByItem;
 
   const regIds = [...new Set(itemQ.map((r) => r.regular_item_id).filter((id): id is string => id != null))];
   const regOfferMap = new Map<string, number>();
@@ -308,7 +316,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       sales_low_cents: sales_?.sales_low_cents ?? null,
       sales_last_cents: sales_?.sales_last_cents ?? null,
       price10_cents: ln.price_10_cents,
-      vendor_low_cents: vendor_?.price_cents ?? null,
+      vendor_low_cents: vendor_?.landed_cents ?? null,  // B6: landed price for EXW vendors (L.120)
       is_tester: true,
       regular_list_cents: regOffer ?? null,
       tester_pct: pctUsed,

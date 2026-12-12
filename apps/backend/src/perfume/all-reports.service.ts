@@ -11,7 +11,7 @@ import type pg from "pg";
 import ExcelJS from "exceljs";
 import { MIN_COST_CENTS } from "./accounts.service.js";
 import { tierQuery, vendorPriceTiers } from "./reports.service.js";
-import { exwLabel, exwTariffCents, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
+import { exwLabel, exwTariffCents, isLaredoOutlier, isListNameExpired, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
 import { addDeskReportTabs, DESK_REPORT_TABS } from "./desk-report-tabs.js";
 import { addConditionsSheet, ALL_REPORT_TABS, hasItemConditions, hkNumberFacts, keepItem, NO_CONDITIONS, wantTab, type AllReportsOptions } from "./all-reports-conditions.js";
 
@@ -125,6 +125,9 @@ export type AllReportsRow = {
   sug_cash_cents: number | null; sug_credit_cents: number | null;
   sug_rule: string; sug_reason: string; sug_confidence: string; sug_flags: string[];
   laredo_esp: number | null; laredo_son: number | null; laredo_bwy: number | null; laredo_omn: number | null;
+  // B1/B9 109.3: fromRegular = Laredo price came from regular bottle (tester fallback); checkLink = outlier warning.
+  laredo_esp_regular: boolean; laredo_son_regular: boolean; laredo_bwy_regular: boolean; laredo_omn_regular: boolean;
+  laredo_esp_check_link: string | null; laredo_son_check_link: string | null; laredo_bwy_check_link: string | null; laredo_omn_check_link: string | null;
   aging_days_008: number | null;
   buy_low1: number | null; buy_low1_vendor: string | null; buy_low1_exw: string | null; buy_low1_landed: number | null;
   buy_low2: number | null; buy_low2_vendor: string | null; buy_low2_exw: string | null; buy_low2_landed: number | null;
@@ -230,9 +233,9 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     [regularIds])).rows : [];
   const regularOfferMap = new Map(regularOffers.map((r) => [r.item_id, r.price_cents]));
 
-  // 5. Laredo competitor prices
-  const laredoPrices = itemIds.length ? (await c.query<{ item_id: string; vendor_name: string; price_cents: number }>(
-    `SELECT DISTINCT ON (r.item_id, v.name) r.item_id::text, v.name AS vendor_name, r.price_cents
+  // 5. Laredo competitor prices; B7: also fetch l.label to detect expired lists (thru/until/valid to <date>).
+  const laredoPrices = itemIds.length ? (await c.query<{ item_id: string; vendor_name: string; price_cents: number; list_label: string | null }>(
+    `SELECT DISTINCT ON (r.item_id, v.name) r.item_id::text, v.name AS vendor_name, r.price_cents, l.label AS list_label
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'sell'
         AND v.name IN ($2, $3, $4, $5) AND v.archived_at IS NULL AND r.price_cents > 0
@@ -243,6 +246,8 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
   const laredoBwyMap = new Map<string, number>();
   const laredoOmnMap = new Map<string, number>();
   for (const r of laredoPrices) {
+    // B7: skip prices from an expired list (vendor name or label contains "thru <date>" / "until <date>").
+    if (isListNameExpired(r.vendor_name) || isListNameExpired(r.list_label ?? "")) continue;
     if (r.vendor_name === LAREDO_ESP) laredoEspMap.set(r.item_id, r.price_cents);
     else if (r.vendor_name === LAREDO_SON) laredoSonMap.set(r.item_id, r.price_cents);
     else if (r.vendor_name === LAREDO_BWY) laredoBwyMap.set(r.item_id, r.price_cents);
@@ -277,8 +282,16 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
 
   // L.141 (owner 12-12 11:49 CT "yes"): a tester the Laredo store does not list is compared with the store's price for its REGULAR
   // bottle — the same rule the testers file uses (desk.testers.service.ts).
-  const larOf = (m: Map<string, number>, id: string | null, isTester: boolean, regularId: string | null): number | null =>
-    (id ? (m.get(id) ?? null) : null) ?? (isTester && regularId ? (m.get(regularId) ?? null) : null);
+  // B1 (109.3): "(regular)" label when the tester fell back to the regular bottle's price.
+  const larOf = (m: Map<string, number>, id: string | null, isTester: boolean, regularId: string | null): { cents: number | null; fromRegular: boolean } => {
+    const direct = id ? (m.get(id) ?? null) : null;
+    if (direct != null) return { cents: direct, fromRegular: false };
+    if (isTester && regularId) {
+      const reg = m.get(regularId) ?? null;
+      if (reg != null) return { cents: reg, fromRegular: true };
+    }
+    return { cents: null, fromRegular: false };
+  };
 
   // 7. Build rows
   return snapItems.map((snap) => {
@@ -291,15 +304,31 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     const isTester = (app?.flags ?? []).includes("TESTER");
     const regularId = app?.regular_item_id ?? null;
 
+    // Resolve each Laredo price once; track fromRegular for the "(regular)" label (B9 / 109.3 label task).
+    const lEsp = larOf(laredoEspMap, snap.item_id, isTester, regularId);
+    const lSon = larOf(laredoSonMap, snap.item_id, isTester, regularId);
+    const lBwy = larOf(laredoBwyMap, snap.item_id, isTester, regularId);
+    const lOmn = larOf(laredoOmnMap, snap.item_id, isTester, regularId);
+
+    // B1 (109.3): a competitor price < 50% of avg cost or < 50% of median of others is an outlier — flag it, don't use for matching.
+    const laredoRaw = [lEsp, lSon, lBwy, lOmn];
+    const laredoCheck = laredoRaw.map(({ cents }, i) => {
+      if (cents == null) return null;
+      const others = laredoRaw.filter((_, j) => j !== i && laredoRaw[j]!.cents != null).map((o) => o.cents!);
+      if (!isLaredoOutlier(cents, avg_cost_cents, others)) return null;
+      const store = i === 0 ? "Esperanza" : i === 1 ? "Sonia" : i === 2 ? "Broadway" : "Omni";
+      return `check link: ${store} $${(cents / 100).toFixed(2)} looks like another product`;
+    });
+
     // Build market inputs (L.132: sales from HK invoiced lines)
     const inputs: MarketInputs = {
       avg_cost_cents: avg_cost_cents ?? null,
       my_list_cents: offer,
       laredo: [
-        { store: LAREDO_ESP, cents: larOf(laredoEspMap, snap.item_id, isTester, regularId) },
-        { store: LAREDO_SON, cents: larOf(laredoSonMap, snap.item_id, isTester, regularId) },
-        { store: LAREDO_BWY, cents: larOf(laredoBwyMap, snap.item_id, isTester, regularId) },
-        { store: LAREDO_OMN, cents: larOf(laredoOmnMap, snap.item_id, isTester, regularId) },
+        { store: "Esperanza", cents: lEsp.cents, checkLink: laredoCheck[0] ?? undefined },
+        { store: "Sonia",     cents: lSon.cents, checkLink: laredoCheck[1] ?? undefined },
+        { store: "Broadway",  cents: lBwy.cents, checkLink: laredoCheck[2] ?? undefined },
+        { store: "Omni",      cents: lOmn.cents, checkLink: laredoCheck[3] ?? undefined },
       ],
       sales_low_cents: salesByNumber.get(snap.item_number)?.sales_low ?? null,
       sales_last_cents: salesByNumber.get(snap.item_number)?.sales_last ?? null,
@@ -336,10 +365,11 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       sug_reason: sug.reason,
       sug_confidence: sug.confidence,
       sug_flags: sug.flags,
-      laredo_esp: larOf(laredoEspMap, snap.item_id, isTester, regularId),
-      laredo_son: larOf(laredoSonMap, snap.item_id, isTester, regularId),
-      laredo_bwy: larOf(laredoBwyMap, snap.item_id, isTester, regularId),
-      laredo_omn: larOf(laredoOmnMap, snap.item_id, isTester, regularId),
+      laredo_esp: lEsp.cents, laredo_son: lSon.cents, laredo_bwy: lBwy.cents, laredo_omn: lOmn.cents,
+      laredo_esp_regular: lEsp.fromRegular, laredo_son_regular: lSon.fromRegular,
+      laredo_bwy_regular: lBwy.fromRegular, laredo_omn_regular: lOmn.fromRegular,
+      laredo_esp_check_link: laredoCheck[0] ?? null, laredo_son_check_link: laredoCheck[1] ?? null,
+      laredo_bwy_check_link: laredoCheck[2] ?? null, laredo_omn_check_link: laredoCheck[3] ?? null,
       aging_days_008: snap.aging_days_008 ?? null,
       buy_low1: buy[0]?.price_cents ?? null, buy_low1_vendor: buy[0]?.vendor_name ?? null,
       buy_low1_exw: buy[0]?.exw_country ?? null, buy_low1_landed: buy[0]?.landed_cents ?? null,
@@ -404,8 +434,13 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
   });
 
   for (const r of sorted) {
+    // B1: exclude outlier (check_link) prices from lowest-Laredo calc — they may not be the same product.
     const lowestLaredoCents = (() => {
-      const vals = [r.laredo_esp, r.laredo_son, r.laredo_bwy].filter((x): x is number => x != null);
+      const vals = [
+        r.laredo_esp_check_link ? null : r.laredo_esp,
+        r.laredo_son_check_link ? null : r.laredo_son,
+        r.laredo_bwy_check_link ? null : r.laredo_bwy,
+      ].filter((x): x is number => x != null);
       return vals.length ? Math.min(...vals) : null;
     })();
     const lowestLaredoIs = lowestLaredoCents == null ? null
@@ -443,9 +478,10 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
       r.sug_reason,                                      // 24
       r.sug_confidence,                                  // 25
       r.sug_flags.join("; ") || "",                      // 26
-      dollars(r.laredo_esp),                             // 27
-      dollars(r.laredo_son),                             // 28
-      dollars(r.laredo_bwy),                             // 29
+      // B1/B9 109.3: "check link" for outlier prices; "(regular)" for tester fallback cells.
+      r.laredo_esp_check_link ?? (r.laredo_esp_regular ? `${dollars(r.laredo_esp)} (regular)` : dollars(r.laredo_esp)), // 27
+      r.laredo_son_check_link ?? (r.laredo_son_regular ? `${dollars(r.laredo_son)} (regular)` : dollars(r.laredo_son)), // 28
+      r.laredo_bwy_check_link ?? (r.laredo_bwy_regular ? `${dollars(r.laredo_bwy)} (regular)` : dollars(r.laredo_bwy)), // 29
       dollars(lowestLaredoCents),                        // 30
       lowestLaredoIs ?? "",                              // 31
       marginAtMatch,                                     // 32
@@ -465,11 +501,11 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
     ]);
 
     // ── cell colours ─────────────────────────────────────────────────────────
-    // Green = cheapest of Esp/Son/Bwy/our new list (cols 27, 28, 29, 19)
+    // Green = cheapest of Esp/Son/Bwy/our new list (cols 27, 28, 29, 19); B1: skip outlier (check_link) cells.
     const priceComps: Array<{ col: number; cents: number | null }> = [
-      { col: 27, cents: r.laredo_esp },
-      { col: 28, cents: r.laredo_son },
-      { col: 29, cents: r.laredo_bwy },
+      { col: 27, cents: r.laredo_esp_check_link ? null : r.laredo_esp },
+      { col: 28, cents: r.laredo_son_check_link ? null : r.laredo_son },
+      { col: 29, cents: r.laredo_bwy_check_link ? null : r.laredo_bwy },
       { col: 19, cents: r.offer_price_cents },
     ];
     const filled = priceComps.filter((p) => p.cents != null);
@@ -566,7 +602,10 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
   const rows = combined.sort((a, b) =>
     (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? "") || a.item_number.localeCompare(b.item_number));
   const store: Array<[string, (r: AllReportsRow) => number | null]> = [
-    ["Esperanza", (r) => r.laredo_esp], ["Broadway", (r) => r.laredo_bwy], ["Omni", (r) => r.laredo_omn], ["Sonia", (r) => r.laredo_son]];
+    ["Esperanza", (r) => r.laredo_esp_check_link ? null : r.laredo_esp],
+    ["Broadway",  (r) => r.laredo_bwy_check_link ? null : r.laredo_bwy],
+    ["Omni",      (r) => r.laredo_omn_check_link ? null : r.laredo_omn],
+    ["Sonia",     (r) => r.laredo_son_check_link ? null : r.laredo_son]];
   for (const r of rows) {
     const comp = store.map(([n, f]) => [n, f(r)] as const).filter((x): x is readonly [string, number] => x[1] != null);
     const low = comp.length ? comp.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
@@ -577,7 +616,11 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
       dollars(r.last_cost_cents), dollars(r.avg_cost_cents),
       dollars(r.offer_price_cents), margin(r.offer_price_cents, r.avg_cost_cents),
       dollars(p10), margin(p10, r.avg_cost_cents),
-      dollars(r.laredo_esp), dollars(r.laredo_bwy), dollars(r.laredo_omn), dollars(r.laredo_son),
+      // B1/B9: check_link (outlier) overrides dollars; fromRegular adds "(regular)" note.
+      r.laredo_esp_check_link ?? (r.laredo_esp_regular ? `${dollars(r.laredo_esp)} (regular)` : dollars(r.laredo_esp)),
+      r.laredo_bwy_check_link ?? (r.laredo_bwy_regular ? `${dollars(r.laredo_bwy)} (regular)` : dollars(r.laredo_bwy)),
+      r.laredo_omn_check_link ?? (r.laredo_omn_regular ? `${dollars(r.laredo_omn)} (regular)` : dollars(r.laredo_omn)),
+      r.laredo_son_check_link ?? (r.laredo_son_regular ? `${dollars(r.laredo_son)} (regular)` : dollars(r.laredo_son)),
       dollars(low?.[1] ?? null), low?.[0] ?? "", margin(low?.[1] ?? null, r.avg_cost_cents),
       dollars(r.sug_cash_cents), margin(r.sug_cash_cents, r.avg_cost_cents), dollars(r.sug_credit_cents), r.sug_reason, r.sug_flags.join("; "),
     ]);
