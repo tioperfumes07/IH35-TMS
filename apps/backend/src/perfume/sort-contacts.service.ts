@@ -297,7 +297,14 @@ async function attachToPerson(c: Q, uid: string, targetId: string, people: strin
     await markPhoneContactAssigned(c, uid, id, target.id, target.company_id);
     attached += 1;
   }
-  for (const pid of people) { if (pid !== target.id) { await mergePeoplePair(c, uid, target.id, pid); attached += 1; } }
+  for (const pid of people) {
+    if (pid === target.id) continue;
+    // L.170: the person row may sit on another (lead) company — move it to the target's company first; a merge needs one company
+    // (live 12-12: perfumehut21@gmail.com → Atik Shah at Perfume Hut answered 500 "different_companies").
+    const on = (await c.query<{ company_id: string }>(`SELECT company_id::text FROM perfume.contact_people WHERE id = $1::uuid`, [pid])).rows[0];
+    if (on && on.company_id !== target.company_id) await assignPeopleToCompany(c, uid, [pid], target.company_id);
+    await mergePeoplePair(c, uid, target.id, pid); attached += 1;
+  }
   await approveCompanies(c, uid, [target.company_id], role);
   return { action: "approve", to: "person", person_id: target.id, company_id: target.company_id, attached };
 }
