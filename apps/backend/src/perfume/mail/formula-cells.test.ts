@@ -36,3 +36,16 @@ describe("offer headers (L.127)", () => {
     expect(m.desc).toBe(1);
   });
 });
+
+import { extractRows, TOTAL_LINE_RE } from "./readers.js";
+describe("order summary lines are not products (L.142)", () => {
+  it("regex", () => {
+    for (const t of ["Net Order:", "Order Total:", "Subtotal", "Sub-Total $2,304.00", "TOTAL", "Sales Tax", "Shipping", "Grand Total:"]) expect(TOTAL_LINE_RE.test(t)).toBe(true);
+    for (const t of ["TOTAL ME BODY SPRAY 250ML", "ARMAF CLUB DE NUIT EDT 105ML", "Tax Free Kit"]) expect(TOTAL_LINE_RE.test(t)).toBe(false);
+  });
+  it("PCA quote: only the product line is read", () => {
+    const ex = extractRows({ name: "pdf", cells: [["Description", "Price"], ["I0097856 EA 960 0 2.40", "2304.00"], ["Net Order:", "2304.00"], ["Order Total:", "2304.00"]] }, 0, { desc: 0, price: 1 });
+    expect(ex.rowsRead).toBe(1);
+    expect(ex.fileTotalCents).toBe(230400);
+  });
+});

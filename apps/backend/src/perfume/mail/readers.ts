@@ -100,6 +100,8 @@ const opt = (s: string, n: number) => (s ? cap(s, n) : null);
  * Rows from a sheet. A line with text but no price is a SECTION header ("WOMEN", "SETS MEN"); the lines under it carry
  * it. rowsRead counts every priced line; fileTotalCents totals every price the file shows (the to-the-cent check).
  */
+/** L.142: summary lines of an order / quote / invoice are never products ("Net Order:", "Order Total:", "Subtotal", "Tax", "Shipping"…). */
+export const TOTAL_LINE_RE = /^\s*(sub\s*-?\s*total|grand\s*total|net\s*order|order\s*total|net\s*total|total|sales\s*tax|tax|shipping|freight|handling|discount|balance(\s*due)?|amount\s*due)\b[\s:.$0-9,-]*$/i;
 export function extractRows(sheet: Sheet, headerRow: number, map: Mapping): Extracted {
   const rows: ImportRow[] = [];
   let section = "";
@@ -110,6 +112,7 @@ export function extractRows(sheet: Sheet, headerRow: number, map: Mapping): Extr
     const nonEmpty = r.filter((c) => String(c ?? "").trim() !== "");
     if (!nonEmpty.length) continue;
     const priceCents = priceToCents(get(r, "price"));
+    if (!cellText(get(r, "upc")) && !cellText(get(r, "sku")) && TOTAL_LINE_RE.test(cellText(get(r, "desc")) || nonEmpty.map(cellText).join(" "))) continue;
     if (priceCents == null) {
       if (nonEmpty.length <= 2) { section = nonEmpty.map(cellText).join(" "); sections++; }
       continue;
