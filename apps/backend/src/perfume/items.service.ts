@@ -860,6 +860,24 @@ export function sizesAreSameBottle(a: number, b: number) {
   return a > 0 && b > 0 && Math.max(a, b) / Math.min(a, b) <= SAME_BOTTLE_SIZE_RATIO;
 }
 
+/** The ONE function that writes perfume.items.merged_into_id (and its companion tables). Every merge path
+ *  calls this — linkItemTo, brand_cleanup, rekey, rematch_heal, rematch_split. Nothing else may UPDATE
+ *  perfume.items SET merged_into_id. Guard: scripts/verify-steps/20341-verify-one-item-merge-writer.mjs */
+export async function mergeItemInto(c: pg.PoolClient, fromId: string, toId: string): Promise<void> {
+  await c.query(
+    `UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1
+     AND NOT EXISTS (SELECT 1 FROM perfume.item_upcs u WHERE u.item_id = $2 AND u.upc = perfume.item_upcs.upc)`,
+    [fromId, toId]);
+  await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
+  await c.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
+  await c.query(
+    `INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at)
+     SELECT $2, avg_cost_cents, now() FROM perfume.item_costs
+     WHERE item_id = $1 AND avg_cost_cents IS NOT NULL ON CONFLICT (item_id) DO NOTHING`,
+    [fromId, toId]);
+  await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1 AND merged_into_id IS NULL`, [fromId, toId]);
+}
+
 export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, toId: string, opts: { sameBottleSizes?: boolean } = {}) {
   if (fromId === toId) throw new ItemInvalid("That is the same item.");
   const from = await liveItem(c, fromId);
@@ -894,16 +912,11 @@ export async function linkItemTo(c: pg.PoolClient, uid: string, fromId: string, 
   }
   const rows = (await c.query<{ id: string }>(`SELECT id FROM perfume.price_list_rows WHERE item_id = $1`, [fromId])).rows;
   for (const r of rows) await confirmRow(c as never, uid, r.id, { item_id: toId });
-  await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
-  await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
   if (from.internal_code && !to.internal_code) {
     await c.query(`UPDATE perfume.items SET internal_code = NULL WHERE id = $1`, [fromId]);
     await c.query(`UPDATE perfume.items SET internal_code = $2, updated_at = now() WHERE id = $1`, [toId, from.internal_code]);
   }
-  await c.query(
-    `INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_by, updated_at)
-     SELECT $2, avg_cost_cents, $3, now() FROM perfume.item_costs WHERE item_id = $1 AND avg_cost_cents IS NOT NULL ON CONFLICT (item_id) DO NOTHING`, [fromId, toId, uid]);
-  await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [fromId, toId]);
+  await mergeItemInto(c, fromId, toId);
   // The merged-away item's ScentsX product moves to the survivor, or is made inactive when the survivor already has one.
   const scentsx = await carryItemLinkOnMerge(c, uid, fromId, toId, to.display_name);
   const sizes = { ...(roundedSize ? { same_bottle_sizes: { from_ml: fromSize, to_ml: toSize } } : {}), ...(sameUpc ? { same_upc: true } : {}) };
