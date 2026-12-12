@@ -649,7 +649,7 @@ export async function addHkCode(c: pg.PoolClient, uid: string, id: string, raw: 
   const sales = await c.query(
     `UPDATE perfume.hk_sales_lines SET item_id = $2 WHERE item_number = $1 AND item_id IS DISTINCT FROM $2`, [sku, id]);
   if ((stock.rowCount ?? 0) + (periods.rowCount ?? 0) + (sales.rowCount ?? 0) > 0)
-    await event(c, id, uid, "hk_stock_moved_in", { hk_code: sku, stock_lines: stock.rowCount, sales_periods: periods.rowCount, sales_lines: sales.rowCount });
+    await event(c, id, uid, "line_linked", { hk_stock_moved_in: true, hk_code: sku, stock_lines: stock.rowCount, sales_periods: periods.rowCount, sales_lines: sales.rowCount });
   return { hk_code: sku, moved_from: had?.item_id ?? null, lines_relinked: lines.rowCount ?? 0,
     stock_lines: stock.rowCount ?? 0, sales_periods: periods.rowCount ?? 0, sales_lines: sales.rowCount ?? 0 };
 }
