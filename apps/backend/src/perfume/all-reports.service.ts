@@ -597,6 +597,40 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
   tot.font = { bold: true };
 }
 
+/** L.109.1: one row per app item in Perfumes & body / Accessories / Inventory status / Price book —
+ * HK numbers joined (highest-qty first), qty_all and qty_008 summed, avg_cost qty-weighted,
+ * remaining fields taken from the row with the most stock. */
+export function mergeByItem(rows: AllReportsRow[]): AllReportsRow[] {
+  const byItem = new Map<string, AllReportsRow[]>();
+  const single: AllReportsRow[] = [];
+  for (const r of rows) {
+    if (!r.item_id) { single.push(r); continue; }
+    const a = byItem.get(r.item_id) ?? []; a.push(r); byItem.set(r.item_id, a);
+  }
+  const out: AllReportsRow[] = [...single];
+  for (const lines of byItem.values()) {
+    if (lines.length === 1) { out.push(lines[0]!); continue; }
+    const main = [...lines].sort((a, b) => b.qty_all - a.qty_all)[0]!;
+    const qtyAll = lines.reduce((t, l) => t + l.qty_all, 0);
+    const qty008 = lines.reduce((t, l) => t + l.qty_008, 0);
+    const wavg = (f: (l: AllReportsRow) => number | null) => {
+      const w = lines.filter((l) => f(l) != null);
+      const q = w.reduce((t, l) => t + l.qty_all, 0);
+      return q > 0 ? Math.round(w.reduce((t, l) => t + f(l)! * l.qty_all, 0) / q) : null;
+    };
+    const rec = lines.map((l) => l.last_received).filter((d): d is Date => d != null).sort((a, b) => +b - +a)[0] ?? null;
+    const recLine = lines.find((l) => l.last_received != null && rec != null && +l.last_received === +rec);
+    const ages = lines.map((l) => l.aging_days_008).filter((n): n is number => n != null);
+    const hkNumbers = [...lines].sort((a, b) => b.qty_all - a.qty_all).map((l) => l.item_number).join(" / ");
+    out.push({ ...main, item_number: hkNumbers, qty_all: qtyAll, qty_008: qty008,
+      avg_cost_cents: wavg((l) => l.avg_cost_cents),
+      last_cost_cents: recLine?.last_cost_cents ?? main.last_cost_cents,
+      last_received: rec, aging_days_008: ages.length ? Math.min(...ages) : null,
+      upc: lines.map((l) => l.upc).find((u) => u) ?? null });
+  }
+  return out;
+}
+
 export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOptions = NO_CONDITIONS): Promise<Buffer> {
   const [allRows, tiers] = await Promise.all([
     allReportsRows(c),
@@ -631,8 +665,10 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
   const sumHdr = sumWs.addRow(["Kind", "Tab", "Items", "Units (all)", "Units 008", "Value at avg cost", "Priced", "NEEDS PRICE", "With Laredo", "2+ vendors"]);
   sumHdr.font = { bold: true };
 
-  const fragRows = rows.filter((r) => r.tab === "frag");
-  const accRows = rows.filter((r) => r.tab === "acc");
+  // B5 (L.109.1): one row per app item — HK numbers joined, qty summed, cost weighted.
+  const fragRows = mergeByItem(rows.filter((r) => r.tab === "frag"));
+  const accRows = mergeByItem(rows.filter((r) => r.tab === "acc"));
+  const mergedRows = mergeByItem(rows); // for Inventory status + Price book
 
   for (const [tabName, tabRows] of [["Perfumes & body", fragRows], ["Accessories & other", accRows]] as const) {
     const byKind = new Map<string, typeof rows>();
@@ -754,20 +790,20 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
   const invWs = wb.addWorksheet("Inventory status");
   invWs.addRow(["Item #", "Brand", "Item", "On hand (all)", "On hand 008", "Avg cost", "Value"]);
   invWs.getRow(1).font = { bold: true };
-  const sortedInv = [...rows].sort((a, b) => (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? ""));
+  const sortedInv = [...mergedRows].sort((a, b) => (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? ""));
   for (const r of sortedInv) {
     const valueCents = r.qty_all * (r.avg_cost_cents ?? 0);
     invWs.addRow([r.item_number, r.brand, r.display_name, r.qty_all || null, r.qty_008 || null, dollars(r.avg_cost_cents), dollars(valueCents)]);
   }
-  const invTotValue = rows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0);
-  const invTot = invWs.addRow(["", `Total — ${rows.length.toLocaleString()} items`, "", rows.reduce((s, r) => s + r.qty_all, 0), rows.reduce((s, r) => s + r.qty_008, 0), "", dollars(invTotValue)]);
+  const invTotValue = mergedRows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0);
+  const invTot = invWs.addRow(["", `Total — ${mergedRows.length.toLocaleString()} items`, "", mergedRows.reduce((s, r) => s + r.qty_all, 0), mergedRows.reduce((s, r) => s + r.qty_008, 0), "", dollars(invTotValue)]);
   invTot.font = { bold: true };
   invWs.getColumn(6).numFmt = MONEY; invWs.getColumn(7).numFmt = MONEY;
   invWs.getColumn(3).width = 56; invWs.getColumn(2).width = 18; invWs.getColumn(1).width = 14;
   invWs.views = [{ state: "frozen", ySplit: 1 }];
 
   // ── Tab 7: Price book (from rows — market engine price, R102.1 D3) ──────────
-  const pbRows = rows.filter((r) => r.offer_price_cents != null || r.sug_cash_cents != null);
+  const pbRows = mergedRows.filter((r) => r.offer_price_cents != null || r.sug_cash_cents != null);
   const pbWs = wb.addWorksheet("Price book");
   pbWs.addRow(["Item #", "UPC", "Brand", "Item", "On hand", "New list", "Sug cash", "Sug credit", "Avg cost"]);
   pbWs.getRow(1).font = { bold: true };
@@ -775,7 +811,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
   for (const r of sortedPb) {
     pbWs.addRow([r.item_number, r.upc ?? "", r.brand, r.display_name, r.qty_all || null, dollars(r.offer_price_cents), dollars(r.sug_cash_cents), dollars(r.sug_credit_cents), dollars(r.avg_cost_cents)]);
   }
-  const pbTot = pbWs.addRow(["", "", `Total — ${pbRows.length.toLocaleString()} priced of ${rows.length.toLocaleString()} on hand`]);
+  const pbTot = pbWs.addRow(["", "", `Total — ${pbRows.length.toLocaleString()} priced of ${mergedRows.length.toLocaleString()} on hand`]);
   pbTot.font = { bold: true };
   for (const c of [6, 7, 8, 9]) pbWs.getColumn(c).numFmt = MONEY;
   pbWs.getColumn(4).width = 56; pbWs.getColumn(3).width = 18; pbWs.getColumn(1).width = 14;
