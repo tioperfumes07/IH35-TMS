@@ -25,3 +25,33 @@ Scope: TIO Perfumes only. Status = DONE only with a live proof line.
 | 18 | 12-12 09:52 list all asks, save in repo, all coders complete | THIS FILE + ROUND 105 | — | — |
 
 Owner questions still open (one line each): Netherlands vendor name for EXW · hold or send LinkedIn invites while LinkedIn search is paused · 22 testers + 39 all-reports rows have no price source (owner prices) · 4 unassigned price-list senders (prestigesupply, michaelmalul, questerusa, WCDI offers) · HK sales re-upload needs a DELETE grant (replace rule).
+
+---
+
+## 12-12-2026 — owner messages 09:58–10:06 CT (verbatim) and every point in them
+
+### 09:55 CT (with WCDI screenshot: office Causeway Bay, Hong Kong)
+"van caemp and amine from bs they are in holland and england. from hong kong, look at the"
+- P1 Van Caemp → EXW (Holland/England). Found in Apple Mail: "Van Caem Fragrance" sales.fragrance@prestigesupply.com; ponc.torras@prestigesupply.com is the same company (unassigned sender since 12-08: Testers Offer, 30ml Stock Offer). Status: OPEN — vendor not yet created; country per signature to confirm.
+- P2 Amine (B&S) → EXW. Measured: Amine Somrani = B&S Brand Distribution BV (B&S Group), asomrani@bs-htg.com, phone card "Holanda-Bs Group". NOT the app's US vendor "B&S Fragrances and Cosmetics" (bsfragrances.com, 631 fax). Lead wrongly marked the US one ENGLAND, reverted same session (exw_country null). Status: OPEN — B&S Group has no vendor/list in the app.
+- P3 WCDI = HONG KONG. DONE (EXW HONG KONG live).
+
+### 09:58 CT
+"search their emails in my mail app and you get the data from there. search, you hvae in the app all the contacts search all lists"
+- P4 Use Apple Mail + app contacts + all lists for vendor identity. DONE for lookup (Envelope Index + perfume.contact_* searched).
+
+### 09:59 CT
+"anyhow we are dfrifintg, and deviating. is the engine complete is my file complete? read the registry, repo, conversations etc so you get all pending tasks complete and done. do it now. read the instructions etc."
+- P5 Is the engine complete? Measured 15:58 UTC: design steps 1–2 done; step 3 partial (desk grid still cost-plus "target"); step 4 WRONG — confirm-prices writes desk cost-plus target_price_margin, not the engine price. all-reports had sales hard-coded null (M3 never fired) → L.132.
+- P6 Is my file complete? On-hand file: P&B 4,457 / 3,970 priced / 487 NEEDS / 0 below (owner 4,458 / 3,978 / 480 / 0); Acc 397 / 175 NEEDS (owner 396). Testers 641 / 619 / 22 / 0 / sold 111. NOT complete until L.132 live + re-measure + files saved to Desktop + Downloads (replace, not new).
+- P7 Read registry, repo, conversations, instructions; finish all pending. IN PROGRESS.
+
+### 10:06 CT
+"you must always read my entire message before you begin working, add all points and requests to repo so they do not get lost. all you must save in repo and never lose anything. once you finish this, you then continue teesting all the enginnes, create adn poerfect, research items, lists, etc. remove duplilcates, etc. the most reliabjle upcs will come from perfume center, msimi trading, our own hk inventory from december and november. and remember the engines with slang, double language, spanish, our own rules, and laws, logic, reserarch on line for brands, amazon mexico usa, mercado libre, for any reference etc. and remember if all items pass or any work passes local tests then you and all coders must folow fast merge law, the fast 4 minute weekend merge method."
+- P8 LAW: read the whole message before working; every point saved in repo (this section).
+- P9 After this: keep testing all engines; create and perfect.
+- P10 Research items and lists; remove duplicates.
+- P11 UPC reliability order: Perfume Center of America (PCA) · Miami Trading Zone (MTZ) · own HK inventory December + November.
+- P12 Engines must handle slang, two languages (Spanish/English), owner rules, laws, logic.
+- P13 Online research for brands: Amazon Mexico, Amazon USA, Mercado Libre, any reference.
+- P14 LAW: local tests pass → fast-merge (4-minute weekend method) for lead and all coders.
