@@ -238,7 +238,8 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
               sp.period_to::text AS sold_date
          FROM perfume.item_aliases a
          JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
-         JOIN perfume.item_sales_periods sp ON sp.item_number = a.sku AND sp.site = '008' AND sp.snapshot_id = $1::uuid
+         JOIN perfume.item_sales_periods sp ON sp.item_number = a.sku AND sp.site = '008'
+          AND sp.snapshot_id = coalesce((SELECT s2.snapshot_id FROM perfume.item_sales_periods s2 ORDER BY s2.period_to DESC, (s2.snapshot_id = $1::uuid) DESC LIMIT 1), $1::uuid)
         WHERE a.item_id = ANY($2::uuid[]) AND a.sku IS NOT NULL AND sp.qty_sold > 0 AND sp.sales_cents > 0
         ORDER BY a.item_id, sp.period_to DESC`, [snap.id, ids])).rows;
     const seen = new Set<string>();
