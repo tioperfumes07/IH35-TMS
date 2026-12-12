@@ -988,3 +988,31 @@ The rule: add `(NEW)` or ` NEW` to the name of any item where `newest_date > old
 
 LIVE PROOF: pending owner Neon query (B19 unblocked only from owner session).
 
+
+---
+
+## ROUND 108.3 / 109.3 — CC-3 (2026-12-12)
+
+### 108.3 shipped: SHA c5592053d7 (pushed to main)
+GET /api/v1/perfume/items/old-new-upc (dry-run list of items with 2+ UPCs, date_proven flag)
+POST /api/v1/perfume/items/old-new-upc/apply {ids, dry_run} (adds (NEW) via updateItemFile, event-logged, never merges/deletes)
+Guard test: Tous Kids Girl 8436603331029 (NEW) vs 8436038838216 — skipIf !GITHUB_ACTIONS, real Postgres rollback.
+LIVE PROOF: pending Lead run against app (is_owner()=true in signed-in session).
+
+### 109.3 shipped: SHA d20725ccdd (pushed to main)
+Verifier count re-measured: B6 23 of 641 testers had wrong vendor_low_cents (EXW raw instead of landed); now 0.
+
+**B6** desk.testers.service.ts: vendorQ adds v.exw_country; sort by landedCents in JS per-item; vendor_low_cents = landed_cents. vendor_min_cents (display) stays at raw offer.
+  - Guard: landedCents(1690, "DUBAI") = 1975 ($19.75) ✓; landedCents(4080, "HK") = 4600 ($46.00) ✓
+
+**B1** guard: competitor price < 50% of item HK avg cost OR < 50% of median of other stores → LaredoPrice.checkLink set; suggestPrice skips it; workbook cell shows "check link: <store> $x looks like another product".
+  - Guard: isLaredoOutlier(650, 4800, []) → true (Disney Daisy $6.50 vs $48 cost) ✓; normal $18/$14 → false ✓
+
+**B7** guard: list/vendor name containing "thru <date>" / "until <date>" / "valid to <date>" → isListNameExpired(); Laredo SQL query adds l.label; expired prices skipped before engine.
+  - Guard: "BLACK FRIDAY specials (240+ each, thru Nov 30)" on 2026-12-12 → expired ✓; "valid to Dec 31" → not expired ✓
+
+**Label "(regular)"**: larOf returns {cents, fromRegular}; workbook cells write "$x.xx (regular)" when tester fell back to regular item price. Covers 254 of 291 tester Laredo cells.
+
+tester-laredo-regular.test.ts guard updated: 4 deduplicated larOf calls (one per store) replaces the old 6-call check.
+
+TESTS: 729/729 unit tests pass (160 files, 217 skipped = DB-only CI).
