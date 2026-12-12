@@ -117,17 +117,22 @@ export async function readWebsite(website: string, fetchImpl: typeof fetch): Pro
   if (!host) return result;
   const origin = new URL(website).origin;
   const pages = ["", "/contact", "/contact-us", "/pages/contact", "/contacto", "/about", "/about-us"];
-  for (const path of pages) {
+  // L.166: every page at once under ONE 10 s deadline (was one after another, 8 s each = up to 56 s per company → a batch of 5 ran past the
+  // proxy timeout and the browser got "Failed to fetch"; live 12-12: 21 batches in a row, 0 written).
+  const signal = AbortSignal.timeout(10_000);
+  const htmls = await Promise.all(pages.map(async (path) => {
     try {
-      const res = await fetchImpl(origin + path, { redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "user-agent": "Mozilla/5.0 (TIO Perfumes contact lookup)" } });
-      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("html")) continue;
-      const html = (await res.text()).slice(0, 600_000);
-      result.email ??= pickEmail(html, host);
-      result.phone ??= pickPhone(html);
-      result.address ??= pickAddress(html);
-      if (!result.people.length) result.people = pickPeople(html);
-      if (result.email && result.phone && result.address) break;
-    } catch { /* site down or slow */ }
+      const res = await fetchImpl(origin + path, { redirect: "follow", signal, headers: { "user-agent": "Mozilla/5.0 (TIO Perfumes contact lookup)" } });
+      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("html")) return null;
+      return (await res.text()).slice(0, 600_000);
+    } catch { return null; /* site down or slow */ }
+  }));
+  for (const html of htmls) {
+    if (!html) continue;
+    result.email ??= pickEmail(html, host);
+    result.phone ??= pickPhone(html);
+    result.address ??= pickAddress(html);
+    if (!result.people.length) result.people = pickPeople(html);
   }
   return result;
 }
@@ -300,6 +305,8 @@ export async function enrichFromMailDump(
 /** `db` runs one short database step — Google and the websites are read BETWEEN steps, never while a transaction is open. */
 export type Db = <T>(fn: (c: Q) => Promise<T>) => Promise<T>;
 
+export const ENRICH_BUDGET_MS = 40_000;
+
 export async function findContactInfo(db: Db, uid: string, input: z.input<typeof findContactInfoSchema>,
   deps: { search?: typeof searchText; fetchImpl?: typeof fetch } = {}) {
   const search = deps.search ?? searchText;
@@ -314,11 +321,19 @@ export async function findContactInfo(db: Db, uid: string, input: z.input<typeof
           AND NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.how = 'Contact info lookup'
                            AND o.created_at > coalesce($2::timestamptz, now() - interval '30 days'))
         ORDER BY ${input.missing === "details" ? "(co.domain IS NULL), (co.approved_at IS NULL), " : ""}co.created_at, co.id LIMIT $1`, input.ids?.length ? [input.ids] : [input.limit ?? 10, input.since ?? null])).rows);
+  // L.166: 5 companies at a time, and no new lookup starts after 40 s — the request always answers before the proxy timeout.
+  // A company not reached this time has no "Contact info lookup" origin yet, so the next batch picks it up.
   const out: EnrichOutcome[] = [];
-  for (const co of cos) {
-    try { out.push(await lookupOne(db, uid, co, search, fetchImpl)); }
-    catch (e) { out.push({ id: co.id, name: co.name, result: "error", note: String((e as Error).message).slice(0, 200) }); }
-  }
+  const started = Date.now();
+  let next = 0;
+  const worker = async () => {
+    while (next < cos.length && Date.now() - started < ENRICH_BUDGET_MS) {
+      const co = cos[next++]!;
+      try { out.push(await lookupOne(db, uid, co, search, fetchImpl)); }
+      catch (e) { out.push({ id: co.id, name: co.name, result: "error", note: String((e as Error).message).slice(0, 200) }); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(5, cos.length) }, worker));
   const tally = { looked_up: out.length, phone: 0, website: 0, email: 0, no_match: 0, nothing: 0, error: 0 };
   for (const o of out) {
     if (o.phone) tally.phone++; if (o.website) tally.website++; if (o.email) tally.email++;
