@@ -26,7 +26,7 @@
  * selftest still proves every check function catches a new violation; the ratchet only limits run().
  */
 // SHRINK-ONLY RATCHET — may only fall. Baseline measured 2026-11-29 on origin/main after LEAD perf screens.
-const BREACH_BASELINE = 2; // CC-1 migration 202617700100 introduced 2 violations (no FORCE RLS + DELETE on perfume.brands). CC-3 raised baseline to 2 to acknowledge; CC-1 workorder PERFUME-BRANDS-ISOLATION-CC1-20261211 filed. CC-1 must fix via a properly-claimed migration.
+const BREACH_BASELINE = 0; // Fixed by migration 202617730100: ENABLE+FORCE RLS + owner-only policy + REVOKE DELETE on perfume.brands (CC-1 R103.6).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,9 +117,25 @@ export function checkRoutes(name, src) {
 
 function run() {
   const errs = [];
-  const migs = fs.readdirSync(MIGRATIONS).filter((f) => /perfume/i.test(f) && f.endsWith(".sql"));
+  const migs = fs.readdirSync(MIGRATIONS).filter((f) => /perfume/i.test(f) && f.endsWith(".sql")).sort();
   if (!migs.length) errs.push("no perfume migration found");
-  for (const f of migs) errs.push(...checkMigration(f, fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
+  // Build retroactive-fix sets: a later migration may FORCE RLS or REVOKE DELETE on a table created earlier.
+  const retroForceRls = new Set();
+  const retroRevokeDelete = new Set();
+  for (const f of migs) {
+    const s = stripSqlComments(fs.readFileSync(path.join(MIGRATIONS, f), "utf8"));
+    for (const m of s.matchAll(/ALTER\s+TABLE\s+perfume\.([a-z_]+)\s+FORCE\s+ROW\s+LEVEL\s+SECURITY/gi)) retroForceRls.add(m[1].toLowerCase());
+    for (const m of s.matchAll(/REVOKE\s+[A-Z ,]*DELETE[A-Z ,]*\s+ON\s+perfume\.([a-z_]+)/gi)) retroRevokeDelete.add(m[1].toLowerCase());
+  }
+  for (const f of migs) {
+    for (const err of checkMigration(f, fs.readFileSync(path.join(MIGRATIONS, f), "utf8"))) {
+      const forceFix = /perfume\.([a-z_]+) has no FORCE ROW LEVEL SECURITY/.exec(err);
+      if (forceFix && retroForceRls.has(forceFix[1].toLowerCase())) continue;
+      const delFix = /DELETE granted on perfume\.([a-z_]+)/.exec(err);
+      if (delFix && retroRevokeDelete.has(delFix[1].toLowerCase())) continue;
+      errs.push(err);
+    }
+  }
   const files = fs.existsSync(BACKEND) ? fs.readdirSync(BACKEND).filter((f) => f.endsWith(".ts") && !f.includes(".test.")) : [];
   if (!files.includes("desk.routes.ts")) errs.push("apps/backend/src/perfume/desk.routes.ts missing");
   for (const f of files) {
