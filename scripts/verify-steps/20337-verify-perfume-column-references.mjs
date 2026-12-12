@@ -1,0 +1,1 @@
+export default { name: "verify:verify-perfume-column-references", run(ctx) { ctx.run("node", ["scripts/verify-perfume-column-references.mjs", "--selftest"]); ctx.run("node", ["scripts/verify-perfume-column-references.mjs"]); } };
