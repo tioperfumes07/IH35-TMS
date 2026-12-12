@@ -1,0 +1,27 @@
+# OWNER ASKS — last 24 h (12-11 09:32 CT → 12-12 09:52 CT) — measured status
+
+Source: owner chat, CONVERSATION REGISTER 12-11, IH35-CLAUDE-JOURNAL, repo PRs #30535–#30594, live app (12-12 09:55 CT).
+Scope: TIO Perfumes only. Status = DONE only with a live proof line.
+
+| # | Owner ask (CT) | Status | Proof / what is left | Owner of the rest |
+|---|---|---|---|---|
+| 1 | 09:32 Euro + Jizan (Ardalan) lists both uploaded? | DONE | both current Dec 11 on the desk | — |
+| 2 | 10:47 United has 2 lists (USA + Panama) | DONE | mail rule split B2B→United USA, EXPORT→United Panama; re-imported | — |
+| 3 | 10:49 daily automatic upload engine | DONE | runs daily; L.125 #30571 formula cells, L.127 #30575 EXW/FOB price + "Item" name | — |
+| 4 | 11:31 cannot open PERFUMES 008 …12-2-26-Updated_3.xlsx | DONE | both versions copied back to Desktop, open | — |
+| 5 | 11:45 EXW <COUNTRY>, offer, +10 %, est. landed (+$1, up to $0.25), highlighted | DONE | #30534 workbook; #30578 desk grid live (JIZAN EXW DUBAI, United Panama EXW PANAMA, WCDI EXW HONG KONG) | OPEN: owner names the Netherlands vendor(s) |
+| 6 | 13:57 who else has Armaf Odyssey Mandarin Sky 6.8 can | DONE | answered: PCA $2.45, United USA $2.16, Jizan $1.90 EXW → $3.25 landed | — |
+| 7 | 12:21 best plan, all coders, fast-merge, perfumes only | DONE | ROUND 103 + 104 all merged (#30547 … #30590) | — |
+| 8 | 11:42–16:24 brand/duty-free typing; How it started; filter + multi-sort every tab; phone beside email; mail since 2008; TFWA Singapore | DONE | #30535/#30542/#30544/#30548 How it started; #30549/#30550 filters + multi-sort; #30553 phones; #30555 mail extractor; TFWA Asia Pacific 2022 Singapore created, 12 companies linked | — |
+| 9 | 16:24 + 21:59 + 22:48 LinkedIn for every contact / every email, create profiles | IN PROGRESS | 171 connections → companies + people created with LinkedIn url/title/location (171/171 written); search of 1,531 named + email contacts at 702 — 99 matches written. LinkedIn PAUSED the account's search 12-12 00:20 CT ("unusual search traffic") | LEAD: resume 25–45 s pace after the pause lifts (check 12:30 CT) |
+| 10 | 16:38 LinkedIn invites ~100/week, small wholesalers/distributors, no note | PARTIAL | 16 sent 12-11; 12-12 batch held (account search paused) | OWNER: hold or send once linked |
+| 11 | 17:05 Kumar / Parlux / QFG leads = customers | DONE | 15 set live; #30547 makes imports default to customer | — |
+| 12 | 18:26 Luis Sanson = Cosper, Dominican Republic | DONE | Cosper S.R.L. (DR), Luis Sansón Retail & Purchases Director, duplicate archived | — |
+| 13 | 18:39 merge duplicate emails/phones, assign to correct companies | PARTIAL | 21+12 same-person pairs merged; 81 + 50 phone cards attached; LEFT: 663 unassigned phone cards (115 strict suggestions), 13 same-phone groups, 8 card collisions | CC-2 ROUND 105.2 |
+| 14 | 19:36 / 19:37 / 20:02 finish all, fast-merge law | IN FORCE | all coders on fast-merge | — |
+| 15 | 20:30 root issues, permanent fixes | DONE (this round) | L.121–L.130 merged and proven live (D365 import, warehouse key, HK sales, column guard, barcode = item, one merge engine, majority rename, contact name match) | — |
+| 16 | 20:37 no item twice; rebuild matching engines; UPC most-common description | PARTIAL | live 33,934 items: names with another item's barcode 0 (was 275); same-name with one/no barcode 0 (was 50); symbol brands 0 (was 56); doubled flag words 0; own barcode in name 0 (was 33, fixed 12-12 09:55); LEFT: 22 same-name groups with DIFFERENT barcodes (separate products, same name); 54 items brand ?/UNDEFINED | CC-1 ROUND 105.1 (22 groups) · CC-3 ROUND 105.3 (54 brands) |
+| 17 | 21:59 search all companies' emails + phones | PARTIAL | Google lookup exhausted (306 companies with no phone/email, all looked up in 30 days, 1/8 yield); mail 2008+ gave 5 phones + 1 website | CC-3 ROUND 105.3 (mail-dump signatures for the 306) |
+| 18 | 12-12 09:52 list all asks, save in repo, all coders complete | THIS FILE + ROUND 105 | — | — |
+
+Owner questions still open (one line each): Netherlands vendor name for EXW · hold or send LinkedIn invites while LinkedIn search is paused · 22 testers + 39 all-reports rows have no price source (owner prices) · 4 unassigned price-list senders (prestigesupply, michaelmalul, questerusa, WCDI offers) · HK sales re-upload needs a DELETE grant (replace rule).
