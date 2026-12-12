@@ -116,8 +116,11 @@ describe("L.129 majorityDecision — refine only, never a different product", ()
     expect(majorityDecision("- CAROLINA HERRERA|CAROLINA HERRERA 212 HEROES 8411061023655|150|EDT|M|", [v("CAROLINA HERRERA|212 HEROES|150|EDT|M|")])?.key)
       .toBe("CAROLINA HERRERA|212 HEROES|150|EDT|M|");
   });
-  it("adds words and fills an unknown size", () => {
-    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 5, 5)])?.key).toBe("ARMAF|ODYSSEY BLACK|200|EDP|M|");
+  it("never adds a word (vendor noise: M COL, ELIZABET ARDEN, UPC), drops repeats, fills an unknown size", () => {
+    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 5, 5)])).toBeNull();
+    expect(majorityDecision("MICHAEL JORDAN|MICHAEL JORDAN|100|EDC|M|", [v("MICHAEL JORDAN|M COL|100|EDC|M|", 4, 1)])).toBeNull();
+    expect(majorityDecision("RALPH LAUREN|POLO RED EXTREME EXTREME|125|EDP|M|", [v("RALPH LAUREN|POLO RED EXTREME|125|EDP|M|", 5, 5)])?.key).toBe("RALPH LAUREN|POLO RED EXTREME|125|EDP|M|");
+    expect(majorityDecision("LATTAFA|BADEE AL OUD GLORY|50|EDP|M|", [v("LATTAFA|BADEE AL OUD OUD GLORY|50|EDP|M|")])).toBeNull();
     expect(majorityDecision("PARIS CORNER|FAYORA|?|EDP|W|", [v("PARIS CORNER|FAYORA|100|EDP|W|", 4, 4)])?.key).toBe("PARIS CORNER|FAYORA|100|EDP|W|");
     expect(majorityDecision("MEMO|LALIBELA|75|EDP|W|", [v("MEMO|LALIBELA|75|EDP|?|")])).toBeNull();
   });
@@ -133,8 +136,9 @@ describe("L.129 majorityDecision — refine only, never a different product", ()
     expect(majorityDecision("X|Y|100|EDT|W|", [v("X|Y Z|100|EDP|W|")])).toBeNull();
   });
   it("needs a clear winner of at least 2 lines that beats the item's own reading", () => {
-    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 1, 1)])).toBeNull();
-    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 2), v("ARMAF|ODYSSEY|200|EDP|M|", 2)])).toBeNull();
+    expect(majorityDecision("BURBERRY|BURBERRY TOUCH 3614226905000|100|EDP|W|", [v("BURBERRY|TOUCH|100|EDP|W|", 1, 1)])).toBeNull();
+    expect(majorityDecision("BURBERRY|BURBERRY TOUCH 3614226905000|100|EDP|W|", [v("BURBERRY|TOUCH|100|EDP|W|", 2), v("BURBERRY|BURBERRY TOUCH 3614226905000|100|EDP|W|", 2)])).toBeNull();
+    expect(majorityDecision("BURBERRY|BURBERRY TOUCH 3614226905000|100|EDP|W|", [v("BURBERRY|TOUCH|100|EDP|W|", 13, 13)])?.key).toBe("BURBERRY|TOUCH|100|EDP|W|");
   });
   it("rebuilds the identity from its key", () => {
     const id = identityFromKey("PACO RABANNE|1 MILLION 3PC SET|100|EDT|M|BODY+SET");
