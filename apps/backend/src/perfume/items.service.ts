@@ -638,7 +638,20 @@ export async function addHkCode(c: pg.PoolClient, uid: string, id: string, raw: 
     `UPDATE perfume.price_list_rows r SET item_id = $2, match_method = 'confirmed', match_status = 'matched', suggestions = '[]'::jsonb
        FROM perfume.price_lists l JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE l.id = r.list_id AND v.kind IN ${MINE_KINDS} AND l.is_current AND l.voided_at IS NULL AND r.sku = $1 AND r.item_id IS DISTINCT FROM $2`, [sku, id]);
-  return { hk_code: sku, moved_from: had?.item_id ?? null, lines_relinked: lines.rowCount ?? 0 };
+  // L.150 (owner 12-12 13:33 CT "they are two different item. Yes split"): the HK code IS the HK item number, so its HK stock lines
+  // (every non-voided report), sales periods and HK sales lines go with it. Measured 12-12: moving HK 111198 (Malul Ocean Noir PARFUM)
+  // off the EDP item left 30 stock lines and 5 sales lines on the EDP — the engine and exports still priced them as the EDP.
+  const stock = await c.query(
+    `UPDATE perfume.inventory_snapshot_lines x SET item_id = $2 FROM perfume.inventory_snapshots s
+      WHERE s.id = x.snapshot_id AND s.voided_at IS NULL AND x.item_number = $1 AND x.item_id IS DISTINCT FROM $2`, [sku, id]);
+  const periods = await c.query(
+    `UPDATE perfume.item_sales_periods SET item_id = $2 WHERE item_number = $1 AND item_id IS DISTINCT FROM $2`, [sku, id]);
+  const sales = await c.query(
+    `UPDATE perfume.hk_sales_lines SET item_id = $2 WHERE item_number = $1 AND item_id IS DISTINCT FROM $2`, [sku, id]);
+  if ((stock.rowCount ?? 0) + (periods.rowCount ?? 0) + (sales.rowCount ?? 0) > 0)
+    await event(c, id, uid, "hk_stock_moved_in", { hk_code: sku, stock_lines: stock.rowCount, sales_periods: periods.rowCount, sales_lines: sales.rowCount });
+  return { hk_code: sku, moved_from: had?.item_id ?? null, lines_relinked: lines.rowCount ?? 0,
+    stock_lines: stock.rowCount ?? 0, sales_periods: periods.rowCount ?? 0, sales_lines: sales.rowCount ?? 0 };
 }
 
 /* ------------------------------------------------------------------ fill codes from his own lists (he presses it) */
