@@ -38,6 +38,9 @@ export function leakedLabelSql(co: string, person?: string): string {
 /** Enrichment steps, not a way a contact started: never shown as "How it started" (12-11 live: 641 companies read
  *  "Phone E.164 repair", 264 "Contact info lookup"). */
 export const ENRICHMENT_HOWS = ["Phone E.164 repair", "Contact info lookup", "Email domain", "Email signature", "e3-verdict"] as const;
+/** L.160: steps that only filled data on a contact already on file — never where it came from. ("Email signature" is NOT here: a
+ *  signature read from his own mailboxes is a TIO email source.) */
+export const NOT_A_SOURCE_HOWS = ["Phone E.164 repair", "Contact info lookup", "Email domain", "e3-verdict"] as const;
 
 /** The first real origin, in the owner's words: phone cards → "Phone contacts"; an email we only have on file → "They just email";
  *  research / Google / trade show / Kumar keep their kind. */
