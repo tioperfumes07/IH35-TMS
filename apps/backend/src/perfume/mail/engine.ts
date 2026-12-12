@@ -106,8 +106,8 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
   opts: { force?: boolean; readInBrowser?: ReadFile } = {}): Promise<Outcome> {
   const sha = crypto.createHash("sha256").update(buf).digest("hex");
   const base = { sha, ruleId: rule.id, vendorId: rule.vendor_id };
-  const v = (await c.query<{ id: string; name: string; column_mapping: Record<string, unknown> }>(
-    `SELECT id, name, column_mapping FROM perfume.vendors WHERE id = $1 AND archived_at IS NULL`, [rule.vendor_id])).rows[0];
+  const v = (await c.query<{ id: string; name: string; column_mapping: Record<string, unknown>; keeps_items_until_replaced: boolean }>(
+    `SELECT id, name, column_mapping, keeps_items_until_replaced FROM perfume.vendors WHERE id = $1 AND archived_at IS NULL`, [rule.vendor_id])).rows[0];
   if (!v) return { ...base, status: "held", reason: HOLD_TEXT.vendor_missing };
   if (!opts.force) {
     const dup = (await c.query<{ list_id: string }>(
@@ -128,7 +128,10 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
   if (!choice) return { ...base, status: "held", reason: HOLD_TEXT.columns_not_found };
   const ex = choice.extracted;
   if (!ex.rowsRead) return { ...base, status: "held", reason: HOLD_TEXT.no_prices_found };
-  const special = rule.special || isSpecialList(f.fileName, f.subject);
+  // L.131: a vendor that keeps items until replaced sends partial daily offers — none is "special" and none is held for being
+  // small; each offer becomes the list in use and carries the older offers' items it does not price (importList).
+  const keeps = v.keeps_items_until_replaced === true;
+  const special = !keeps && (rule.special || isSpecialList(f.fileName, f.subject));
   if (!special && !opts.force) {
     // The newest full list is the one in use: an older email (the first look-back reads weeks of mail, newest first)
     // never replaces it and is not imported at all (owner 2026-11-26 15:26 CT: "replaced by the newest one").
@@ -141,7 +144,7 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
     const cur = (await c.query<{ rows_saved: number }>(
       `SELECT rows_saved FROM perfume.price_lists WHERE vendor_id = $1 AND voided_at IS NULL ORDER BY (label IS NULL) DESC, imported_at DESC LIMIT 1`,
       [v.id])).rows[0];
-    if (cur && cur.rows_saved > 0 && ex.rowsRead < cur.rows_saved * MIN_SHARE_OF_CURRENT) {
+    if (!keeps && cur && cur.rows_saved > 0 && ex.rowsRead < cur.rows_saved * MIN_SHARE_OF_CURRENT) {
       return { ...base, status: "held", rowsRead: ex.rowsRead, totalCents: ex.fileTotalCents,
         reason: `${HOLD_TEXT.much_smaller_than_current} (${ex.rowsRead.toLocaleString("en-US")} lines vs ${cur.rows_saved.toLocaleString("en-US")})` };
     }
@@ -155,7 +158,7 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
       rows_read: ex.rowsRead, file_price_total_cents: ex.fileTotalCents, rows: ex.rows, replaces_current: !special,
     });
     return { ...base, status: "imported", listId: r.list_id, rowsRead: ex.rowsRead, rowsSaved: r.check.rows_saved, totalCents: ex.fileTotalCents, check: r.check,
-      reason: `${choice.how === "saved_columns" ? "Read with this vendor's saved columns" : choice.how === "pdf" ? "Read as a text PDF" : "Columns guessed as on the Lists tab"}${special ? " · kept next to the vendor's list (special)" : " · replaced the vendor's list"}` };
+      reason: `${choice.how === "saved_columns" ? "Read with this vendor's saved columns" : choice.how === "pdf" ? "Read as a text PDF" : "Columns guessed as on the Lists tab"}${special ? " · kept next to the vendor's list (special)" : keeps ? ` · new prices in use; ${r.check.rows_carried ?? 0} older items kept until replaced` : " · replaced the vendor's list"}` };
   } catch (e) {
     if (e instanceof ImportCheckFailed) return { ...base, status: "held", reason: HOLD_TEXT.totals_not_matching, check: e.check, rowsRead: ex.rowsRead, totalCents: ex.fileTotalCents };
     throw e;
