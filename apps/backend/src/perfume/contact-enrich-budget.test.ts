@@ -20,3 +20,17 @@ describe("L.166 research time budget", () => {
   });
   it("a batch stops starting lookups well before a proxy timeout", () => { expect(ENRICH_BUDGET_MS).toBeLessThanOrEqual(45_000); });
 });
+
+import { pickAddress, pickPhone } from "./contact-enrich.service.js";
+describe("L.167 page readers never block the server", () => {
+  it("600 KB of letters and digits is read in well under a second", () => {
+    const junk = ("12 " + "Abcdefghij klmnop qrstuv wxyz ".repeat(40) + "\n").repeat(500).slice(0, 600_000);
+    const t = Date.now();
+    pickAddress(junk); pickPhone(junk);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+  it("still reads a real address and ignores numbers inside scripts", () => {
+    expect(pickAddress("<p>Visit us: 1500 Main Street, Laredo TX</p>")).toBe("1500 Main Street,");
+    expect(pickPhone('<script>var id=4155550123;</script><p>Call (631) 667-6500</p>')).toBe("(631) 667-6500");
+  });
+});

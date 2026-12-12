@@ -83,19 +83,26 @@ export interface WebsiteData {
 }
 
 const PHONE_RE = /(?:\+[\d\s\-.()]{7,18}|\(?\d{3}\)?[\s\-.]?\d{3}[\s\-.]?\d{4})/g;
-const ADDR_RE = /\d{1,5}\s+[A-Z][a-zA-Z\s]+(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Ln|Lane|Way|Pl|Place|Ct|Court)[.,\s]/;
+// L.167: bounded — the open-ended [a-zA-Z\s]+ before the street word backtracked over a whole web page and blocked the server's event
+// loop (live 12-12 23:12 UTC: health check timed out, instance restarted, every research batch answered 502 after 120–180 s).
+const ADDR_RE = /\b\d{1,5}\s+[A-Z][a-zA-Z]{0,20}(?:\s[A-Za-z]{1,20}){0,4}\s(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Ln|Lane|Way|Pl|Place|Ct|Court)\b[.,]?/;
+/** L.167: the visible text of a page — no scripts, styles or tags — so phone/address patterns never read code, and stay small. */
+export function pageText(html: string): string {
+  return html.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]{0,2000}>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").slice(0, 100_000);
+}
 // schema.org Person markup: { "@type": "Person", "name": "...", "jobTitle": "..." }
 const PERSON_JSON_RE = /"@type"\s*:\s*"Person"[^}]{0,300}"name"\s*:\s*"([^"]{2,60})"(?:[^}]{0,200}"jobTitle"\s*:\s*"([^"]{2,80})")?/gs;
 
 export function pickPhone(html: string): string | null {
   const tels = [...html.matchAll(/href="tel:([^"]+)"/gi)].map((m) => m[1]!);
   if (tels.length) return tels[0]!.trim();
-  const raw = html.match(PHONE_RE);
+  const raw = pageText(html).match(PHONE_RE);
   return raw ? raw[0]!.trim() : null;
 }
 
 export function pickAddress(html: string): string | null {
-  const m = html.match(ADDR_RE);
+  const m = pageText(html).match(ADDR_RE);
   if (m) return m[0].trim().replace(/\s+/g, " ");
   const itemprop = html.match(/itemprop="streetAddress"[^>]*>([^<]{5,80})</);
   if (itemprop) return itemprop[1]!.trim();
