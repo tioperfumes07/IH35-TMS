@@ -135,6 +135,8 @@ export function parseD365Buffer(buf: Buffer): {
   const onhand: OnHandRow[] = [];
   for (const r of ohRows) {
     if (str(r["Main category"]) !== BEAUTY_CATEGORY) continue;
+    // L.164: HK tags some liquor (BuzzBalls, item group 01) FRAGRANCE & BEAUTY — the item group decides.
+    if (str(r["Item group"]) && str(r["Item group"]) !== "03") continue;
     const item_number = str(r["Item number"]);
     if (!item_number) continue;
     // L.122: the snapshot's "site" is the D365 WAREHOUSE (008, 503, 011, 502, T1 …), as in the Nov

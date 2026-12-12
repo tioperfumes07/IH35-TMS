@@ -376,7 +376,7 @@ export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
       const params: unknown[] = [];
       let p = 1;
       // L.124: "in stock" = HK on-hand, warehouse 008, current snapshot (perfume.item_stock is the app's own ledger and is empty at 008).
-      if (in_stock === "1") { wheres.push(`EXISTS (SELECT 1 FROM perfume.inventory_snapshot_lines l JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL WHERE l.item_id = i.id AND l.site = '008' AND l.qty > 0)`); }
+      if (in_stock === "1") { wheres.push(`EXISTS (SELECT 1 FROM perfume.inventory_snapshot_lines l JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL WHERE l.item_id = i.id AND l.site = '008' AND l.qty > 0 AND coalesce(l.item_group, '03') = '03')`); }
       if (search) { wheres.push(`(i.display_name ILIKE $${p} OR i.brand ILIKE $${p})`); params.push(`%${search}%`); p++; }
       if (kind === "tester") { wheres.push(`'TESTER' = ANY(coalesce(i.flags, '{}'))`); }
       if (kind === "regular") { wheres.push(`NOT ('TESTER' = ANY(coalesce(i.flags, '{}')))`); }

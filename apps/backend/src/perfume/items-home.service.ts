@@ -23,7 +23,7 @@ export async function itemsHome(c: Q) {
       SELECT DISTINCT l.item_id
         FROM perfume.inventory_snapshot_lines l
         JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id
-       WHERE s.is_current AND s.voided_at IS NULL AND l.item_id IS NOT NULL AND l.qty > 0
+       WHERE s.is_current AND s.voided_at IS NULL AND l.item_id IS NOT NULL AND l.qty > 0 AND coalesce(l.item_group, '03') = '03'
     ),
     stk AS (SELECT DISTINCT item_id FROM perfume.item_stock WHERE qty > 0 AND item_id IS NOT NULL),
     in_stk AS (SELECT id FROM i WHERE id IN (SELECT item_id FROM hk) OR id IN (SELECT item_id FROM stk)),
