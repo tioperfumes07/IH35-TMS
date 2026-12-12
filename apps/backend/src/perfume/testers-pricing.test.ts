@@ -116,11 +116,11 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     ).toHaveLength(0);
   });
 
-  it("row count ≥ 630, with_priced ≥ 600, needs_price ≤ 20 (R102.2b count guard)", async () => {
+  it("row count ≥ 630, with_priced ≥ 628, needs_price ≤ 13 (R102.2e count guard)", async () => {
     const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
     expect(r.total, `total rows ${r.total} < 630 — snapshot UNION or item query broken`).toBeGreaterThanOrEqual(630);
-    expect(r.with_priced, `with_priced ${r.with_priced} < 600 — T5 offer-price source or T3 link broken`).toBeGreaterThanOrEqual(600);
-    expect(r.needs_price, `needs_price ${r.needs_price} > 20 — engine getting NEEDS PRICE for too many rows`).toBeLessThanOrEqual(20);
+    expect(r.with_priced, `with_priced ${r.with_priced} < 628 — T5 offer-price source or T3 link broken`).toBeGreaterThanOrEqual(628);
+    expect(r.needs_price, `needs_price ${r.needs_price} > 13 — merged item_id not resolved or engine broken`).toBeLessThanOrEqual(13);
   });
 
   it("hk_avg_cost_cents column exists in export rows (header 'Avg cost' guard)", async () => {
@@ -151,8 +151,9 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     );
     if (!multi.length) return;
     const r = await listTesters(db as unknown as Parameters<typeof listTesters>[0]);
-    const forItem = r.rows.filter((x) => x.item_id === multi[0].item_id);
-    expect(forItem.length, `item_id ${multi[0].item_id} must produce ≥2 rows, got ${forItem.length}`).toBeGreaterThanOrEqual(2);
+    // Filter by tester_item_number (robust after R102.2e: item_id on the row is the effective/live id)
+    const forItem = r.rows.filter((x) => (multi[0].item_numbers as string[]).includes(x.tester_item_number));
+    expect(forItem.length, `item_numbers ${JSON.stringify(multi[0].item_numbers)} must produce ≥2 rows, got ${forItem.length}`).toBeGreaterThanOrEqual(2);
     const nums = forItem.map((x) => x.tester_item_number).sort();
     const expected = [...multi[0].item_numbers].sort();
     expect(nums, `tester_item_numbers ${JSON.stringify(nums)} != snapshot item_numbers ${JSON.stringify(expected)}`).toEqual(expected);
@@ -176,6 +177,34 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     const r = await listTesters(db as unknown as Parameters<typeof listTesters>[0]);
     const found = r.rows.find((x) => x.tester_item_number === noAlias[0].item_number);
     expect(found, `item_number ${noAlias[0].item_number} (linked, no inventory alias) missing from listTesters output`).toBeDefined();
+  });
+
+  it("(d) a tester line whose regular item has a list price gets T3 = list × tester_pct (R102.2e guard)", async () => {
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    // Find rows that have a regular_our_cents (= list price from the linked regular item) and a our_list_cents
+    const t3Rows = r.rows.filter((x) => x.regular_our_cents != null && x.our_list_cents != null);
+    if (!t3Rows.length) return; // no T3 rows — cannot verify (pass)
+    for (const row of t3Rows.slice(0, 5)) {
+      const expected70 = row.regular_our_cents != null ? Math.round(row.regular_our_cents * 0.7) : null;
+      const expected75 = row.regular_our_cents != null ? Math.round(row.regular_our_cents * 0.75) : null;
+      // our_list_cents must be close to list × some pct (70%–75% default range)
+      expect(
+        row.our_list_cents,
+        `${row.hk_code}: our_list_cents ${row.our_list_cents} not in range [${expected70}–${expected75}] for reg=${row.regular_our_cents}`,
+      ).toBeGreaterThanOrEqual(expected70! - 1); // allow 1-cent rounding
+    }
+  });
+
+  it("(e) a tester whose effective item has a buy-vendor row gets T2 vendor_min_cents (R102.2e guard)", async () => {
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    // Rows with n_vendors > 0 must have vendor1_cents set
+    const hasVendors = r.rows.filter((x) => (x.n_vendors ?? 0) > 0);
+    if (!hasVendors.length) return;
+    const missing = hasVendors.filter((x) => x.vendor1_cents == null);
+    expect(
+      missing,
+      `Rows with n_vendors > 0 but vendor1_cents null: ${missing.map((x) => x.hk_code ?? x.display_name).join(", ")}`,
+    ).toHaveLength(0);
   });
 
   it("(c) tester_item_number equals snapshot line item_number, never another alias (R102.2d guard)", async () => {

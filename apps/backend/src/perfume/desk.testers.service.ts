@@ -93,7 +93,26 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
   if (!lines.length) return { rows: [], snapshot_as_of: snap.as_of, total_testers: 0, linked: 0, unlinked: 0 };
 
-  const itemIds = [...new Set(lines.map((l) => l.item_id).filter((id): id is string => id != null))];
+  const rawItemIds = [...new Set(lines.map((l) => l.item_id).filter((id): id is string => id != null))];
+
+  // Resolve merge chains: a snapshot line may point to an item that was merged into a survivor.
+  // A recursive CTE follows merged_into_id until a live (non-merged) item is reached (R102.2e).
+  const resolveQ = rawItemIds.length ? (await c.query<{ id: string; live_id: string }>(
+    `WITH RECURSIVE chain AS (
+       SELECT id, id AS live_id, merged_into_id FROM perfume.items WHERE id = ANY($1::uuid[])
+       UNION ALL
+       SELECT chain.id, nxt.id AS live_id, nxt.merged_into_id
+         FROM chain JOIN perfume.items nxt ON nxt.id = chain.merged_into_id
+        WHERE chain.merged_into_id IS NOT NULL
+     )
+     SELECT id::text, live_id::text FROM chain WHERE merged_into_id IS NULL`,
+    [rawItemIds])).rows : [];
+  // effectiveId: original item_id from the snapshot line → live (non-merged) item_id
+  const effectiveId = new Map<string, string>(rawItemIds.map((id) => [id, id]));
+  for (const r of resolveQ) effectiveId.set(r.id, r.live_id);
+
+  // All pricing queries use the live item IDs
+  const itemIds = [...new Set([...effectiveId.values()])];
 
   const itemQ = itemIds.length ? (await c.query<{
     id: string; brand: string; name: string; size_ml: number | null; conc: string; gender: string;
@@ -250,9 +269,11 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
   }
 
   const rows: TesterRow[] = lines.map((ln) => {
-    const it = ln.item_id ? itemMap.get(ln.item_id) : null;
-    const sales_ = ln.item_id ? salesMap.get(ln.item_id) : null;
-    const vendor_ = ln.item_id ? vendorMap.get(ln.item_id) : null;
+    // Use the live (resolved) item_id for all pricing lookups (R102.2e: merged item → survivor)
+    const eid = ln.item_id ? (effectiveId.get(ln.item_id) ?? ln.item_id) : null;
+    const it = eid ? itemMap.get(eid) : null;
+    const sales_ = eid ? salesMap.get(eid) : null;
+    const vendor_ = eid ? vendorMap.get(eid) : null;
     const regOffer = it?.regular_item_id ? (regOfferMap.get(it.regular_item_id) ?? null) : null;
     const pctOverride = it?.tester_pct_override ?? null;
     const pctUsed = pctOverride ?? DEFAULT_TESTER_PCT;
@@ -260,7 +281,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
     const comp: Record<string, number | null> = {};
     for (const v of compVendors) {
-      comp[v.name] = (ln.item_id ? compPriceMap.get(ln.item_id)?.get(v.id) : undefined)
+      comp[v.name] = (eid ? compPriceMap.get(eid)?.get(v.id) : undefined)
         ?? (it?.regular_item_id ? compPriceMap.get(it.regular_item_id!)?.get(v.id) : undefined)
         ?? null;
     }
@@ -281,7 +302,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
     return {
       tester_item_number: ln.item_number,
-      item_id: ln.item_id ?? '',
+      item_id: eid ?? '',  // effective (live) item_id — pricing lookups in testers-pricing.service use this
       display_name: it?.display_name ?? ln.item_number,
       brand: it?.brand ?? '',
       name: it?.name ?? '',
@@ -289,8 +310,8 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       conc: it?.conc ?? '',
       gender: it?.gender ?? '',
       flags: it?.flags ?? [],
-      upcs: (ln.item_id ? upcMap.get(ln.item_id) : undefined) ?? [],
-      hk_codes: (ln.item_id ? hkMap.get(ln.item_id) : undefined) ?? [],
+      upcs: (eid ? upcMap.get(eid) : undefined) ?? [],
+      hk_codes: (eid ? hkMap.get(eid) : undefined) ?? [],
       regular_item_id: it?.regular_item_id ?? null,
       regular_name: it?.regular_name ?? null,
       qty_008: ln.qty_008,
