@@ -16,6 +16,8 @@ import { appendSnapshotLines, appendSnapshotSales, createSnapshot, finishSnapsho
 import { D365ImportError, importD365Onhand, importD365Schema } from "./inventory-import-d365.service.js";
 import { HkSalesImportError, importHkSalesLines } from "./hk-sales-lines.service.js";
 import { marketInputs } from "./market-price.loader.js";
+import { planApply } from "./apply-suggested.js";
+import { setMyPrice, MyPriceError } from "./desk.service.js";
 import { suggestPrice } from "./market-price.js";
 import {
   addTransferLine, cancelCount, cancelTransfer, countSelectionSchema, countSheetBody, createCount, createTransfer, getCount, getTransfer, InvInvalid, InvNotFound, itemLots, listCounts, listMoves,
@@ -384,6 +386,30 @@ export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
         return { item_id: item.id, display_name: item.display_name, brand: item.brand, flags: item.flags, inputs: inp, suggestion };
       });
       return { items: result, next_cursor: hasMore ? page[page.length - 1]!.id : null, count: page.length };
+    });
+  });
+
+  // L.133: apply the engine's suggested cash price to MY list (owner design 12-10 step 4). Only items on my offer list change.
+  const applySchema = z.object({ item_ids: z.array(z.string().uuid()).min(1).max(500), confirm: z.literal(true) });
+  app.post("/api/v1/perfume/pricing/suggested/apply", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = applySchema.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: "Pick the items and confirm." });
+    return withCurrentUser(uid, async (c) => {
+      const plan = planApply(await marketInputs(c, b.data.item_ids), b.data.item_ids);
+      let updated = 0;
+      for (const d of plan) {
+        if (d.action !== "change") continue;
+        try { await setMyPrice(c, uid, { item_id: d.item_id, field: "offer", cents: d.to }); updated++; }
+        catch (e) { if (!(e instanceof MyPriceError)) throw e; }
+      }
+      return {
+        updated,
+        unchanged: plan.filter((d) => d.action === "unchanged").length,
+        not_on_my_list: plan.filter((d) => d.action === "not_on_my_list").map((d) => d.item_id),
+        no_price: plan.filter((d) => d.action === "no_price").map((d) => d.item_id),
+        changes: plan.filter((d) => d.action === "change"),
+      };
     });
   });
 
