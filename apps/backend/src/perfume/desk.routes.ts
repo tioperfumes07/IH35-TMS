@@ -18,7 +18,7 @@ import { listTesters, setTesterPctOverride, setTesterPctSchema } from "./desk.te
 import { listIntegritySnapshots } from "./integrity-snapshot.service.js";
 import { runIntegrityChecks, summarize, repairK5, repairK7LinkVendor } from "./company-integrity.service.js";
 import { deskListRows,
-  buildGrid, bulkReview, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
+  buildGrid, bulkReview, consolidateVendorLists, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
   canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
 } from "./desk.service.js";
 
@@ -265,6 +265,22 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     if (!row) return reply.code(404).send({ error: "not_found" });
     dataChanged();
     return row;
+  });
+
+  app.post("/api/v1/perfume/vendors/:id/consolidate-lists", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
+    if (!id.success) return reply.code(400).send({ error: "validation_error" });
+    try {
+      const r = await withCurrentUser(uid, (c) => consolidateVendorLists(c, uid, id.data));
+      invalidateGridCache(); dataChanged();
+      return r;
+    } catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      if (m === "vendor_not_found") return reply.code(404).send({ error: "not_found" });
+      if (m === "vendor_does_not_keep_items") return reply.code(400).send({ error: m, message: "Turn on 'keeps items until replaced' for this vendor first." });
+      throw e;
+    }
   });
 
   app.get("/api/v1/perfume/lists", RL_READ, async (req, reply) => {
