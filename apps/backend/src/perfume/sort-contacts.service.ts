@@ -50,7 +50,7 @@ const BUSINESS_NAME = /\b(inc|llc|ltd|limited|corp|co|company|s\.?a\.?|cv|gmbh|b
 
 /** L.171: trade words glued inside a free-mail address ("abperfume", "perfumeriamajed", "karishmaimportacionesltda") — split them out so
  *  the address can name a NEW company ("AB Perfume", "Perfumeria Majed", "Karishma Importaciones Ltda"). Longest words first. */
-const GLUED_TRADE = /(perfumeria|perfumes|perfume|parfums|parfum|fragrances|fragrance|fragancias|cosmetics|cosmetica|cosmetic|trading|importaciones|imports|import|wholesale|scents|beauty|outlet|boutique|distributors|distribution)/gi;
+const GLUED_TRADE = /(perfume(?=s(?:ource|cent|tore|hop|upply))|perfumeria|perfumes|perfume|parfums|parfum|fragrances|fragrance|fragancias|cosmetics|cosmetica|cosmetic|trading|importaciones|importers|importer|imports|import|wholesale|scents|beauty|outlet|boutique|distributors|distribution|company|source|supply)/gi;
 const GLUED_END = /(ltda|llc|inc|ltd|corp)$/i;
 export function splitTradeWords(local: string): string {
   const core = local.toLowerCase().replace(/[0-9]+/g, " ").replace(/[._-]+/g, " ");

@@ -122,6 +122,10 @@ describe("L.152 sort suggestions", () => {
     expect(splitTradeWords("abperfume")).toBe("ab perfume");
     expect(companyTitle(splitTradeWords("perfumeriamajed"))).toBe("Perfumeria Majed");
     expect(companyTitle(splitTradeWords("karishmaimportacionesltda"))).toBe("Karishma Importaciones Ltda");
+    // live 12-12: "Perfumes Ource Inc", "Italian Import ER", "Aandpcompany Inc"
+    expect(companyTitle(splitTradeWords("perfumesourceinc"))).toBe("Perfume Source Inc");
+    expect(companyTitle(splitTradeWords("italian_importer"))).toBe("Italian Importer");
+    expect(companyTitle(splitTradeWords("aandpcompanyinc"))).toBe("Aandp Company Inc");
     expect(suggestFor(row({ kind: "person", name: "Amit Chawla", email: "maperfumesinc@gmail.com" }), ctx))
       .toMatchObject({ kind: "company", company_id: null, company_name: "MA Perfumes Inc" });
     expect(suggestFor(row({ kind: "person", name: null, email: "amgperfumes@aol.com" }), ctx))
