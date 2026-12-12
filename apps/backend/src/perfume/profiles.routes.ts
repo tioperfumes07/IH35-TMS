@@ -1,6 +1,7 @@
 /**
  * PERFUME-PROFILES routes (owner 2026-11-26 19:12 CT). Desk owner only. Reads, plus linking a vendor to its Contacts company.
  */
+import { linkedinBulkSchema, setLinkedin } from "./linkedin.service.js";
 import { companyBrands } from "./company-brands.service.js";
 import { companyCampaigns } from "./campaigns.service.js";
 import { companyCenter, companyNotesSchema, saveCompanyNotes } from "./company-center.service.js";
@@ -387,5 +388,13 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
           ORDER BY pc.section NULLS LAST, pc.name NULLS LAST`, [id.data])).rows;
       return { rows };
     });
+  });
+
+  // ROUND 103.4 — LinkedIn store: bulk-upsert linkedin_* columns on contact_people.
+  app.post("/api/v1/perfume/people/linkedin", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = linkedinBulkSchema.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => setLinkedin(c, uid, b.data.items));
   });
 }
