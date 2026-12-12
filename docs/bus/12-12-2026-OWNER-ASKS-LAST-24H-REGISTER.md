@@ -126,3 +126,14 @@ Points read:
 - Filter audit, live GET /grid, 6 tabs × Kind/Gender/Brand/Size (top 3 each) = 72 checks: picked count = picker count on all 72. My list: offer 1,044 / inventory 4,653 / need 38 on every tab (List analysis = my 1,056 offer lines by design).
 - Items › Duplicates live: 82 groups (70 two-barcode, 12 written two ways) — waiting on owner rules.
 - Owner calls pending: Carolina Herrera CH MEN 8411061665091 vs HERRERA MEN 8411061080573 (which is NEW); Sonia "AFNAN 9AM CAJA NARAN" ($19.50, item 5aefa426) — same 9am in an orange box, or another product?; Omni price list.
+
+### 12-12 16:59 CT — OWNER MESSAGE (verbatim)
+> They are differential ch by Carolina Herrera and the other is the Herrera man  just make sure not to confuse
+
+Points read: CH MEN (CH by Carolina Herrera) and HERRERA MEN (Herrera for Men) are two different products -> split into two items, never confuse them (verify barcodes).
+
+### 12-12 17:20 CT — CH vs Herrera for Men (owner 16:59 "different … make sure not to confuse")
+- Root cause: reader stripped "CH" and "HERRERA" as house abbreviations → "CH MEN" and "HERRERA MEN" both read "MEN" (HK filed both on one item). L.161 #30691: PRODUCT_LINE_SHORTS (CAROLINA HERRERA: CH, HERRERA) kept as product names. Old-vs-new reader over all 55,558 current lines: 17 change, all Carolina Herrera (general rule would change 195 and split D&G spellings — scoped).
+- Data: CH NEW tester item a94e71c4 (HK 17187, UPC 8411061665091 — second CH Men tester barcode; older CH tester keeps 8411061067864). Herrera for Men: 100 ml f97d3db5 (HK 19428, UPC 8411061081600), tester cdd1d9c4 (HK 19578 + 90150, UPC 8411061080573), 200 ml 8a614fc8 (HK 40363) — duplicates merged in (Esperanza "CH HERRERA M" items, HK 90150 tester). CH Men 100 got Esperanza "CH MEN 3.4oz"; CH Women got Esperanza "CH WOMEN 3.4oz" and Sonia "CH D."; 7 old crossed lines moved; HK 19428/44360/50415/84044/87167 stock + sales unified on one item each (35 stock lines, 11 sales periods). Renamed: HERRERA FOR MEN ×3, Carolina Herrera women EDP tester, HERRERA women tester (brand was "C.HERRERA").
+- Verified: 13 CH / Herrera items, every current line and HK number on its own product, 0 crossings.
+- Pattern to fix next, same as CH/Herrera: Hugo vs Boss ("HUGO WOMAN" and "BOSS WOMEN" both read "WOMEN"), Tommy, DKNY, Ferragamo, Perry Ellis short forms — measured 178 lines; needs per-house spellings first (D&G written D G / DG / DOLCE).
