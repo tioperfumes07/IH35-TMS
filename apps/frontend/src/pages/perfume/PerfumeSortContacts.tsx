@@ -43,6 +43,15 @@ function acceptCall(rows: PerfumeSortRow[]): PerfumeSortApply {
 }
 const groupKey = (r: PerfumeSortRow) => { const s = r.suggestion; return s.kind === "company" ? `c:${s.company_id ?? s.company_name.toLowerCase()}:${s.role}` : s.kind; };
 const hasSource = (r: PerfumeSortRow, f: Filter) => r.sources.some((s) => s.toLowerCase().includes(f === "email" ? "email" : f));
+/** The four places every lead comes from, in the owner's words (14:30 CT): Cel contacts, Emails, Leaked, Research. */
+const SOURCE_LABEL: Record<string, { label: string; cls: string }> = {
+  phone: { label: "Cel contacts", cls: "bg-[#E8F3EC] text-[#1F6B3A]" }, "tio email": { label: "Email", cls: "bg-[#EEF4FB] text-[#1F4E8C]" },
+  leaked: { label: "Leaked", cls: "bg-[#FFF4E5] text-[#8A4208]" }, research: { label: "Research", cls: "bg-[#F1ECF8] text-[#5B3A8A]" },
+};
+function SourceBadges({ r }: { r: PerfumeSortRow }) {
+  return <span className="flex shrink-0 flex-wrap justify-end gap-1">{r.sources.map((s) => { const m = SOURCE_LABEL[s.toLowerCase()] ?? { label: s, cls: "bg-[#EEF2F6] text-[#3D4F63]" };
+    return <span key={s} className={`rounded px-[6px] py-[1px] text-[11px] font-semibold ${m.cls}`}>{m.label}</span>; })}</span>;
+}
 
 function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: Target) => void }) {
   const [text, setText] = useState(""); const [deb, setDeb] = useState("");
@@ -192,9 +201,9 @@ export function PerfumeSortContacts() {
             </label>
             <div className="flex flex-wrap gap-[6px]">
               {chip("all", "All", left.length)}
-              {chip("phone", "From my phone", left.filter((r) => hasSource(r, "phone")).length)}
-              {chip("email", "From my email", left.filter((r) => hasSource(r, "email")).length)}
-              {chip("leaked", "Vendor lists", left.filter((r) => hasSource(r, "leaked")).length)}
+              {chip("phone", "Cel contacts", left.filter((r) => hasSource(r, "phone")).length)}
+              {chip("email", "Emails", left.filter((r) => hasSource(r, "email")).length)}
+              {chip("leaked", "Leaked", left.filter((r) => hasSource(r, "leaked")).length)}
               {chip("research", "Research", left.filter((r) => hasSource(r, "research")).length)}
               {chip("not_relevant", "Suggested not relevant", left.filter((r) => r.suggestion.kind === "not_relevant").length)}
             </div>
@@ -212,7 +221,7 @@ export function PerfumeSortContacts() {
                   <input type="checkbox" className="mt-1" aria-label={`Tick ${r.name ?? r.email ?? "contact"}`} checked={checked.has(k)} onChange={() => toggle(k)} data-testid={`perfume-sort-tick-${r.id}`} />
                   <button type="button" className="flex min-w-0 flex-1 flex-col gap-[3px] text-left" onClick={() => { setChecked(new Set()); setCurrentKey(k); }} data-testid={`perfume-sort-open-${r.id}`}>
                     <span className="flex justify-between gap-2"><span className="truncate text-sm font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
-                      <span className="shrink-0 text-[11px] text-[#5B6B7E]">{r.sources.join(" · ")}</span></span>
+                      <SourceBadges r={r} /></span>
                     <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null].filter(Boolean).join(" · ")}</span>
                     <span className={`text-xs font-semibold ${s.cls}`}>{s.text}</span>
                   </button>
@@ -233,7 +242,7 @@ export function PerfumeSortContacts() {
           {!working.length ? <div className="text-sm text-[#5B6B7E]">Nothing left to sort here.</div> : (<>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="m-0 text-[22px] font-bold" data-testid="perfume-sort-current">{head}</h3>
-              <div className="text-xs text-[#5B6B7E]">{working.length >= 2 ? "Bulk: the same choice for every ticked contact" : `Came from: ${current?.sources.join(", ") || "—"}`}</div>
+              <div className="text-xs text-[#5B6B7E]">{working.length >= 2 ? "Bulk: the same choice for every ticked contact" : `Came from: ${(current?.sources ?? []).map((x) => SOURCE_LABEL[x.toLowerCase()]?.label ?? x).join(", ") || "—"}`}</div>
             </div>
             {working.length === 1 && current ? <div className={`text-sm font-semibold ${suggestionLine(current).cls}`}>{`${suggestionLine(current).text} — ${current.suggestion.reason}`}</div> : null}
 
