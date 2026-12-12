@@ -327,6 +327,9 @@ export const TAB_NAMES = [
   "Price book",
   "Vendor tiers",
   "Families",
+  "Sales by item",
+  "Sales by month",
+  "Sales by warehouse",
 ] as const;
 
 function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow[]) {
@@ -661,6 +664,88 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   famWs.getColumn(4).numFmt = MONEY;
   famWs.getColumn(1).width = 34;
   famWs.views = [{ state: "frozen", ySplit: 1 }];
+
+  // ── Tabs 10–12: Sales (L.135, owner 12-12 11:04 CT "yes") — HK invoiced sales lines (Ricardo's file, perfume.hk_sales_lines).
+  // The app's own sales orders hold no rows yet; HK lines carry no customer, so there is no by-customer tab.
+  // cost_cents / net_cents are LINE totals (file columns "Invoiced net" / "Invoiced cost").
+  const sl = (await c.query<{ item_number: string; description: string | null; category: string | null; warehouse: string; ship_date: string;
+    unit_price_cents: number; qty: number; net_cents: number; cost_cents: number | null }>(
+    `SELECT item_number, description, category, warehouse, ship_date::text, unit_price_cents::int, qty::float8, net_cents::bigint::float8 AS net_cents,
+            cost_cents::bigint::float8 AS cost_cents
+       FROM perfume.hk_sales_lines ORDER BY ship_date, item_number`)).rows;
+  const pct = (net: number, cost: number) => (net > 0 ? (net - cost) / net : null);
+  const PCT = "0.0%";
+  const range = sl.length ? `${sl[0].ship_date} → ${sl[sl.length - 1].ship_date}` : "no sales loaded";
+
+  // Tab 10: Sales by item
+  const byItem = new Map<string, { desc: string; cat: string; qty: number; net: number; cost: number; low: number | null; last: number | null; lastDate: string; lines: number }>();
+  for (const r of sl) {
+    const e = byItem.get(r.item_number) ?? { desc: r.description ?? "", cat: r.category ?? "", qty: 0, net: 0, cost: 0, low: null, last: null, lastDate: "", lines: 0 };
+    e.qty += r.qty; e.net += r.net_cents; e.cost += r.cost_cents ?? 0; e.lines++;
+    if (r.unit_price_cents >= 100 && (e.low == null || r.unit_price_cents < e.low)) e.low = r.unit_price_cents;
+    if (r.ship_date >= e.lastDate) { e.lastDate = r.ship_date; e.last = r.unit_price_cents; }
+    byItem.set(r.item_number, e);
+  }
+  const siWs = wb.addWorksheet("Sales by item");
+  siWs.addRow(["HK item #", "Description", "Category", "Lines", "Qty sold", "Net sales", "Cost", "Margin", "Margin %", "Lowest price (≥ $1)", "Last price", "Last sold"]);
+  siWs.getRow(1).font = { bold: true };
+  for (const [num, e] of [...byItem.entries()].sort((a, b) => b[1].net - a[1].net)) {
+    siWs.addRow([num, e.desc, e.cat, e.lines, e.qty, dollars(e.net), dollars(e.cost), dollars(e.net - e.cost), pct(e.net, e.cost), dollars(e.low), dollars(e.last), e.lastDate]);
+  }
+  const tNet = sl.reduce((s, r) => s + r.net_cents, 0), tCost = sl.reduce((s, r) => s + (r.cost_cents ?? 0), 0), tQty = sl.reduce((s, r) => s + r.qty, 0);
+  const siTot = siWs.addRow(["", `Total — ${byItem.size.toLocaleString()} items · ${range}`, "", sl.length, tQty, dollars(tNet), dollars(tCost), dollars(tNet - tCost), pct(tNet, tCost)]);
+  siTot.font = { bold: true };
+  for (const col of [6, 7, 8, 10, 11]) siWs.getColumn(col).numFmt = MONEY;
+  siWs.getColumn(9).numFmt = PCT; siWs.getColumn(2).width = 52; siWs.getColumn(1).width = 14; siWs.getColumn(3).width = 18;
+  siWs.views = [{ state: "frozen", ySplit: 1 }];
+
+  // Tab 11: Sales by month (rows = month × category)
+  const byMonth = new Map<string, { qty: number; net: number; cost: number; lines: number }>();
+  for (const r of sl) {
+    const k = `${r.ship_date.slice(0, 7)}|${r.category ?? ""}`;
+    const e = byMonth.get(k) ?? { qty: 0, net: 0, cost: 0, lines: 0 };
+    e.qty += r.qty; e.net += r.net_cents; e.cost += r.cost_cents ?? 0; e.lines++; byMonth.set(k, e);
+  }
+  const smWs = wb.addWorksheet("Sales by month");
+  smWs.addRow(["Month", "Category", "Lines", "Qty sold", "Net sales", "Cost", "Margin", "Margin %"]);
+  smWs.getRow(1).font = { bold: true };
+  let prevMonth = "";
+  const monthTot = (m: string) => {
+    const rs = sl.filter((r) => r.ship_date.startsWith(m));
+    const n = rs.reduce((s, r) => s + r.net_cents, 0), co = rs.reduce((s, r) => s + (r.cost_cents ?? 0), 0);
+    const row = smWs.addRow([m, "Month total", rs.length, rs.reduce((s, r) => s + r.qty, 0), dollars(n), dollars(co), dollars(n - co), pct(n, co)]);
+    row.font = { bold: true };
+  };
+  for (const [k, e] of [...byMonth.entries()].sort((a, b) => a[0].localeCompare(b[0]) || b[1].net - a[1].net)) {
+    const [m, cat] = k.split("|");
+    if (prevMonth && m !== prevMonth) monthTot(prevMonth);
+    prevMonth = m;
+    smWs.addRow([m, cat, e.lines, e.qty, dollars(e.net), dollars(e.cost), dollars(e.net - e.cost), pct(e.net, e.cost)]);
+  }
+  if (prevMonth) monthTot(prevMonth);
+  const smTot = smWs.addRow([`Total ${range}`, "", sl.length, tQty, dollars(tNet), dollars(tCost), dollars(tNet - tCost), pct(tNet, tCost)]);
+  smTot.font = { bold: true };
+  for (const col of [5, 6, 7]) smWs.getColumn(col).numFmt = MONEY;
+  smWs.getColumn(8).numFmt = PCT; smWs.getColumn(2).width = 28; smWs.getColumn(1).width = 26;
+  smWs.views = [{ state: "frozen", ySplit: 1 }];
+
+  // Tab 12: Sales by warehouse
+  const byWh = new Map<string, { qty: number; net: number; cost: number; lines: number; items: Set<string> }>();
+  for (const r of sl) {
+    const e = byWh.get(r.warehouse) ?? { qty: 0, net: 0, cost: 0, lines: 0, items: new Set<string>() };
+    e.qty += r.qty; e.net += r.net_cents; e.cost += r.cost_cents ?? 0; e.lines++; e.items.add(r.item_number); byWh.set(r.warehouse, e);
+  }
+  const swWs = wb.addWorksheet("Sales by warehouse");
+  swWs.addRow(["Warehouse", "Items", "Lines", "Qty sold", "Net sales", "Cost", "Margin", "Margin %"]);
+  swWs.getRow(1).font = { bold: true };
+  for (const [w, e] of [...byWh.entries()].sort((a, b) => b[1].net - a[1].net)) {
+    swWs.addRow([w, e.items.size, e.lines, e.qty, dollars(e.net), dollars(e.cost), dollars(e.net - e.cost), pct(e.net, e.cost)]);
+  }
+  const swTot = swWs.addRow([`Total ${range}`, byItem.size, sl.length, tQty, dollars(tNet), dollars(tCost), dollars(tNet - tCost), pct(tNet, tCost)]);
+  swTot.font = { bold: true };
+  for (const col of [5, 6, 7]) swWs.getColumn(col).numFmt = MONEY;
+  swWs.getColumn(8).numFmt = PCT; swWs.getColumn(1).width = 26;
+  swWs.views = [{ state: "frozen", ySplit: 1 }];
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
