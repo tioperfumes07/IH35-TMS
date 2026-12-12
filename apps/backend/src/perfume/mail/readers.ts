@@ -40,7 +40,7 @@ const GUESS: Record<Field, RegExp[]> = {
   type: [/^type$/, /^tipo$/, /concentration/],
   gender: [/gender/, /g[eé]nero/, /\bsex\b/, /item\s*type/],
   section: [/^dept/, /department/, /categor/, /secci[oó]n/],
-  price: [/price/, /precio/, /cost/, /costo/, /wholesale/, /\bwhs\b/, /^special$/, /mayoreo/, /\bnet\b/, /\bunit\b/, /\$/, /\bexw\b/, /\bfob\b/],
+  price: [/price/, /precio/, /cost/, /costo/, /wholesale/, /\bwhs\b/, /^special$/, /mayoreo/, /\bnet\b/, /\bunit\b/, /\$/, /\bexw\b/, /\bfob\b/, /^usd$/, /^us\s*\$$/, /^lsp$/],
   qty: [/qty/, /quantity/, /cantidad/, /stock/, /avail/, /inventory/, /existencia/, /on hand/],
   case_pack: [/case\s*pack/, /casepack/, /full box/, /box qty/, /master/, /\bpack\b/],
   purchase_date: [/purch.*date/, /date.*purch/, /fecha.*compra/, /last.*date/, /^date$/, /^fecha$/],

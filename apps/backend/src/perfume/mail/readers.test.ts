@@ -181,3 +181,15 @@ describe("old .xls signature", () => {
   });
 });
 
+
+// L.135 (owner 12-12-2026 10:09 CT, Van Caem / Quester offers held as "no price column"): USD and LSP are price headers.
+describe("L.135 price headers USD / LSP", () => {
+  it("Van Caem: ItemNo | Brand | EANCode | Description | Qty | USD | EUR → price is USD, not EUR", () => {
+    const m = guessMapping(["ItemNo", "Brand", "EANCode", "Description", "Qty", "USD", "EUR", "Order"]);
+    expect(m.price).toBe(5); expect(m.upc).toBe(2); expect(m.desc).toBe(3); expect(m.qty).toBe(4);
+  });
+  it("Quester: ITEM | SIZE | QTY | LSP | | UPC OR EAN # → price is LSP, the item column is the name", () => {
+    const m = guessMapping(["ITEM", "SIZE", "QTY", " LSP", "", "UPC OR EAN #"]);
+    expect(m.price).toBe(3); expect(m.desc).toBe(0); expect(m.upc).toBe(5);
+  });
+});
