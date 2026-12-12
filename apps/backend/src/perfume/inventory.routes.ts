@@ -367,8 +367,8 @@ export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
       const rows = (await c.query<{ id: string; display_name: string; brand: string; flags: string[] }>(
         `SELECT i.id::text, i.display_name, i.brand, i.flags
            FROM perfume.items i WHERE ${whereClause}
-           ORDER BY i.brand, i.display_name, i.id
-           LIMIT $${p}`,
+           ORDER BY i.id
+           LIMIT $${p}`, // L.126: the keyset cursor is i.id, so rows are ordered by i.id (brand order skipped rows: 1,067 of 1,532 returned)
         [...params, pageSize + 1]
       )).rows;
       const hasMore = rows.length > pageSize;
