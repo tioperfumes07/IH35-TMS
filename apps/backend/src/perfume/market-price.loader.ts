@@ -151,7 +151,10 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
     result.set(item.id, {
       avg_cost_cents:   avgCostMap.get(item.id)   ?? null,
       my_list_cents:    myListMap.get(item.id)     ?? null,
-      laredo:           fillLaredo(item.id),
+      // L.141: a tester the store does not list uses the store's price for its regular bottle (same rule as the testers file).
+      laredo:           isTester && item.regular_item_id
+        ? fillLaredo(item.id).map((l) => (l.cents != null ? l : { store: l.store, cents: fillLaredo(item.regular_item_id!).find((r) => r.store === l.store)?.cents ?? null }))
+        : fillLaredo(item.id),
       sales_low_cents:  salesLowMap.get(item.id)  ?? null,
       sales_last_cents: salesLastMap.get(item.id) ?? null,
       price10_cents:    price10Map.get(item.id)   ?? null,
