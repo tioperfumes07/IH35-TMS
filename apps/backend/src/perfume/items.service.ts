@@ -871,6 +871,11 @@ export async function mergeItemInto(c: pg.PoolClient, fromId: string, toId: stri
     [fromId, toId]);
   await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
   await c.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
+  // L.128: HK stock, sales periods and invoiced sales follow the item too — otherwise a merged item's on-hand, cost and
+  // sold-at vanish from the exports and suggested pricing (they read live items only).
+  await c.query(`UPDATE perfume.inventory_snapshot_lines SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
+  await c.query(`UPDATE perfume.item_sales_periods SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
+  await c.query(`UPDATE perfume.hk_sales_lines SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
   await c.query(
     `INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at)
      SELECT $2, avg_cost_cents, now() FROM perfume.item_costs
