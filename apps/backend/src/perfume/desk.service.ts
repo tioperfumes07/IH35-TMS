@@ -8,6 +8,7 @@ import { addItem, compactKey, displayNameOf, distinctProductOf, emptyIndex, matc
 import { productHouseIndex } from "./product-house.js";
 import { BUILTIN_BRAND_ALIASES, canonicalBrand, categoryOf, identify, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses, looseKey, normalizeUpc, vendorLineTail, type Identity } from "./normalize.js";
 import { readCodedName } from "./mail/readers.js";
+import { auditLink, median, type AuditFlag } from "./match-audit.js";
 import { lineGender, offerCandidates, type OfferItem } from "./offer-review.js";
 import { likelyLines, type CompetitorLine, type LineCandidate } from "./my-unlinked.js";
 import { MIN_COST_CENTS } from "./accounts.service.js";
@@ -3336,4 +3337,53 @@ export async function healStrandedMergedCosts(c: PoolClient, uid: string | null,
     out.written++;
   }
   return out;
+}
+
+
+/** L.134 (owner 12-12-2026 10:09 CT) — re-checks every matched line of every list in use against what the line says and what
+ *  today's engine picks. Read-only: it reports, it never relinks. Lines the owner confirmed are checked for size / tester / brand
+ *  / price but never for "engine disagrees". */
+export async function auditMatches(c: PoolClient) {
+  const ix = await loadIndex(c);
+  const rows = (await c.query<{ id: string; list_id: string; file_name: string; vendor_id: string; vendor: string; vendor_kind: VendorRow["kind"];
+      upc: string | null; sku: string | null; brand: string | null; description: string; size_text: string | null; gender_override: string | null;
+      item_id: string; match_method: string | null; price_cents: number | null }>(
+    `SELECT r.id::text, l.id::text AS list_id, l.file_name, l.vendor_id::text, coalesce(v.short_name, v.name) AS vendor, v.kind AS vendor_kind,
+            r.upc, r.sku, r.brand, r.description, r.size_text, r.gender_override, r.item_id::text, r.match_method, r.price_cents
+       FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE r.match_status = 'matched' AND r.item_id IS NOT NULL AND l.is_current AND l.voided_at IS NULL`)).rows;
+  const merged = new Map((await c.query<{ id: string; to: string }>(
+    `SELECT id::text, merged_into_id::text AS to FROM perfume.items WHERE merged_into_id IS NOT NULL`)).rows.map((r) => [r.id, r.to]));
+  const live = (id: string) => { let x = id; for (let i = 0; i < 10 && merged.has(x); i++) x = merged.get(x)!; return x; };
+  const prices = new Map<string, Array<{ v: string; p: number }>>();
+  for (const r of rows) {
+    if (!r.price_cents || r.vendor_kind === "offer" || r.vendor_kind === "inventory") continue;
+    const k = live(r.item_id); if (!prices.has(k)) prices.set(k, []); prices.get(k)!.push({ v: r.vendor_id, p: r.price_cents });
+  }
+  const counts: Record<string, number> = {}; const byVendor: Record<string, { lines: number; flagged: number }> = {};
+  const out: Array<Record<string, unknown>> = [];
+  let n = 0;
+  for (const r of rows) {
+    if (++n % 200 === 0) await new Promise((res) => setImmediate(res));
+    const own = r.vendor_kind === "offer" || r.vendor_kind === "inventory";
+    const m = matchLine(ix, r.vendor_id, { upc: r.upc, sku: r.sku, description: r.description, brand: r.brand, size_text: r.size_text, gender: r.gender_override },
+      { allowNewItem: false, ownList: own });
+    const itemId = live(r.item_id);
+    const it = ix.items.get(itemId) ?? null;
+    const others = (prices.get(itemId) ?? []).filter((x) => x.v !== r.vendor_id).map((x) => x.p);
+    const flags: AuditFlag[] = auditLink({ line: m.identity, storedItem: it, engineItemId: m.itemId ? live(m.itemId) : null, storedItemId: itemId,
+      confirmed: r.match_method === "confirmed", priceCents: own ? null : r.price_cents, medianOthersCents: others.length >= 2 ? median(others) : null });
+    const bv = (byVendor[r.vendor] ??= { lines: 0, flagged: 0 }); bv.lines++;
+    if (!flags.length) continue;
+    bv.flagged++;
+    for (const f of flags) counts[f] = (counts[f] ?? 0) + 1;
+    const eng = m.itemId ? ix.items.get(live(m.itemId)) : null;
+    if (out.length < 30000) out.push({ row_id: r.id, vendor: r.vendor, file: r.file_name, description: r.description, upc: r.upc, sku: r.sku,
+      size_text: r.size_text, price_cents: r.price_cents, method: r.match_method, flags,
+      line_reads: { brand: m.identity.brand, size_ml: m.identity.sizeMl, conc: m.identity.conc, flags: m.identity.flags },
+      linked_item: it ? { id: it.id, name: it.displayName, size_ml: it.sizeMl, conc: it.conc, flags: it.flags } : { id: itemId },
+      engine_item: eng ? { id: eng.id, name: eng.displayName, method: m.method } : null,
+      others_median_cents: others.length >= 2 ? median(others) : null });
+  }
+  return { lines: rows.length, flagged: out.length, counts, by_vendor: byVendor, rows: out };
 }

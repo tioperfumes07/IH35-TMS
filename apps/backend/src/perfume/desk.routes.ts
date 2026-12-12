@@ -18,12 +18,14 @@ import { listTesters, setTesterPctOverride, setTesterPctSchema } from "./desk.te
 import { listIntegritySnapshots } from "./integrity-snapshot.service.js";
 import { runIntegrityChecks, summarize, repairK5, repairK7LinkVendor } from "./company-integrity.service.js";
 import { deskListRows,
-  buildGrid, bulkReview, consolidateVendorLists, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
+  buildGrid, bulkReview, consolidateVendorLists, auditMatches, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
   canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
 } from "./desk.service.js";
 
 type RematchJob = { state: "idle" | "running" | "done" | "failed"; started_at: string | null; finished_at: string | null; result: unknown; error: string | null };
 let rematchJob: RematchJob = { state: "idle", started_at: null, finished_at: null, result: null, error: null };
+type AuditJob = { state: "idle" | "running" | "done" | "failed"; started_at: string | null; finished_at: string | null; result: Awaited<ReturnType<typeof auditMatches>> | null; error: string | null };
+let auditJob: AuditJob = { state: "idle", started_at: null, finished_at: null, result: null, error: null };
 
 
 /** Owner role AND listed in perfume.desk_users (owner order: "it would only be me"). Other Owner-role users get 403. */
@@ -509,6 +511,24 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
   // The rematch reads every waiting line of every current list — minutes, not a request's worth. It runs in the
   // background (one at a time); POST answers 202 at once and GET /review/rematch reports it (measured 01:22Z and
   // 01:38Z: the request itself died with a 502 at 270 s / 173 s and nothing was saved).
+  // L.134 (owner 12-12-2026 10:09 CT): audit every matched line of the lists in use — read-only, background like the rematch.
+  app.post("/api/v1/perfume/review/match-audit", RL_IMPORT, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    if (auditJob.state === "running") return reply.code(202).send({ ...auditJob, result: null });
+    auditJob = { state: "running", started_at: new Date().toISOString(), finished_at: null, result: null, error: null };
+    void withCurrentUser(uid, (c) => auditMatches(c))
+      .then((result) => { auditJob = { ...auditJob, state: "done", finished_at: new Date().toISOString(), result }; })
+      .catch((e: unknown) => { auditJob = { ...auditJob, state: "failed", finished_at: new Date().toISOString(), error: e instanceof Error ? e.message : String(e) }; });
+    return reply.code(202).send({ ...auditJob, result: null });
+  });
+  app.get("/api/v1/perfume/review/match-audit", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = z.object({ offset: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(0).max(5000).default(0) }).safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error" });
+    const r = auditJob.result;
+    return { ...auditJob, result: r ? { lines: r.lines, flagged: r.flagged, counts: r.counts, by_vendor: r.by_vendor, rows: r.rows.slice(q.data.offset, q.data.offset + q.data.limit) } : null };
+  });
+
   app.post("/api/v1/perfume/review/rematch", RL_IMPORT, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     if (rematchJob.state === "running") return reply.code(202).send(rematchJob);
