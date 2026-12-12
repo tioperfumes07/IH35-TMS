@@ -90,3 +90,13 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 ### 12-12 12:49 CT — Malul Ocean Noir split DONE (owner 13:33)
 - PARFUM item 7a8a7ef9 (UPC 810181100617, HK 111198, list $52) split from EDP e13f9d52 (UPC 745178710411, HK 109560, $39). L.150 #30640, L.150b #30641.
 - Moved: 2 current list rows, HK aliases, 10 stock lines, 3 sales periods, 5 sales lines. Old non-current list rows stay as history.
+
+### 12-12 14:04 CT — OWNER MESSAGE (verbatim)
+> yes split into two- nothing should be listed twice in my lists unless its old upc and new and the newest one should say new. i am on the app, and afnan 9am appears twice, nothing should be duplicated, you are not checking how the app works, check and fix the engines never duplicates, not mislabeled etc. make sure all filters and additions work. the excel file i had asked for was in one tab all my invnetory items from both lists that we have in stock in laredo. with last cost avg cost, rec date, aging, the offer price i had uploaded the price 10 if different as well all with the margins and then the competition in laredo, esperanza, broadway, omni, sonia. and the lowest price with new margins. on another tab i wanted the other reporta with all the relevant data, the purchase compare vendors, trding sell to my vendors, wholesale vs competition, list analysis. etc.
+
+Points read:
+1. Split Tous Kids Girl NEW tester vs older tester into two items (YES).
+2. LAW: nothing listed twice in my lists — only exception old UPC + new UPC, and the newest one says NEW.
+3. Afnan 9am appears twice in the app — find root cause, fix engines: never duplicates, never mislabeled. Check how the app actually works (live screens), all filters and additions.
+4. Excel tab 1 = ONE tab: every inventory item from both lists (regulars + testers) in stock at Laredo 008 — last cost, avg cost, received date, aging, uploaded offer price, Price 10 if different, margins on each; Laredo competition Esperanza, Broadway, Omni, Sonia; lowest price with new margins.
+5. Excel other tab(s): purchase compare vendors, trading (sell to my vendors), wholesale vs competition, list analysis, etc.
