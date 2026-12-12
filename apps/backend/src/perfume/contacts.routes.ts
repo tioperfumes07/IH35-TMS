@@ -34,6 +34,7 @@ import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportS
 import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.service.js";
 import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
 import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
+import { namePeople } from "./name-people.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -478,5 +479,14 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/phone-cards/auto-merge", { config: { rateLimit: { max: 2, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => mergeDuplicatePhoneContacts(c, uid));
+  });
+
+  // R108.1: batch-name unnamed private-domain contacts from (1) mail-dump, (2) website, (3) mail display names.
+  const namePeopleSchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) });
+  app.post("/api/v1/perfume/contacts/name-people", { config: { rateLimit: { max: 2, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const body = namePeopleSchema.safeParse(req.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: "invalid_body", issues: body.error.issues });
+    return withCurrentUser(uid, (c) => namePeople(c, uid, { limit: body.data.limit }));
   });
 }

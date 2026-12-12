@@ -111,7 +111,7 @@ export function pickPeople(html: string): Array<{ name: string; title: string }>
   return out.slice(0, 5);
 }
 
-async function readWebsite(website: string, fetchImpl: typeof fetch): Promise<WebsiteData> {
+export async function readWebsite(website: string, fetchImpl: typeof fetch): Promise<WebsiteData> {
   const host = siteHost(website);
   const result: WebsiteData = { email: null, phone: null, address: null, people: [] };
   if (!host) return result;
