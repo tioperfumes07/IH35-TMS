@@ -1848,5 +1848,10 @@
     "claimed_at": "2026-12-11",
     "claimed_by": "lead",
     "purpose": "L.120 perfume.vendors.exw_country \u2014 EXW origin of imported vendor lists; landed = list \u00d7 1.10 + $1, up to $0.25"
+  },
+  "202617730100": {
+    "desc": "perfume.brands RLS ENABLE+FORCE + owner-only policy + REVOKE DELETE",
+    "lane": "CC-1",
+    "round": "103.6"
   }
 }
