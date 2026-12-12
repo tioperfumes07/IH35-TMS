@@ -98,3 +98,20 @@ describe("L.107.1 — 3PC set line is NOT refused for size", () => {
     expect(m.method).toBe("upc");
   });
 });
+
+// ── L.140: a UPC link is NOT refused when either side names the other's brand ──────────────────
+import { brandNamedEitherSide } from "./matching.js";
+describe("L.140 — brand named on either side keeps the UPC link", () => {
+  it("house vs line, alias-like names, and the real contradiction", () => {
+    expect(brandNamedEitherSide("MAISON ALHAMBRA", "LATTAFA", { nameText: "SCEPTRE OCEANA" }, { name: "MAISON ALHAMBRA SCEPTRE OCEANA", displayName: "LATTAFA · MAISON ALHAMBRA SCEPTRE OCEANA · 100 ml" })).toBe(true);
+    expect(brandNamedEitherSide("ARMAF", "STERLING", { nameText: "OROS UOMO" }, { name: "ARMAF OROS UOMO", displayName: "STERLING · ARMAF OROS UOMO" })).toBe(true);
+    expect(brandNamedEitherSide("ALFRED DUNHILL", "DUNHILL", { nameText: "DESIRE RED" }, { name: "DESIRE RED", displayName: "DUNHILL · DESIRE RED" })).toBe(true);
+    expect(brandNamedEitherSide("DIOR", "DOLCE & GABBANA", { nameText: "MISS DIOR ORIGINALE" }, { name: "LIGHT BLUE", displayName: "DOLCE & GABBANA · LIGHT BLUE" })).toBe(false);
+  });
+  it("matchLine keeps a LATTAFA item's UPC for a MAISON ALHAMBRA line", () => {
+    const ix = emptyIndex();
+    seedItem(ix, "123456789", "LATTAFA", "MAISON ALHAMBRA SCEPTRE OCEANA 100ML EDP", "lat-1");
+    const m = matchLine(ix, "giftexp", { upc: "123456789", brand: "MAISON ALHAMBRA", description: "Sceptre Oceana By Maison Alhambra 3.4oz EDP Spray" }, { allowNewItem: false });
+    expect(m.itemId).toBe("lat-1");
+  });
+});

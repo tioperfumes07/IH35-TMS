@@ -468,6 +468,19 @@ export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
  * beyond the kind-clash gate), (3) concentration EDT↔EDP, (4) brand: both sides name a brand, neither is
  * the other's brand, and the brand was not read from the product name only (brandFrom="product").
  */
+const brandWords = (t: string) => new Set(t.toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !["THE", "AND", "PARIS", "PARFUMS", "PERFUMES", "FRAGRANCES", "LONDON", "NEW", "YORK"].includes(w)));
+/** L.140 — true when either side names the other's brand (shared brand word, line brand inside the item's name, or the
+ *  item's brand inside the line's own words). Exported for the guard. */
+export function brandNamedEitherSide(lineBrand: string, itemBrand: string, line: Pick<Identity, "nameText">, item: Pick<IndexItem, "name" | "displayName">): boolean {
+  const lb = brandWords(lineBrand), ib = brandWords(itemBrand);
+  if ([...lb].some((w) => ib.has(w))) return true;
+  const itemText = brandWords(`${item.displayName ?? ""} ${item.name ?? ""}`);
+  if (lb.size && [...lb].every((w) => itemText.has(w))) return true;
+  const lineText = brandWords(line.nameText ?? "");
+  if (ib.size && [...ib].every((w) => lineText.has(w))) return true;
+  return false;
+}
+
 function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex): boolean {
   // (1) Size >12% and not a set line (a set line may differ from each piece; we do not refuse those).
   const isSetLine = line.flags.includes("SET");
@@ -490,7 +503,11 @@ function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex): bool
     const normalize = (b: string) => (ix.brandAliases[b.toUpperCase()] ?? b).toUpperCase();
     const lb = normalize(line.brand);
     const ib = normalize(item.brand);
-    if (lb !== ib) return true;
+    // L.140 (lead 12-12-2026, measured): "differs" alone refused good links — a house and its line (LATTAFA item named
+    // MAISON ALHAMBRA …, STERLING item named ARMAF …), DUNHILL vs ALFRED DUNHILL. Post-fix audit: 1,830 brand flags, only 15
+    // where neither side names the other's brand. Refuse only those: no shared brand word, the line's brand is not in the
+    // item's name, and the item's brand is not in the line's words.
+    if (lb !== ib && !brandNamedEitherSide(lb, ib, line, item)) return true;
   }
   return false;
 }
