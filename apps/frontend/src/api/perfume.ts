@@ -1706,7 +1706,7 @@ export type PerfumeSortSuggestion =
   | { kind: "individual"; reason: string; role: "customer" }
   | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both" };
 export type PerfumeSortRow = { kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null;
-  company: string | null; role: string | null; sources: string[]; suggestion: PerfumeSortSuggestion };
+  company: string | null; role: string | null; sources: string[]; country?: string | null; suggestion: PerfumeSortSuggestion };
 export const getPerfumeSortQueue = () =>
   apiRequest<{ counts: { to_sort: number; not_relevant: number; individual: number; company: number }; rows: PerfumeSortRow[] }>("/api/v1/perfume/contacts/sort-queue");
 export type PerfumeSortApply =

@@ -38,7 +38,7 @@ const NOT_PERFUME = new RegExp("\\b(" + [
   "uber", "lavander\\w*", "plomer\\w*", "electricista",
 ].join("|") + ")\\b", "i");
 /** A sign the contact IS perfume business — beats every rule above (owner: "unless company or name suggests it might be customer"). */
-const PERFUME_SIGN = /perfum|parfum|fragran|cosmet|beauty|duty ?free|\btpmx|broadway|esperanza|cl[aá]sica|lamba|bobby|sanjeev|sanjib|vikram|sharad|\braj\b|sharma|malik|\bhkg?\b|border freight|marcas|distribu|wholesale|mayoreo|boutique|\bclientes?\b|\bcustomers?\b|\bclient\b/i;
+const PERFUME_SIGN = /perfum|parfum|fragran|cosmet|beauty|duty ?free|\btpmx|broadway|esperanza|cl[aá]sica|lamba|bobby|sanjeev|sanjib|vikram|sharad|\braj\b|sharma|malik|\bhkg?\b|border freight|marcas|distribu|wholesale|mayoreo|boutique|\bclientes?\b|\bcustomers?\b|\bclient\b|tewani|\budf\b|universo de fragancias|worldwid/i;
 const IH_PREFIX = /^\s*IH\s?-?\s?35\b|^\s*IH\b/i;
 const FAMILY = /\b(mam[aá]|pap[aá]|mom|dad|abuel[oa]|herman[oa]|esposa|wife|suegr[oa]|cu[nñ]ad[oa])\b/i;
 /** Known Laredo perfume people → their company (owner 14:11 CT). Lamba: perfume in Laredo, company not named — kept, sorted by hand. */
@@ -104,15 +104,34 @@ export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "
   return { kind: "individual", reason: r.email ? "personal email, no company found" : "person's name, no company found", role: "customer" };
 }
 
+/** Country of a contact: its company's country, else the phone's country code (owner 14:32 CT: sort / filter by country). */
+const CC: Array<[string, string]> = [["52", "Mexico"], ["971", "UAE"], ["852", "Hong Kong"], ["86", "China"], ["44", "United Kingdom"], ["33", "France"],
+  ["34", "Spain"], ["39", "Italy"], ["31", "Netherlands"], ["49", "Germany"], ["91", "India"], ["65", "Singapore"], ["507", "Panama"], ["57", "Colombia"],
+  ["58", "Venezuela"], ["54", "Argentina"], ["55", "Brazil"], ["56", "Chile"], ["1", "United States"]];
+const COUNTRY_NAME: Record<string, string> = { US: "United States", USA: "United States", MX: "Mexico", HK: "Hong Kong", AE: "UAE", "UNITED ARAB EMIRATES": "UAE",
+  GB: "United Kingdom", FR: "France", DE: "Germany", IT: "Italy", ES: "Spain", IN: "India", CH: "Switzerland", AU: "Australia", "HONG KONG SAR": "Hong Kong" };
+export function countryOf(companyCountry: string | null | undefined, phones: string[] | null | undefined): string | null {
+  const cc = (companyCountry ?? "").trim();
+  if (cc && !/^not (verified|stated)$/i.test(cc)) return COUNTRY_NAME[cc.toUpperCase()] ?? cc;
+  for (const p of phones ?? []) {
+    const raw = String(p).trim(); const d = raw.replace(/\D/g, "");
+    if (!raw.startsWith("+") && d.length === 10) return "United States";
+    for (const [code, name] of CC) if (raw.startsWith("+") && d.startsWith(code)) return name;
+  }
+  return null;
+}
+
 export async function sortQueue(c: Q) {
   const view = await listContactsView(c);
   const companies = (await c.query<SortCtx["companies"][number]>(
     `SELECT id::text, name, lower(domain) AS domain, role FROM perfume.contact_companies
       WHERE archived_at IS NULL AND merged_into_id IS NULL AND name NOT LIKE '%@%'`)).rows;
   const ctx: SortCtx = { companies };
+  const countries = new Map((await c.query<{ id: string; country: string | null }>(
+    `SELECT id::text, country FROM perfume.contact_companies WHERE archived_at IS NULL AND country IS NOT NULL`)).rows.map((r) => [r.id, r.country]));
   const rows = view.rows.filter((r) => r.status === "pending" || r.status === "lead")
     .map((r) => ({ kind: r.kind, id: r.id, name: r.name, email: r.email, phones: r.phones, company_id: r.company_id, company: r.company,
-      role: r.role, sources: r.sources, suggestion: suggestFor(r, ctx) }));
+      role: r.role, sources: r.sources, country: countryOf(r.company_id ? countries.get(r.company_id) : null, r.phones), suggestion: suggestFor(r, ctx) }));
   const counts = { to_sort: rows.length, not_relevant: rows.filter((r) => r.suggestion.kind === "not_relevant").length,
     individual: rows.filter((r) => r.suggestion.kind === "individual").length, company: rows.filter((r) => r.suggestion.kind === "company").length };
   return { counts, rows };
