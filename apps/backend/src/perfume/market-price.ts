@@ -101,7 +101,15 @@ export function suggestPrice(x: MarketInputs): MarketSuggestion {
   else if (pos(x.price10_cents) != null) { cash = x.price10_cents!; rule = "M4"; reason = `HK Price 10 ${usd(cash)}`; confidence = "B"; }
   else if (floor != null) { cash = up25(floor / 0.73); rule = "M5"; reason = "No market data — avg cost at 27% margin"; confidence = "C"; }
 
-  if (cash == null) return { cash_cents: null, credit_cents: null, rule: "M6", reason: "No list, Laredo, sale, Price 10, vendor or cost", confidence: "—", flags: [...flags, "NEEDS PRICE"] };
+  if (cash == null) {
+    // L.146: a regular item's vendor cost is never a selling price, so it stays NEEDS PRICE — but the reason must not say "no vendor"
+    // when one exists. Measured 12-12: 5,511 of 7,969 M6 rows carried a vendor price under a reason that said there was none.
+    const v = pos(x.vendor_low_cents);
+    const reason = v != null && !x.is_tester
+      ? `No list, Laredo, sale, Price 10 or cost — only a vendor cost ${usd(v)} (not a selling price)`
+      : "No list, Laredo, sale, Price 10, vendor or cost";
+    return { cash_cents: null, credit_cents: null, rule: "M6", reason, confidence: "—", flags: [...flags, "NEEDS PRICE"] };
+  }
   if (floor != null && cash < floor) { flags.push(`STOPPED AT COST (market ${usd(cash)})`); cash = up25(floor); matchedDown = false; }
   if (!x.is_tester && pos(x.vendor_low_cents) != null && x.vendor_low_cents! < cash) flags.push(`VENDOR BELOW (${usd(x.vendor_low_cents!)})`);
   return { cash_cents: cash, credit_cents: creditOf(cash, L, matchedDown), rule, reason, confidence, flags };
