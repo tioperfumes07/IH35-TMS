@@ -210,10 +210,10 @@ function PersonAsCompanySection() {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
 
   if (q.isLoading || q.isError || !q.data) return null;
-  const personPairs = q.data.pairs.filter(
+  const personPairs = (q.data.pairs ?? []).filter(
     (p) => p.classification === "person_as_company" && p.person_side && !dismissed.has(`${p.a.id}:${p.b.id}`)
   );
-  const relatedPairs = q.data.pairs.filter(
+  const relatedPairs = (q.data.pairs ?? []).filter(
     (p) => p.classification === "related_companies" && !dismissed.has(`${p.a.id}:${p.b.id}`)
   );
   if (!personPairs.length && !relatedPairs.length) return null;
