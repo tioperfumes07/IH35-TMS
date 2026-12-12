@@ -81,6 +81,7 @@ describe("Sort contacts — search, several filters, sort (owner 14:30 + 14:32 C
   it("two suggestion chips at once show both kinds", async () => {
     mount();
     await screen.findByTestId(`perfume-sort-row-${C}`);
+    fireEvent.click(screen.getByTestId("perfume-sort-dd-sug-btn"));
     fireEvent.click(screen.getByTestId("perfume-sort-filter-individual"));
     fireEvent.click(screen.getByTestId("perfume-sort-filter-not_relevant"));
     await waitFor(() => expect(screen.queryByTestId(`perfume-sort-row-${C}`)).toBeNull());
@@ -90,5 +91,23 @@ describe("Sort contacts — search, several filters, sort (owner 14:30 + 14:32 C
   it("each row shows where it came from in the owner's words", async () => {
     mount();
     expect(await screen.findByTestId(`perfume-sort-row-${A}`)).toHaveTextContent("Cel contacts");
+  });
+});
+
+describe("Sort contacts — company and its contact person in separate boxes (owner 14:59 CT)", () => {
+  it("a company plus a NEW contact person name sends person_name with the company", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId(`perfume-sort-open-${C}`));
+    fireEvent.change(screen.getByTestId("perfume-sort-person-select"), { target: { value: "__new" } });
+    fireEvent.change(screen.getByTestId("perfume-sort-person-new"), { target: { value: "Contabilidad" } });
+    fireEvent.click(screen.getByTestId("perfume-sort-save"));
+    await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "phone_card", id: C }], role: "both", company_id: "c-bw", title_id: null, person_name: "Contabilidad" }));
+  });
+  it("filters are drop-downs: closed until clicked", async () => {
+    mount();
+    await screen.findByTestId(`perfume-sort-row-${C}`);
+    expect(screen.queryByTestId("perfume-sort-filter-phone")).toBeNull();
+    fireEvent.click(screen.getByTestId("perfume-sort-dd-came-btn"));
+    expect(screen.getByTestId("perfume-sort-filter-phone")).toBeTruthy();
   });
 });

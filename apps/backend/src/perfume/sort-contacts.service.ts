@@ -13,7 +13,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { isFreeMail } from "./free-mail.js";
 import { listContactsView, assignPeopleToCompany, type ContactViewRow } from "./leaked-emails.service.js";
-import { assignPhoneContacts, removePerson, updatePerson, type AssignAs } from "./company-people.service.js";
+import { addPerson, assignPhoneContacts, removePerson, updatePerson, type AssignAs } from "./company-people.service.js";
 import { archivePhoneContacts, markPhoneContactAssigned } from "./phone-contacts.service.js";
 import { approveCompanies } from "./lead-approval.service.js";
 import { deleteContacts } from "./contact-delete.service.js";
@@ -146,8 +146,11 @@ export const sortApplySchema = z.discriminatedUnion("action", [
     company_id: z.string().uuid().optional(), new_company: z.string().trim().min(1).max(300).optional(),
     person_id: z.string().uuid().optional(), individual: z.boolean().optional(),
     title_id: z.string().uuid().nullable().optional(),
+    // L.156 (owner 14:59 CT "assign to company and create a new contact person name"): with a company, the contact person by name.
+    person_name: z.string().trim().min(1).max(200).optional(),
   }).refine((b) => [b.company_id, b.new_company, b.person_id, b.individual ? "x" : undefined].filter(Boolean).length === 1,
-    { message: "pick one: a company, a new company, a person, or individual" }),
+    { message: "pick one: a company, a new company, a person, or individual" })
+    .refine((b) => !b.person_name || Boolean(b.company_id || b.new_company), { message: "a new contact person needs the company" }),
 ]);
 export type SortApply = z.infer<typeof sortApplySchema>;
 
@@ -157,6 +160,29 @@ async function newCompany(c: Q, uid: string, name: string, role: "customer" | "v
   if (!id) throw new Error("company_not_created");
   if (individual) await c.query(`UPDATE perfume.contact_companies SET is_individual = true, updated_at = now() WHERE id = $1::uuid`, [id]);
   return id;
+}
+
+/** Every picked phone card and email person becomes part of ONE person (owner: "a number i can assign to amine from bs"). */
+async function attachToPerson(c: Q, uid: string, targetId: string, people: string[], cards: string[], role: "customer" | "vendor" | "both") {
+  const target = (await c.query<{ id: string; company_id: string; phones: string[]; other_emails: string[]; email: string | null }>(
+    `SELECT id::text, company_id::text, coalesce(phones, '{}') AS phones, coalesce(other_emails, '{}') AS other_emails, email
+       FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [targetId])).rows[0];
+  if (!target) throw new Error("person_not_found");
+  let attached = 0;
+  for (const id of cards) {
+    const pc = (await c.query<{ phones: string[]; emails: string[] }>(
+      `SELECT coalesce(phones, '{}') AS phones, coalesce(emails, '{}') AS emails FROM perfume.phone_contacts WHERE id = $1::uuid AND archived_at IS NULL`, [id])).rows[0];
+    if (!pc) continue;
+    const phones = [...new Set([...target.phones, ...pc.phones])].slice(0, 20);
+    const mails = pc.emails.map((e) => e.toLowerCase().trim()).filter((e) => e && e !== target.email);
+    await updatePerson(c, uid, target.id, { phones, other_emails: [...new Set([...target.other_emails, ...mails])] });
+    target.phones = phones;
+    await markPhoneContactAssigned(c, uid, id, target.id, target.company_id);
+    attached += 1;
+  }
+  for (const pid of people) { if (pid !== target.id) { await mergePeoplePair(c, uid, target.id, pid); attached += 1; } }
+  await approveCompanies(c, uid, [target.company_id], role);
+  return { action: "approve", to: "person", person_id: target.id, company_id: target.company_id, attached };
 }
 
 export async function applySort(c: Q, uid: string, b: SortApply) {
@@ -181,28 +207,7 @@ export async function applySort(c: Q, uid: string, b: SortApply) {
     return { action: "not_relevant", archived, kept };
   }
   const as: AssignAs = { title_id: b.title_id ?? null };
-  if (b.person_id) {
-    // A phone number or an email given to one existing person (owner: "a number i can assign to amine from bs").
-    const target = (await c.query<{ id: string; company_id: string; phones: string[]; other_emails: string[]; email: string | null }>(
-      `SELECT id::text, company_id::text, coalesce(phones, '{}') AS phones, coalesce(other_emails, '{}') AS other_emails, email
-         FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [b.person_id])).rows[0];
-    if (!target) throw new Error("person_not_found");
-    let attached = 0;
-    for (const id of cards) {
-      const pc = (await c.query<{ phones: string[]; emails: string[] }>(
-        `SELECT coalesce(phones, '{}') AS phones, coalesce(emails, '{}') AS emails FROM perfume.phone_contacts WHERE id = $1::uuid AND archived_at IS NULL`, [id])).rows[0];
-      if (!pc) continue;
-      const phones = [...new Set([...target.phones, ...pc.phones])].slice(0, 20);
-      const mails = pc.emails.map((e) => e.toLowerCase().trim()).filter((e) => e && e !== target.email);
-      await updatePerson(c, uid, target.id, { phones, other_emails: [...new Set([...target.other_emails, ...mails])] });
-      target.phones = phones;
-      await markPhoneContactAssigned(c, uid, id, target.id, target.company_id);
-      attached += 1;
-    }
-    for (const pid of people) { if (pid !== target.id) { await mergePeoplePair(c, uid, target.id, pid); attached += 1; } }
-    await approveCompanies(c, uid, [target.company_id], b.role);
-    return { action: "approve", to: "person", person_id: target.id, company_id: target.company_id, attached };
-  }
+  if (b.person_id) return attachToPerson(c, uid, b.person_id, people, cards, b.role);
   let companyId = b.company_id ?? null;
   if (b.new_company) companyId = await newCompany(c, uid, b.new_company, b.role, false);
   if (b.individual) {
@@ -237,6 +242,11 @@ export async function applySort(c: Q, uid: string, b: SortApply) {
     return { action: "approve", to: "individual", companies: [...new Set(out)] };
   }
   if (!companyId) throw new Error("company_not_found");
+  if (b.person_name) {
+    // A new contact person at that company, by name; every picked number / email goes onto that person.
+    const np = await addPerson(c, uid, companyId, { name: b.person_name, title_id: b.title_id ?? null });
+    return { ...(await attachToPerson(c, uid, np.person.id as string, people, cards, b.role)), created_person: b.person_name };
+  }
   if (people.length || cards.length) await assignPeopleToCompany(c, uid, people, companyId, cards, as);
   await approveCompanies(c, uid, [companyId], b.role);
   return { action: "approve", to: "company", company_id: companyId, placed: people.length + cards.length };

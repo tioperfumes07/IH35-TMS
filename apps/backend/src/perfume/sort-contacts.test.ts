@@ -59,5 +59,8 @@ describe("L.152 sort suggestions", () => {
     expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer", individual: true }).success).toBe(true);
     expect(sortApplySchema.safeParse({ action: "approve", items, role: "vendor", person_id: "00000000-0000-4000-8000-000000000002" }).success).toBe(true);
     expect(sortApplySchema.safeParse({ action: "approve", items, role: "both", new_company: "X", individual: true }).success).toBe(false);
+    // L.156: a new contact person goes with a company, never alone
+    expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer", company_id: "00000000-0000-4000-8000-000000000003", person_name: "Contabilidad" }).success).toBe(true);
+    expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer", individual: true, person_name: "X" }).success).toBe(false);
   });
 });

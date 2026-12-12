@@ -9,15 +9,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { applyPerfumeSort, getPerfumeContact, getPerfumeContactPicker, getPerfumeSortQueue, listPerfumeContacts, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
+import { applyPerfumeSort, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 
 type Role = "customer" | "vendor" | "both";
 type Who = "person" | "company";
-type Target = { kind: "company"; id: string | null; name: string } | { kind: "person"; id: string; name: string } | null;
+type Target = { kind: "company"; id: string | null; name: string } | null;
+/** L.156 (owner 14:59 CT): the contact person at that company is its own box — an existing person or a new name. */
+type Contact = { mode: "none" } | { mode: "existing"; id: string; name: string } | { mode: "new"; name: string };
 type Filter = "all" | "phone" | "email" | "leaked" | "research" | "not_relevant";
 type Src = "phone" | "email" | "leaked" | "research";
-type Sug = "company" | "individual" | "not_relevant";
 type SortKey = "name" | "company" | "country" | "source" | "suggestion";
 const SORT_LABEL: Record<SortKey, string> = { name: "Name", company: "Company", country: "Country", source: "Came from", suggestion: "Suggestion" };
 const PAGE = 100;
@@ -61,31 +62,23 @@ function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: T
   const [text, setText] = useState(""); const [deb, setDeb] = useState("");
   useEffect(() => { const t = setTimeout(() => setDeb(text.trim()), 250); return () => clearTimeout(t); }, [text]);
   const cos = useQuery({ queryKey: ["perfume", "sort-company-search", deb], queryFn: () => listPerfumeContacts({ q: deb, stage: "all", limit: 8 }), enabled: deb.length >= 2 });
-  const ppl = useQuery({ queryKey: ["perfume", "sort-person-search", deb], queryFn: () => getPerfumeContactPicker({ q: deb, source: "people", limit: 6 }), enabled: deb.length >= 2 });
   const companies = (cos.data?.rows ?? []).filter((c) => !c.name.includes("@"));
-  const people = (ppl.data?.people ?? []).filter((p) => p.name || p.email);
   return (
     <div className="flex flex-col gap-1" data-testid="perfume-sort-target">
       {target ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#1F4E8C] bg-[#EEF4FB] px-3 py-2 text-sm font-semibold text-[#14314F]" data-testid="perfume-sort-target-picked">
-          {target.kind === "person" ? `Person: ${target.name}` : target.id ? `Company: ${target.name}` : `New company: ${target.name}`}
+          {target.id ? `Company: ${target.name}` : `New company: ${target.name}`}
           <button type="button" className="text-xs font-normal text-[#8A1F1F] underline" onClick={() => setTarget(null)} data-testid="perfume-sort-target-clear">change</button>
         </div>
       ) : null}
-      <input type="search" className={input} placeholder="Type to search companies and people, or a new company name" value={text}
-        onChange={(e) => setText(e.target.value)} aria-label="Search company or person" data-testid="perfume-sort-target-q" />
+      <input type="search" className={input} placeholder="Type to search companies, or a new company name" value={text}
+        onChange={(e) => setText(e.target.value)} aria-label="Search company" data-testid="perfume-sort-target-q" />
       {deb.length >= 2 ? (
         <div className="max-h-[220px] overflow-auto rounded-md border border-[#D8E0E8] bg-white text-sm" data-testid="perfume-sort-target-results">
           {companies.map((c) => (
             <button key={c.id} type="button" className="block w-full px-3 py-2 text-left hover:bg-[#EEF4FB]" data-testid={`perfume-sort-target-co-${c.id}`}
               onClick={() => { setTarget({ kind: "company", id: c.id, name: c.name }); setText(""); }}>
               <span className="font-semibold">{c.name}</span> <span className="text-xs text-[#5B6B7E]">{[c.role, c.city, c.country].filter(Boolean).join(" · ")}</span>
-            </button>
-          ))}
-          {people.map((p) => (
-            <button key={p.id} type="button" className="block w-full px-3 py-2 text-left hover:bg-[#EEF4FB]" data-testid={`perfume-sort-target-person-${p.id}`}
-              onClick={() => { setTarget({ kind: "person", id: p.id, name: `${p.name ?? p.email} — ${p.company}` }); setText(""); }}>
-              <span className="font-semibold">{`Person: ${p.name ?? p.email}`}</span> <span className="text-xs text-[#5B6B7E]">{p.company}</span>
             </button>
           ))}
           <button type="button" className="block w-full border-t border-[#E3E9EF] px-3 py-2 text-left font-semibold text-[#1F4E8C] hover:bg-[#EEF4FB]"
@@ -121,6 +114,61 @@ function CompanyInfo({ id }: { id: string }) {
   );
 }
 
+/** The contact person at the picked company (owner 14:59 CT "assign to company and create a new contact person name"). People who
+ *  already hold this kind of contact (an email when assigning an email; a phone when assigning a cel contact) are left out — no confusion. */
+function ContactPerson({ companyId, value, onChange, hide }: { companyId: string | null; value: Contact; onChange: (c: Contact) => void; hide: { email: boolean; phone: boolean } }) {
+  const q = useQuery({ queryKey: ["perfume", "contact", companyId], queryFn: () => getPerfumeContact(companyId!), enabled: Boolean(companyId), staleTime: 60_000 });
+  const people = (q.data?.people ?? []).filter((p) => (p.name ?? "").trim() && !(hide.email && p.email) && !(hide.phone && (p.phones ?? []).length));
+  const sel = value.mode === "existing" ? value.id : value.mode === "new" ? "__new" : "";
+  return (
+    <div className="flex flex-col gap-2" data-testid="perfume-sort-person">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-[#3D4F63]">Contact person
+        <select className={input} value={sel} data-testid="perfume-sort-person-select"
+          onChange={(e) => { const v = e.target.value; if (!v) onChange({ mode: "none" }); else if (v === "__new") onChange({ mode: "new", name: "" });
+            else { const p = people.find((x) => x.id === v); onChange({ mode: "existing", id: v, name: p?.name ?? "" }); } }}>
+          <option value="">— no specific person (the company only)</option>
+          <option value="__new">+ New contact person…</option>
+          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {value.mode === "new" ? (
+        <input className={input} placeholder="Contact person's name (e.g. Contabilidad, or the person's name)" value={value.name} autoFocus
+          onChange={(e) => onChange({ mode: "new", name: e.target.value })} aria-label="New contact person name" data-testid="perfume-sort-person-new" />
+      ) : null}
+    </div>
+  );
+}
+
+/** A filter that drops down (owner 14:59 CT "should be drop down, not showing all, it looks messy and tight"); tick several. */
+function MultiSelect({ id, label, options, value, onChange }: { id: string; label: string; options: Array<{ value: string; label: string; n: number }>;
+  value: Set<string>; onChange: (v: Set<string>) => void }) {
+  const [open, setOpen] = useState(false);
+  const summary = value.size === 0 ? "All" : value.size === 1 ? options.find((o) => value.has(o.value))?.label ?? "1" : `${value.size} picked`;
+  return (
+    <div className="relative" data-testid={`perfume-sort-dd-${id}`}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} data-testid={`perfume-sort-dd-${id}-btn`}
+        className={`flex h-[34px] items-center gap-2 rounded-md border px-3 text-xs ${value.size ? "border-[#1F4E8C] bg-[#EEF4FB] font-semibold" : "border-[#C6D1DC] bg-white"} text-[#14314F]`}>
+        {`${label}: ${summary}`} <span aria-hidden="true">▾</span>
+      </button>
+      {open ? (
+        <div className="absolute left-0 top-[38px] z-20 max-h-[320px] w-[260px] overflow-auto rounded-md border border-[#C6D1DC] bg-white p-2 shadow-lg">
+          {options.map((o) => (
+            <label key={o.value} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-[6px] text-xs hover:bg-[#EEF4FB]">
+              <span className="flex items-center gap-2"><input type="checkbox" checked={value.has(o.value)} data-testid={`perfume-sort-filter-${o.value}`}
+                onChange={() => { const n = new Set(value); if (n.has(o.value)) n.delete(o.value); else n.add(o.value); onChange(n); }} />{o.label}</span>
+              <span className="text-[#5B6B7E]">{fmt(o.n)}</span>
+            </label>
+          ))}
+          <div className="mt-1 flex justify-between border-t border-[#E3E9EF] pt-2 text-xs">
+            <button type="button" className="text-[#8A1F1F] underline" onClick={() => onChange(new Set())}>Clear</button>
+            <button type="button" className="font-semibold text-[#1F4E8C]" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function PerfumeSortContacts() {
   const qc = useQueryClient();
   const { pushToast } = useToast();
@@ -128,8 +176,8 @@ export function PerfumeSortContacts() {
   const tot = useQuery({ queryKey: ["perfume", "sort-totals"], queryFn: () => listPerfumeContacts({ limit: 1 }), staleTime: 30_000 });
   // Owner 14:32 CT: "multiple sorter, by name or company, or country etc, being able to select varios" — every chip group is multi-select
   // (none ticked = all), and two sort levels.
-  const [srcs, setSrcs] = useState<Set<Src>>(new Set());
-  const [sugs, setSugs] = useState<Set<Sug>>(new Set());
+  const [srcs, setSrcs] = useState<Set<string>>(new Set());
+  const [sugs, setSugs] = useState<Set<string>>(new Set());
   const [ctys, setCtys] = useState<Set<string>>(new Set());
   const [sort1, setSort1] = useState<SortKey>("name");
   const [sort2, setSort2] = useState<SortKey | "">("");
@@ -142,6 +190,7 @@ export function PerfumeSortContacts() {
   const [currentKey, setCurrentKey] = useState<string | null>(null);
   const [who, setWho] = useState<Who>("person");
   const [target, setTarget] = useState<Target>(null);
+  const [contact, setContact] = useState<Contact>({ mode: "none" });
   const [role, setRole] = useState<Role>("customer");
   const [as, setAs] = useState<AssignAs>({ title_id: null, division: null });
   const [busy, setBusy] = useState(false);
@@ -153,7 +202,7 @@ export function PerfumeSortContacts() {
     const val = (r: PerfumeSortRow, k: SortKey) => (k === "name" ? r.name ?? r.email ?? "" : k === "company" ? r.company ?? "" : k === "country" ? r.country ?? "~"
       : k === "source" ? (r.sources[0] ?? "") : r.suggestion.kind).toLowerCase();
     const base = left
-      .filter((r) => !srcs.size || [...srcs].some((f) => hasSource(r, f)))
+      .filter((r) => !srcs.size || [...srcs].some((f) => hasSource(r, f as Src)))
       .filter((r) => !sugs.size || sugs.has(r.suggestion.kind))
       .filter((r) => !ctys.size || ctys.has(r.country ?? "No country"))
       .filter((r) => !s || [r.name, r.email, r.company, r.country].some((x) => (x ?? "").toLowerCase().includes(s))
@@ -171,7 +220,7 @@ export function PerfumeSortContacts() {
   // Opening a contact loads the app's suggestion into the three steps.
   useEffect(() => {
     if (!current || bulk.length >= 2) return;
-    const p = preset(current); setWho(p.who); setTarget(p.target); setRole(p.role); setAs({ title_id: null, division: null });
+    const p = preset(current); setWho(p.who); setTarget(p.target); setRole(p.role); setAs({ title_id: null, division: null }); setContact({ mode: "none" });
   }, [current?.id, bulk.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = (ks: string[]) => { const i = rows.findIndex((r) => keyOf(r) === ks[ks.length - 1]); const n = rows.slice(i + 1).find((r) => !ks.includes(keyOf(r))); setCurrentKey(n ? keyOf(n) : null); };
@@ -190,9 +239,13 @@ export function PerfumeSortContacts() {
     const items = working.map(itemOf);
     let call: PerfumeSortApply | null = null;
     if (who === "person") call = { action: "approve", items, role, individual: true };
-    else if (target?.kind === "person") call = { action: "approve", items, role, person_id: target.id, title_id: as.title_id };
-    else if (target?.kind === "company") call = target.id ? { action: "approve", items, role, company_id: target.id, title_id: as.title_id }
-      : { action: "approve", items, role, new_company: target.name, title_id: as.title_id };
+    else if (target && contact.mode === "existing") call = { action: "approve", items, role, person_id: contact.id, title_id: as.title_id };
+    else if (target) {
+      const personName = contact.mode === "new" ? contact.name.trim() : "";
+      if (contact.mode === "new" && !personName) { pushToast("Type the contact person's name", "error"); return; }
+      call = { action: "approve", items, role, ...(target.id ? { company_id: target.id } : { new_company: target.name }), title_id: as.title_id,
+        ...(personName ? { person_name: personName } : {}) };
+    }
     if (!call) { pushToast("Pick the company (step 2) first", "error"); return; }
     void run([{ call, rows: working }], "Approved");
   };
@@ -209,13 +262,6 @@ export function PerfumeSortContacts() {
   if (q.isError) return <ListErrorState title="Couldn't load the contacts to sort" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   const counts = tot.data?.counts;
   const reset = () => { setPage(0); setChecked(new Set()); setCurrentKey(null); };
-  function toggleIn<T>(set: Set<T>, put: (s: Set<T>) => void, v: T) { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); put(n); reset(); }
-  const chip = (id: string, label: string, n: number, on: boolean, onClick: () => void, warn = false) => (
-    <button key={id} type="button" onClick={onClick} aria-pressed={on} data-testid={`perfume-sort-filter-${id}`}
-      className={`rounded-full px-[10px] py-1 text-xs ${on ? "bg-[#14314F] font-semibold text-white" : warn ? "bg-[#FFF4E5] text-[#8A4208]" : "bg-[#EEF2F6] text-[#14314F]"}`}>
-      {`${on ? "✓ " : ""}${label} ${fmt(n)}`}
-    </button>
-  );
   const box = (label: string, n: number | undefined, sub: string, strong = false) => (
     <div className={`flex flex-col gap-1 rounded-lg bg-white px-4 py-[14px] ${strong ? "border-2 border-[#1F4E8C]" : "border border-[#D8E0E8]"}`}>
       <div className={`text-[13px] font-semibold ${strong ? "text-[#1F4E8C]" : "text-[#3D4F63]"}`}>{label}</div>
@@ -239,24 +285,24 @@ export function PerfumeSortContacts() {
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-[1_1_420px] flex-col rounded-lg border border-[#D8E0E8] bg-white">
+        <div className="flex min-w-0 flex-[3_1_640px] flex-col rounded-lg border border-[#D8E0E8] bg-white">
           <div className="flex flex-col gap-[10px] border-b border-[#E3E9EF] p-3">
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#3D4F63]">Search
               <input type="search" className={input} placeholder="Name, email, phone or company" value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(0); setCurrentKey(null); }} data-testid="perfume-sort-search" />
             </label>
-            <div className="flex flex-wrap gap-[6px]">
-              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">Came from — tick one or several</span>
-              {chip("phone", "Cel contacts", left.filter((r) => hasSource(r, "phone")).length, srcs.has("phone"), () => toggleIn(srcs, setSrcs, "phone"))}
-              {chip("email", "Emails", left.filter((r) => hasSource(r, "email")).length, srcs.has("email"), () => toggleIn(srcs, setSrcs, "email"))}
-              {chip("leaked", "Leaked", left.filter((r) => hasSource(r, "leaked")).length, srcs.has("leaked"), () => toggleIn(srcs, setSrcs, "leaked"))}
-              {chip("research", "Research", left.filter((r) => hasSource(r, "research")).length, srcs.has("research"), () => toggleIn(srcs, setSrcs, "research"))}
-              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">Suggestion</span>
-              {chip("company", "Company", left.filter((r) => r.suggestion.kind === "company").length, sugs.has("company"), () => toggleIn(sugs, setSugs, "company"))}
-              {chip("individual", "Individual", left.filter((r) => r.suggestion.kind === "individual").length, sugs.has("individual"), () => toggleIn(sugs, setSugs, "individual"))}
-              {chip("not_relevant", "Not relevant", left.filter((r) => r.suggestion.kind === "not_relevant").length, sugs.has("not_relevant"), () => toggleIn(sugs, setSugs, "not_relevant"), true)}
-              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">Country</span>
-              {countryCounts.slice(0, 14).map(([c, n]) => chip(`country-${c}`, c, n, ctys.has(c), () => toggleIn(ctys, setCtys, c)))}
+            <div className="flex flex-wrap items-center gap-2">
+              <MultiSelect id="came" label="Came from" value={srcs} onChange={(v) => { setSrcs(v); reset(); }} options={[
+                { value: "phone", label: "Cel contacts", n: left.filter((r) => hasSource(r, "phone")).length },
+                { value: "email", label: "Emails", n: left.filter((r) => hasSource(r, "email")).length },
+                { value: "leaked", label: "Leaked", n: left.filter((r) => hasSource(r, "leaked")).length },
+                { value: "research", label: "Research", n: left.filter((r) => hasSource(r, "research")).length }]} />
+              <MultiSelect id="sug" label="Suggestion" value={sugs} onChange={(v) => { setSugs(v); reset(); }} options={[
+                { value: "company", label: "Company", n: left.filter((r) => r.suggestion.kind === "company").length },
+                { value: "individual", label: "Individual", n: left.filter((r) => r.suggestion.kind === "individual").length },
+                { value: "not_relevant", label: "Not relevant", n: left.filter((r) => r.suggestion.kind === "not_relevant").length }]} />
+              <MultiSelect id="country" label="Country" value={ctys} onChange={(v) => { setCtys(v); reset(); }}
+                options={countryCounts.map(([c, n]) => ({ value: c, label: c, n }))} />
               {srcs.size || sugs.size || ctys.size ? <button type="button" className="text-xs text-[#8A1F1F] underline" onClick={() => { setSrcs(new Set()); setSugs(new Set()); setCtys(new Set()); reset(); }} data-testid="perfume-sort-clear">Clear filters</button> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#3D4F63]">
@@ -302,7 +348,7 @@ export function PerfumeSortContacts() {
           )}
         </div>
 
-        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-[18px] rounded-lg border border-[#D8E0E8] bg-white p-5" data-testid="perfume-sort-panel">
+        <div className="flex min-w-0 flex-[2_1_440px] flex-col gap-[18px] rounded-lg border border-[#D8E0E8] bg-white p-5" data-testid="perfume-sort-panel">
           {!working.length ? <div className="text-sm text-[#5B6B7E]">Nothing left to sort here.</div> : (<>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="m-0 text-[22px] font-bold" data-testid="perfume-sort-current">{head}</h3>
@@ -320,9 +366,11 @@ export function PerfumeSortContacts() {
 
             {who === "company" ? (
               <div className="flex flex-col gap-2 rounded-md border border-dashed border-[#C6D1DC] bg-[#F7F9FB] p-3">
-                <div className="text-[13px] font-bold">2 · Company <span className="font-normal text-[#5B6B7E]">— or a person already on file (e.g. Amine at B&amp;S) to add this number or email to</span></div>
-                <CompanySearch target={target} setTarget={setTarget} />
-                {target?.kind === "company" && target.id ? <CompanyInfo id={target.id} /> : null}
+                <div className="text-[13px] font-bold">2 · Company</div>
+                <CompanySearch target={target} setTarget={(t) => { setTarget(t); setContact({ mode: "none" }); }} />
+                {target?.id ? <CompanyInfo id={target.id} /> : null}
+                {target ? <ContactPerson companyId={target.id} value={contact} onChange={setContact}
+                  hide={{ email: working.some((r) => r.kind === "person" && !!r.email), phone: working.some((r) => r.kind === "phone_card") }} /> : null}
                 {target ? <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#3D4F63]">Title <AssignAsFields value={as} onChange={setAs} testId="perfume-sort-as" /></div> : null}
               </div>
             ) : null}
