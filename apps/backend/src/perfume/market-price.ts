@@ -70,6 +70,13 @@ export function suggestPrice(x: MarketInputs): MarketSuggestion {
       const under = up25(L * 0.9);
       if (cash == null || under < cash) { cash = under; rule = "T4"; reason = `10% under ${low!.store} ${usd(L)}`; confidence = "A"; matchedDown = true; }
     }
+    // L.137 never raise (design 12-10 guard; D3): a tester already on my list is never suggested above it.
+    // Measured 12-12: 247 of 1,530 in-stock items were (e.g. Tous Your Powers tester list $15.05 → T5 $20.00).
+    if (cash != null && pos(x.my_list_cents) != null && cash > x.my_list_cents!) {
+      flags.push(`MY LIST LOWER — not raising (${rule} ${usd(cash)})`);
+      reason = `My list ${usd(x.my_list_cents!)} — ${reason} is higher`;
+      cash = x.my_list_cents!; matchedDown = false;
+    }
   } else if (pos(x.my_list_cents) != null) {
     const P = x.my_list_cents!;
     const cands: Array<[number, MarketRule, string]> = [[P, "M1", `My list ${usd(P)}`]];

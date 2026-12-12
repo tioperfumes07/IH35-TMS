@@ -25,4 +25,12 @@ describe("planApply", () => {
     const m = new Map([["a", { ...base, avg_cost_cents: null }]]);
     expect(planApply(m, ["a"])[0].action).toBe("no_price");
   });
+  it("L.137 a tester on my list is never raised (T5 Price 10 above my list)", () => {
+    const m = new Map([["a", { ...base, avg_cost_cents: 900, is_tester: true, my_list_cents: 1505, price10_cents: 2000 }]]);
+    expect(planApply(m, ["a"])[0].action).toBe("unchanged");
+  });
+  it("L.137 a stop at average cost above my list is not written", () => {
+    const m = new Map([["a", { ...base, avg_cost_cents: 3000, my_list_cents: 2500 }]]);
+    expect(planApply(m, ["a"])[0].action).toBe("unchanged");
+  });
 });
