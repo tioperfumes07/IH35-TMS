@@ -89,8 +89,10 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
   const snap = (await c.query<{ id: string }>(`SELECT id::text FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1`)).rows[0] ?? null;
 
   // HK last cost + Price 10 from snapshot_lines
+  // R102.2g: price10_cents = l.price_10_cents (the D365 "Price 10" field), NOT sales_price_cents.
+  // sales_price_cents is the D365 sales price — a different column; using it here was wrong.
   const hkExtQ = snap ? (await c.query<{ item_id: string; last_cost_cents: number | null; price10_cents: number | null }>(
-    `SELECT l.item_id::text, max(l.purchase_price_cents)::bigint AS last_cost_cents, max(l.sales_price_cents)::bigint AS price10_cents
+    `SELECT l.item_id::text, max(l.purchase_price_cents)::bigint AS last_cost_cents, max(l.price_10_cents)::bigint AS price10_cents
        FROM perfume.inventory_snapshot_lines l
       WHERE l.snapshot_id = $1::uuid AND l.site = '008' AND l.item_id = ANY($2::uuid[])
       GROUP BY l.item_id`,
