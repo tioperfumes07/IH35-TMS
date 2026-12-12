@@ -51,3 +51,20 @@ describe("market price engine — real rows from the 12-07 HK on-hand (owner rul
     expect(creditOf(1999, null, false)).toBe(2049); expect(creditOf(2000, null, false)).toBe(2075); expect(creditOf(4000, null, false)).toBe(4100);
   });
 });
+
+// L.137 guard: never suggest above my list for a tester (design 12-10 "never raise").
+import { suggestPrice as sp137 } from "./market-price.js";
+describe("L.137 never raise — testers", () => {
+  const base = { avg_cost_cents: 900, laredo: [{ store: "Esperanza", cents: null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }],
+    sales_low_cents: null, sales_last_cents: null, vendor_low_cents: null, regular_list_cents: null, tester_pct: null, is_tester: true } as const;
+  it("T5 above my list stays at my list, flagged", () => {
+    const r = sp137({ ...base, my_list_cents: 1505, price10_cents: 2000 });
+    expect(r.cash_cents).toBe(1505);
+    expect(r.flags.join()).toContain("MY LIST LOWER");
+  });
+  it("T2 below my list is kept", () => {
+    const r = sp137({ ...base, my_list_cents: 3000, price10_cents: null, vendor_low_cents: 2450 });
+    expect(r.cash_cents).toBe(2450);
+    expect(r.rule).toBe("T2");
+  });
+});
