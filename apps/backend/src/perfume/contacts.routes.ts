@@ -31,6 +31,7 @@ import { assignBody, assignSalesperson, companySalesperson, createSalesperson, l
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
 import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.service.js";
 import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
+import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -441,5 +442,17 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const b = mergePeopleSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => mergePeoplePair(c, uid, b.data.keep_id, b.data.archive_id)); }
     catch (e) { const m = (e as Error).message; if (m === "person_not_found" || m === "different_companies") return reply.code(400).send({ error: m }); throw e; }
+  });
+
+  // L.105.2: bulk-assign 115 strict company suggestions through the app route.
+  app.post("/api/v1/perfume/contacts/phone-cards/strict-assign", { config: { rateLimit: { max: 2, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => strictAssignPhoneCards(c, uid));
+  });
+
+  // L.105.2: auto-merge same-name same-phone card groups (the safe subset that doesn't need owner review).
+  app.post("/api/v1/perfume/contacts/phone-cards/auto-merge", { config: { rateLimit: { max: 2, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => mergeDuplicatePhoneContacts(c, uid));
   });
 }

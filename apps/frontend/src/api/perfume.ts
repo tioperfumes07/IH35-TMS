@@ -1665,13 +1665,13 @@ export type PersonDupPersonMember = {
   company_id: string; company_name: string;
 };
 export type PersonDupPhoneCardGroup = {
-  kind: "phone_card_collision"; key: string; shared_number: string; members: PersonDupPhoneCardMember[];
+  kind: "phone_card_collision"; key: string; shared_number: string; reason: string; members: PersonDupPhoneCardMember[];
 };
 export type PersonDupPeopleGroup = {
-  kind: "same_company_same_phone"; key: string; shared_number: string; members: PersonDupPersonMember[];
+  kind: "same_company_same_phone"; key: string; shared_number: string; reason: string; members: PersonDupPersonMember[];
 };
 export type PersonDupSameNameGroup = {
-  kind: "same_company_same_name"; key: string; shared_number: string; members: PersonDupPersonMember[];
+  kind: "same_company_same_name"; key: string; shared_number: string; reason: string; members: PersonDupPersonMember[];
 };
 export type PersonDupGroup = PersonDupPhoneCardGroup | PersonDupPeopleGroup | PersonDupSameNameGroup;
 
@@ -1683,3 +1683,9 @@ export const mergePersonDuplicateCards = (keep_id: string, archive_ids: string[]
 export const mergePersonDuplicatePeople = (keep_id: string, archive_id: string) =>
   apiRequest<{ merged: number; kept: string; archived: string }>("/api/v1/perfume/contacts/person-duplicates/merge-people",
     { method: "POST", body: { keep_id, archive_id } });
+export type StrictAssignResult = { assigned: number; merged: number; skipped: number };
+export const strictAssignPhoneCards = () =>
+  apiRequest<StrictAssignResult>("/api/v1/perfume/contacts/phone-cards/strict-assign", { method: "POST", body: {} });
+export type AutoMergeResult = { groups: number; removed: number };
+export const autoMergePhoneCards = () =>
+  apiRequest<AutoMergeResult>("/api/v1/perfume/contacts/phone-cards/auto-merge", { method: "POST", body: {} });
