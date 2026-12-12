@@ -1,0 +1,224 @@
+/**
+ * L.152 — ONE "Sort contacts" screen (owner 12-12-2026 13:50 + 14:11 CT): "we have made too many screens … in that screen we add the
+ * contact or email to a company and role and title and we approve as vendor or customer"; "i can just click click save"; "multiple
+ * selector … categorize as vendors or customers or both … searchable … creator if no company"; "a number i can assign to amine from bs";
+ * remove Nuevo Laredo / San Antonio / Laredo contacts unless the company or name says customer; Lamba is perfume in Laredo, Bobby and
+ * Sanjeev are Broadway, Vikram is La Esperanza; traffic / trafix / ayuda / contador / taxi / operador / chofer / anything transport → out.
+ *
+ * The queue = every contact not approved yet: each person (email) on a lead company or on an email-named record, and each phone contact
+ * not placed. Each row carries ONE suggestion with its reason; the owner approves, changes it, or sets it aside. Nothing is deleted:
+ * "Not relevant" archives (Deleted → Put back), exactly as the old tabs did. Writes reuse the existing services (one writer each).
+ */
+import type pg from "pg";
+import { z } from "zod";
+import { isFreeMail } from "./free-mail.js";
+import { listContactsView, assignPeopleToCompany, type ContactViewRow } from "./leaked-emails.service.js";
+import { assignPhoneContacts, removePerson, updatePerson, type AssignAs } from "./company-people.service.js";
+import { archivePhoneContacts, markPhoneContactAssigned } from "./phone-contacts.service.js";
+import { approveCompanies } from "./lead-approval.service.js";
+import { deleteContacts } from "./contact-delete.service.js";
+import { importRecords, emptyTally } from "./contacts.import.js";
+import { mergePeoplePair } from "./person-duplicates.service.js";
+import { logEvent } from "./leads.events.js";
+
+type Q = pg.PoolClient;
+export type SortSuggestion =
+  | { kind: "not_relevant"; reason: string }
+  | { kind: "individual"; reason: string; role: "customer" }
+  | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both" };
+
+/** Words that make it obvious the contact is not a perfume customer or vendor (owner 14:11 CT list + the standing junk list). */
+const NOT_PERFUME = new RegExp("\\b(" + [
+  "traf+i[ck]+", "trafix", "trafick", "trafic", "ayuda", "contador(a)?", "contable", "taxi", "operador(a)?", "chofer(es)?", "choffer", "driver",
+  "transport\\w*", "transporte\\w*", "trucking", "trucks?", "cami[oó]n(es)?", "tractor\\w*", "trailer\\w*", "remolque\\w*", "diesel", "llanta\\w*",
+  "mec[aá]nic\\w*", "taller", "gr[uú]as?", "logistic\\w*", "log[ií]stica\\w*", "dispatch\\w*", "despach\\w*", "broker\\w*", "aduan\\w*", "fletes?",
+  "fletero\\w*", "carrier\\w*", "unidad", "fuel", "gasolin\\w*", "samsara", "alvys", "peterbilt", "freightliner", "kenworth", "insurance",
+  "seguros?", "aseguradora", "loans?", "funding", "factoring", "multisys", "brosig", "dealership", "candy", "dulces", "toys?", "juguete\\w*",
+  "liquor", "licor(es)?", "beer", "cerveza", "abogad[oa]", "notar\\w*", "dentist\\w*", "odontolog\\w*", "iglesia", "pizza", "restaurant\\w*",
+  "uber", "lavander\\w*", "plomer\\w*", "electricista",
+].join("|") + ")\\b", "i");
+/** A sign the contact IS perfume business — beats every rule above (owner: "unless company or name suggests it might be customer"). */
+const PERFUME_SIGN = /perfum|parfum|fragran|cosmet|beauty|duty ?free|\btpmx|broadway|esperanza|cl[aá]sica|lamba|bobby|sanjeev|sanjib|vikram|sharad|\braj\b|sharma|malik|\bhkg?\b|border freight|marcas|distribu|wholesale|mayoreo|boutique/i;
+const IH_PREFIX = /^\s*IH\s?-?\s?35\b|^\s*IH\b/i;
+const FAMILY = /\b(mam[aá]|pap[aá]|mom|dad|abuel[oa]|herman[oa]|esposa|wife|suegr[oa]|cu[nñ]ad[oa])\b/i;
+/** Known Laredo perfume people → their company (owner 14:11 CT). Lamba: perfume in Laredo, company not named — kept, sorted by hand. */
+const KNOWN: Array<{ re: RegExp; company: RegExp; label: string }> = [
+  { re: /\b(bobby|sanjeev|sanjib)\b/i, company: /broadway/i, label: "Broadway" },
+  { re: /\bvikram\b/i, company: /esperanza/i, label: "La Esperanza" },
+];
+const BUSINESS_NAME = /\b(inc|llc|ltd|limited|corp|co|company|s\.?a\.?|cv|gmbh|bv|srl|spa|group|grupo|trading|store|shop|tienda|perfum\w*|parfum\w*|fragranc\w*|beauty|cosmetic\w*|distrib\w*|wholesale|import\w*|export\w*|supply|boutique|international|enterprises?)\b/i;
+
+/** Local (Laredo 956, San Antonio 210, Nuevo Laredo 867) phone — owner: not perfume prospects unless the name says so. */
+export function localArea(phone: string | null | undefined): "Laredo (956)" | "San Antonio (210)" | "Nuevo Laredo (867)" | null {
+  let d = String(phone ?? "").replace(/\D/g, "");
+  if (d.startsWith("52")) { d = d.slice(2); if (d.startsWith("1") && d.length === 11) d = d.slice(1); return d.startsWith("867") ? "Nuevo Laredo (867)" : null; }
+  if (d.length === 11 && d.startsWith("1")) d = d.slice(1);
+  if (d.length !== 10) return null;
+  if (d.startsWith("956")) return "Laredo (956)";
+  if (d.startsWith("210")) return "San Antonio (210)";
+  if (d.startsWith("867")) return "Nuevo Laredo (867)";
+  return null;
+}
+
+export type SortCtx = { companies: Array<{ id: string; name: string; domain: string | null; role: string | null }> };
+const domainOf = (email: string | null) => (email && email.includes("@") ? email.split("@")[1]!.toLowerCase().trim() : null);
+const titleCase = (s: string) => s.replace(/[-_.]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()).trim();
+const looksLikeEmail = (s: string | null | undefined) => !!s && s.includes("@");
+
+/** One suggestion per row — pure, so the guard can pin every rule. */
+export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "phones" | "company" | "company_id" | "role">, ctx: SortCtx): SortSuggestion {
+  const text = [r.name, r.company, r.email].filter(Boolean).join(" ");
+  const perfume = PERFUME_SIGN.test(text);
+  if (IH_PREFIX.test(r.name ?? "") || IH_PREFIX.test(r.company ?? "")) return { kind: "not_relevant", reason: "IH / IH35 contact — trucking" };
+  const bad = text.match(NOT_PERFUME);
+  if (bad && !perfume) return { kind: "not_relevant", reason: `"${bad[0]}" in the name — not perfume` };
+  if (FAMILY.test(text) && !perfume) return { kind: "not_relevant", reason: "family" };
+  for (const k of KNOWN) {
+    if (k.re.test(text)) {
+      const co = ctx.companies.find((c) => k.company.test(c.name));
+      return { kind: "company", reason: `${k.label} contact (your rule)`, company_id: co?.id ?? null, company_name: co?.name ?? k.label, role: "both" };
+    }
+  }
+  const realCompany = r.company && !looksLikeEmail(r.company) && r.company.trim().toLowerCase() !== (r.name ?? "").trim().toLowerCase() ? r.company : null;
+  const phones = (r.phones ?? []).filter((p) => String(p).replace(/\D/g, "").length >= 7);
+  const areas = phones.map(localArea);
+  if (!perfume && !realCompany && phones.length && areas.every(Boolean) && (!r.email || isFreeMail(domainOf(r.email)))) {
+    return { kind: "not_relevant", reason: `${areas[0]} number, nothing says perfume` };
+  }
+  const role = (rl: string | null | undefined): "customer" | "vendor" | "both" => (rl === "vendor" || rl === "both" ? rl : "customer");
+  if (realCompany && (r.company_id || BUSINESS_NAME.test(realCompany))) {
+    return { kind: "company", reason: r.company_id ? "already on this company" : "company written on the phone card", company_id: r.company_id ?? null,
+      company_name: realCompany, role: role(r.role) };
+  }
+  const dom = domainOf(r.email);
+  if (dom && !isFreeMail(dom)) {
+    const co = ctx.companies.find((c) => c.domain && c.domain.toLowerCase() === dom);
+    if (co) return { kind: "company", reason: `email domain ${dom}`, company_id: co.id, company_name: co.name, role: role(co.role) };
+    return { kind: "company", reason: `business email ${dom} — new company`, company_id: null, company_name: titleCase(dom.split(".")[0]!), role: "customer" };
+  }
+  if (/^\s*tpmx/i.test(r.name ?? "")) return { kind: "individual", reason: "TPMX — Mexico customer", role: "customer" };
+  const local = (r.email ?? "").split("@")[0] ?? "";
+  if (!r.name && BUSINESS_NAME.test(local.replace(/[._-]+/g, " "))) {
+    return { kind: "company", reason: "business word in the email", company_id: null, company_name: titleCase(local), role: "customer" };
+  }
+  return { kind: "individual", reason: r.email ? "personal email, no company found" : "person's name, no company found", role: "customer" };
+}
+
+export async function sortQueue(c: Q) {
+  const view = await listContactsView(c);
+  const companies = (await c.query<SortCtx["companies"][number]>(
+    `SELECT id::text, name, lower(domain) AS domain, role FROM perfume.contact_companies
+      WHERE archived_at IS NULL AND merged_into_id IS NULL AND name NOT LIKE '%@%'`)).rows;
+  const ctx: SortCtx = { companies };
+  const rows = view.rows.filter((r) => r.status === "pending" || r.status === "lead")
+    .map((r) => ({ kind: r.kind, id: r.id, name: r.name, email: r.email, phones: r.phones, company_id: r.company_id, company: r.company,
+      role: r.role, sources: r.sources, suggestion: suggestFor(r, ctx) }));
+  const counts = { to_sort: rows.length, not_relevant: rows.filter((r) => r.suggestion.kind === "not_relevant").length,
+    individual: rows.filter((r) => r.suggestion.kind === "individual").length, company: rows.filter((r) => r.suggestion.kind === "company").length };
+  return { counts, rows };
+}
+
+const item = z.object({ kind: z.enum(["person", "phone_card"]), id: z.string().uuid() });
+export const sortApplySchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("not_relevant"), items: z.array(item).min(1).max(500), reason: z.string().trim().max(300).optional() }),
+  z.object({
+    action: z.literal("approve"), items: z.array(item).min(1).max(500), role: z.enum(["customer", "vendor", "both"]),
+    // exactly one target: an existing company, a new company by name, an existing PERSON (a number for Amine at B&S), or individual.
+    company_id: z.string().uuid().optional(), new_company: z.string().trim().min(1).max(300).optional(),
+    person_id: z.string().uuid().optional(), individual: z.boolean().optional(),
+    title_id: z.string().uuid().nullable().optional(),
+  }).refine((b) => [b.company_id, b.new_company, b.person_id, b.individual ? "x" : undefined].filter(Boolean).length === 1,
+    { message: "pick one: a company, a new company, a person, or individual" }),
+]);
+export type SortApply = z.infer<typeof sortApplySchema>;
+
+async function newCompany(c: Q, uid: string, name: string, role: "customer" | "vendor" | "both", individual: boolean): Promise<string> {
+  let id: string | null = null;
+  await importRecords(c, [{ company: { name, role, source: "Sort contacts" }, people: [] }], uid, emptyTally(), (cid) => { id = cid; });
+  if (!id) throw new Error("company_not_created");
+  if (individual) await c.query(`UPDATE perfume.contact_companies SET is_individual = true, updated_at = now() WHERE id = $1::uuid`, [id]);
+  return id;
+}
+
+export async function applySort(c: Q, uid: string, b: SortApply) {
+  const people = b.items.filter((i) => i.kind === "person").map((i) => i.id);
+  const cards = b.items.filter((i) => i.kind === "phone_card").map((i) => i.id);
+  if (b.action === "not_relevant") {
+    const reason = b.reason || "Sort contacts: not relevant";
+    let archived = 0; const kept: unknown[] = [];
+    if (cards.length) archived += (await archivePhoneContacts(c, uid, cards, reason)).deleted;
+    // A person alone on a lead record: the record goes to Deleted (restorable). A person among others: only that person is removed.
+    const rows = people.length ? (await c.query<{ id: string; company_id: string; others: number; approved: boolean }>(
+      `SELECT p.id::text, p.company_id::text, (co.approved_at IS NOT NULL) AS approved,
+              (SELECT count(*)::int FROM perfume.contact_people x WHERE x.company_id = p.company_id AND x.archived_at IS NULL AND x.id <> p.id) AS others
+         FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
+        WHERE p.id = ANY($1::uuid[]) AND p.archived_at IS NULL`, [people])).rows : [];
+    const wholeCompanies = [...new Set(rows.filter((r) => r.others === 0 && !r.approved).map((r) => r.company_id))];
+    if (wholeCompanies.length) {
+      const d = await deleteContacts(c, uid, wholeCompanies) as { deleted?: number; kept?: unknown[] };
+      archived += d.deleted ?? 0; if (d.kept?.length) kept.push(...d.kept);
+    }
+    for (const r of rows.filter((x) => x.others > 0 || x.approved)) { await removePerson(c, uid, r.id, reason); archived += 1; }
+    return { action: "not_relevant", archived, kept };
+  }
+  const as: AssignAs = { title_id: b.title_id ?? null };
+  if (b.person_id) {
+    // A phone number or an email given to one existing person (owner: "a number i can assign to amine from bs").
+    const target = (await c.query<{ id: string; company_id: string; phones: string[]; other_emails: string[]; email: string | null }>(
+      `SELECT id::text, company_id::text, coalesce(phones, '{}') AS phones, coalesce(other_emails, '{}') AS other_emails, email
+         FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL`, [b.person_id])).rows[0];
+    if (!target) throw new Error("person_not_found");
+    let attached = 0;
+    for (const id of cards) {
+      const pc = (await c.query<{ phones: string[]; emails: string[] }>(
+        `SELECT coalesce(phones, '{}') AS phones, coalesce(emails, '{}') AS emails FROM perfume.phone_contacts WHERE id = $1::uuid AND archived_at IS NULL`, [id])).rows[0];
+      if (!pc) continue;
+      const phones = [...new Set([...target.phones, ...pc.phones])].slice(0, 20);
+      const mails = pc.emails.map((e) => e.toLowerCase().trim()).filter((e) => e && e !== target.email);
+      await updatePerson(c, uid, target.id, { phones, other_emails: [...new Set([...target.other_emails, ...mails])] });
+      target.phones = phones;
+      await markPhoneContactAssigned(c, uid, id, target.id, target.company_id);
+      attached += 1;
+    }
+    for (const pid of people) { if (pid !== target.id) { await mergePeoplePair(c, uid, target.id, pid); attached += 1; } }
+    await approveCompanies(c, uid, [target.company_id], b.role);
+    return { action: "approve", to: "person", person_id: target.id, company_id: target.company_id, attached };
+  }
+  let companyId = b.company_id ?? null;
+  if (b.new_company) companyId = await newCompany(c, uid, b.new_company, b.role, false);
+  if (b.individual) {
+    // Each person is their own customer: no invented company. A record already named after them is kept and marked.
+    const out: string[] = [];
+    for (const it of b.items) {
+      if (it.kind === "person") {
+        const p = (await c.query<{ company_id: string; name: string | null; company: string; email: string | null; others: number }>(
+          `SELECT p.company_id::text, p.name, co.name AS company, p.email,
+                  (SELECT count(*)::int FROM perfume.contact_people x WHERE x.company_id = p.company_id AND x.archived_at IS NULL AND x.id <> p.id) AS others
+             FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id WHERE p.id = $1::uuid`, [it.id])).rows[0];
+        if (!p) continue;
+        if (p.others === 0) {
+          // The record is this one person: keep it, name it after the person when it is only an email, mark it individual.
+          const name = p.name?.trim() || null;
+          if (name && p.company.includes("@")) await c.query(`UPDATE perfume.contact_companies SET name = $2, updated_at = now() WHERE id = $1::uuid`, [p.company_id, name]);
+          await c.query(`UPDATE perfume.contact_companies SET is_individual = true, updated_at = now() WHERE id = $1::uuid`, [p.company_id]);
+          out.push(p.company_id);
+        } else {
+          const id = await newCompany(c, uid, p.name?.trim() || p.email || "Individual", b.role, true);
+          await assignPeopleToCompany(c, uid, [it.id], id, [], as); out.push(id);
+        }
+      } else {
+        const pc = (await c.query<{ name: string | null; phones: string[] }>(`SELECT name, phones FROM perfume.phone_contacts WHERE id = $1::uuid`, [it.id])).rows[0];
+        if (!pc) continue;
+        const id = await newCompany(c, uid, pc.name?.trim() || pc.phones?.[0] || "Individual", b.role, true);
+        await assignPhoneContacts(c, uid, [it.id], id, as); out.push(id);
+      }
+    }
+    if (out.length) await approveCompanies(c, uid, [...new Set(out)], b.role);
+    for (const id of new Set(out)) await logEvent(c, uid, { entity: "company", entity_id: id, company_id: id, action: "sorted_individual", detail: { role: b.role } });
+    return { action: "approve", to: "individual", companies: [...new Set(out)] };
+  }
+  if (!companyId) throw new Error("company_not_found");
+  if (people.length || cards.length) await assignPeopleToCompany(c, uid, people, companyId, cards, as);
+  await approveCompanies(c, uid, [companyId], b.role);
+  return { action: "approve", to: "company", company_id: companyId, placed: people.length + cards.length };
+}

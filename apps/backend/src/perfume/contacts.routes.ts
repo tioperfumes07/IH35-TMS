@@ -6,6 +6,7 @@
  * Owner 2026-11-25 22:09 CT — "Yes ask for it and I want is possible all the data": Google business search, full fields.
  * Research session ROUND P1.4 #5 — the first batch is one city (Nuevo Laredo); the full matrix only after a finished one.
  */
+import { applySort, sortApplySchema, sortQueue } from "./sort-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -230,6 +231,23 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     return withCurrentUser(uid, (c) => removedLog(c));
   });
   // Owner 20:04 / 20:05 CT: one row per contact (person or phone card), A–Z, where it came from and where it sits; Leaked emails = only=leaked.
+  // L.152 (owner 12-12-2026 14:11 CT): ONE Sort contacts screen — the queue with a suggestion per row, and one apply for many rows.
+  app.get("/api/v1/perfume/contacts/sort-queue", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => sortQueue(c));
+  });
+  app.post("/api/v1/perfume/contacts/sort/apply", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = sortApplySchema.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { const r = await withCurrentUser(uid, (c) => applySort(c, uid, b.data)); rescanDuplicatesSoon(uid, req.log); return r; }
+    catch (e) {
+      if (e instanceof DirectBrandAsCustomerError) return reply.code(400).send({ error: "direct_brand_vendor_only", message: e.message });
+      const m = (e as Error).message;
+      if (m === "company_not_found" || m === "person_not_found") return reply.code(404).send({ error: m });
+      throw e;
+    }
+  });
   app.get("/api/v1/perfume/contacts/view", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const only = (req.query as { only?: string } | undefined)?.only === "leaked" ? "leaked" as const : undefined;

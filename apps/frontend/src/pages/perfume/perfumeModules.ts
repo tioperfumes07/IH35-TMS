@@ -19,14 +19,12 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   // inside each the sub tabs (hover), "this way we assign correctly".
   // Owner 2026-11-30 08:13 CT: Approve · Telephone contacts · Emails · Leaked emails · Research — each with Pending and Assigned (Approved);
   // an assigned / approved row leaves Pending by itself (PerfumeLeadsSplit.tsx).
-  { id: "leads", label: "Leads", Icon: Users, tabs: ["leadshome", "approval", "assigntel", "assignemail", "leakedemails", "research", "contacts", "excel"],
+  // L.152 (owner 12-12-2026 13:50 CT "we have made too many screens … in that screen we add the contact or email to a company and role and
+  // title and we approve as vendor or customer"; 14:11 CT "ok i follow your recomendation"): ONE Sort contacts screen replaces Approve,
+  // Telephone contacts, Emails, Leaked emails and Research. All contacts stays for lookup, possible duplicates and Deleted (Put back).
+  { id: "leads", label: "Leads", Icon: Users, tabs: ["sort", "contacts", "excel"],
     subtabs: {
-      contacts: [["allcontacts", "All contacts A–Z"], ["phone", "Tel contacts"], ["email", "TIO emails"], ["leaked", "Leaked"], ["research", "Research"], ["all", "All leads"], ["similar", "Similar names"], ["assigned", "Assigned"], ["tools", "Import & research tools"], ["deleted", "Deleted"]],
-      approval: [["pending", "Pending"], ["approved", "Approved"]],
-      assigntel: [["pending", "Pending to assign"], ["assigned", "Assigned"]],
-      assignemail: [["pending", "Pending"], ["assigned", "Assigned"]],
-      leakedemails: [["pending", "Pending"], ["assigned", "Assigned"]],
-      research: [["pending", "Pending"], ["approved", "Approved"]],
+      contacts: [["allcontacts", "All contacts A–Z"], ["similar", "Similar names"], ["deleted", "Deleted"]],
     } },
   // Owner 2026-11-27 17:25 CT ("WE CANNOT HAVE DATA IN MULTIPLE PLACES … LETS GO"): ONE company record (Contacts) with a role,
   // shown as a Vendors center and a Customers center like QuickBooks. A vendor's price lists, payables and its profile live under

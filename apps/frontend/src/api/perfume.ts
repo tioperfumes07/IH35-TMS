@@ -1699,3 +1699,19 @@ export const strictAssignPhoneCards = () =>
 export type AutoMergeResult = { groups: number; removed: number };
 export const autoMergePhoneCards = () =>
   apiRequest<AutoMergeResult>("/api/v1/perfume/contacts/phone-cards/auto-merge", { method: "POST", body: {} });
+
+/** L.152 (owner 12-12-2026 14:11 CT): ONE Sort contacts screen — the queue with a suggestion per row, and one apply for many rows. */
+export type PerfumeSortSuggestion =
+  | { kind: "not_relevant"; reason: string }
+  | { kind: "individual"; reason: string; role: "customer" }
+  | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both" };
+export type PerfumeSortRow = { kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null;
+  company: string | null; role: string | null; sources: string[]; suggestion: PerfumeSortSuggestion };
+export const getPerfumeSortQueue = () =>
+  apiRequest<{ counts: { to_sort: number; not_relevant: number; individual: number; company: number }; rows: PerfumeSortRow[] }>("/api/v1/perfume/contacts/sort-queue");
+export type PerfumeSortApply =
+  | { action: "not_relevant"; items: Array<{ kind: "person" | "phone_card"; id: string }>; reason?: string }
+  | { action: "approve"; items: Array<{ kind: "person" | "phone_card"; id: string }>; role: "customer" | "vendor" | "both";
+      company_id?: string; new_company?: string; person_id?: string; individual?: boolean; title_id?: string | null };
+export const applyPerfumeSort = (b: PerfumeSortApply) =>
+  apiRequest<Record<string, unknown>>("/api/v1/perfume/contacts/sort/apply", { method: "POST", body: b });
