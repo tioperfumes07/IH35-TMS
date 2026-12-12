@@ -1706,7 +1706,9 @@ export type PerfumeSortSuggestion =
   | { kind: "individual"; reason: string; role: "customer" }
   | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both" };
 export type PerfumeSortRow = { kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null;
-  company: string | null; role: string | null; sources: string[]; country?: string | null; suggestion: PerfumeSortSuggestion };
+  company: string | null; role: string | null; sources: string[]; country?: string | null; suggestion: PerfumeSortSuggestion;
+  /** L.159: phone contacts (for a person) or people on file (for a phone contact) that are probably the same person. */
+  matches?: Array<{ kind: "phone_card" | "person"; id: string; name: string | null; detail: string; score: number; why: string }> };
 export const getPerfumeSortQueue = () =>
   apiRequest<{ counts: { to_sort: number; not_relevant: number; individual: number; company: number }; rows: PerfumeSortRow[] }>("/api/v1/perfume/contacts/sort-queue");
 export type PerfumeSortApply =

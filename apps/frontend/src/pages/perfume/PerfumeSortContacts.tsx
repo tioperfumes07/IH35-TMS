@@ -249,6 +249,21 @@ export function PerfumeSortContacts() {
     if (!call) { pushToast("Pick the company (step 2) first", "error"); return; }
     void run([{ call, rows: working }], "Approved");
   };
+  // L.159: link a phone contact and a person that are the same human — the phone goes onto the person (never offered again).
+  const linkMatch = async (m: NonNullable<PerfumeSortRow["matches"]>[number]) => {
+    if (!current) return;
+    const card = current.kind === "phone_card" ? current.id : m.id;
+    const person = current.kind === "person" ? current.id : m.id;
+    const r: Role = current.role === "vendor" || current.role === "both" ? current.role : role;
+    setBusy(true);
+    try {
+      await applyPerfumeSort({ action: "approve", items: [{ kind: "phone_card", id: card }], role: r, person_id: person });
+      setDone((d) => new Set([...d, `phone_card:${card}`]));
+      if (current.kind === "phone_card") next([keyOf(current)]);
+      pushToast(`Linked: ${m.name ?? "phone contact"} → ${current.name ?? current.email ?? "person"}`, "success");
+    } catch (e) { pushToast(userFacingApiError(e, "not linked"), "error"); }
+    finally { setBusy(false); }
+  };
   const acceptSuggestions = () => {
     const groups = new Map<string, PerfumeSortRow[]>();
     for (const r of working) { const k = groupKey(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
@@ -383,6 +398,20 @@ export function PerfumeSortContacts() {
                 ))}
               </div>
             </div>
+
+            {working.length === 1 && current && (current.matches ?? []).length ? (
+              <div className="flex flex-col gap-2 rounded-md border border-[#1F6B3A] bg-[#F3FAF5] p-3" data-testid="perfume-sort-matches">
+                <div className="text-[13px] font-bold text-[#1F6B3A]">{current.kind === "person" ? "Same person in your phone contacts?" : "Same person already on file?"}</div>
+                {(current.matches ?? []).filter((m) => !done.has(`${m.kind}:${m.id}`)).map((m) => (
+                  <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span><span className="font-semibold">{m.name ?? "—"}</span> <span className="text-xs text-[#3D4F63]">{m.detail}</span> <span className="text-xs text-[#5B6B7E]">({m.why})</span></span>
+                    <button type="button" disabled={busy} data-testid={`perfume-sort-link-${m.id}`}
+                      className="h-[36px] rounded-md border border-[#1F6B3A] bg-white px-3 text-xs font-semibold text-[#1F6B3A]"
+                      onClick={() => void linkMatch(m)}>{current.kind === "person" ? "Add its phone to this person" : "This is that person"}</button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             {working.length === 1 && current ? (
               <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
