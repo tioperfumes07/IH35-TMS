@@ -44,7 +44,7 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     await db?.end().catch(() => {});
   });
 
-  it("workbook has exactly 9 tabs with correct names", async () => {
+  it("workbook has exactly 12 tabs with correct names (L.135 adds 3 sales tabs)", async () => {
     const a = (await createItem(db as never, U, { brand: "ZZR", name: "ALPHA TEST", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR001" })).id;
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents)
       VALUES ($1, $2, 'ZZR-AR001', 'ALPHA TEST', '008', 2, 2000)`, [snapId, a]);
@@ -54,6 +54,26 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     await wb.xlsx.load(buf);
 
     expect(wb.worksheets.map((ws) => ws.name)).toEqual([...TAB_NAMES]);
+  });
+
+  it("L.135 sales tabs total HK invoiced lines as LINE totals (net − cost)", async () => {
+    const imp = (await db.query<{ id: string }>(`INSERT INTO perfume.hk_sales_line_imports (imported_by, ship_date_min, ship_date_max, row_count)
+      VALUES ($1, '2026-10-02', '2026-10-02', 1) RETURNING id`, [U])).rows[0]!.id;
+    await db.query(`INSERT INTO perfume.hk_sales_lines (import_id, sales_order, ship_date, site, warehouse, item_number, description, category, unit_price_cents, qty, net_cents, cost_cents)
+      VALUES ($1, 'ZZR-SO1', '2026-10-02', '008', '008', 'ZZR-S1', 'ZZR SALES TEST', 'EDT', 2100, 19, 39900, 29450)`, [imp]);
+    const buf = await buildAllReportsWorkbook(db as never);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const ws = wb.getWorksheet("Sales by item")!;
+    let found: ExcelJS.Row | null = null;
+    ws.eachRow((r) => { if (r.getCell(1).value === "ZZR-S1") found = r; });
+    expect(found).not.toBeNull();
+    expect(found!.getCell(5).value).toBe(19);
+    expect(found!.getCell(6).value).toBe(399);
+    expect(found!.getCell(7).value).toBe(294.5);
+    expect(found!.getCell(8).value).toBeCloseTo(104.5, 2);
+    expect(wb.getWorksheet("Sales by month")).toBeTruthy();
+    expect(wb.getWorksheet("Sales by warehouse")).toBeTruthy();
   });
 
   it("tab 2 has correct column headers", async () => {
