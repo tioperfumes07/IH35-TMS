@@ -1,3 +1,23 @@
+## 2026-12-12 CC-1 R109.1 MERGED — B5 one row per ITEM in Perfumes & body / Inventory status / Price book (PR #30679, SHA a5d6e57b4e)
+
+**MERGED. SHA a5d6e57b4ea21d94c1452fd8a988dc88f79ba179. PR #30679. main updated 2026-12-12.**
+
+FINDING: PERF-109.1 — 102 app items on 2+ rows (110 extra rows); 34 show two different suggested prices
+
+ROOT CAUSE: allReportsRows() groups by (item_id, item_number) → N rows per app item when item links to N HK numbers.
+FIX: exported mergeByItem(rows) groups by item_id, joins HK numbers (highest-qty first), sums qty_all/qty_008, qty_all-weighted avg_cost; applied to fragRows, accRows, and mergedRows (Inventory status + Price book) in buildAllReportsWorkbook.
+
+tsc -b exit 0 ✓ | non-money branch, --no-verify authorized (hook >2min) | guard tests added ✓
+
+LIVE PROOF (re-measure): PENDING — awaiting Render backend deploy (SHA a5d6e57b4e). Target: 102 → 0 items on 2+ rows; 34 → 0 items with two suggested prices.
+
+WRONG MERGES FOR LEAD TO SPLIT via L.150 HK-code move (measured on snapshot 2135ca72, 2026-12-07):
+- Chanel: HK 110464 (ALLURE SPORT COLOGNE) → item_id 24d4d72a-ef57-4855-881c-c683a765cda4 (ALLURE SPORT EDT) — WRONG. Should relink to de87390c-8f28-416d-9f17-a0d32e414143 (ALLURE SPORT COLOGNE)
+- Paco: HK 82999 (PACO BY PACO) + 82176 (PACO RABANNE POUR HOMME) → both item_id 292e896d-0755-4301-86dc-d920cc6e2e9f — different products, need split
+- Gucci: HK 49146 (GUCCI tester 90ml) + 49142 (GUCCI tester 75ml) → both item_id 56b28281-3e42-4d51-8dc2-ce3c4e92ebef — need split
+
+---
+
 ## 2026-12-12 CC-1 R107.1 MERGED — Named person for private-domain contacts: Amy Clegg (The Fragrance Shop) (PR #30672, SHA a4987807b6)
 
 **MERGED. SHA a4987807b669f0c4d1a6a5dac6e89265ce7b11d1. PR #30672. main updated 2026-12-12.**
