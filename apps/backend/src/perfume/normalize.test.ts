@@ -434,3 +434,42 @@ describe("B7 — owner slang table (Spanish/English, 2026-12-12)", () => {
     expect(id.flags).not.toContain("TESTER");
   });
 });
+
+// ── L.160.3 (110.3) — PACO BY PACO identity ──────────────────────────────────
+// ROOT CAUSE: a single-word alias ("PACO") was stripped from the leading position, leaving
+// ["BY","PACO"]; then the byHouse parser also removed "BY PACO" because it looked like
+// "BY <brand>", leaving nameWords=[] — same key as POUR HOMME.
+describe("L.160.3 (110.3) — PACO BY PACO ≠ POUR HOMME; rename recomputes key", () => {
+  it("PACO BY PACO gets a non-empty nameWords (not same as POUR HOMME)", () => {
+    const paco = identify({ description: "PACO BY PACO 100ML EDT", brand: "PACO RABANNE" });
+    const ph = identify({ description: "PACO RABANNE POUR HOMME 100ML EDT" });
+    expect(paco.nameWords.length).toBeGreaterThan(0);
+    expect(paco.key).not.toBe(ph.key);
+    expect(paco.brand).toBe("PACO RABANNE");
+  });
+  it("PACO BY PACO: brand is correctly identified, nameWords includes 'PACO'", () => {
+    const id = identify({ description: "PACO BY PACO 100ML EDT", brand: "PACO RABANNE" });
+    expect(id.nameWords).toContain("PACO");
+    expect(id.brand).toBe("PACO RABANNE");
+  });
+  it("CK BY CK (Calvin Klein alias) is distinct from other CK items", () => {
+    const ck = identify({ description: "CK BY CK 3.4 EDT M", brand: "CALVIN KLEIN" });
+    const obs = identify({ description: "CK OBSESSION 3.4 EDT M" });
+    expect(ck.nameWords.length).toBeGreaterThan(0);
+    expect(ck.key).not.toBe(obs.key);
+  });
+  it("plain single-word brand-only item (VERSACE 3.4 EDP W) keeps existing key — fix is not regressive", () => {
+    // 'VERSACE' is the full brand name, not a short alias — stripping is unchanged
+    const v1 = identify({ description: "VERSACE 3.4 EDP W" });
+    const v2 = identify({ description: "VERSACE BRIGHT CRYSTAL 3.4 EDP W" });
+    expect(v1.key).not.toBe(v2.key);
+  });
+  it("rename: new name 'PACO BY PACO' gives a different key from 'BY PACO'", () => {
+    const byPaco = identify({ description: "BY PACO 100ML EDT", brand: "PACO RABANNE" });
+    const paco = identify({ description: "PACO BY PACO 100ML EDT", brand: "PACO RABANNE" });
+    // Both are distinct; neither matches POUR HOMME
+    const ph = identify({ description: "PACO RABANNE POUR HOMME 100ML EDT" });
+    expect(byPaco.key).not.toBe(ph.key);
+    expect(paco.key).not.toBe(ph.key);
+  });
+});

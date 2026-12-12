@@ -964,7 +964,16 @@ export function identify(input: IdentityInput): Identity {
   for (const sp of spellings) {
     if (sp.length && sp.every((w, i) => words[i] === w)) {
       const canon = canonicalBrand(sp.join(" "), aliases);
-      if (!brand || brand === canon) { brand = canon; words = words.slice(sp.length); }
+      if (!brand || brand === canon) {
+        brand = canon;
+        const after = words.slice(sp.length);
+        // A single-word alias ("PACO" for "PACO RABANNE", "CK" for "CALVIN KLEIN") must stay in
+        // the name when it IS the whole product name or is immediately followed by "BY" ("PACO BY
+        // PACO"). Stripping it here and later removing "BY <alias>" via byHouse leaves nameWords=[]
+        // — matching any other brandless item of the same size/conc/gender (e.g. POUR HOMME).
+        const isShortAlias = sp.length < canon.split(" ").length;
+        if (!(isShortAlias && (after.length === 0 || after[0] === "BY"))) words = after;
+      }
       break;
     }
   }
