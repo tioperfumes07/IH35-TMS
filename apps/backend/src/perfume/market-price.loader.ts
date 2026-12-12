@@ -16,7 +16,7 @@
  *  tester_pct      — tester_pct_override ?? null (engine defaults 70)
  */
 import type { PoolClient } from "pg";
-import { landedCents, type MarketInputs, type LaredoPrice } from "./market-price.js";
+import { landedCents, laredoStoreOf, type MarketInputs, type LaredoPrice } from "./market-price.js";
 
 const LAREDO_NAMES = ["Esperanza", "Sonia", "Broadway"] as const;
 
@@ -63,13 +63,12 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
   const myListMap = new Map(myListQ.map((r) => [r.item_id, r.price_cents]));
 
   // 4. Laredo prices (Esperanza / Sonia / Broadway, kind='sell', roles ∋ 'wholesale')
+  // L.139: match the store by name (vendor names are "La Esperanza Fragrances (…)", "Broadway (wholesale competition)", "Sonia").
   const laredoVendors = (await c.query<{ id: string; name: string }>(
     `SELECT v.id::text, v.name FROM perfume.vendors v
-      WHERE v.kind = 'sell' AND 'wholesale' = ANY(v.roles) AND v.archived_at IS NULL
-        AND v.name = ANY($1::text[])`,
-    [LAREDO_NAMES]
-  )).rows;
-  const laredoIdToName = new Map(laredoVendors.map((v) => [v.id, v.name]));
+      WHERE v.kind = 'sell' AND 'wholesale' = ANY(v.roles) AND v.archived_at IS NULL`
+  )).rows.filter((v) => laredoStoreOf(v.name) != null);
+  const laredoIdToName = new Map(laredoVendors.map((v) => [v.id, laredoStoreOf(v.name)!]));
   const laredoIds = laredoVendors.map((v) => v.id);
 
   const laredoQ = (await c.query<{ item_id: string; vendor_id: string; price_cents: number }>(

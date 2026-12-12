@@ -7,7 +7,7 @@
  */
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { suggestPrice, type MarketInputs } from "./market-price.js";
+import { laredoStoreOf, suggestPrice, type MarketInputs } from "./market-price.js";
 
 export const setTesterPctSchema = z.object({ pct: z.number().min(1).max(100).nullable() });
 
@@ -303,7 +303,8 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     const inputs: MarketInputs = {
       avg_cost_cents: ln.hk_cost_cents,
       my_list_cents: eid ? (myListMap.get(eid) ?? null) : null,
-      laredo: LAREDO_FOR_ENGINE.map((n) => ({ store: n, cents: comp[n] ?? null })),
+      // L.139: comp is keyed by the full vendor name — resolve each store by name (was exact "Esperanza"/"Broadway" → always null).
+      laredo: LAREDO_FOR_ENGINE.map((n) => ({ store: n, cents: Object.entries(comp).find(([name]) => laredoStoreOf(name) === n)?.[1] ?? null })),
       sales_low_cents: sales_?.sales_low_cents ?? null,
       sales_last_cents: sales_?.sales_last_cents ?? null,
       price10_cents: ln.price_10_cents,
