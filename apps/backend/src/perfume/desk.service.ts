@@ -3344,7 +3344,7 @@ export async function healStrandedMergedCosts(c: PoolClient, uid: string | null,
 /** L.134 (owner 12-12-2026 10:09 CT) — re-checks every matched line of every list in use against what the line says and what
  *  today's engine picks. Read-only: it reports, it never relinks. Lines the owner confirmed are checked for size / tester / brand
  *  / price but never for "engine disagrees". */
-export async function auditMatches(c: PoolClient) {
+export async function auditMatches(c: PoolClient, page: { offset: number; limit: number } = { offset: 0, limit: 1_000_000 }) {
   const ix = await loadIndex(c);
   const rows = (await c.query<{ id: string; list_id: string; file_name: string; vendor_id: string; vendor: string; vendor_kind: VendorRow["kind"];
       upc: string | null; sku: string | null; brand: string | null; description: string; size_text: string | null; gender_override: string | null;
@@ -3352,13 +3352,22 @@ export async function auditMatches(c: PoolClient) {
     `SELECT r.id::text, l.id::text AS list_id, l.file_name, l.vendor_id::text, coalesce(v.short_name, v.name) AS vendor, v.kind AS vendor_kind,
             r.upc, r.sku, r.brand, r.description, r.size_text, r.gender_override, r.item_id::text, r.match_method, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
-      WHERE r.match_status = 'matched' AND r.item_id IS NOT NULL AND l.is_current AND l.voided_at IS NULL`)).rows;
+      WHERE r.match_status = 'matched' AND r.item_id IS NOT NULL AND l.is_current AND l.voided_at IS NULL
+      ORDER BY r.id OFFSET $1 LIMIT $2`, [page.offset, page.limit])).rows;
+  const total = (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+      WHERE r.match_status = 'matched' AND r.item_id IS NOT NULL AND l.is_current AND l.voided_at IS NULL`)).rows[0].n;
+  // Prices of EVERY matched line in use (not only this page), so each line is compared with all other vendors.
+  const allPrices = (await c.query<{ item_id: string; vendor_id: string; price_cents: number }>(
+    `SELECT r.item_id::text, l.vendor_id::text, r.price_cents FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+       JOIN perfume.vendors v ON v.id = l.vendor_id
+      WHERE r.match_status = 'matched' AND r.item_id IS NOT NULL AND r.price_cents > 0 AND l.is_current AND l.voided_at IS NULL
+        AND v.kind NOT IN ('offer', 'inventory')`)).rows;
   const merged = new Map((await c.query<{ id: string; to: string }>(
     `SELECT id::text, merged_into_id::text AS to FROM perfume.items WHERE merged_into_id IS NOT NULL`)).rows.map((r) => [r.id, r.to]));
   const live = (id: string) => { let x = id; for (let i = 0; i < 10 && merged.has(x); i++) x = merged.get(x)!; return x; };
   const prices = new Map<string, Array<{ v: string; p: number }>>();
-  for (const r of rows) {
-    if (!r.price_cents || r.vendor_kind === "offer" || r.vendor_kind === "inventory") continue;
+  for (const r of allPrices) {
     const k = live(r.item_id); if (!prices.has(k)) prices.set(k, []); prices.get(k)!.push({ v: r.vendor_id, p: r.price_cents });
   }
   const counts: Record<string, number> = {}; const byVendor: Record<string, { lines: number; flagged: number }> = {};
@@ -3386,5 +3395,5 @@ export async function auditMatches(c: PoolClient) {
       engine_item: eng ? { id: eng.id, name: eng.displayName, method: m.method } : null,
       others_median_cents: others.length >= 2 ? median(others) : null });
   }
-  return { lines: rows.length, flagged: out.length, counts, by_vendor: byVendor, rows: out };
+  return { total, offset: page.offset, lines: rows.length, flagged: out.length, counts, by_vendor: byVendor, rows: out };
 }
