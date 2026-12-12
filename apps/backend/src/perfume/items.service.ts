@@ -341,7 +341,12 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     conc: x.conc ?? before.conc, gender: x.gender ?? before.gender, flags: x.flags ?? before.flags };
   // L.98: sending the flags re-reads the item even when they are unchanged — BODY / VARIOUS follow the name, so an item
   // filed before a reading rule existed (a GWP bracelet filed as SET) is put right by saving its flags.
-  const identityChanged = JSON.stringify(want) !== JSON.stringify(before) || x.flags !== undefined || x.kinds !== undefined;
+  // L.157: a save whose name is unchanged still re-reads the item when what is SHOWN differs from that name (items renamed before
+  // L.154 kept the reader's display: '9 AM POUR FEMME' stored, '9 AM' shown — measured 12-12, re-saving was a no-op).
+  const typedN = (() => { const t = String(x.name ?? "").toUpperCase().replace(/\s+/g, " ").trim(); const bw = String(want.brand ?? "").toUpperCase();
+    return bw && t.startsWith(bw + " ") && t.length > bw.length + 1 ? t.slice(bw.length + 1) : t; })();
+  const displayStale = x.name !== undefined && typedN !== "" && !String(b.display_name ?? "").toUpperCase().includes(` ${typedN} `.trim() === typedN ? `· ${typedN} ·` : typedN);
+  const identityChanged = JSON.stringify(want) !== JSON.stringify(before) || x.flags !== undefined || x.kinds !== undefined || displayStale;
   if (x.conc !== undefined) await assertConcentration(c, x.conc);
   if (identityChanged) {
     // L.96b (12-10, measured live): the flags used to be appended to the text that is read ("… 50ML EDP SET"), so a
@@ -365,7 +370,7 @@ export async function updateItemFile(c: pg.PoolClient, uid: string, id: string, 
     const key2 = [id0.brand || "?", id0.nameWords.join(" "), sizeMl ?? "?", id0.conc || "?", id0.gender || "?", flags2.join("+")].join("|");
     const id2 = { ...id0, sizeMl, flags: flags2, key: id0.contents ? `${key2}|${id0.contents}` : key2 };
     if (!id2.nameWords.length && !id2.brand) throw new ItemInvalid("The item needs a name.");
-    const noop = id2.key === b.identity_key && JSON.stringify(want) === JSON.stringify(before);
+    const noop = id2.key === b.identity_key && JSON.stringify(want) === JSON.stringify(before) && !displayStale;
     if (!noop) {
     const other = (await c.query<{ id: string; display_name: string }>(
       `SELECT id, display_name FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [id2.key, id])).rows[0];
