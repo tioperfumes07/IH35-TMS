@@ -366,6 +366,7 @@
     "verify:session-create-updates-last-login": "node scripts/verify-session-create-updates-last-login.mjs",
     "verify:identity-users-last-login-at-column": "node scripts/verify-identity-users-last-login-at-column.mjs",
     "verify:backend-column-references": "node scripts/verify-backend-column-references.mjs",
+    "verify:perfume-column-references": "node scripts/verify-perfume-column-references.mjs --selftest && node scripts/verify-perfume-column-references.mjs",
     "verify:driver-listing-excludes-pseudo-users": "node scripts/verify-driver-listing-excludes-pseudo-users.mjs",
     "verify:no-test-seed-in-prod-listings": "node scripts/verify-no-test-seed-in-prod-listings.mjs",
     "verify:drivers-reference-catalogs-wired": "node scripts/verify-drivers-reference-catalogs-wired.mjs",
