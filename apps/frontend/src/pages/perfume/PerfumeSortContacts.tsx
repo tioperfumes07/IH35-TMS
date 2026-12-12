@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { applyPerfumeSort, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
+import { applyPerfumeSort, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, mergeSortDuplicate, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 
 type Role = "customer" | "vendor" | "both";
@@ -32,7 +32,8 @@ function suggestionLine(r: PerfumeSortRow): { text: string; cls: string } {
   const s = r.suggestion;
   if (s.kind === "not_relevant") return { text: `Suggestion: not relevant — ${s.reason}`, cls: "text-[#8A1F1F]" };
   if (s.kind === "individual") return { text: "Suggestion: individual customer", cls: "text-[#1F6B3A]" };
-  return { text: `Suggestion: ${s.company_id ? "" : "new company "}“${s.company_name}” (${s.role})`, cls: "text-[#1F4E8C]" };
+  const dup = s.possible_duplicate ? ` — possible duplicate: "${s.possible_duplicate.company_name}"` : "";
+  return { text: `Suggestion: ${s.company_id ? "" : "new company "}"${s.company_name}" (${s.role})${dup}`, cls: "text-[#1F4E8C]" };
 }
 /** What the decision panel starts with for one row: the app's suggestion. */
 function preset(r: PerfumeSortRow): { who: Who; target: Target; role: Role } {
@@ -84,7 +85,7 @@ function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: T
           ))}
           <button type="button" className="block w-full border-t border-[#E3E9EF] px-3 py-2 text-left font-semibold text-[#1F4E8C] hover:bg-[#EEF4FB]"
             onClick={() => { setTarget({ kind: "company", id: null, name: deb }); setText(""); }} data-testid="perfume-sort-target-create">
-            {`+ Create company “${deb}”`}
+            {`+ Create company "${deb}"`}
           </button>
         </div>
       ) : null}
@@ -166,6 +167,32 @@ function MultiSelect({ id, label, options, value, onChange }: { id: string; labe
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** 106.3(b): duplicate warning bar with Merge button — only shown when suggestion carries possible_duplicate. */
+function DuplicateMergeBar({ keep, dup, onMerged }: { keep: string; dup: { company_id: string; company_name: string }; onMerged: () => void }) {
+  const { addToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const merge = async () => {
+    setBusy(true);
+    try {
+      await mergeSortDuplicate(keep, dup.company_id);
+      addToast({ kind: "success", message: `Merged "${dup.company_name}" into this company.` });
+      onMerged();
+    } catch (e) {
+      addToast({ kind: "error", message: userFacingApiError(e) });
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex items-center gap-3 rounded-md border border-[#D97706] bg-[#FFFBEB] px-3 py-2 text-xs font-semibold text-[#92400E]" data-testid="perfume-sort-dup-bar">
+      <span>Possible duplicate: &ldquo;{dup.company_name}&rdquo;</span>
+      <button type="button" disabled={busy} onClick={() => void merge()}
+        className="ml-auto rounded bg-[#D97706] px-3 py-1 text-white hover:bg-[#B45309] disabled:opacity-50"
+        data-testid="perfume-sort-dup-merge">
+        {busy ? "Merging…" : "Merge duplicate"}
+      </button>
     </div>
   );
 }
@@ -372,6 +399,9 @@ export function PerfumeSortContacts() {
               <div className="text-xs text-[#5B6B7E]">{working.length >= 2 ? "Bulk: the same choice for every ticked contact" : `Came from: ${(current?.sources ?? []).map((x) => SOURCE_LABEL[x.toLowerCase()]?.label ?? x).join(", ") || "—"}`}</div>
             </div>
             {working.length === 1 && current ? <div className={`text-sm font-semibold ${suggestionLine(current).cls}`}>{`${suggestionLine(current).text} — ${current.suggestion.reason}`}</div> : null}
+            {working.length === 1 && current?.suggestion.kind === "company" && current.suggestion.possible_duplicate ? (
+              <DuplicateMergeBar keep={current.suggestion.company_id!} dup={current.suggestion.possible_duplicate} onMerged={() => qc.invalidateQueries({ queryKey: ["perfume-sort-queue"] })} />
+            ) : null}
 
             <div className="flex flex-col gap-2">
               <div className="text-[13px] font-bold">1 · Who is this?</div>
@@ -437,7 +467,7 @@ export function PerfumeSortContacts() {
               <button type="button" disabled={busy} onClick={notRelevant} data-testid="perfume-sort-notrelevant"
                 className="h-[46px] rounded-md border border-[#E6C9C9] bg-white px-[18px] text-sm text-[#8A1F1F]">Not relevant</button>
             </div>
-            <div className="text-xs text-[#5B6B7E]">Approve moves it to Customers / Vendors and opens the next one. Nothing is ever deleted: “Not relevant” can be put back.</div>
+            <div className="text-xs text-[#5B6B7E]">Approve moves it to Customers / Vendors and opens the next one. Nothing is ever deleted: "Not relevant" can be put back.</div>
           </>)}
         </div>
       </div>

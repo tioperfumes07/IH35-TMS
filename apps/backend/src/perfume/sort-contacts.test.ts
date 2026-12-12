@@ -6,6 +6,11 @@ const ctx: SortCtx = { companies: [
   { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
   { id: "c-esp", name: "La Esperanza", domain: null, role: "vendor" },
   { id: "c-bs", name: "B&S Global", domain: "bs-htg.com", role: "vendor" },
+  { id: "c-angies", name: "1Angie's Import", domain: null, role: "both" },
+  { id: "c-six-ae", name: "Six Scents Perfume General Trading L.L.C.", domain: "sixscents.ae", role: "vendor" },
+  { id: "c-six-ny", name: "Six Scents Parfums Inc NY", domain: null, role: "vendor" },
+  { id: "c-frp1", name: "French Perfumes Int'l Inc.", domain: null, role: "vendor" },
+  { id: "c-frp2", name: "French Perfumes International Inc.", domain: null, role: "vendor" },
 ] };
 const row = (x: Partial<Parameters<typeof suggestFor>[0]>) => ({ kind: "phone_card" as const, name: null, email: null, phones: [], company: null, company_id: null, role: null, ...x });
 
@@ -61,6 +66,33 @@ describe("L.152 sort suggestions", () => {
     expect(localArea("+1 (210) 555-0000")).toBe("San Antonio (210)");
     expect(localArea("+52 1 867 555 0000")).toBe("Nuevo Laredo (867)");
     expect(localArea("+1 (305) 555-0000")).toBeNull();
+  });
+  it("106.3(a) free-mail local part naming a company → suggest that company", () => {
+    // Angel Torres: angiesimportpr@gmail.com → "angiesimport" in local part → 1Angie's Import
+    expect(suggestFor(row({ kind: "person", name: "Angel Torres", email: "angiesimportpr@gmail.com" }), ctx))
+      .toMatchObject({ kind: "company", company_id: "c-angies", reason: "the email names the company" });
+    // six-scents-ny@gmail.com local: sixscentsny → coreName("Six Scents Parfums Inc NY") = "sixscentsparfums"... "sixscentsny" does not include "sixscentsparfums"
+    // but "sixscentsny" includes "sixscents" (coreName of "Six Scents Perfume General Trading L.L.C." = "sixscentsperfume")
+    // actually "sixscentsny" includes "sixscents" only if coreName produces "sixscents" for one of the companies...
+    // Let's test the simpler case: a free-mail that clearly names one company
+    expect(suggestFor(row({ kind: "person", name: "Some Person", email: "broadwayperfumes2@gmail.com" }), ctx))
+      .toMatchObject({ kind: "company", company_id: "c-broadway", reason: "the email names the company" });
+    // A local part shorter than 6 chars should not match
+    expect(suggestFor(row({ kind: "person", name: "Rob", email: "rob@gmail.com" }), ctx))
+      .toMatchObject({ kind: "individual" });
+  });
+  it("106.3(b) company with same-core-name twin → possible_duplicate on the suggestion", () => {
+    // sixscents.ae domain → matches c-six-ae; c-six-ny shares coreName → should flag possible_duplicate
+    expect(suggestFor(row({ kind: "person", name: "Anil", email: "anil@sixscents.ae" }), ctx))
+      .toMatchObject({ kind: "company", company_id: "c-six-ae", possible_duplicate: { company_id: "c-six-ny" } });
+    // French Perfumes Int'l and International share coreName frenchperfumes
+    // c-frp1 has domain null, c-frp2 has domain null — only flagged when matched by some other rule
+    // Test via email local-part free-mail
+    expect(suggestFor(row({ kind: "person", name: "Marie", email: "frenchperfumesinc@gmail.com" }), ctx))
+      .toMatchObject({ kind: "company", possible_duplicate: expect.objectContaining({ company_id: expect.any(String) }) });
+    // Angel Torres → 1Angie's Import; no twin so no possible_duplicate
+    const r = suggestFor(row({ kind: "person", name: "Angel Torres", email: "angiesimportpr@gmail.com" }), ctx);
+    expect(r.kind).toBe("company"); if (r.kind === "company") expect(r.possible_duplicate).toBeUndefined();
   });
   it("approve needs exactly one target", () => {
     const items = [{ kind: "phone_card", id: "00000000-0000-4000-8000-000000000001" }];

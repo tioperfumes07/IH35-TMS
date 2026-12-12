@@ -25,7 +25,7 @@ type Q = pg.PoolClient;
 export type SortSuggestion =
   | { kind: "not_relevant"; reason: string }
   | { kind: "individual"; reason: string; role: "customer" }
-  | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both" };
+  | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both"; possible_duplicate?: { company_id: string; company_name: string } };
 
 /** Words that make it obvious the contact is not a perfume customer or vendor (owner 14:11 CT list + the standing junk list). */
 const NOT_PERFUME = new RegExp("\\b(" + [
@@ -65,6 +65,29 @@ const domainOf = (email: string | null) => (email && email.includes("@") ? email
 const titleCase = (s: string) => s.replace(/[-_.]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()).trim();
 const looksLikeEmail = (s: string | null | undefined) => !!s && s.includes("@");
 
+/** Strip legal suffixes, filler, language variants of "perfume/parfum", country codes → lowercase alpha only. Used for duplicate detection. */
+function coreName(n: string): string {
+  return n.toLowerCase()
+    .replace(/\b(l\.?l\.?c\.?|inc\.?|ltd\.?|limited|corp\.?|s\.?\s*a\.?\s*de\s*c\.?v\.?|sa\s*de\s*cv|gmbh|b\.?v\.?|srl|spa|llp|lp)\b/g, " ")
+    .replace(/\b(international|intl|int'?l|general|trading|group|grupo|enterprises?|company)\b/g, " ")
+    .replace(/\bparfums?\b|\bperfumes?\b/g, " ")
+    .replace(/\b(usa?|uae|ny|nj|ca|fl|hk|cn|uk|gb|fr|de|it|es|mx|au)\b/g, " ")
+    .replace(/[^a-z]/g, "");
+}
+
+/** If another on-file company shares a core name with the suggestion, attach a possible_duplicate hint. */
+function withDuplicate(s: Extract<SortSuggestion, { kind: "company" }>, companies: SortCtx["companies"]): SortSuggestion {
+  if (!s.company_id) return s;
+  const cn = coreName(s.company_name);
+  if (cn.length < 6) return s;
+  for (const co of companies) {
+    if (co.id === s.company_id) continue;
+    const tn = coreName(co.name);
+    if (tn.length >= 6 && (tn.includes(cn) || cn.includes(tn))) return { ...s, possible_duplicate: { company_id: co.id, company_name: co.name } };
+  }
+  return s;
+}
+
 /** One suggestion per row — pure, so the guard can pin every rule. */
 export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "phones" | "company" | "company_id" | "role">, ctx: SortCtx): SortSuggestion {
   const text = [r.name, r.company, r.email].filter(Boolean).join(" ");
@@ -87,14 +110,28 @@ export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "
   }
   const role = (rl: string | null | undefined): "customer" | "vendor" | "both" => (rl === "vendor" || rl === "both" ? rl : "customer");
   if (realCompany && (r.company_id || BUSINESS_NAME.test(realCompany))) {
-    return { kind: "company", reason: r.company_id ? "already on this company" : "company written on the phone card", company_id: r.company_id ?? null,
-      company_name: realCompany, role: role(r.role) };
+    const s: Extract<SortSuggestion, { kind: "company" }> = { kind: "company",
+      reason: r.company_id ? "already on this company" : "company written on the phone card",
+      company_id: r.company_id ?? null, company_name: realCompany, role: role(r.role) };
+    return withDuplicate(s, ctx.companies);
   }
   const dom = domainOf(r.email);
   if (dom && !isFreeMail(dom)) {
     const co = ctx.companies.find((c) => c.domain && c.domain.toLowerCase() === dom);
-    if (co) return { kind: "company", reason: `email domain ${dom}`, company_id: co.id, company_name: co.name, role: role(co.role) };
+    if (co) return withDuplicate({ kind: "company", reason: `email domain ${dom}`, company_id: co.id, company_name: co.name, role: role(co.role) }, ctx.companies);
     return { kind: "company", reason: `business email ${dom} — new company`, company_id: null, company_name: titleCase(dom.split(".")[0]!), role: "customer" };
+  }
+  // 106.3(a): free-mail local part contains a known company's core name (≥6 letters) → suggest that company.
+  if (dom && isFreeMail(dom) && r.email) {
+    const localNorm = r.email.split("@")[0]!.toLowerCase().replace(/[^a-z]/g, "");
+    if (localNorm.length >= 6) {
+      for (const co of ctx.companies) {
+        const cn = coreName(co.name);
+        if (cn.length >= 6 && localNorm.includes(cn)) {
+          return withDuplicate({ kind: "company", reason: "the email names the company", company_id: co.id, company_name: co.name, role: role(co.role) }, ctx.companies);
+        }
+      }
+    }
   }
   if (/^\s*tpmx/i.test(r.name ?? "")) return { kind: "individual", reason: "TPMX — Mexico customer", role: "customer" };
   const local = (r.email ?? "").split("@")[0] ?? "";

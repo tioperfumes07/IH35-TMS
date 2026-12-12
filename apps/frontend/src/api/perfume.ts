@@ -1726,7 +1726,7 @@ export const autoMergePhoneCards = () =>
 export type PerfumeSortSuggestion =
   | { kind: "not_relevant"; reason: string }
   | { kind: "individual"; reason: string; role: "customer" }
-  | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both" };
+  | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both"; possible_duplicate?: { company_id: string; company_name: string } };
 export type PerfumeSortRow = { kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null;
   company: string | null; role: string | null; sources: string[]; country?: string | null; suggestion: PerfumeSortSuggestion;
   /** L.159: phone contacts (for a person) or people on file (for a phone contact) that are probably the same person. */
@@ -1739,3 +1739,6 @@ export type PerfumeSortApply =
       company_id?: string; new_company?: string; person_id?: string; individual?: boolean; title_id?: string | null };
 export const applyPerfumeSort = (b: PerfumeSortApply) =>
   apiRequest<Record<string, unknown>>("/api/v1/perfume/contacts/sort/apply", { method: "POST", body: b });
+// 106.3(b): merge the duplicate twin into the suggested company (keeps the suggested company).
+export const mergeSortDuplicate = (keep: string, merge_into: string) =>
+  apiRequest<{ merged: number }>("/api/v1/perfume/contacts/duplicates/merge-one", { method: "POST", body: { keep, ids: [merge_into] } });
