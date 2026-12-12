@@ -40,7 +40,9 @@ const DASH = "—";
 const usDate = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const ROLE_TEXT: Record<PerfumeContactRole, string> = { vendor: "Vendor", customer: "Customer", both: "Vendor + customer" };
 const TIER_CLASS: Record<string, string> = { A: "bg-[#DCFCE7] text-[#166534]", B: "bg-[#FEF9C3] text-[#854D0E]", C: "bg-[#F1F5F9] text-[#475569]" };
-type Person = PerfumeContactProfile["people"][number] & { title?: string | null; title_id?: string | null; division?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null };
+type Person = PerfumeContactProfile["people"][number] & { title?: string | null; title_id?: string | null; division?: string | null; other_emails?: string[] | null; opted_out_at?: string | null; bounced_at?: string | null; sent_lists?: boolean | null;
+  /** Owner 12-11 12:34 CT: LinkedIn as a source — the profile found for this person (ROUND 103.4 store). */
+  linkedin_url?: string | null; linkedin_title?: string | null; linkedin_location?: string | null };
 type EmailRow = { email: string; person: string; title: string | null; primary: boolean; status: string; last: string | null; count: number | null };
 
 /** Every email on file for the company: each person's main email and their other emails, one row each, never repeated. */
@@ -230,6 +232,10 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
                 { key: "sent_lists", label: "Lists sent", sortable: true, cellClass: "", render: (x) => x.sent_lists ? <span className="text-[#16A34A]">✓</span> : DASH },
                 { key: "email", label: "Email", sortable: true, render: (x) => (x.email ? <a className="underline" href={`mailto:${x.email}`}>{x.email}</a> : DASH) },
                 { key: "phones", label: "Phones", sortable: true, render: (x) => x.phones.join(" · ") || DASH },
+                { key: "linkedin_url", label: "LinkedIn", sortable: true, exportValue: (x) => x.linkedin_url ?? "",
+                  render: (x) => x.linkedin_url
+                    ? <a className="text-[#14314F] underline" href={x.linkedin_url} target="_blank" rel="noreferrer" title={x.linkedin_title ?? undefined} data-testid={`perfume-person-linkedin-${x.id}`}>{x.linkedin_location ?? "Profile"}</a>
+                    : DASH },
                 { key: "role", label: "Role", sortable: true, render: (x) => (x.role ? ROLE_TEXT[x.role] : DASH) },
                 { key: "last_email_on", label: "Last email", sortable: true, cellClass: "text-right tabular-nums", render: (x) => usDate(x.last_email_on) },
                 { key: "actions", label: "", render: (x) => (

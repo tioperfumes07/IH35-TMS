@@ -246,7 +246,8 @@ export async function getContact(c: pg.PoolClient, id: string) {
   if (!co) return null;
   const people = (await c.query(
     `SELECT p.id, p.name, p.title, p.title_id, p.division, p.email, p.other_emails, p.phones, p.role, ${personHowStartedSql("p", "co")} AS how_started,
-            p.found_in, p.first_contact_on, p.last_email_on, p.email_count, p.sent_lists, p.opted_out_at, p.bounced_at
+            p.found_in, p.first_contact_on, p.last_email_on, p.email_count, p.sent_lists, p.opted_out_at, p.bounced_at,
+            p.linkedin_url, p.linkedin_title, p.linkedin_location, p.linkedin_checked_at
        FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
       WHERE p.company_id = $1 AND p.archived_at IS NULL
       ORDER BY p.division NULLS LAST, p.email_count DESC NULLS LAST, p.name`, [id])).rows;

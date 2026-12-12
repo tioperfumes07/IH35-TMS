@@ -13,7 +13,7 @@ vi.mock("../PerfumeCompanyRole", () => ({ CompanyRoleEditor: () => null }));
 
 // Owner 2026-11-28 13:57 / 14:02 CT: a QuickBooks-style customer page — the profile on top, the tabs under it, one subject per tab.
 const people = [
-  { id: "p1", name: "Brian Oberlender", title: "Buyer", email: "brian@darielle.com", other_emails: ["bryan200029@yahoo.com", "BRIAN@darielle.com"], phones: ["(305) 555-0101"], role: "customer", how_started: null, first_contact_on: null, last_email_on: "2026-10-01", email_count: 42 },
+  { id: "p1", name: "Brian Oberlender", title: "Buyer", email: "brian@darielle.com", other_emails: ["bryan200029@yahoo.com", "BRIAN@darielle.com"], phones: ["(305) 555-0101"], role: "customer", how_started: null, first_contact_on: null, last_email_on: "2026-10-01", email_count: 42, linkedin_url: "https://www.linkedin.com/in/brian-o/", linkedin_title: "Buyer", linkedin_location: "Miami, Florida, United States" },
   { id: "p2", name: "Ana Lopez", title: null, email: "ana@darielle.com", other_emails: [], phones: [], role: "customer", how_started: null, first_contact_on: null, last_email_on: null, email_count: 3 },
 ];
 const posts: Array<[string, string, unknown]> = [];
@@ -33,6 +33,15 @@ beforeEach(() => {
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter><PerfumeCompanyProfile id="c1" backLabel="Back to Customers" onClose={() => {}} /></MemoryRouter></ToastProvider></QueryClientProvider>);
 
 describe("company profile page", () => {
+  it("owner 12-11: the LinkedIn profile found for a person shows on the Contacts tab, a link with its location", async () => {
+    mount();
+    await waitFor(() => expect(screen.getByTestId("perfume-profile-name").textContent).toBe("Darielle"));
+    fireEvent.click(screen.getByTestId("perfume-profile-tab-emails"));
+    const a = await screen.findByTestId("perfume-person-linkedin-p1");
+    expect(a.getAttribute("href")).toBe("https://www.linkedin.com/in/brian-o/");
+    expect(a.textContent).toBe("Miami, Florida, United States");
+    expect(screen.queryByTestId("perfume-person-linkedin-p2")).toBeNull();
+  });
   it("every email once — a person's main and other emails, never repeated", () => {
     expect(companyEmails(people as never).map((e) => e.email)).toEqual(["brian@darielle.com", "bryan200029@yahoo.com", "ana@darielle.com"]);
   });
