@@ -21,6 +21,8 @@ describe("L.152 sort suggestions", () => {
     expect(suggestFor(row({ name: "Pepe", phones: ["+1 (956) 555-1212"] }), ctx)).toMatchObject({ kind: "not_relevant" });
     expect(suggestFor(row({ name: "Ana", phones: ["+52 867 123 4567"] }), ctx)).toMatchObject({ kind: "not_relevant" });
     expect(suggestFor(row({ name: "Lamba", phones: ["+1 (956) 555-1212"] }), ctx).kind).not.toBe("not_relevant");
+    // L.152b: "Cliente" in the name says customer (live 12-12: "Can Sup Cliente Francisco Salazar", 867)
+    expect(suggestFor(row({ name: "Can Sup Cliente Francisco Salazar", phones: ["+52 867 172 1379"] }), ctx).kind).not.toBe("not_relevant");
     // a real company on the record keeps it (Walgreens from Research)
     expect(suggestFor(row({ kind: "person", company: "Walgreens", company_id: "w", phones: ["+12106627764"] }), ctx).kind).toBe("company");
   });
