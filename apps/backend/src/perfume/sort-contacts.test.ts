@@ -1,6 +1,6 @@
 // L.152 (owner 12-12-2026 14:11 CT): the Sort contacts suggestions — every rule the owner named, pinned.
 import { describe, expect, it } from "vitest";
-import { countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
+import { companyOwnKey, emailNamesCompany, countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
 
 const ctx: SortCtx = { companies: [
   { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
@@ -103,5 +103,19 @@ describe("L.152 sort suggestions", () => {
     // L.156: a new contact person goes with a company, never alone
     expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer", company_id: "00000000-0000-4000-8000-000000000003", person_name: "Contabilidad" }).success).toBe(true);
     expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer", individual: true, person_name: "X" }).success).toBe(false);
+  });
+  it("L.163 — generic trade words never name a company (live 12-12: 90 addresses went to 99Perfume)", () => {
+    const cos = [{ id: "p99", name: "99Perfume" }, { id: "fr", name: "Fragrance" }, { id: "tk", name: "Tokyo Central Trading" },
+      { id: "an", name: "1Angie's Import" }, { id: "be", name: "Beauty 35, Inc." }, { id: "ab", name: "Abelardo Broche" }];
+    expect(companyOwnKey("99Perfume")).toBe("");
+    expect(companyOwnKey("1Angie's Import")).toBe("angies");
+    expect(emailNamesCompany("alexperfumesinc", cos)).toBeNull();
+    expect(emailNamesCompany("azizafragrance", cos)).toBeNull();
+    expect(emailNamesCompany("orientaltrader", cos)).toBeNull();
+    expect(emailNamesCompany("beautymaximas", cos)).toBeNull();
+    expect(emailNamesCompany("abroche44", cos)).toBeNull();
+    expect(emailNamesCompany("angiesimportpr", cos)?.id).toBe("an");
+    // two different companies fit → no guess
+    expect(emailNamesCompany("angiestokyocentral", cos)).toBeNull();
   });
 });
