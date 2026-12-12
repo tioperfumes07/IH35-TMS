@@ -16,6 +16,10 @@ type Role = "customer" | "vendor" | "both";
 type Who = "person" | "company";
 type Target = { kind: "company"; id: string | null; name: string } | { kind: "person"; id: string; name: string } | null;
 type Filter = "all" | "phone" | "email" | "leaked" | "research" | "not_relevant";
+type Src = "phone" | "email" | "leaked" | "research";
+type Sug = "company" | "individual" | "not_relevant";
+type SortKey = "name" | "company" | "country" | "source" | "suggestion";
+const SORT_LABEL: Record<SortKey, string> = { name: "Name", company: "Company", country: "Country", source: "Came from", suggestion: "Suggestion" };
 const PAGE = 100;
 const keyOf = (r: PerfumeSortRow) => `${r.kind}:${r.id}`;
 const itemOf = (r: PerfumeSortRow) => ({ kind: r.kind, id: r.id });
@@ -42,7 +46,7 @@ function acceptCall(rows: PerfumeSortRow[]): PerfumeSortApply {
   return s.company_id ? { action: "approve", items, role: s.role, company_id: s.company_id } : { action: "approve", items, role: s.role, new_company: s.company_name };
 }
 const groupKey = (r: PerfumeSortRow) => { const s = r.suggestion; return s.kind === "company" ? `c:${s.company_id ?? s.company_name.toLowerCase()}:${s.role}` : s.kind; };
-const hasSource = (r: PerfumeSortRow, f: Filter) => r.sources.some((s) => s.toLowerCase().includes(f === "email" ? "email" : f));
+const hasSource = (r: PerfumeSortRow, f: Filter | Src) => r.sources.some((s) => s.toLowerCase().includes(f === "email" ? "email" : f));
 /** The four places every lead comes from, in the owner's words (14:30 CT): Cel contacts, Emails, Leaked, Research. */
 const SOURCE_LABEL: Record<string, { label: string; cls: string }> = {
   phone: { label: "Cel contacts", cls: "bg-[#E8F3EC] text-[#1F6B3A]" }, "tio email": { label: "Email", cls: "bg-[#EEF4FB] text-[#1F4E8C]" },
@@ -99,7 +103,14 @@ export function PerfumeSortContacts() {
   const { pushToast } = useToast();
   const q = useQuery({ queryKey: ["perfume", "sort-queue"], queryFn: getPerfumeSortQueue, staleTime: 30_000 });
   const tot = useQuery({ queryKey: ["perfume", "sort-totals"], queryFn: () => listPerfumeContacts({ limit: 1 }), staleTime: 30_000 });
-  const [filter, setFilter] = useState<Filter>("all");
+  // Owner 14:32 CT: "multiple sorter, by name or company, or country etc, being able to select varios" — every chip group is multi-select
+  // (none ticked = all), and two sort levels.
+  const [srcs, setSrcs] = useState<Set<Src>>(new Set());
+  const [sugs, setSugs] = useState<Set<Sug>>(new Set());
+  const [ctys, setCtys] = useState<Set<string>>(new Set());
+  const [sort1, setSort1] = useState<SortKey>("name");
+  const [sort2, setSort2] = useState<SortKey | "">("");
+  const [desc, setDesc] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -115,10 +126,20 @@ export function PerfumeSortContacts() {
   const left = useMemo(() => (q.data?.rows ?? []).filter((r) => !done.has(keyOf(r))), [q.data, done]);
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
-    const base = left.filter((r) => filter === "all" ? true : filter === "not_relevant" ? r.suggestion.kind === "not_relevant" : hasSource(r, filter))
-      .filter((r) => !s || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(s)));
+    const sd = s.replace(/\D/g, "");
+    const val = (r: PerfumeSortRow, k: SortKey) => (k === "name" ? r.name ?? r.email ?? "" : k === "company" ? r.company ?? "" : k === "country" ? r.country ?? "~"
+      : k === "source" ? (r.sources[0] ?? "") : r.suggestion.kind).toLowerCase();
+    const base = left
+      .filter((r) => !srcs.size || [...srcs].some((f) => hasSource(r, f)))
+      .filter((r) => !sugs.size || sugs.has(r.suggestion.kind))
+      .filter((r) => !ctys.size || ctys.has(r.country ?? "No country"))
+      .filter((r) => !s || [r.name, r.email, r.company, r.country].some((x) => (x ?? "").toLowerCase().includes(s))
+        || (sd.length >= 3 && (r.phones ?? []).some((p) => p.replace(/\D/g, "").includes(sd))))
+      .sort((a, b) => { const x = val(a, sort1).localeCompare(val(b, sort1)) || (sort2 ? val(a, sort2).localeCompare(val(b, sort2)) : 0); return desc ? -x : x; });
     return [...base.filter((r) => !skipped.has(keyOf(r))), ...base.filter((r) => skipped.has(keyOf(r)))];
-  }, [left, filter, search, skipped]);
+  }, [left, srcs, sugs, ctys, sort1, sort2, desc, search, skipped]);
+  const countryCounts = useMemo(() => { const m = new Map<string, number>(); for (const r of left) { const c = r.country ?? "No country"; m.set(c, (m.get(c) ?? 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]); }, [left]);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
   const current = rows.find((r) => keyOf(r) === currentKey) ?? rows[0] ?? null;
   const bulk = rows.filter((r) => checked.has(keyOf(r)));
@@ -164,10 +185,12 @@ export function PerfumeSortContacts() {
 
   if (q.isError) return <ListErrorState title="Couldn't load the contacts to sort" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
   const counts = tot.data?.counts;
-  const chip = (f: Filter, label: string, n: number) => (
-    <button key={f} type="button" onClick={() => { setFilter(f); setPage(0); setChecked(new Set()); setCurrentKey(null); }} data-testid={`perfume-sort-filter-${f}`}
-      className={`rounded-full px-[10px] py-1 text-xs ${filter === f ? "bg-[#14314F] font-semibold text-white" : f === "not_relevant" ? "bg-[#FFF4E5] text-[#8A4208]" : "bg-[#EEF2F6] text-[#14314F]"}`}>
-      {`${label} ${fmt(n)}`}
+  const reset = () => { setPage(0); setChecked(new Set()); setCurrentKey(null); };
+  function toggleIn<T>(set: Set<T>, put: (s: Set<T>) => void, v: T) { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); put(n); reset(); }
+  const chip = (id: string, label: string, n: number, on: boolean, onClick: () => void, warn = false) => (
+    <button key={id} type="button" onClick={onClick} aria-pressed={on} data-testid={`perfume-sort-filter-${id}`}
+      className={`rounded-full px-[10px] py-1 text-xs ${on ? "bg-[#14314F] font-semibold text-white" : warn ? "bg-[#FFF4E5] text-[#8A4208]" : "bg-[#EEF2F6] text-[#14314F]"}`}>
+      {`${on ? "✓ " : ""}${label} ${fmt(n)}`}
     </button>
   );
   const box = (label: string, n: number | undefined, sub: string, strong = false) => (
@@ -200,12 +223,30 @@ export function PerfumeSortContacts() {
                 onChange={(e) => { setSearch(e.target.value); setPage(0); setCurrentKey(null); }} data-testid="perfume-sort-search" />
             </label>
             <div className="flex flex-wrap gap-[6px]">
-              {chip("all", "All", left.length)}
-              {chip("phone", "Cel contacts", left.filter((r) => hasSource(r, "phone")).length)}
-              {chip("email", "Emails", left.filter((r) => hasSource(r, "email")).length)}
-              {chip("leaked", "Leaked", left.filter((r) => hasSource(r, "leaked")).length)}
-              {chip("research", "Research", left.filter((r) => hasSource(r, "research")).length)}
-              {chip("not_relevant", "Suggested not relevant", left.filter((r) => r.suggestion.kind === "not_relevant").length)}
+              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">Came from — tick one or several</span>
+              {chip("phone", "Cel contacts", left.filter((r) => hasSource(r, "phone")).length, srcs.has("phone"), () => toggleIn(srcs, setSrcs, "phone"))}
+              {chip("email", "Emails", left.filter((r) => hasSource(r, "email")).length, srcs.has("email"), () => toggleIn(srcs, setSrcs, "email"))}
+              {chip("leaked", "Leaked", left.filter((r) => hasSource(r, "leaked")).length, srcs.has("leaked"), () => toggleIn(srcs, setSrcs, "leaked"))}
+              {chip("research", "Research", left.filter((r) => hasSource(r, "research")).length, srcs.has("research"), () => toggleIn(srcs, setSrcs, "research"))}
+              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">Suggestion</span>
+              {chip("company", "Company", left.filter((r) => r.suggestion.kind === "company").length, sugs.has("company"), () => toggleIn(sugs, setSugs, "company"))}
+              {chip("individual", "Individual", left.filter((r) => r.suggestion.kind === "individual").length, sugs.has("individual"), () => toggleIn(sugs, setSugs, "individual"))}
+              {chip("not_relevant", "Not relevant", left.filter((r) => r.suggestion.kind === "not_relevant").length, sugs.has("not_relevant"), () => toggleIn(sugs, setSugs, "not_relevant"), true)}
+              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">Country</span>
+              {countryCounts.slice(0, 14).map(([c, n]) => chip(`country-${c}`, c, n, ctys.has(c), () => toggleIn(ctys, setCtys, c)))}
+              {srcs.size || sugs.size || ctys.size ? <button type="button" className="text-xs text-[#8A1F1F] underline" onClick={() => { setSrcs(new Set()); setSugs(new Set()); setCtys(new Set()); reset(); }} data-testid="perfume-sort-clear">Clear filters</button> : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#3D4F63]">
+              Sort by
+              <select className="h-[32px] rounded-md border border-[#C6D1DC] px-2" value={sort1} onChange={(e) => { setSort1(e.target.value as SortKey); reset(); }} aria-label="Sort by" data-testid="perfume-sort-sort1">
+                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+              </select>
+              then
+              <select className="h-[32px] rounded-md border border-[#C6D1DC] px-2" value={sort2} onChange={(e) => { setSort2(e.target.value as SortKey | ""); reset(); }} aria-label="Then by" data-testid="perfume-sort-sort2">
+                <option value="">—</option>
+                {(Object.keys(SORT_LABEL) as SortKey[]).filter((k) => k !== sort1).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+              </select>
+              <button type="button" className="h-[32px] rounded-md border border-[#C6D1DC] bg-white px-2" onClick={() => { setDesc((d) => !d); reset(); }} data-testid="perfume-sort-dir">{desc ? "Z → A" : "A → Z"}</button>
             </div>
             <label className="flex items-center gap-2 text-xs text-[#3D4F63]">
               <input type="checkbox" checked={allShown} data-testid="perfume-sort-select-page"
@@ -222,7 +263,7 @@ export function PerfumeSortContacts() {
                   <button type="button" className="flex min-w-0 flex-1 flex-col gap-[3px] text-left" onClick={() => { setChecked(new Set()); setCurrentKey(k); }} data-testid={`perfume-sort-open-${r.id}`}>
                     <span className="flex justify-between gap-2"><span className="truncate text-sm font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
                       <SourceBadges r={r} /></span>
-                    <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null].filter(Boolean).join(" · ")}</span>
+                    <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null, r.country].filter(Boolean).join(" · ")}</span>
                     <span className={`text-xs font-semibold ${s.cls}`}>{s.text}</span>
                   </button>
                 </div>

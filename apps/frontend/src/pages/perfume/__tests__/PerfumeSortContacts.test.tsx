@@ -68,3 +68,27 @@ describe("Sort contacts — the mockup: click a contact, decide on the right", (
     await waitFor(() => expect(screen.queryByTestId(`perfume-sort-row-${B}`)).toBeNull());
   });
 });
+
+describe("Sort contacts — search, several filters, sort (owner 14:30 + 14:32 CT)", () => {
+  it("typing a name leaves only that contact", async () => {
+    mount();
+    await screen.findByTestId(`perfume-sort-row-${C}`);
+    fireEvent.change(screen.getByTestId("perfume-sort-search"), { target: { value: "sanj" } });
+    await waitFor(() => expect(screen.queryByTestId(`perfume-sort-row-${A}`)).toBeNull());
+    expect(screen.getByTestId(`perfume-sort-row-${C}`)).toBeTruthy();
+    expect(screen.queryByTestId(`perfume-sort-row-${B}`)).toBeNull();
+  });
+  it("two suggestion chips at once show both kinds", async () => {
+    mount();
+    await screen.findByTestId(`perfume-sort-row-${C}`);
+    fireEvent.click(screen.getByTestId("perfume-sort-filter-individual"));
+    fireEvent.click(screen.getByTestId("perfume-sort-filter-not_relevant"));
+    await waitFor(() => expect(screen.queryByTestId(`perfume-sort-row-${C}`)).toBeNull());
+    expect(screen.getByTestId(`perfume-sort-row-${A}`)).toBeTruthy();
+    expect(screen.getByTestId(`perfume-sort-row-${B}`)).toBeTruthy();
+  });
+  it("each row shows where it came from in the owner's words", async () => {
+    mount();
+    expect(await screen.findByTestId(`perfume-sort-row-${A}`)).toHaveTextContent("Cel contacts");
+  });
+});

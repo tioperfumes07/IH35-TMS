@@ -1,6 +1,6 @@
 // L.152 (owner 12-12-2026 14:11 CT): the Sort contacts suggestions — every rule the owner named, pinned.
 import { describe, expect, it } from "vitest";
-import { localArea, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
+import { countryOf, localArea, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
 
 const ctx: SortCtx = { companies: [
   { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
@@ -35,6 +35,18 @@ describe("L.152 sort suggestions", () => {
     expect(suggestFor(row({ kind: "person", name: "Amine", email: "asomrani@bs-htg.com" }), ctx)).toMatchObject({ kind: "company", company_id: "c-bs" });
     expect(suggestFor(row({ kind: "person", name: "Gerardo Rangel", email: "mary.lore@live.com.mx", company: "Gerardo Rangel" }), ctx)).toMatchObject({ kind: "individual" });
     expect(suggestFor(row({ kind: "person", name: "Joe", email: "joe@scentcity.com" }), ctx)).toMatchObject({ kind: "company", company_id: null, company_name: "Scentcity" });
+  });
+  it("L.152e Mohan Tewani, UDF (Universo de Fragancias) and Tony Worldwide are perfume (owner 14:32 CT)", () => {
+    expect(suggestFor(row({ name: "Mohan Tewani", phones: ["+1 (956) 555-0000"] }), ctx).kind).not.toBe("not_relevant");
+    expect(suggestFor(row({ name: "Udf-Jimmy-Licores", phones: ["+52 55 1080 5776"] }), ctx).kind).not.toBe("not_relevant");
+    expect(suggestFor(row({ name: "Tony Worldwidw", phones: ["+1 (956) 555-0001"] }), ctx).kind).not.toBe("not_relevant");
+  });
+  it("country: the company's, else the phone's code", () => {
+    expect(countryOf("MX", [])).toBe("Mexico");
+    expect(countryOf(null, ["+52 81 1111 2222"])).toBe("Mexico");
+    expect(countryOf("Not verified", ["+971 50 155 5888"])).toBe("UAE");
+    expect(countryOf(null, ["+1 (305) 555-0000"])).toBe("United States");
+    expect(countryOf(null, [])).toBeNull();
   });
   it("local area codes", () => {
     expect(localArea("+1 (210) 555-0000")).toBe("San Antonio (210)");
