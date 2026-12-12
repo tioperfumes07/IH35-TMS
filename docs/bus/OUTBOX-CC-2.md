@@ -378,3 +378,35 @@ PR #30599 — merged SHA ce23414bf1 — backend+frontend typecheck exit 0
 AFTER (live counts): pending deploy + owner runs strict-assign button — target ~548 unassigned after 115 assigned, 8 collisions remain for owner review per-group.
 
 SEAT: CC-2 | ITEM: L.105.2 | PR: #30599 | sha: ce23414bf1 | CT: 2026-12-12
+
+---
+## L.109.2 — CC-2 — hk-sales-lines source_row_ordinal replaces dropping unique key (12-12-2026)
+
+LIVE PROOF: PR #30678 merged SHA 7ad3d4935ca0 — apps/backend/src/perfume/hk-sales-lines.service.ts
+
+BEFORE: live hk_sales_lines = 0 rows (1 import record — all 7,356 source lines dropped by UNIQUE (sales_order, item_number, ship_date, unit_price_cents, qty) ON CONFLICT DO NOTHING on the INSERT loop).
+
+BUILT:
+- `parseHkSalesXlsx` now tracks `source_row_ordinal` (1-based row in source file); included in every INSERT; ON CONFLICT DO NOTHING removed.
+- Migration 202617760100 claimed; SQL in `docs/bus/pending-migration-109-2.sql` — Lead/CC-3 applies (CC-2 blocked from db/migrations/).
+- Migration drops `hk_sales_lines_unique_line`, adds `source_row_ordinal integer NOT NULL`, adds `UNIQUE (import_id, source_row_ordinal)`.
+- 3/3 unit tests `hk-sales-lines.service.test.ts`; backend tsc clean.
+
+AFTER (after Lead applies migration + re-imports ~/Downloads/_claude-work/hk/Invoiced_Sales_Order_Lines.xlsx): expected 7,356 lines / $1,445,100.95 net (verifier B4 numbers).
+"Last price" discrepancy (tab $28 vs engine $20 for VERSACE EROS tester 105909) resolves automatically — both queries already use ORDER BY ship_date DESC, unit_price_cents (lowest price on most recent date).
+
+SEAT: CC-2 | ITEM: L.109.2 | PR: #30678 | sha: 7ad3d4935ca0 | CT: 2026-12-12
+
+---
+## L.108.2 — CC-2 — company duplicates: GET /contacts/companies/duplicates (12-12-2026)
+
+LIVE PROOF: PR #30680 merged SHA 5a83524f9474 — apps/backend/src/perfume/company-duplicates.service.ts + contacts.routes.ts
+
+BUILT:
+- `GET /api/v1/perfume/contacts/companies/duplicates` — ownerOnly gate; direct SQL query pairing live non-archived companies by: google_place_id (1.0), domain non-free-mail (0.90), last-10-digit phone (0.85), name_key+country (0.80); +0.05 multi-signal boost; sorted descending.
+- Country-aware: same name in different countries = NOT a pair unless domain/phone also match.
+- Free-mail domains excluded via `isFreeMail()`.
+- 7/7 unit tests `company-duplicates.service.test.ts`; backend tsc clean.
+- Lead calls endpoint and applies merges via existing merge-one route.
+
+SEAT: CC-2 | ITEM: L.108.2 | PR: #30680 | sha: 5a83524f9474 | CT: 2026-12-12
