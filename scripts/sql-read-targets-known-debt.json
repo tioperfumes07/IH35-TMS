@@ -119,7 +119,6 @@
     "apps/backend/src/observability/health-deep.routes.ts: FROM/JOIN banking.plaid_items \u2014 TABLE not in migrated schema",
     "apps/backend/src/observability/health-deep.routes.ts: FROM/JOIN qbo.connections \u2014 TABLE not in migrated schema",
     "apps/backend/src/owner/todays-attention/aggregator.service.ts: FROM/JOIN mdata.customer_health_scores \u2014 TABLE not in migrated schema",
-    "apps/backend/src/perfume/desk.testers.service.ts: FROM/JOIN perfume.hk_sales_lines \u2014 TABLE not in migrated schema",
     "apps/backend/src/perfume/items-home.service.ts: f.items \u2014 column \"items\" does not exist on perfume.item_families",
     "apps/backend/src/reconciliation/ledger-integrity-detectors.service.ts: FROM/JOIN driver_finance.v_driver_advance_balances \u2014 TABLE not in migrated schema",
     "apps/backend/src/routes/safety/integrity.ts: FROM/JOIN safety.v_driver_dwell_outliers \u2014 TABLE not in migrated schema",
