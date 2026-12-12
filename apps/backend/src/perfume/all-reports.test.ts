@@ -11,7 +11,7 @@ import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { TEST_OWNER_USER_ID } from "../../test-helpers/constants.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { createItem } from "./items.service.js";
-import { buildAllReportsWorkbook, TAB_NAMES, TAB2_COLS, WHOLESALE_LEVEL_ID, allReportsRowsFull } from "./all-reports.service.js";
+import { buildAllReportsWorkbook, TAB_NAMES, TAB2_COLS, WHOLESALE_LEVEL_ID, allReportsRowsFull, mergeByItem } from "./all-reports.service.js";
 
 const U = TEST_OWNER_USER_ID;
 const describeIntegration = describe.skipIf(process.env.GITHUB_ACTIONS !== "true");
@@ -227,5 +227,59 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     expect(dataRows(invWs)).toBeGreaterThanOrEqual(2);
     expect(dataRows(pbWs)).toBeGreaterThanOrEqual(2);
     expect(dataRows(famWs)).toBeGreaterThanOrEqual(2);
+  });
+
+  // B5 guard (L.109.1): one app item with two HK numbers → no item_id appears twice in Perfumes & body / Inventory status / Price book
+  it("(B5) one app item linked to two HK numbers appears exactly once in Perfumes & body, Inventory status, and Price book", async () => {
+    const snap3Id = (await db.query<{ id: string }>(`INSERT INTO perfume.inventory_snapshots (as_of, label) VALUES ('2026-12-13', 'ZZR Test Dec B5') RETURNING id`)).rows[0]!.id;
+    const dual = (await createItem(db as never, U, { brand: "ZZR", name: "DUAL HK EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-B5A" })).id;
+    // Two HK numbers linked to the SAME app item
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
+      VALUES ($1, $2, 'ZZR-B5A', 'DUAL HK EDP', '008', 10, 15000, 1500),
+             ($1, $2, 'ZZR-B5B', 'DUAL HK EDP VARIANT', '008', 5, 7000, 1400)`, [snap3Id, dual]);
+    const vendor2 = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZR B5 Offer', 'offer') RETURNING id`)).rows[0]!;
+    const list2 = (await db.query<{ id: string }>(`INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current) VALUES ($1, '2026-12-01', 'zzr-b5.xlsx', 'xlsx', 1, 1, 0, 0, 0, true) RETURNING id`, [vendor2.id])).rows[0]!;
+    await db.query(`INSERT INTO perfume.price_list_rows (list_id, row_no, raw, description, identity_key, loose_key, item_id, price_cents, match_status) VALUES ($1, 1, '{}', 'DUAL HK EDP', 'ZZR|DUAL HK EDP|100|EDP|M|', 'DUAL HK EDP|100|EDP|M|', $2, 2500, 'matched')`, [list2.id, dual]);
+
+    const buf = await buildAllReportsWorkbook(db as never);
+    const wb3 = new ExcelJS.Workbook();
+    await wb3.xlsx.load(buf);
+
+    // Count rows whose item_number (col 1) starts with ZZR-B5 — should be 1 merged row in each tab
+    const countB5Rows = (ws: ExcelJS.Worksheet) => {
+      let count = 0;
+      ws.eachRow((r, i) => {
+        if (i > 1 && typeof r.getCell(1).value === "string" && (r.getCell(1).value as string).startsWith("ZZR-B5")) count++;
+      });
+      return count;
+    };
+    expect(countB5Rows(wb3.getWorksheet("Perfumes & body")!)).toBe(1);
+    expect(countB5Rows(wb3.getWorksheet("Inventory status")!)).toBe(1);
+    expect(countB5Rows(wb3.getWorksheet("Price book")!)).toBe(1);
+  });
+
+  // mergeByItem unit test (pure, no DB)
+  it("mergeByItem: two rows same item_id → one row; HK numbers joined; qty summed; avg_cost weighted", () => {
+    const base = { display_name: "TEST", brand: "ZZR", gender: null, size_ml: null, conc: null, upc: null, flags: null,
+      category: null, hk_category: null, on_order: 0, last_received: null, last_cost_cents: null,
+      original_list_cents: null, price_10_cents: null, offer_price_cents: null,
+      sug_cash_cents: null, sug_credit_cents: null, sug_rule: "", sug_reason: "", sug_confidence: "", sug_flags: [],
+      laredo_esp: null, laredo_son: null, laredo_bwy: null, laredo_omn: null, aging_days_008: null,
+      buy_low1: null, buy_low1_vendor: null, buy_low1_exw: null, buy_low1_landed: null,
+      buy_low2: null, buy_low2_vendor: null, buy_low2_exw: null, buy_low2_landed: null,
+      buy_vendor_count: 0, kind: "Perfume Men" as const, tab: "frag" as const };
+    const r1 = { ...base, item_id: "aaa", item_number: "HK-A", qty_all: 10, qty_008: 10, avg_cost_cents: 1000 };
+    const r2 = { ...base, item_id: "aaa", item_number: "HK-B", qty_all: 5, qty_008: 5, avg_cost_cents: 2000 };
+    const r3 = { ...base, item_id: "bbb", item_number: "HK-C", qty_all: 3, qty_008: 3, avg_cost_cents: 500 };
+    const result = mergeByItem([r1, r2, r3]);
+    expect(result).toHaveLength(2);
+    const merged = result.find((r) => r.item_id === "aaa")!;
+    expect(merged.qty_all).toBe(15);
+    expect(merged.qty_008).toBe(15);
+    // weighted avg: (1000×10 + 2000×5) / 15 = 20000/15 ≈ 1333
+    expect(merged.avg_cost_cents).toBe(1333);
+    // HK numbers: HK-A first (qty 10 > 5)
+    expect(merged.item_number).toBe("HK-A / HK-B");
+    expect(result.find((r) => r.item_id === "bbb")).toBeTruthy();
   });
 });
