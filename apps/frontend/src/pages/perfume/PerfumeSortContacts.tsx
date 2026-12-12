@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { applyPerfumeSort, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, mergeSortDuplicate, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
+import { applyPerfumeSort, getCompanyDuplicates, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, mergeSortDuplicate, movePersonCompany, type CompanyDupPair, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 
 type Role = "customer" | "vendor" | "both";
@@ -197,6 +197,103 @@ function DuplicateMergeBar({ keep, dup, onMerged }: { keep: string; dup: { compa
   );
 }
 
+/**
+ * L.110.2 — persons saved as companies: each pair has a "Move" button that calls move-person,
+ * merging the person-company into the real company and archiving it.
+ * Sister companies (related_companies) are shown as informational only — never merged automatically.
+ */
+function PersonAsCompanySection() {
+  const qc = useQueryClient();
+  const { pushToast } = useToast();
+  const q = useQuery({ queryKey: ["perfume", "company-duplicates"], queryFn: getCompanyDuplicates, staleTime: 60_000 });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+
+  if (q.isLoading || q.isError || !q.data) return null;
+  const personPairs = q.data.pairs.filter(
+    (p) => p.classification === "person_as_company" && p.person_side && !dismissed.has(`${p.a.id}:${p.b.id}`)
+  );
+  const relatedPairs = q.data.pairs.filter(
+    (p) => p.classification === "related_companies" && !dismissed.has(`${p.a.id}:${p.b.id}`)
+  );
+  if (!personPairs.length && !relatedPairs.length) return null;
+
+  const move = async (p: CompanyDupPair) => {
+    const personId = p.person_side === "a" ? p.a.id : p.b.id;
+    const realId   = p.person_side === "a" ? p.b.id : p.a.id;
+    const personName = p.person_side === "a" ? p.a.name : p.b.name;
+    const realName   = p.person_side === "a" ? p.b.name : p.a.name;
+    const key = `${p.a.id}:${p.b.id}`;
+    setBusy(key);
+    try {
+      await movePersonCompany(personId, realId);
+      pushToast(`Moved "${personName}" into "${realName}"`, "success");
+      setDismissed((d) => new Set([...d, key]));
+      void qc.invalidateQueries({ queryKey: ["perfume", "company-duplicates"] });
+      void qc.invalidateQueries({ queryKey: ["perfume", "contacts"] });
+    } catch (e) {
+      pushToast(userFacingApiError(e, "not moved"), "error");
+    } finally { setBusy(null); }
+  };
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="perfume-sort-person-as-company">
+      {personPairs.length > 0 && (
+        <div className="rounded-lg border border-[#D97706] bg-[#FFFBEB]">
+          <div className="border-b border-[#FBBF24] px-4 py-[10px]">
+            <span className="text-[13px] font-bold text-[#92400E]">{`${personPairs.length} person${personPairs.length !== 1 ? "s" : ""} saved as a company — click Move to reassign`}</span>
+          </div>
+          {personPairs.map((p) => {
+            const personSide = p.person_side === "a" ? p.a : p.b;
+            const realSide   = p.person_side === "a" ? p.b : p.a;
+            const key = `${p.a.id}:${p.b.id}`;
+            return (
+              <div key={key} className="flex flex-wrap items-center gap-3 border-t border-[#FEF3C7] px-4 py-3 text-sm first:border-t-0" data-testid={`perfume-sort-pac-${p.a.id}`}>
+                <span className="font-semibold text-[#92400E]">{personSide.name}</span>
+                <span className="text-[#5B6B7E]">→</span>
+                <span className="font-semibold text-[#14314F]">{realSide.name}</span>
+                {realSide.phone && <span className="text-xs text-[#5B6B7E]">{realSide.phone}</span>}
+                <button type="button" disabled={busy === key}
+                  className="ml-auto h-[34px] rounded-md bg-[#D97706] px-4 text-xs font-semibold text-white hover:bg-[#B45309] disabled:opacity-50"
+                  onClick={() => void move(p)} data-testid={`perfume-sort-pac-move-${p.a.id}`}>
+                  {busy === key ? "Moving…" : "Move person → company"}
+                </button>
+                <button type="button" className="text-xs text-[#5B6B7E] underline"
+                  onClick={() => setDismissed((d) => new Set([...d, key]))} data-testid={`perfume-sort-pac-dismiss-${p.a.id}`}>
+                  Not a person
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {relatedPairs.length > 0 && (
+        <div className="rounded-lg border border-[#D8E0E8] bg-white">
+          <div className="border-b border-[#E3E9EF] px-4 py-[10px]">
+            <span className="text-[13px] font-bold text-[#3D4F63]">{`${relatedPairs.length} related company pair${relatedPairs.length !== 1 ? "s" : ""} — same phone, different business`}</span>
+            <span className="ml-2 text-[11px] text-[#5B6B7E]">(sister companies — not merged automatically)</span>
+          </div>
+          {relatedPairs.map((p) => {
+            const key = `${p.a.id}:${p.b.id}`;
+            return (
+              <div key={key} className="flex flex-wrap items-center gap-3 border-t border-[#F0F4F8] px-4 py-3 text-sm first:border-t-0" data-testid={`perfume-sort-related-${p.a.id}`}>
+                <span className="font-semibold">{p.a.name}</span>
+                <span className="text-[#5B6B7E]">↔</span>
+                <span className="font-semibold">{p.b.name}</span>
+                {p.a.phone && <span className="text-xs text-[#5B6B7E]">{p.a.phone}</span>}
+                <button type="button" className="ml-auto text-xs text-[#5B6B7E] underline"
+                  onClick={() => setDismissed((d) => new Set([...d, key]))} data-testid={`perfume-sort-related-dismiss-${p.a.id}`}>
+                  Dismiss
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PerfumeSortContacts() {
   const qc = useQueryClient();
   const { pushToast } = useToast();
@@ -326,6 +423,8 @@ export function PerfumeSortContacts() {
         {box("Vendors", counts?.approved_vendors, "approved")}
         {box("Not relevant", counts?.deleted, "set aside · can be put back")}
       </div>
+
+      <PersonAsCompanySection />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-testid="perfume-sort-layout">
         <div className="flex min-w-0 flex-col rounded-lg border border-[#D8E0E8] bg-white">

@@ -1,5 +1,6 @@
 /**
  * L.108.2 — duplicate companies by domain, place_id, phone, or same name + country.
+ * L.110.2 — adds classification: person_as_company / related_companies / duplicate.
  * Country rule: same name in different countries = different companies unless domain or phone also match.
  * Never deletes; Lead applies confirmed pairs via existing merge-one route.
  */
@@ -8,11 +9,17 @@ import { isFreeMail } from "./free-mail.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
+export type DupClassification = "person_as_company" | "related_companies" | "duplicate";
+
 export interface CompanyDupPair {
   a: CompanyRef;
   b: CompanyRef;
   evidence: EvidenceKind[];
   confidence: number;
+  /** L.110.2: semantic class of this pair. */
+  classification: DupClassification;
+  /** L.110.2: which side looks like a person (only set when classification = person_as_company). */
+  person_side?: "a" | "b";
 }
 interface CompanyRef { id: string; name: string; country: string | null; domain: string | null; phone: string | null; google_place_id: string | null }
 export type EvidenceKind = "same_place_id" | "same_domain" | "same_phone" | "same_name_country";
@@ -20,6 +27,36 @@ export type EvidenceKind = "same_place_id" | "same_domain" | "same_phone" | "sam
 export interface CompanyDupResult {
   pairs: CompanyDupPair[];
   by_kind: Record<EvidenceKind, number>;
+  by_class: Record<DupClassification, number>;
+}
+
+/** Words that strongly indicate a business entity rather than a human name. */
+const BUSINESS_WORDS = new Set([
+  "INC", "LLC", "CO", "LTD", "CORP", "CORPORATION", "GROUP", "INTERNATIONAL", "GLOBAL",
+  "TRADING", "TRADE", "DISTRIBUTION", "DISTRIBUTOR", "IMPORT", "EXPORT", "SUPPLY", "SUPPLIER",
+  "SALES", "STORE", "SHOP", "CENTER", "CENTRE", "MARKET", "MARKETPLACE",
+  "PERFUME", "PERFUMES", "PERFUMERIA", "FRAGRANCE", "FRAGRANCES",
+  "COSMETIC", "COSMETICS", "BEAUTY", "SCENT", "SCENTS",
+  "PALACE", "DEPOT", "GALLERY", "WORLDWIDE", "ZONE", "WORLD", "UNIVERSAL",
+  "PHARMACY", "ENTERPRISE", "ENTERPRISES", "COMPANY", "INDUSTRIES", "INDUSTRY",
+  "BRAND", "BRANDS", "PRODUCTS", "SERVICES", "SOLUTIONS",
+  "AMERICA", "AMERICAS", "USA", "CANADA", "MEXICO",
+  "MIAMI", "DALLAS", "HOUSTON", "LAREDO", "CHICAGO", "NEW",
+]);
+
+/**
+ * Returns true if the name looks like a human person's name (not a business name).
+ * Heuristic: 2–3 words, no domain, no business-indicator words.
+ * L.110.2 examples: Mohan Tewani, Katlin Forget, Ahmad Noureddine, Srinivas Venkumahanti → true.
+ *                   Gold Palace, Fragrance Depot, Paris Fragrance, Perfume Center of America → false.
+ */
+export function looksLikePerson(name: string, domain: string | null): boolean {
+  if (domain) return false; // has a website → almost certainly a business
+  const words = name.trim().toUpperCase().split(/\s+/);
+  if (words.length < 2 || words.length > 3) return false;
+  if (words.some((w) => BUSINESS_WORDS.has(w))) return false;
+  if (words.some((w) => w.length < 2)) return false;
+  return true;
 }
 
 export async function companyDuplicates(c: Q): Promise<CompanyDupResult> {
@@ -77,11 +114,26 @@ export async function companyDuplicates(c: Q): Promise<CompanyDupResult> {
     // Multi-signal boost
     if (evidence.length >= 2) conf = Math.min(1.0, conf + 0.05);
 
+    // L.110.2 classification
+    const aPersonLike = looksLikePerson(r.a_name, r.a_domain);
+    const bPersonLike = looksLikePerson(r.b_name, r.b_domain);
+    let classification: DupClassification;
+    let person_side: "a" | "b" | undefined;
+    if (aPersonLike && !bPersonLike) { classification = "person_as_company"; person_side = "a"; }
+    else if (bPersonLike && !aPersonLike) { classification = "person_as_company"; person_side = "b"; }
+    else if (!aPersonLike && !bPersonLike && evidence.length === 1 && evidence[0] === "same_phone") {
+      // Two businesses sharing only a phone → related companies (sister companies, shared line)
+      classification = "related_companies";
+    }
+    else { classification = "duplicate"; }
+
     pairs.push({
       a: { id: r.a_id, name: r.a_name, country: r.a_country, domain: r.a_domain, phone: r.a_phone, google_place_id: r.a_place_id },
       b: { id: r.b_id, name: r.b_name, country: r.b_country, domain: r.b_domain, phone: r.b_phone, google_place_id: r.b_place_id },
       evidence,
       confidence: Math.round(conf * 100) / 100,
+      classification,
+      ...(person_side ? { person_side } : {}),
     });
   }
 
@@ -91,5 +143,8 @@ export async function companyDuplicates(c: Q): Promise<CompanyDupResult> {
   const by_kind: Record<EvidenceKind, number> = { same_place_id: 0, same_domain: 0, same_phone: 0, same_name_country: 0 };
   for (const p of pairs) for (const e of p.evidence) by_kind[e]++;
 
-  return { pairs, by_kind };
+  const by_class: Record<DupClassification, number> = { person_as_company: 0, related_companies: 0, duplicate: 0 };
+  for (const p of pairs) by_class[p.classification]++;
+
+  return { pairs, by_kind, by_class };
 }
