@@ -193,3 +193,28 @@ describe("PERFUME-DESK HER / HIM name the gender (owner 2026-11-12: 'BURBERRY BR
     expect(identify({ description: "BURBERRY HER EDP 3.4 M" }).gender).toBe("M");
   });
 });
+
+describe("L.122 one product, one item (owner 12-11 20:37 CT: items should not exist twice)", () => {
+  // Measured live 12-11 01:40Z: 332 items carried their barcode in the NAME, 275 of them a barcode already on another item.
+  const ix = seed([{ upc: "8411061023655", brand: "CAROLINA HERRERA", description: "212 HEROES FOREVER YOUNG 5.1 OZ EDT SPR M" }]);
+  it("a barcode printed in the description is the UPC — the line finds the item that owns it, no second item", () => {
+    const m = matchLine(ix, "lux", { brand: "- CAROLINA HERRERA", description: "CAROLINA HERRERA 212 HEROES FOREVER YOUNG 8411061023655 150ML EDT M" }, { allowNewItem: true });
+    expect(m.upc).toBe("8411061023655");
+    expect(m.method).toBe("upc");
+    expect(m.itemId).toBe("item-0");
+  });
+  it("the digits never stay in the name, and a dash before the house is not a new house", () => {
+    const id = identify({ brand: "- DIESEL", description: "DIESEL DIESEL BRAVE 3605521034014 125ML EDT M" });
+    expect(id.brand).toBe("DIESEL");
+    expect(id.nameText).toBe("BRAVE");
+    expect(id.nameWords.join(" ")).toBe("BRAVE");
+  });
+  it("the house written twice before the name is dropped; a product named after its house keeps its name", () => {
+    expect(identify({ brand: "CAROLINA HERRERA", description: "CAROLINA HERRERA CAROLINA HERRERA BAD BOY ELIXIR 150ML EDP M" }).nameText).toBe("BAD BOY ELIXIR");
+    expect(identify({ brand: "SALVATORE FERRAGAMO", description: "SALVATORE FERRAGAMO 3.4 EDT M" }).nameText).toBe("SALVATORE FERRAGAMO");
+  });
+  it("a number that is not a valid barcode stays where it is (vendor item numbers, sizes)", () => {
+    const m = matchLine(emptyIndex(), "pp", { brand: "DIESEL", description: "DIESEL BRAVE 125ML EDT M 123456789013" }, { allowNewItem: false });
+    expect(m.upc).toBe("");
+  });
+});
