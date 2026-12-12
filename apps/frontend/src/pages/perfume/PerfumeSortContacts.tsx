@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { applyPerfumeSort, getPerfumeContactPicker, getPerfumeSortQueue, listPerfumeContacts, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
+import { applyPerfumeSort, getPerfumeContact, getPerfumeContactPicker, getPerfumeSortQueue, listPerfumeContacts, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 
 type Role = "customer" | "vendor" | "both";
@@ -94,6 +94,29 @@ function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: T
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** L.155 (owner 14:51 CT "you did not get company info … the telephone numbers, website etc."): the picked company's file, at a glance. */
+function CompanyInfo({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ["perfume", "contact", id], queryFn: () => getPerfumeContact(id), staleTime: 60_000 });
+  if (!q.data?.company) return <div className="text-xs text-[#5B6B7E]">{q.isLoading ? "Loading the company…" : ""}</div>;
+  const co = q.data.company as Record<string, unknown>;
+  const str = (k: string) => (typeof co[k] === "string" && (co[k] as string).trim() ? (co[k] as string) : null);
+  const address = [str("address"), str("city"), str("state"), str("zip"), str("country")].filter(Boolean).join(", ");
+  const field = (label: string, v: string | null, href?: string | null) => (
+    <div><div className="text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">{label}</div>
+      <div className="text-sm">{v ? (href ? <a href={href} target="_blank" rel="noreferrer">{v}</a> : v) : <span className="text-[#8A4208]">not found yet</span>}</div></div>
+  );
+  const web = str("website");
+  return (
+    <div className="grid grid-cols-1 gap-2 rounded-md border border-[#D8E0E8] bg-white p-3 sm:grid-cols-2" data-testid="perfume-sort-company-info">
+      {field("Phone", str("phone") ?? str("phone_intl"))}
+      {field("Website", web, web ? (web.startsWith("http") ? web : `https://${web}`) : null)}
+      {field("Address", address || null)}
+      {field("Role · status", [str("role"), co["approved_at"] ? "approved" : "lead", co["is_individual"] ? "individual" : null].filter(Boolean).join(" · "))}
+      <div className="sm:col-span-2 text-xs text-[#3D4F63]">{`People on file: ${(q.data.people ?? []).map((p) => p.name ?? p.email).filter(Boolean).slice(0, 6).join(", ") || "none"}${(q.data.people ?? []).length > 6 ? ` +${q.data.people.length - 6}` : ""}`}</div>
     </div>
   );
 }
@@ -299,6 +322,7 @@ export function PerfumeSortContacts() {
               <div className="flex flex-col gap-2 rounded-md border border-dashed border-[#C6D1DC] bg-[#F7F9FB] p-3">
                 <div className="text-[13px] font-bold">2 · Company <span className="font-normal text-[#5B6B7E]">— or a person already on file (e.g. Amine at B&amp;S) to add this number or email to</span></div>
                 <CompanySearch target={target} setTarget={setTarget} />
+                {target?.kind === "company" && target.id ? <CompanyInfo id={target.id} /> : null}
                 {target ? <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#3D4F63]">Title <AssignAsFields value={as} onChange={setAs} testId="perfume-sort-as" /></div> : null}
               </div>
             ) : null}

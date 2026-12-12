@@ -14,6 +14,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { searchText, type ProspectRow } from "./google-prospects.js";
+import { isFreeMail } from "./free-mail.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -25,7 +26,7 @@ export const findContactInfoSchema = z.object({
   since: z.string().datetime({ offset: true }).optional(),
   /** Owner 2026-11-28 16:40 CT "or get the addresses for vendors in google": the vendors (and vendor + customer) with no street
    *  address on file, instead of the companies with no email or phone. */
-  missing: z.enum(["contact", "vendor_address"]).default("contact"),
+  missing: z.enum(["contact", "vendor_address", "details"]).default("contact"),
 });
 
 export type EnrichOutcome = { id: string; name: string; result: "phone" | "website" | "email" | "nothing" | "no_match" | "error";
@@ -83,6 +84,13 @@ async function readEmail(website: string, fetchImpl: typeof fetch): Promise<stri
   return null;
 }
 
+/** L.155: is this website on the company's own email domain (sheralven.com ↔ https://www.sheralven.com/contact)? Free mail never counts. */
+export function placeOnDomain(website: string | null, domain: string | null): boolean {
+  const d = (domain ?? "").toLowerCase().replace(/^www\./, "");
+  const h = siteHost(website);
+  return !!d && !!h && !isFreeMail(d) && (h === d || h.endsWith("." + d));
+}
+
 /** "United States" / "USA" / "US" → US; "México" / "Mexico" / "MX" → MX; anything else as written. */
 export function countryCode(country: string | null): string | null {
   const x = (country ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -131,7 +139,13 @@ export function sameCompany(co: { name: string; name_key: string | null; city: s
   return exact && !realCity && !street;
 }
 
-type Co = { id: string; name: string; address: string | null; city: string | null; state: string | null; country: string | null; name_key: string | null };
+type Co = { id: string; name: string; address: string | null; city: string | null; state: string | null; country: string | null; name_key: string | null;
+  domain?: string | null };
+/** L.155 (owner 12-12-2026 14:51 CT "if you already have the company, the domain … you did not get company info and research, the telephone
+ *  numbers, website etc. i had asked you to do this for all"): every real company (not an email-named record, not an individual) still
+ *  missing its phone, website or street address — those with a business domain first. */
+const MISSING_DETAILS = `co.name NOT LIKE '%@%' AND NOT coalesce(co.is_individual, false)
+  AND (coalesce(co.phone, '') = '' OR coalesce(co.website, '') = '' OR co.address IS NULL)`;
 
 /** Looks up the given companies (or the next batch with no email or phone) and fills what Google and their own website give. */
 /** `db` runs one short database step — Google and the websites are read BETWEEN steps, never while a transaction is open. */
@@ -142,14 +156,15 @@ export async function findContactInfo(db: Db, uid: string, input: z.input<typeof
   const search = deps.search ?? searchText;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const cos = await db(async (c) => (await c.query<Co>(input.ids?.length
-    ? `SELECT co.id::text, co.name, co.address, co.city, co.state, co.country, co.name_key FROM perfume.contact_companies co
+    ? `SELECT co.id::text, co.name, co.address, co.city, co.state, co.country, co.name_key, lower(co.domain) AS domain FROM perfume.contact_companies co
         WHERE co.id = ANY($1::uuid[]) AND co.archived_at IS NULL AND co.merged_into_id IS NULL`
-    : `SELECT co.id::text, co.name, co.address, co.city, co.state, co.country, co.name_key FROM perfume.contact_companies co
+    : `SELECT co.id::text, co.name, co.address, co.city, co.state, co.country, co.name_key, lower(co.domain) AS domain FROM perfume.contact_companies co
         WHERE co.archived_at IS NULL AND co.merged_into_id IS NULL
-          AND ${(input.missing ?? "contact") === "vendor_address" ? `co.address IS NULL AND co.role IN ('vendor', 'both') AND co.name NOT LIKE '%@%'` : NO_REACH}
+          AND ${(input.missing ?? "contact") === "vendor_address" ? `co.address IS NULL AND co.role IN ('vendor', 'both') AND co.name NOT LIKE '%@%'`
+            : input.missing === "details" ? MISSING_DETAILS : NO_REACH}
           AND NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.how = 'Contact info lookup'
                            AND o.created_at > coalesce($2::timestamptz, now() - interval '30 days'))
-        ORDER BY co.created_at, co.id LIMIT $1`, input.ids?.length ? [input.ids] : [input.limit ?? 10, input.since ?? null])).rows);
+        ORDER BY ${input.missing === "details" ? "(co.domain IS NULL), (co.approved_at IS NULL), " : ""}co.created_at, co.id LIMIT $1`, input.ids?.length ? [input.ids] : [input.limit ?? 10, input.since ?? null])).rows);
   const out: EnrichOutcome[] = [];
   for (const co of cos) {
     try { out.push(await lookupOne(db, uid, co, search, fetchImpl)); }
@@ -173,18 +188,35 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
     ? await db(async (c) => (await c.query<{ k: string }>(`SELECT perfume.name_key(x) AS k FROM unnest($1::text[]) WITH ORDINALITY AS t(x, n) ORDER BY n`,
         [page.rows.map((r) => r.name)])).rows.map((r) => r.k))
     : [];
-  const hit = page.rows.find((r, i) => r.business_status !== "CLOSED_PERMANENTLY" && sameCompany(co, r, keys[i] ?? null));
   const log = (c: Q, detail: string, url: string | null) => c.query(
     `INSERT INTO perfume.contact_origins (company_id, occurred_on, how, source, source_url, detail, created_by)
      VALUES ($1::uuid, (now() AT TIME ZONE 'America/Chicago')::date, 'Contact info lookup', 'Google Places', $2, $3, $4::uuid)`, [co.id, url, detail, uid]);
+  // L.155: the company's own email domain is the strongest sign — a Google place whose website is on that domain is this company.
+  const dom0 = (co.domain ?? "").replace(/^www\./, "");
+  const dom = dom0 && !isFreeMail(dom0) ? dom0 : "";
+  const onDomain = (r: ProspectRow) => placeOnDomain(r.website ?? null, dom);
+  let hit = page.rows.find((r, i) => r.business_status !== "CLOSED_PERMANENTLY" && (onDomain(r) || sameCompany(co, r, keys[i] ?? null)));
+  if (!hit && dom) {
+    const byDomain = await search(dom, { maxResults: 5 });
+    hit = byDomain.rows.find((r) => r.business_status !== "CLOSED_PERMANENTLY" && onDomain(r));
+  }
+  if (!hit && dom) {
+    // Google has no place for it: the website is still the company's own domain — written, and said so in its history.
+    return db(async (c) => {
+      await c.query(`UPDATE perfume.contact_companies SET website = coalesce(nullif(website, ''), $2), updated_at = now() WHERE id = $1::uuid`, [co.id, `https://${dom}`]);
+      await log(c, `Google search "${query}" and "${dom}": no place for this company · website set from its email domain: https://${dom}`, null);
+      return { id: co.id, name: co.name, result: "website", website: `https://${dom}`, note: "website from the email domain (no Google place)" } as EnrichOutcome;
+    });
+  }
   if (!hit) {
     await db((c) => log(c, `Google search "${query}": ${page.rows.length} results, none is this company`, null));
     return { id: co.id, name: co.name, result: "no_match", note: page.rows[0]?.name ? `closest: ${page.rows[0].name}` : "no results" };
   }
-  const found = hit.website ? await readEmail(hit.website, fetchImpl) : null;
+  const place = hit;
+  const found = place.website ? await readEmail(place.website, fetchImpl) : null;
   return db(async (c) => {
     // The place may already belong to another company in the list (a duplicate) — then fill the contact info but leave place_id.
-    const owned = ((await c.query(`SELECT 1 FROM perfume.contact_companies WHERE google_place_id = $1 AND id <> $2::uuid`, [hit.place_id, co.id])).rowCount ?? 0) > 0;
+    const owned = ((await c.query(`SELECT 1 FROM perfume.contact_companies WHERE google_place_id = $1 AND id <> $2::uuid`, [place.place_id, co.id])).rowCount ?? 0) > 0;
     await c.query(
       `UPDATE perfume.contact_companies SET
           google_place_id = CASE WHEN $13 THEN google_place_id ELSE coalesce(google_place_id, $2) END,
@@ -198,8 +230,8 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
           website = coalesce(nullif(website, ''), $10), maps_uri = coalesce(maps_uri, $11), google_business_status = $12,
           google_fetched_at = now(), updated_at = now()
         WHERE id = $1::uuid`,
-      [co.id, hit.place_id, hit.address, hit.city, hit.state, hit.zip, hit.country, hit.phone, hit.phone_intl, hit.website, hit.maps_uri,
-        hit.business_status, owned]);
+      [co.id, place.place_id, place.address, place.city, place.state, place.zip, place.country, place.phone, place.phone_intl, place.website, place.maps_uri,
+        place.business_status, owned]);
     let email = found;
     let emailNote = "";
     if (email) {
@@ -211,9 +243,9 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
         `INSERT INTO perfume.contact_people (company_id, email, found_in, how_started, created_by) VALUES ($1::uuid, $2, 'website', 'Contact info lookup', $3::uuid)`,
         [co.id, email, uid]);
     }
-    const got = [hit.phone && `phone ${hit.phone}`, hit.website && `website ${hit.website}`, email && `email ${email}`].filter(Boolean).join(" · ");
-    await log(c, `Google "${hit.name}" ${hit.address ?? ""}: ${got || "found, but no phone, website or email listed"}${owned ? " · same Google place as another company in the list" : ""}${emailNote}`, hit.maps_uri);
-    return { id: co.id, name: co.name, result: email ? "email" : hit.phone ? "phone" : hit.website ? "website" : "nothing",
-      phone: hit.phone, website: hit.website, email, note: emailNote || undefined } as EnrichOutcome;
+    const got = [place.phone && `phone ${place.phone}`, place.website && `website ${place.website}`, email && `email ${email}`].filter(Boolean).join(" · ");
+    await log(c, `Google "${place.name}" ${place.address ?? ""}: ${got || "found, but no phone, website or email listed"}${owned ? " · same Google place as another company in the list" : ""}${emailNote}`, place.maps_uri);
+    return { id: co.id, name: co.name, result: email ? "email" : place.phone ? "phone" : place.website ? "website" : "nothing",
+      phone: place.phone, website: place.website, email, note: emailNote || undefined } as EnrichOutcome;
   });
 }
