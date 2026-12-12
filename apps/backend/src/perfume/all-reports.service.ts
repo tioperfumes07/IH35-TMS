@@ -561,9 +561,18 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
               COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
          FROM perfume.inventory_snapshot_lines sl JOIN snap ON sl.snapshot_id = snap.id
         GROUP BY sl.item_number, sl.product_name`)).rows;
+    // L.145: compare like with like — the 11-17 report holds every HK product group (01 liquor 213,326 units at 008, 04, 02 …); the
+    // December import is FRAGRANCE & BEAUTY (item group 03). Previous side = items of the current report's main item group, plus any
+    // item number the current report carries.
     const novLines = (await c.query<{ item_number: string; qty_008: number }>(
-      `SELECT sl.item_number, COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
-         FROM perfume.inventory_snapshot_lines sl WHERE sl.snapshot_id = $1
+      `WITH cur AS (SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1),
+            main_group AS (SELECT sl.item_group FROM perfume.inventory_snapshot_lines sl JOIN cur ON sl.snapshot_id = cur.id
+                            WHERE sl.item_group IS NOT NULL GROUP BY sl.item_group ORDER BY count(*) DESC LIMIT 1),
+            cur_items AS (SELECT DISTINCT sl.item_number FROM perfume.inventory_snapshot_lines sl JOIN cur ON sl.snapshot_id = cur.id)
+       SELECT sl.item_number, COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
+         FROM perfume.inventory_snapshot_lines sl
+        WHERE sl.snapshot_id = $1
+          AND (sl.item_group = (SELECT item_group FROM main_group) OR sl.item_number IN (SELECT item_number FROM cur_items))
         GROUP BY sl.item_number`, [prevSnap.id])).rows;
     const novMap = new Map(novLines.map((r) => [r.item_number, r.qty_008]));
     const decMap = new Map(decLines.map((r) => [r.item_number, r]));
