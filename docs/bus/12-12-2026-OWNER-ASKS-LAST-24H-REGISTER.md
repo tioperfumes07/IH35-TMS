@@ -73,3 +73,7 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 - Price-engine invariant test (1,530 in-stock items, 12-10 design rules) → 3 defects fixed + live: L.137 #30620 (247 tester raises above my list; Apply would have written them), L.138 #30621 (testers "Our list price" was 70% of regular), L.139 #30622 (Laredo Esperanza + Broadway never matched by name; coverage 94 → 271).
 - Live after: raised 0, below cost 0, priced 1,357/1,530. Files replaced 11:35 CT (testers 641/621/20 NEEDS; on-hand 3,978/249 priced).
 - For the duplicates engine (evidence, not merged): Tommy Now Girl 7640496670276 vs 7440496670276; Marc Jacobs Perfect (gender blank twin); YSL MYSLF Parfum (Esperanza twin without UPC).
+
+### 12-12 11:13 CT — L.143/L.144/L.145
+- Nov vs Dec tabs fixed (#30629, #30631): On both 3,986; Not on current 32 / 10,083; Not on 11-17 911 / 7,009. Nov 218,485 and Dec 210,859 tie to prod.
+- Void route for non-current inventory reports live (#30630). Voiding 42a0d07c + e44027dc waits on owner yes (auto mode blocked).
