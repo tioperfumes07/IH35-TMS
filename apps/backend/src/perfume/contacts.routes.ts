@@ -23,6 +23,7 @@ import { approveCompanies, approveSchema, DirectBrandAsCustomerError, unapproveC
 import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./contact-enrich.service.js";
 import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
+import { companyDuplicates } from "./company-duplicates.service.js";
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { fillFromMail, listNoCompanyName, listNoCompanyNameRecommendations, mailFillSchema } from "./mail-fill.service.js";
 import { removedLog } from "./removed-log.service.js";
@@ -313,6 +314,11 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const b = mergeOneSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     const merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.keep, b.data.ids, "duplicate companies: owner confirmed in the pop-up"));
     rescanDuplicatesSoon(uid, req.log); return { merged };
+  });
+  // L.108.2: company duplicates by domain, place_id, phone, or same name + same country (country-aware).
+  app.get("/api/v1/perfume/contacts/companies/duplicates", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => companyDuplicates(c));
   });
   // Owner 17:17 CT: automatic duplicate detector — recommendations (same / similar name, phone, domain, address); the owner confirms.
   app.get("/api/v1/perfume/contacts/duplicate-recommendations", RL_READ, async (req, reply) => {
