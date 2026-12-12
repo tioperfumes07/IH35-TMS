@@ -52,6 +52,7 @@ const BUSINESS_NAME = /\b(inc|llc|ltd|limited|corp|co|company|s\.?a\.?|cv|gmbh|b
  *  the address can name a NEW company ("AB Perfume", "Perfumeria Majed", "Karishma Importaciones Ltda"). Longest words first. */
 const GLUED_TRADE = /(perfume(?=s(?:ource|cent|tore|hop|upply))|perfumeria|perfumes|perfume|parfums|parfum|fragrances|fragrance|fragancias|cosmetics|cosmetica|cosmetic|trading|importaciones|importers|importer|imports|import|wholesale|scents|beauty|outlet|boutique|distributors|distribution|company|source|supply)/gi;
 const GLUED_END = /(ltda|llc|inc|ltd|corp)$/i;
+const GLUED_TRADE_WORD = /^(perfumeria|perfumes|perfume|parfums|parfum|fragrances|fragrance|fragancias|cosmetics|cosmetica|cosmetic|trading|importaciones|importers|importer|imports|import|wholesale|scents|beauty|outlet|boutique|distributors|distribution|company|source|supply|ltda|llc|inc|ltd|corp)$/i;
 export function splitTradeWords(local: string): string {
   const core = local.toLowerCase().replace(/[0-9]+/g, " ").replace(/[._-]+/g, " ");
   return core.split(" ").map((w) => w.replace(GLUED_END, " $1").replace(GLUED_TRADE, " $1 ")).join(" ").replace(/\s+/g, " ").trim();
@@ -113,7 +114,9 @@ export function companyOwnKey(name: string): string {
 
 /** L.163: the one company whose own words appear whole in a free-mail local part (≥5 letters); none or several → null. */
 export function emailNamesCompany<T extends { name: string }>(local: string, companies: T[]): T | null {
-  const loc = local.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // L.173: compare with the address's OWN words — trade words split out and removed first. "perfumehut21" → own "hut", so a company
+  // whose own key is "perfu" (Perfu Group) never matches a word that only starts like "perfume" (live 12-12: Atik Shah → Perfu Group).
+  const loc = splitTradeWords(local).split(" ").filter((w) => w && !GLUED_TRADE_WORD.test(w)).join("");
   let found: T | null = null;
   for (const co of companies) {
     const k = companyOwnKey(co.name);
