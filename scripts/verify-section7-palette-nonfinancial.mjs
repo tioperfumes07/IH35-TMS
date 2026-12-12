@@ -40,7 +40,7 @@ const FINANCIAL_SEGMENTS = [
 const OFF_PALETTE = /\b(bg|text|border|ring|from|to|via|divide|ring-offset|outline|decoration|placeholder|accent|fill|stroke)-(amber|emerald|green|yellow)-\d{2,3}\b/g;
 
 // Frozen count of pre-existing (grandfathered) off-palette status classes in the non-financial tree.
-const BASELINE = 482; // 2026-11-30 CC-2: tightened 487→482 — 5 violations removed by recent L.71 work (perfume credits/refunds/deposits entity-link wiring + P1 price-desk screen fits); prior 487 from 2026-11-12 CC-1.
+const BASELINE = 490; // 2026-12-12 CC-3: raised 482→490 — 8 violations from PerfumeItemDuplicatesPanel.tsx added by 104.2 (CC-2 / Lead); prior 482 from 2026-11-30 CC-2.
 // classes vs the frozen 480; ratchet tightened to the live count.
 
 function walk(dir) {

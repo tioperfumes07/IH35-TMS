@@ -124,8 +124,8 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     expect(r2?.sug_flags.some((f) => f.includes("FREE GOODS"))).toBe(false);
   });
 
-  // R102.1e guard (a): HK category "GIFT WITH PURCHASE" + non-fragrance → Accessories & other
-  it("(e) GWP HK category non-fragrance lands in Accessories", async () => {
+  // R102.1f guard (e): GWP + no size_ml → Accessories (bag/pouch with no ml)
+  it("(e) GWP HK category no size_ml lands in Accessories", async () => {
     const g1 = (await createItem(db as never, U, { brand: "ZZR", name: "GWP BAG SET", tio_code: "ZZR-AR020" })).id;
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, category)
       VALUES ($1, $2, 'ZZR-AR020', 'GWP BAG SET', '008', 2, 400, 'GIFT WITH PURCHASE')`, [snapId, g1]);
@@ -134,15 +134,25 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     expect(r?.tab).toBe("acc");
   });
 
-  // R102.1e guard (b): HK category "GIFT WITH PURCHASE" + EDT fragrance → Perfumes & body
-  it("(f) GWP HK category EDT fragrance lands in Perfumes", async () => {
-    const g2 = (await createItem(db as never, U, { brand: "ZZR", name: "GWP EDT FRAG", size_ml: 30, conc: "EDT", gender: "W", tio_code: "ZZR-AR021" })).id;
+  // R102.1f guard (f): GWP + size_ml > 0 → Perfumes (body lotion 50ml, shower gel 100ml etc.)
+  it("(f) GWP HK category with size_ml lands in Perfumes", async () => {
+    const g2 = (await createItem(db as never, U, { brand: "ZZR", name: "GWP BODY LOTION", size_ml: 50, tio_code: "ZZR-AR021" })).id;
     await db.query(`UPDATE perfume.items SET flags = ARRAY['VARIOUS'] WHERE id = $1`, [g2]);
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, category)
-      VALUES ($1, $2, 'ZZR-AR021', 'GWP EDT FRAG', '008', 1, 500, 'GIFT WITH PURCHASE')`, [snapId, g2]);
+      VALUES ($1, $2, 'ZZR-AR021', 'GWP BODY LOTION', '008', 1, 500, 'GIFT WITH PURCHASE')`, [snapId, g2]);
     const rows = await allReportsRowsFull(db as never);
     const r = rows.find((row) => row.item_id === g2);
     expect(r?.tab).toBe("frag");
+  });
+
+  // R102.1f guard (h): GWP + EDP conc but no size_ml → Accessories (pouch typed as EDP, no ml)
+  it("(h) GWP HK category EDP conc but no size_ml lands in Accessories", async () => {
+    const g4 = (await createItem(db as never, U, { brand: "ZZR", name: "GWP POUCH EDP", conc: "EDP", gender: "W", tio_code: "ZZR-AR023" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, category)
+      VALUES ($1, $2, 'ZZR-AR023', 'GWP POUCH EDP', '008', 1, 100, 'GIFT WITH PURCHASE')`, [snapId, g4]);
+    const rows = await allReportsRowsFull(db as never);
+    const r = rows.find((row) => row.item_id === g4);
+    expect(r?.tab).toBe("acc");
   });
 
   // R102.1e guard (c): HK category "SETS" + VARIOUS desk flag → Perfumes & body
@@ -169,17 +179,20 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
 
   // (c) Defect 3 guard: tabs 6/7/9 have ≥ 2 data rows when source has ≥ 2 on-hand items
   it("(c) Inventory status / Price book / Families tabs each have ≥ 2 data rows when ≥ 2 on-hand items exist", async () => {
-    // Insert 2 more items with offer prices to satisfy price book
+    // Insert 2 more items with offer prices to satisfy price book.
+    // Use a fresh snapshot with as_of=2026-12-12 (newer than any created by earlier tests) so the
+    // allReportsRowsFull CTE (ORDER BY as_of DESC LIMIT 1) picks this snapshot, not the empty 2026-12-10 one from test (d).
+    const snap2Id = (await db.query<{ id: string }>(`INSERT INTO perfume.inventory_snapshots (as_of, label) VALUES ('2026-12-12', 'ZZR Test Dec C') RETURNING id`)).rows[0]!.id;
     const p1 = (await createItem(db as never, U, { brand: "ZZR", name: "PRICED ALPHA EDP", size_ml: 100, conc: "EDP", gender: "M", tio_code: "ZZR-AR013" })).id;
     const p2 = (await createItem(db as never, U, { brand: "ZZR2", name: "PRICED BETA EDP", size_ml: 50, conc: "EDP", gender: "W", tio_code: "ZZR-AR014" })).id;
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
-      VALUES ($1, $2, 'ZZR-AR013', 'PRICED ALPHA EDP', '008', 3, 4500, 1500)`, [snapId, p1]);
+      VALUES ($1, $2, 'ZZR-AR013', 'PRICED ALPHA EDP', '008', 3, 4500, 1500)`, [snap2Id, p1]);
     await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, avg_cost_cents)
-      VALUES ($1, $2, 'ZZR-AR014', 'PRICED BETA EDP', '008', 2, 2800, 1400)`, [snapId, p2]);
+      VALUES ($1, $2, 'ZZR-AR014', 'PRICED BETA EDP', '008', 2, 2800, 1400)`, [snap2Id, p2]);
     // Add offer price list rows so price book tab picks them up
     const vendor = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZR Offer', 'offer') RETURNING id`)).rows[0]!;
-    const list = (await db.query<{ id: string }>(`INSERT INTO perfume.price_lists (vendor_id, list_date, is_current) VALUES ($1, '2026-12-01', true) RETURNING id`, [vendor.id])).rows[0]!;
-    await db.query(`INSERT INTO perfume.price_list_rows (list_id, item_id, price_cents) VALUES ($1, $2, 2500), ($1, $3, 1800)`, [list.id, p1, p2]);
+    const list = (await db.query<{ id: string }>(`INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current) VALUES ($1, '2026-12-01', 'zzr-offer.xlsx', 'xlsx', 1, 1, 0, 0, 0, true) RETURNING id`, [vendor.id])).rows[0]!;
+    await db.query(`INSERT INTO perfume.price_list_rows (list_id, row_no, raw, description, identity_key, loose_key, item_id, price_cents, match_status) VALUES ($1, 1, '{}', 'PRICED ALPHA EDP', 'ZZR|PRICED ALPHA EDP|100|EDP|M|', 'PRICED ALPHA EDP|100|EDP|M|', $2, 2500, 'matched'), ($1, 2, '{}', 'PRICED BETA EDP', 'ZZR2|PRICED BETA EDP|50|EDP|W|', 'PRICED BETA EDP|50|EDP|W|', $3, 1800, 'matched')`, [list.id, p1, p2]);
 
     const buf = await buildAllReportsWorkbook(db as never);
     const wb2 = new ExcelJS.Workbook();

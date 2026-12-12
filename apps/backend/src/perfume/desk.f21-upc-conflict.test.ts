@@ -88,7 +88,7 @@ describeIntegration("F21: confirmRow never moves a barcode another product carri
       `INSERT INTO perfume.vendors (name, kind, roles) VALUES ('ZZL117 SUPPLIER','buy',$1::text[]) RETURNING id`,
       [rolesOfKind("buy")])).rows[0].id;
     const mk = async (name: string, key: string) => (await db.query<{ id: string }>(
-      `INSERT INTO perfume.items (brand, name, identity_key, loose_key, size_ml) VALUES ('ZZL117',$1,$2,$2,100) RETURNING id`,
+      `INSERT INTO perfume.items (brand, name, display_name, identity_key, loose_key, size_ml) VALUES ('ZZL117',$1,$1,$2,$2,100) RETURNING id`,
       [name, key])).rows[0].id;
     const edp = await mk("ZZL117 EDP", "zzl117-edp");
     const mist = await mk("ZZL117 MIST", "zzl117-mist");
@@ -99,7 +99,7 @@ describeIntegration("F21: confirmRow never moves a barcode another product carri
        VALUES ($1,'2026-12-10','l117.xlsx','xlsx',true,0,0,2,2,0) RETURNING id`, [vendorId])).rows[0].id;
     const row = async (n: number, d: string, item: string | null) => (await db.query<{ id: string }>(
       `INSERT INTO perfume.price_list_rows (list_id, row_no, description, upc, price_cents, identity_key, loose_key, match_status, raw, item_id)
-       VALUES ($1,$2,$3,$4,100,'k','k','confirmed','{}',$5) RETURNING id`, [listId, n, d, UPC, item])).rows[0].id;
+       VALUES ($1,$2,$3,$4,100,'k','k','matched','{}',$5) RETURNING id`, [listId, n, d, UPC, item])).rows[0].id;
     await row(1, "ZZL117 EDP 100ML", edp);
     const mistRow = await row(2, "ZZL117 MIST 250ML", edp);
     const res = await confirmRow(db as never, TEST_OWNER_USER_ID, mistRow, { item_id: mist });

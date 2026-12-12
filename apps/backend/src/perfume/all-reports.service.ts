@@ -77,17 +77,15 @@ function itemKind(
   displayName: string,
   hkCategory: string | null,
   conc: string | null,
+  sizeMl: number | null,
 ): { tab: "frag" | "acc"; kind: ItemKind | "GWP/Various" } {
   const f = new Set(flags ?? []);
   const cat = (hkCategory ?? "").toUpperCase().trim();
-  const concUp = (conc ?? "").trim().toUpperCase();
-  // R102.1e: EDT/EDP/EDC/PARFUM = fragrance type (affects GWP split)
-  const isFrag = concUp === "EDT" || concUp === "EDP" || concUp === "EDC" || concUp === "PARFUM";
 
-  // R102.1e: HK category drives tab, overrides desk flags
-  // GWP/GWPS + non-fragrance → Accessories; GWP + fragrance falls through to normal kind logic
+  // R102.1f: GWP/GWPS + has size in ml (size_ml > 0) → Perfumes; GWP + no size → Accessories
+  // Replaces R102.1e conc-based split (444/445 tested on live export; 1 exception logged in OUTBOX).
   const catIsGwp = cat.startsWith("GIFT WITH PURCHASE") || cat === "GWPS" || cat.startsWith("GWPS ");
-  if (catIsGwp && !isFrag) return { tab: "acc", kind: "GWP/Various" };
+  if (catIsGwp && !(sizeMl != null && sizeMl > 0)) return { tab: "acc", kind: "GWP/Various" };
 
   // KIDS/SETS/SKIN CARE SETS (and GWP+frag) must stay in Perfumes even if desk has VARIOUS flag
   const catForceFrag = catIsGwp || cat.startsWith("KIDS") || cat.startsWith("SETS") || cat === "SKIN CARE SETS";
@@ -157,10 +155,10 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
         MAX(sl.last_received_date),
         (SELECT MAX(sm.moved_at)::date FROM perfume.stock_moves sm WHERE sm.item_id = sl.item_id AND sm.kind = 'receipt')
       ) AS last_received,
-      MAX(sl.purchase_price_cents)::bigint AS purchase_price_cents,
-      MAX(sl.avg_cost_cents)::bigint AS avg_cost_cents_snap,
-      MAX(sl.sales_price_cents)::bigint AS sales_price_cents,
-      MAX(sl.price_10_cents)::bigint AS price_10_cents,
+      MAX(sl.purchase_price_cents)::int AS purchase_price_cents,
+      MAX(sl.avg_cost_cents)::int AS avg_cost_cents_snap,
+      MAX(sl.sales_price_cents)::int AS sales_price_cents,
+      MAX(sl.price_10_cents)::int AS price_10_cents,
       MAX(sl.category) AS hk_category
     FROM perfume.inventory_snapshot_lines sl
     JOIN snap ON sl.snapshot_id = snap.id
@@ -245,7 +243,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     const avg_cost_cents = snap.avg_cost_cents_snap ?? null;
     const offer = snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null;
     const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
-    const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name, snap.hk_category ?? null, app?.conc ?? null);
+    const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name, snap.hk_category ?? null, app?.conc ?? null, app?.size_ml ?? null);
     const isTester = (app?.flags ?? []).includes("TESTER");
     const regularId = app?.regular_item_id ?? null;
 

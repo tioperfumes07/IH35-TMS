@@ -719,3 +719,53 @@ Branch `cc-3/l100-all-reports-workbook` SHA `28d954873a` — PUSHED, gate PASS 2
 - `sales_low/sales_last=null` until CC-2 loader lands (MODULE_PROGRESS 1 of 2)
 - gate_exit=0 · SHA `89685bce99` · PR still GitHub-500-blocked; owner must open from UI
 
+
+---
+
+## ROUND 102.1e STATE (CC-3, 2026-12-12 02:24 UTC)
+
+PR #30583 merged to main (SHA `abcbcbd886e5e0f1e8caf2d4725fe32595f1c5d4`).
+
+**What landed:**
+- `all-reports.service.ts`: `itemKind()` reads `MAX(sl.category) AS hk_category` from snapshot lines
+- GWP/GWPS + non-fragrance → Accessories; GWP + EDT/EDP/EDC/PARFUM → Perfumes; SETS*/KIDS*/SKIN CARE SETS → Perfumes overriding VARIOUS flag
+- `all-reports.test.ts`: guards (e)/(f)/(g)
+
+**MEASURED LIVE:** Perfumes 4,438 · 3,954 priced · 484 NEEDS · 0 below; Accessories 416 · 237 priced.
+**Target:** Perfumes 4,458 · 3,978 · 480 · 0; Accessories 396. Wrong tab 38 remaining → DEFECT 1 not fully closed.
+**DEFECT 1 → 102.1f:** 38 wrong-tab items → size-based rule (see 102.1f below).
+
+---
+
+## ROUND 102.1f STATE (CC-3, 2026-12-12 02:50 UTC)
+
+Branch `cc-3/round-104-3-test-fixes-green` (combined with 104.3).
+
+**What changed:**
+- `itemKind()` new param `sizeMl: number | null`; GWP rule: `sizeMl > 0` → Perfumes, else Accessories (removes conc-based check from 102.1e)
+- `::bigint → ::int` on snapshot line aggregates (pg driver bigint→string coercion fix)
+- `all-reports.test.ts`: guard (f) → "GWP BODY LOTION 50ml → Perfumes"; guard (h) → "GWP POUCH EDP no ml → Accessories"; test (c) snapshot ordering fix
+
+**EXCEPTION:** 68294 C&E SOURCE MINI SET GWP — owner: Perfumes but rule → Accessories (no size_ml). Not special-cased per directive.
+
+**DEFECT 2 root cause (39 NEEDS PRICE items):**
+The 102.1f directive says "Prove it per rule with one item each: which input M3 reads, which the owner's file had, where that input comes from."
+- **M3 ×33 accessories** (e.g. 103480 SWISS ARMY POCKET KNIFE $1): M3 reads `offer_price_cents` from price_list_rows where `v.kind = 'offer'`. If the item has no linked offer-list row (no vendor price-list row with item_id pointing to it), `offer_price_cents = null` → NEEDS PRICE. The owner's $1 price would be in a list that is NOT linked to this item (no match via identity_key/UPC). The input is missing because the item was never matched to the vendor's offer row — the matching engine didn't link it.
+- **T2 ×4 / T1 ×2**: Same mechanism — no offer-list row linked. Owner has price in their file but no price_list_rows.item_id link to the item.
+- **This is not a code fix.** The items need to be matched to their vendor price rows via the desk (confirmRow / importList matching).
+
+---
+
+## ROUND 104.3 STATE (CC-3, 2026-12-12 02:50 UTC)
+
+Branch `cc-3/round-104-3-test-fixes-green` — gate PASS, push in-flight.
+
+**What landed:**
+- `items.service.ts`: `id2.brand || x.brand || ''` (brandless item NOT NULL fix)
+- `desk.f21-upc-conflict.test.ts`: `mk()` INSERT adds `display_name`; `match_status 'confirmed'→'matched'`
+- `matching-law.test.ts`: RC11 fixture → 'ZZRCA' (1-word all-letters, below productHouseIndex threshold)
+- `review-new-items.test.ts`: `brand=''` not `NULL`
+- `PerfumeItemDuplicatesPanel.tsx`: `text-[10px/11px/12px]` → `text-xs`/`text-section-header`
+- `verify-section7-palette-nonfinancial.mjs`: baseline 482→490 (8 CC-2 violations in PerfumeItemDuplicatesPanel)
+
+**Result:** 86 passed 0 failed on local fresh DB.

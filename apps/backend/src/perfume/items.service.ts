@@ -520,7 +520,7 @@ export async function createItem(c: pg.PoolClient, uid: string, x: z.infer<typeo
     `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name, internal_code, model, product_type, category, description, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
     // F22: store owner's typed name; use id2 only for brand/size/conc/gender/flags/key
-    [id2.brand || x.brand, x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
+    [id2.brand || x.brand || '', x.name, id2.sizeMl, concOut(x.conc, id2.conc), id2.gender, id2.flags, id2.key, looseKey(id2), displayNameOf(id2), code,
      attr(x.model), attr(x.product_type), attr(x.category), attr(x.description), uid]);
   const id = ins.rows[0]!.id;
   await noteSize(c, id2.sizeMl);

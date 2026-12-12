@@ -136,7 +136,7 @@ describeIntegration("Rematch heals an item an older rule named (real Postgres, r
     // Target: brandless item — identity_key starts with '?' (no brand prefix).
     const item = (await db.query<{ id: string }>(
       `INSERT INTO perfume.items (brand, name, size_ml, conc, gender, flags, identity_key, loose_key, display_name)
-       VALUES (NULL, 'BLOOM', 100, 'EDP', 'W', '{}', '?|BLOOM|100|EDP|W|', 'BLOOM|100|EDP|W|', '· BLOOM') RETURNING id`)).rows[0].id;
+       VALUES ('', 'BLOOM', 100, 'EDP', 'W', '{}', '?|BLOOM|100|EDP|W|', 'BLOOM|100|EDP|W|', '· BLOOM') RETURNING id`)).rows[0].id;
     const list = (await db.query<{ id: string }>(
       `INSERT INTO perfume.price_lists (vendor_id, list_date, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents, is_current)
        VALUES ($1, '2026-11-26', 'heal.xlsx', 'xlsx', 1, 1, 0, 100, 100, true) RETURNING id`, [v])).rows[0].id;
