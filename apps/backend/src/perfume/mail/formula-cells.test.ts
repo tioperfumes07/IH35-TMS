@@ -24,3 +24,15 @@ describe("exceljs formula cells", () => {
     expect(m.upc).toBe(3);
   });
 });
+
+describe("offer headers (L.127)", () => {
+  it("EXW HK-USD is the price and Item is the name when there is no description", () => {
+    const m = guessMapping(["Brand", "EAN", "Item", "Qty", "EXW HK-USD"]);
+    expect(m).toEqual({ upc: 1, price: 4, qty: 3, brand: 0, desc: 2 });
+  });
+  it("Item stays the SKU when a description exists", () => {
+    const m = guessMapping(["Item", "Description", "Price"]);
+    expect(m.sku).toBe(0);
+    expect(m.desc).toBe(1);
+  });
+});
