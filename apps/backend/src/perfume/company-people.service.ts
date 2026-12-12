@@ -144,6 +144,17 @@ export type AssignAs = { title_id?: string | null; division?: string | null };
 /** Last 10 digits of a phone string — same logic as contacts.matcher.ts phone10. */
 const phone10 = (s: unknown): string | null => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : null; };
 
+/** L.103.1d: accent-stripped, lowercased, word-normalized name for equality comparison. */
+export function nameNorm(s: string | null | undefined): string {
+  return (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** L.103.1d: normalized names are identical (non-empty). */
+function nameEqual(a: string | null | undefined, b: string | null | undefined): boolean {
+  const na = nameNorm(a); const nb = nameNorm(b);
+  return na.length > 0 && na === nb;
+}
+
 /** L.103.1c: a card attaches to a person only if their names share a word (or either side has no name). */
 function nameMatches(cardName: string | null | undefined, personName: string | null | undefined): boolean {
   const cw = (cardName ?? "").toLowerCase().split(/[^a-z0-9áéíóúüñ]+/u).filter((w) => w.length >= 2);
@@ -174,8 +185,11 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
     // card to that person instead of creating a duplicate.
     // L.103.1c: among candidates, prefer the one whose name shares a word with the card; if none match by
     // name, create a new person (never merge "Jill Si" into "Erin Lillis" just because they share an office line).
+    // L.103.1d: also match by exact normalized name even when no shared phone/email (Jill Si @Lacoste with
+    // only email already exists — card "Jill Si" with a new phone must find her, not create a duplicate).
     const phone10s = phones.map(phone10).filter((x): x is string => x !== null);
-    const candidates = phone10s.length || free.length
+    const cardNameLower = (pc.name ?? "").toLowerCase().trim();
+    const candidates = phone10s.length || free.length || cardNameLower
       ? (await c.query<{ id: string; name: string | null; phones: string[]; email: string | null; other_emails: string[] }>(
           `SELECT id::text, name, coalesce(phones, '{}') AS phones, email, coalesce(other_emails, '{}') AS other_emails
              FROM perfume.contact_people
@@ -189,11 +203,15 @@ export async function assignPhoneContacts(c: Q, uid: string, ids: string[], comp
                   (email IS NOT NULL AND email = ANY($3::text[]))
                   OR EXISTS (SELECT 1 FROM unnest(other_emails) AS oe WHERE oe = ANY($3::text[]))
                 ))
+                OR ($4::text <> '' AND lower(name) = $4::text)
               )
             ORDER BY created_at`,
-          [companyId, phone10s, free])).rows
+          [companyId, phone10s, free, cardNameLower])).rows
       : [];
-    const existing = candidates.find((p) => nameMatches(pc.name, p.name)) ?? null;
+    // Prefer exact-name-equal first (L.103.1d), then word-overlap (L.103.1c), else addPerson.
+    const existing = candidates.find((p) => nameEqual(pc.name, p.name))
+      ?? candidates.find((p) => nameMatches(pc.name, p.name))
+      ?? null;
 
     if (existing) {
       const existingPhone10s = new Set(existing.phones.map(phone10).filter(Boolean));
