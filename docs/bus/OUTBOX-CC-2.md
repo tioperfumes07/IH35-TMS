@@ -410,3 +410,18 @@ BUILT:
 - Lead calls endpoint and applies merges via existing merge-one route.
 
 SEAT: CC-2 | ITEM: L.108.2 | PR: #30680 | sha: 5a83524f9474 | CT: 2026-12-12
+
+---
+## L.110.2 — CC-2 — company duplicates: person-as-company classification + Move button (12-12-2026)
+
+LIVE PROOF: PR #30687 merged SHA 50c180200312 — apps/backend/src/perfume/company-duplicates.service.ts + contacts.routes.ts + apps/frontend/src/pages/perfume/PerfumeSortContacts.tsx. Both Render deploys (IH35-TMS API srv-d7rpem7avr4c73fhp4n0 + ih35-tms-web srv-d7s46dbrjlhs7383i150) started build_in_progress at 21:45:56Z (prior deploy of same size finished in <3 min; Render MCP API was returning stale status).
+
+BUILT:
+- `looksLikePerson(name, domain)` — 2–3 word no-domain no-business-word heuristic; looksLikePerson("Mohan Tewani",null)=true, looksLikePerson("Gold Palace",null)=false, looksLikePerson("Perfume Center of America",null)=false.
+- `GET /contacts/companies/duplicates` now returns `classification` (person_as_company | related_companies | duplicate), `person_side` ("a"|"b"), and `by_class` counts on each pair.
+- `POST /api/v1/perfume/contacts/companies/move-person` (ownerOnly; body: person_company_id + real_company_id) — calls mergeCompanies(keep=real, merge=[person], reason "person-as-company: moved to real company") + rescanDuplicatesSoon.
+- PerfumeSortContacts.tsx: amber "Move person → company" cards for person_as_company pairs (one-click action via move-person route); grey informational cards for related_companies (no merge button); both dismissible.
+- 15/15 unit tests `company-duplicates.service.test.ts` (8 new: looksLikePerson + classification); backend tsc clean; frontend tsc -b clean.
+- Lead verifies by_class counts on live 22-pair endpoint and uses Move button on Sort contacts page.
+
+SEAT: CC-2 | ITEM: L.110.2 | PR: #30687 | sha: 50c180200312 | CT: 2026-12-12
