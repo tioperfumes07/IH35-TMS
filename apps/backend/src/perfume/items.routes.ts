@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
+  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemDuplicates, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
@@ -247,6 +247,11 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/items/merge-history", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => listItemMergeHistory(c));
+  });
+  app.get("/api/v1/perfume/items/duplicates", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const groups = await withCurrentUser(uid, (c) => listItemDuplicates(c));
+    return { groups };
   });
   app.get("/api/v1/perfume/items/merge-history.xlsx", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;

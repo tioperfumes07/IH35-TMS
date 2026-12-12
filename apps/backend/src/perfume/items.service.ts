@@ -19,6 +19,7 @@ import { embeddedUpcsOf, identify, looseKey, normalizeUpc } from "./normalize.js
 import { displayNameOf } from "./matching.js";
 import { itemProfile } from "./profiles.service.js";
 import { confirmRow, invalidateGridCache } from "./desk.service.js";
+import { upcMajority } from "./upc-majority.js";
 import { setItemFamily } from "./families.service.js";
 import { carryItemLinkOnMerge, returnItemLinkOnSplit } from "../scentsx/item-links.service.js";
 import { textKeyOf } from "./matching.js";
@@ -1084,4 +1085,104 @@ export async function listItemMergeHistory(c: Pick<pg.PoolClient, "query">): Pro
     LIMIT 2000
   `);
   return { rows: r.rows };
+}
+
+/* --------------- L.104.2 item duplicates --------------- */
+
+export type ItemDupMember = {
+  id: string;
+  display_name: string;
+  identity_key: string;
+  upcs: string[];
+  majority_key: string | null;
+  majority_desc: string | null;
+  majority_vendor_count: number;
+};
+export type ItemDupGroup = {
+  kind: "same_key_no_upc_conflict" | "same_key_different_upcs";
+  identity_key: string;
+  members: ItemDupMember[];
+};
+
+/** L.104.2: groups of live items sharing the same identity_key; each UPC's majority description included. */
+export async function listItemDuplicates(c: pg.PoolClient): Promise<ItemDupGroup[]> {
+  // Items that share an identity_key with at least one other live item.
+  const items = (await c.query<{ id: string; display_name: string; identity_key: string }>(
+    `SELECT i.id::text, i.display_name, i.identity_key
+       FROM perfume.items i
+      WHERE i.merged_into_id IS NULL
+        AND i.identity_key IN (
+          SELECT identity_key FROM perfume.items
+          WHERE merged_into_id IS NULL
+          GROUP BY identity_key HAVING count(*) > 1
+        )
+      ORDER BY i.identity_key, i.created_at`,
+  )).rows;
+  if (items.length === 0) return [];
+
+  // Load UPCs for all candidate items.
+  const ids = items.map((i) => i.id);
+  const upcRows = (await c.query<{ item_id: string; upc: string }>(
+    `SELECT item_id::text, upc FROM perfume.item_upcs WHERE item_id = ANY($1::uuid[])`, [ids],
+  )).rows;
+  const upcsByItem = new Map<string, string[]>();
+  for (const r of upcRows) {
+    const list = upcsByItem.get(r.item_id) ?? [];
+    list.push(r.upc);
+    upcsByItem.set(r.item_id, list);
+  }
+
+  // Load price-list lines for each UPC to compute UPC majorities.
+  const allUpcs = [...new Set(upcRows.map((r) => r.upc))];
+  const lineRows = (await c.query<{ upc: string; description: string; vendor_id: string }>(
+    `SELECT r.upc, r.description, l.vendor_id::text
+       FROM perfume.price_list_rows r
+       JOIN perfume.price_lists l ON l.id = r.list_id AND l.voided_at IS NULL AND l.is_current
+      WHERE r.upc = ANY($1::text[]) AND r.description IS NOT NULL AND r.description <> ''`,
+    [allUpcs],
+  )).rows;
+  const linesByUpc = new Map<string, typeof lineRows>();
+  for (const r of lineRows) {
+    const list = linesByUpc.get(r.upc) ?? [];
+    list.push(r);
+    linesByUpc.set(r.upc, list);
+  }
+
+  // Group items by identity_key and classify.
+  const byKey = new Map<string, typeof items>();
+  for (const item of items) {
+    const list = byKey.get(item.identity_key) ?? [];
+    list.push(item);
+    byKey.set(item.identity_key, list);
+  }
+
+  const groups: ItemDupGroup[] = [];
+  for (const [key, members] of byKey) {
+    if (members.length < 2) continue;
+    const enriched: ItemDupMember[] = members.map((item) => {
+      const upcs = upcsByItem.get(item.id) ?? [];
+      // Majority = most common identity across all lines for all this item's UPCs.
+      const rawLines = upcs.flatMap((upc) => linesByUpc.get(upc) ?? []);
+      const lines = rawLines.map((r) => ({ description: r.description, vendorId: r.vendor_id }));
+      const maj = upcMajority(lines);
+      return {
+        id: item.id,
+        display_name: item.display_name,
+        identity_key: item.identity_key,
+        upcs,
+        majority_key: maj?.key ?? null,
+        majority_desc: maj ? [maj.identity.brand, maj.identity.nameWords.join(" "), maj.identity.sizeMl, maj.identity.conc, maj.identity.gender].filter(Boolean).join(" ") : null,
+        majority_vendor_count: maj?.vendorCount ?? 0,
+      };
+    });
+    // Classify: conflict = at least two members have different UPCs (not empty).
+    const memberUpcs = enriched.flatMap((m) => m.upcs);
+    const uniqueUpcs = new Set(memberUpcs);
+    // No conflict when all UPCs belong to the same set across items (or no UPCs at all).
+    const hasConflict = uniqueUpcs.size > 0 && enriched.some((a) =>
+      enriched.some((b) => a.id !== b.id && a.upcs.length > 0 && b.upcs.length > 0 && !a.upcs.some((u) => b.upcs.includes(u)))
+    );
+    groups.push({ kind: hasConflict ? "same_key_different_upcs" : "same_key_no_upc_conflict", identity_key: key, members: enriched });
+  }
+  return groups;
 }
