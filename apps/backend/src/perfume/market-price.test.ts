@@ -82,3 +82,14 @@ describe("L.139 laredoStoreOf", () => {
     expect(laredoStoreOf("Perfume Center of America (Kanak)")).toBeNull();
   });
 });
+
+// L.140 guard: a tester with my list and no market data is priced at my list, never NEEDS PRICE.
+describe("L.140 tester with only my list", () => {
+  it("keeps my list (rule M1), not M6", () => {
+    const r = sp137({ avg_cost_cents: null, my_list_cents: 805, laredo: [{ store: "Esperanza", cents: null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }],
+      sales_low_cents: null, sales_last_cents: null, price10_cents: null, vendor_low_cents: null, is_tester: true, regular_list_cents: null, tester_pct: null });
+    expect(r.cash_cents).toBe(805);
+    expect(r.rule).toBe("M1");
+    expect(r.flags).not.toContain("NEEDS PRICE");
+  });
+});
