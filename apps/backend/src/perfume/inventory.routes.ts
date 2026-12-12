@@ -84,6 +84,22 @@ export async function registerPerfumeInventoryRoutes(app: FastifyInstance) {
   // L.73.1 — D365 on-hand .xlsb one-shot import (creates snapshot + loads all beauty lines).
   // Owner 2026-12-09: "create efficient engines"; "only warehouse 008, consolidate the items ... i just need the quantities".
   const RL_D365 = { bodyLimit: 32 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } } as const;
+  // L.144: void an inventory report that is NOT in use (kept with its reason, never deleted). The current report cannot be voided —
+  // load a newer report instead. 12-12: two superseded Dec-07 imports (42a0d07c site-keyed, e44027dc pre-warehouse) stayed live.
+  app.post("/api/v1/perfume/inventory/snapshots/:id/void", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = z.string().uuid().safeParse((req.params as { id?: string }).id);
+    const b = z.object({ reason: z.string().trim().min(3).max(500) }).safeParse(req.body ?? {});
+    if (!id.success || !b.success) return reply.code(400).send({ error: "validation_error", message: "Give the report and a reason." });
+    return withCurrentUser(uid, async (c) => {
+      const r = await c.query<{ id: string }>(
+        `UPDATE perfume.inventory_snapshots SET voided_at = now(), void_reason = $2
+          WHERE id = $1::uuid AND NOT is_current AND voided_at IS NULL RETURNING id::text`, [id.data, b.data.reason]);
+      if (!r.rowCount) return reply.code(409).send({ error: "not_voidable", message: "Only a report that is not in use and not already voided can be voided." });
+      return { ok: true, id: r.rows[0]!.id };
+    });
+  });
+
   app.post("/api/v1/perfume/inventory/snapshots/import-d365", RL_D365, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const data = await req.file();
