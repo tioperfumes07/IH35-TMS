@@ -49,6 +49,7 @@ export type TesterRow = {
   tester_pct_override: number | null;
   tester_pct_used: number;
   tester_pct_result_cents: number | null;
+  my_list_cents: number | null;               // L.138 my own list price for this tester (offer list)
 
   comp: Record<string, number | null>;
 
@@ -248,6 +249,19 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     for (const r of roQ) regOfferMap.set(r.item_id, r.price_cents);
   }
 
+  // L.138: MY list price for the tester itself (its own row on my current offer list, e.g. "GOOD GIRL … TESTER" $66.50).
+  const myListMap = new Map<string, number>();
+  if (itemIds.length) {
+    const mlQ = (await c.query<{ item_id: string; price_cents: number }>(
+      `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int
+         FROM perfume.price_list_rows r
+         JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
+         JOIN perfume.vendors v ON v.id = l.vendor_id AND v.kind = 'offer'
+        WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
+        ORDER BY r.item_id, r.price_cents ASC`, [itemIds])).rows;
+    for (const r of mlQ) myListMap.set(r.item_id, r.price_cents);
+  }
+
   const allLookupIds = [...new Set([...itemIds, ...regIds])];
   const compVendors = (await c.query<{ id: string; name: string }>(
     `SELECT DISTINCT v.id::text, v.name FROM perfume.vendors v
@@ -288,7 +302,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
     const inputs: MarketInputs = {
       avg_cost_cents: ln.hk_cost_cents,
-      my_list_cents: null,
+      my_list_cents: eid ? (myListMap.get(eid) ?? null) : null,
       laredo: LAREDO_FOR_ENGINE.map((n) => ({ store: n, cents: comp[n] ?? null })),
       sales_low_cents: sales_?.sales_low_cents ?? null,
       sales_last_cents: sales_?.sales_last_cents ?? null,
@@ -329,6 +343,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       tester_pct_override: pctOverride,
       tester_pct_used: pctUsed,
       tester_pct_result_cents: testerPctResult,
+      my_list_cents: eid ? (myListMap.get(eid) ?? null) : null,
       comp,
       recommended_cents: eng.cash_cents,
       rule: eng.rule,

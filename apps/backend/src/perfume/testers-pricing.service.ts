@@ -162,7 +162,8 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
     const v2 = vendor2Map.get(it.item_id) ?? null;
     const reg = it.regular_item_id ? (regItemMap.get(it.regular_item_id) ?? null) : null;
     const hkAvg = it.hk_cost_cents;
-    const ourList = it.tester_pct_result_cents;
+    // L.138: 'Our list price' = MY list price for this tester (was 70% of the regular — mislabeled).
+    const ourList = it.my_list_cents;
     // sold_at: last real sale or $0.01 for given-free items (from TesterRow, now from hk_sales_lines)
     const soldAt = it.sold_cents;
 
