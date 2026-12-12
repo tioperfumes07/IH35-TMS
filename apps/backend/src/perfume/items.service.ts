@@ -1239,7 +1239,7 @@ export async function applyUpcMajority(c: pg.PoolClient, uid: string, opts: { dr
         await c.query(
           `UPDATE perfume.items SET brand = $2, name = $3, size_ml = $4, conc = $5, gender = $6, flags = $7, identity_key = $8, loose_key = $9, display_name = $10, updated_at = now() WHERE id = $1`,
           [it.id, id.brand, id.nameText, id.sizeMl, id.conc, id.gender, id.flags, id.key, looseKey(id), displayNameOf(id)]);
-        await event(c, it.id, uid, "renamed_by_upc_majority", { from_key: it.identity_key, to_key: d.key, lines: d.lines, vendors: d.vendors });
+        await event(c, it.id, uid, "edited", { by: "upc_majority", from_key: it.identity_key, to_key: d.key, lines: d.lines, vendors: d.vendors });
         holder.delete(it.identity_key); holder.set(d.key, it.id);
         renamed++;
       }
