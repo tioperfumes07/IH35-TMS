@@ -97,6 +97,22 @@ export function domainFitsName(domain: string, name: string): boolean {
   for (let i = 0; i + 4 <= root.length; i++) if (core.includes(root.slice(i, i + 4))) return true;
   return false;
 }
+/** L.162: a website is stored without tracking tags (utm_*, gclid, fbclid …) — "https://x.com/?utm_source=google" → "https://x.com/". */
+export function cleanWebsite(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    for (const k of [...u.searchParams.keys()]) if (/^(utm_|gclid$|fbclid$|msclkid$|y_source$|ref$)/i.test(k)) u.searchParams.delete(k);
+    return u.toString().replace(/\?$/, "");
+  } catch { return url; }
+}
+
+/** L.162: a "company" named after an email provider (Yahoo, Gmail, Hotmail …) came from a free-mail address — never researched as a business. */
+export function nameIsMailProvider(name: string): boolean {
+  const k = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return !!k && ["com", "es", "com.mx", "net"].some((t) => isFreeMail(`${k}.${t}`));
+}
+
 export function placeOnDomain(website: string | null, domain: string | null): boolean {
   const d = (domain ?? "").toLowerCase().replace(/^www\./, "");
   if (senderDomain(d)) return false;
@@ -193,6 +209,9 @@ export async function findContactInfo(db: Db, uid: string, input: z.input<typeof
 
 async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText, fetchImpl: typeof fetch): Promise<EnrichOutcome> {
   const cc = countryCode(co.country);
+  if (nameIsMailProvider(co.name)) {
+    return { id: co.id, name: co.name, result: "nothing", note: "name is an email provider, not a company" } as EnrichOutcome;
+  }
   const where = co.address ?? [co.city, co.state, cc === "MX" ? "México" : cc === "US" ? "USA" : co.country].filter(Boolean).join(", ");
   const query = where ? `${co.name} ${where}` : co.name;
   const page = await search(query, { maxResults: 5, regionCode: cc === "MX" ? "mx" : cc === "US" ? "us" : undefined });
@@ -225,7 +244,7 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
     await db((c) => log(c, `Google search "${query}": ${page.rows.length} results, none is this company`, null));
     return { id: co.id, name: co.name, result: "no_match", note: page.rows[0]?.name ? `closest: ${page.rows[0].name}` : "no results" };
   }
-  const place = hit;
+  const place = { ...hit, website: cleanWebsite(hit.website) };
   const found = place.website ? await readEmail(place.website, fetchImpl) : null;
   return db(async (c) => {
     // The place may already belong to another company in the list (a duplicate) — then fill the contact info but leave place_id.
