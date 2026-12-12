@@ -1868,5 +1868,10 @@
     "claimed_at": "2026-12-12",
     "claimed_by": "lead",
     "purpose": "L.131 perfume.vendors.keeps_items_until_replaced + price_lists.rows_carried: daily partial offers keep each item price until the vendor sends a newer one (WCDI)"
+  },
+  "202617750200": {
+    "claimed_at": "2026-12-12",
+    "claimed_by": "lead",
+    "purpose": "L.136 GRANT DELETE on perfume.hk_sales_lines to ih35_app (owner 12-12 10:09 CT yes delete: the HK sales re-import replaces its date range)"
   }
 }
