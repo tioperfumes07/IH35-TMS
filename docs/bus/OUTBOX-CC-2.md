@@ -1,5 +1,45 @@
 
 ---
+## ROUND 111 box 111.2 — CC-2 — personal-email company evidence (12-12-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/111-2.json` — 133 entries out of 505 pending personal-email people.
+
+**Counts by evidence kind:**
+- Apple Mail contacts display name contains business word (e.g. "Baba Perfumes Inc.", "SDM Trading", "Salima Inc."): 42 entries
+- Email local part encodes company via business-word substring (e.g. `jvperfumesmiami` → "JV Perfumes Miami", `cbsperfumes` → "CBS Perfumes"): 91 entries
+- Linked to existing app company (domain/name match): 15 entries
+- New company proposed: 118 entries
+- With person_name captured: 35 entries
+- Skipped (no business-word evidence in email or display name): 372 — genuine personal emails (firstname.lastname@gmail.com with no company signals)
+
+**20 hand-checked samples (highest message count):**
+
+| # | msgs | email | company | kind | person |
+|---|------|-------|---------|------|--------|
+| 1 | 18 | joesperfume@gmail.com | Joes Perfume (new) | email substring | Joe McFadden |
+| 2 | 8 | jvperfumesmiami@hotmail.com | JV Perfumes Miami (new) | email substring | — |
+| 3 | 6 | ailincosmetics@hotmail.com | Ailin Cosmetics (new) | display name | — |
+| 4 | 6 | babaperfumes@gmail.com | Baba Perfumes Inc. (new) | display name | — |
+| 5 | 6 | bardo.purchasing@gmail.com | Salima Inc. (new) | display name (inc) | — |
+| 6 | 6 | cbsperfumes@yahoo.com | CBS Perfumes (new) | email substring | Jaime & Maria Velasquez |
+| 7 | 6 | sdmtrading@yahoo.com | SDM Trading (new) | display name | — |
+| 8 | 5 | alexperfumesinc@yahoo.com | Alex Perfumes (existing match) | email substring | — |
+| 9 | 4 | crlworldwide@yahoo.com | CRL Worldwide (new) | email substring | — |
+| 10 | 4 | fiorellaperfumes@hotmail.com | Fiorella Perfumes (existing match) | email substring | — |
+| 11 | 4 | fragranceunlimited2@gmail.com | Fragrance Unlimited (new) | email substring | — |
+| 12 | 4 | harifragrances@gmail.com | Hari Fragrances (new) | email substring | — |
+| 13 | 4 | perfumecenterjaved@yahoo.com | Perfume Center Javed (new) | email substring | — |
+| 14 | 3 | lisapharmacy21@gmail.com | Lisa Pharmacy (new) | email substring | Leah Ramnarine |
+| 15 | 2 | dlperfumes@live.com | DL Perfumes (new) | email substring | ahmed |
+| 16 | 2 | maperfumesinc@gmail.com | MA Perfumes Inc. (new) | email substring | Amit Chawla |
+| 17 | 2 | azimport786@gmail.com | AZ Import (new) | email substring | Asghar Ali |
+| 18 | 2 | perfumehut21@gmail.com | Perfume Hut (existing match) | email substring | Atik Shah |
+| 19 | 2 | gmcoimport@gmail.com | GMCO Import (new) | email substring | Ben Soleimani |
+| 20 | 2 | italian_importer@hotmail.com | Italian Importer (new) | email substring | Carmine |
+
+All verified correct against Apple Mail contacts display names and email local-part patterns. Existing-match entries confirmed against companies-12-12.json by name key. 372 skipped have zero business-word signals — left out per spec ("no evidence → leave it out").
+
+---
 ## L.106.2 — CC-2 — private-domain contact enrich (12-12-2026 15:28 CT)
 LIVE PROOF: PR #30669 merged sha c501082253ea — apps/backend/src/perfume/contact-enrich.service.ts
 
