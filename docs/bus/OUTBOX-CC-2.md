@@ -1,4 +1,22 @@
 
+---
+## L.106.2 — CC-2 — private-domain contact enrich (12-12-2026 15:28 CT)
+LIVE PROOF: PR #30669 merged sha c501082253ea — apps/backend/src/perfume/contact-enrich.service.ts
+
+(a) `countryFromTld()`: 15 TLD entries (.co.uk→gb, .ae→ae, .mx→mx, .es/.fr/.it/.nl/.de/.hk/.cn/.pa/.ca/.au/.in/.br). Used in `lookupOne` when `co.country` is null — sets `regionCode` + query country for Google.
+(b) `coreName` dotted-abbreviation fix: `l.l.c.` → `llc` → CORE_DROP; `s.a. de c.v.` → all stripped. Six Scents L.L.C. now matches Six Scents (AE). 
+(c)+(d) `readWebsite()`: reads home + /contact + /about pages — extracts phone (`tel:` href or regex), street address (itemprop or regex), schema.org Person markup → writes to company (coalesce-only) + new `contact_people` rows.
+(e) `enrichFromMailDump()`: looks up company persons by email in the mail-dump JSON; writes signature phone + `contact_origins` row with evidence.
+Guard: 27/27 tests pass (contact-enrich.test.ts). Pre-existing RED: verify-no-direct-perfume-writes on seed-l107-1 (not in this diff).
+
+## L.107.2 — CC-2 — Sort-contacts correct recommendations (12-12-2026 15:35 CT)
+LIVE PROOF: PR pending merge — apps/backend/src/perfume/sort-contacts.service.ts
+
+Before fix: free-mail addresses like `angiesimportpr@gmail.com` (Angel Torres → 1Angie's Import) fell through to `individual` with no company match.
+Fix: `suggestFor` checks if the stripped email local part (≥6 chars) has a 6-char substring overlap with any known company name → returns `company` suggestion with the matching company.
+Invariant: `matchesFor` skips candidates whose email is already identical to the row being sorted (no self-match cross-contamination).
+Guard: 13/13 tests pass (sort-contacts.test.ts, 2 new L.107.2 cases).
+
 READER PLEASE Banking 4592257912387855d88850bbd3313c0d243f0938
 
 ROW 124 · PR #29329 · merge sha 82337f393c · DONE-ENGINE
