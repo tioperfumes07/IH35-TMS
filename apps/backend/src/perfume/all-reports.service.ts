@@ -71,9 +71,28 @@ export const TAB2_COLS = [
   "# vendors", "App item",                                                           // 44-45
 ] as const;
 
-function itemKind(flags: string[] | null, gender: string | null, displayName: string): { tab: "frag" | "acc"; kind: ItemKind | "GWP/Various" } {
+function itemKind(
+  flags: string[] | null,
+  gender: string | null,
+  displayName: string,
+  hkCategory: string | null,
+  conc: string | null,
+): { tab: "frag" | "acc"; kind: ItemKind | "GWP/Various" } {
   const f = new Set(flags ?? []);
-  if (f.has("VARIOUS")) return { tab: "acc", kind: "GWP/Various" };
+  const cat = (hkCategory ?? "").toUpperCase().trim();
+  const concUp = (conc ?? "").trim().toUpperCase();
+  // R102.1e: EDT/EDP/EDC/PARFUM = fragrance type (affects GWP split)
+  const isFrag = concUp === "EDT" || concUp === "EDP" || concUp === "EDC" || concUp === "PARFUM";
+
+  // R102.1e: HK category drives tab, overrides desk flags
+  // GWP/GWPS + non-fragrance → Accessories; GWP + fragrance falls through to normal kind logic
+  const catIsGwp = cat.startsWith("GIFT WITH PURCHASE") || cat === "GWPS" || cat.startsWith("GWPS ");
+  if (catIsGwp && !isFrag) return { tab: "acc", kind: "GWP/Various" };
+
+  // KIDS/SETS/SKIN CARE SETS (and GWP+frag) must stay in Perfumes even if desk has VARIOUS flag
+  const catForceFrag = catIsGwp || cat.startsWith("KIDS") || cat.startsWith("SETS") || cat === "SKIN CARE SETS";
+  if (f.has("VARIOUS") && !catForceFrag) return { tab: "acc", kind: "GWP/Various" };
+
   const g = (gender ?? "").toUpperCase();
   const name = (displayName ?? "").toUpperCase();
   if (f.has("TESTER")) {
@@ -95,7 +114,7 @@ function itemKind(flags: string[] | null, gender: string | null, displayName: st
 export type AllReportsRow = {
   item_id: string | null; item_number: string; display_name: string; brand: string;
   gender: string | null; size_ml: number | null; conc: string | null; upc: string | null;
-  flags: string[] | null; category: string | null;
+  flags: string[] | null; category: string | null; hk_category: string | null;
   qty_all: number; qty_008: number; on_order: number;
   last_received: Date | null;
   last_cost_cents: number | null; avg_cost_cents: number | null;
@@ -122,6 +141,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     qty_all: number; qty_008: number; on_order: number; last_received: Date | null;
     purchase_price_cents: number | null; avg_cost_cents_snap: number | null;
     sales_price_cents: number | null; price_10_cents: number | null;
+    hk_category: string | null;
   }>(`
     WITH snap AS (
       SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1)
@@ -140,7 +160,8 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       MAX(sl.purchase_price_cents)::bigint AS purchase_price_cents,
       MAX(sl.avg_cost_cents)::bigint AS avg_cost_cents_snap,
       MAX(sl.sales_price_cents)::bigint AS sales_price_cents,
-      MAX(sl.price_10_cents)::bigint AS price_10_cents
+      MAX(sl.price_10_cents)::bigint AS price_10_cents,
+      MAX(sl.category) AS hk_category
     FROM perfume.inventory_snapshot_lines sl
     JOIN snap ON sl.snapshot_id = snap.id
     GROUP BY sl.item_id, sl.item_number, sl.product_name
@@ -224,7 +245,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     const avg_cost_cents = snap.avg_cost_cents_snap ?? null;
     const offer = snap.item_id ? (offerMap.get(snap.item_id) ?? null) : null;
     const buy = snap.item_id ? (buyMap.get(snap.item_id) ?? []) : [];
-    const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name);
+    const { tab, kind } = itemKind(app?.flags ?? null, app?.gender ?? null, app?.display_name ?? snap.product_name, snap.hk_category ?? null, app?.conc ?? null);
     const isTester = (app?.flags ?? []).includes("TESTER");
     const regularId = app?.regular_item_id ?? null;
 
@@ -258,6 +279,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       upc: snap.item_id ? (upcMap.get(snap.item_id) ?? null) : null,
       flags: app?.flags ?? null,
       category: app?.category ?? null,
+      hk_category: snap.hk_category ?? null,
       qty_all: snap.qty_all, qty_008: snap.qty_008, on_order: snap.on_order,
       last_received: snap.last_received,
       last_cost_cents: snap.purchase_price_cents,
