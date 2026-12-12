@@ -740,6 +740,27 @@ export function carryPlan(newLines: CarryRow[], olderNewestFirst: CarryRow[]): s
   return carry;
 }
 
+/** L.131 — makes a keeps-items vendor's lists in use ONE list now (when the flag is turned on over lists already side by side):
+ *  the newest list in use stays, carries every older list's items it does not price (newest price per item), and the older
+ *  lists are voided with that reason (kept as the audit record, can be brought back from the Lists tab). */
+export async function consolidateVendorLists(c: PoolClient, userId: string, vendorId: string): Promise<{ list_id: string | null; carried: number; voided: number }> {
+  const v = await vendorById(c, vendorId);
+  if (!v.keeps_items_until_replaced) throw new Error("vendor_does_not_keep_items");
+  const cur = (await c.query<{ id: string; file_name: string; list_date: string }>(
+    `SELECT id, file_name, list_date::text FROM perfume.price_lists WHERE vendor_id = $1 AND voided_at IS NULL AND is_current
+      ORDER BY list_date DESC, imported_at DESC`, [vendorId])).rows;
+  if (cur.length < 2) return { list_id: cur[0]?.id ?? null, carried: 0, voided: 0 };
+  const keep = cur[0], older = cur.slice(1).map((r) => r.id);
+  const carried = await carryForwardLines(c, keep.id, older);
+  await c.query(`UPDATE perfume.price_lists SET label = NULL WHERE id = $1`, [keep.id]);
+  const why = `Items carried into ${keep.file_name} (${keep.list_date.slice(0, 10)}); the lines it priced were replaced`;
+  const gone = await c.query<{ id: string }>(
+    `UPDATE perfume.price_lists SET is_current = false, voided_at = now(), void_reason = $2 WHERE id = ANY($1::uuid[]) RETURNING id`, [older, why]);
+  for (const g of gone.rows) await listEvent(c, g.id, "voided", why, userId, { replaced_by_list_id: keep.id });
+  await rememberVendorLinks(c, keep.id);
+  return { list_id: keep.id, carried, voided: gone.rowCount ?? 0 };
+}
+
 /** L.131 — copies into `listId` every line of the `prior` lists whose product `listId` does not price (newest older line wins).
  *  Items merged since are followed to the item that stayed. Each carried line records where it came from in raw. */
 async function carryForwardLines(c: PoolClient, listId: string, prior: string[]): Promise<number> {
@@ -768,7 +789,7 @@ async function carryForwardLines(c: PoolClient, listId: string, prior: string[])
        CROSS JOIN (SELECT coalesce(max(row_no), 0) AS mx FROM perfume.price_list_rows WHERE list_id = $1) base`,
     [listId, ids])).rowCount ?? 0;
   if (n !== ids.length) throw new Error(`carry_forward_mismatch: planned ${ids.length}, stored ${n}`);
-  await c.query(`UPDATE perfume.price_lists SET rows_carried = $2 WHERE id = $1`, [listId, n]);
+  await c.query(`UPDATE perfume.price_lists SET rows_carried = rows_carried + $2 WHERE id = $1`, [listId, n]);
   return n;
 }
 
