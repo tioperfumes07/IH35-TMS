@@ -67,3 +67,9 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 - Desk engine Suggested + Apply: DONE CC-2 #30614 (live 15:39 UTC).
 - IMH Dec PDFs: no prices (availability chart) — nothing to import. Quester Dec 11: imported.
 - OPEN: Downloads cleanup (204 items) needs an owner-confirmed delete list; 68294 C&E mini set tab (1 item vs owner file).
+
+### 11:19 CT "Clean let's go. I follow your recommendation." / 11:21 CT "Continue testing ... fix every engine" — status 12:00 CT
+- Downloads 204 → 120 (30 moved to HK folders, 60 to Trash, 12 boxes saved to repo first #30619). 68294 stays on the size rule (recommendation).
+- Price-engine invariant test (1,530 in-stock items, 12-10 design rules) → 3 defects fixed + live: L.137 #30620 (247 tester raises above my list; Apply would have written them), L.138 #30621 (testers "Our list price" was 70% of regular), L.139 #30622 (Laredo Esperanza + Broadway never matched by name; coverage 94 → 271).
+- Live after: raised 0, below cost 0, priced 1,357/1,530. Files replaced 11:35 CT (testers 641/621/20 NEEDS; on-hand 3,978/249 priced).
+- For the duplicates engine (evidence, not merged): Tommy Now Girl 7640496670276 vs 7440496670276; Marc Jacobs Perfect (gender blank twin); YSL MYSLF Parfum (Esperanza twin without UPC).
