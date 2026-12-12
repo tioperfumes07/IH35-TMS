@@ -128,6 +128,14 @@ async function listSameCompanySamePhone(c: Q): Promise<PersonDupGroup[]> {
       // Deduplicate people (a person can appear multiple times if they have multiple matching phones)
       const uniq = [...new Map(members.map((m) => [m.id, m])).values()];
       if (uniq.length < 2) continue;
+      // Only surface groups where at least one pair lacks distinct emails — colleagues sharing
+      // an office line all have different emails, so filter them out (103.1b).
+      const hasAmbiguousPair = uniq.some((a, i) =>
+        uniq.slice(i + 1).some((b) =>
+          !(a.email && b.email && a.email.toLowerCase() !== b.email.toLowerCase())
+        )
+      );
+      if (!hasAmbiguousPair) continue;
       groups.push({
         kind: "same_company_same_phone",
         key: `${uniq[0]!.company_id}:${key}`,

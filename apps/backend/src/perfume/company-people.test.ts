@@ -75,4 +75,34 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company people (real Pos
     const pcRow = (await db.query<{ assigned_person_id: string | null }>(`SELECT assigned_person_id::text FROM perfume.phone_contacts WHERE id = $1`, [pc!.id])).rows[0]!;
     expect(pcRow.assigned_person_id).toBe(existingId);
   });
+
+  // L.103.1c: name-match gate — only merge when names share a word.
+  it("L.103.1c: card 'Jill Si' + existing 'Erin Lillis' same phone → 1 new person, merged=0", async () => {
+    const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('ZZ NameGate Co A', 'test') RETURNING id::text`)).rows[0]!.id;
+    await addPerson(db as never, TEST_OWNER_USER_ID, co, personSchema.parse({ name: "Erin Lillis", phones: ["+15614001234"] }));
+    const { rows: [pc] } = await db.query<{ id: string }>(
+      `INSERT INTO perfume.phone_contacts (name, phones, phone_keys, emails, books, imported_at)
+       VALUES ('Jill Si', ARRAY['+15614001234'], ARRAY['5614001234'], '{}', null, now())
+       RETURNING id::text`);
+    const result = await assignPhoneContacts(db as never, TEST_OWNER_USER_ID, [pc!.id], co, {});
+    expect(result.merged).toBe(0);
+    expect(result.assigned).toBe(1);
+    const n = (await db.query<{ n: number }>(`SELECT count(*)::int n FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL`, [co])).rows[0]!.n;
+    expect(n).toBe(2); // Erin Lillis + Jill Si as separate people
+  });
+
+  it("L.103.1c: card 'Rodrigo' + existing 'Rodrigo Arevalo' + 'Sandra Martinez' same phone → merged into Rodrigo Arevalo", async () => {
+    const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('ZZ NameGate Co B', 'test') RETURNING id::text`)).rows[0]!.id;
+    const rodrigo = await addPerson(db as never, TEST_OWNER_USER_ID, co, personSchema.parse({ name: "Rodrigo Arevalo", phones: ["+526641041752"] }));
+    await addPerson(db as never, TEST_OWNER_USER_ID, co, personSchema.parse({ name: "Sandra Martinez", phones: ["+526641041752"] }));
+    const { rows: [pc] } = await db.query<{ id: string }>(
+      `INSERT INTO perfume.phone_contacts (name, phones, phone_keys, emails, books, imported_at)
+       VALUES ('Rodrigo', ARRAY['+526641041752'], ARRAY['6641041752'], '{}', null, now())
+       RETURNING id::text`);
+    const result = await assignPhoneContacts(db as never, TEST_OWNER_USER_ID, [pc!.id], co, {});
+    expect(result.merged).toBe(1);
+    expect(result.assigned).toBe(0);
+    const pcRow = (await db.query<{ assigned_person_id: string | null }>(`SELECT assigned_person_id::text FROM perfume.phone_contacts WHERE id = $1`, [pc!.id])).rows[0]!;
+    expect(pcRow.assigned_person_id).toBe(rodrigo.person.id);
+  });
 });
