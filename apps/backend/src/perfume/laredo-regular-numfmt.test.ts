@@ -17,8 +17,8 @@ describe("L.160.3 (regular) Laredo cells are NUMBER type, not text — numFmt ca
     expect(src).not.toContain("`${dollars(r.laredo_omn)} (regular)`");
   });
   it("per-cell numFmt is applied for _regular cells (not check_link ones)", () => {
-    expect(src).toContain("r.laredo_esp_regular && !r.laredo_esp_check_link) row.getCell(27).numFmt = REG_FMT");
-    expect(src).toContain("r.laredo_son_regular && !r.laredo_son_check_link) row.getCell(28).numFmt = REG_FMT");
-    expect(src).toContain("r.laredo_bwy_regular && !r.laredo_bwy_check_link) row.getCell(29).numFmt = REG_FMT");
+    expect(src).toContain("r.laredo_esp_regular && !r.laredo_esp_check_link) markRegular(row.getCell(27), REG_FMT)");
+    expect(src).toContain("r.laredo_son_regular && !r.laredo_son_check_link) markRegular(row.getCell(28), REG_FMT)");
+    expect(src).toContain("r.laredo_bwy_regular && !r.laredo_bwy_check_link) markRegular(row.getCell(29), REG_FMT)");
   });
 });

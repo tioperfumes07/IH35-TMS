@@ -546,9 +546,9 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
     // ── (regular) numFmt — number cell, label in format string so Excel can sort/sum ─────────────
     // B1 add-on (110.3): _regular cells must be NUMBER type; "(regular)" goes in numFmt, not cell value.
     const REG_FMT = '"$"#,##0.00" (regular)"';
-    if (r.laredo_esp_regular && !r.laredo_esp_check_link) row.getCell(27).numFmt = REG_FMT;
-    if (r.laredo_son_regular && !r.laredo_son_check_link) row.getCell(28).numFmt = REG_FMT;
-    if (r.laredo_bwy_regular && !r.laredo_bwy_check_link) row.getCell(29).numFmt = REG_FMT;
+    if (r.laredo_esp_regular && !r.laredo_esp_check_link) markRegular(row.getCell(27), REG_FMT);
+    if (r.laredo_son_regular && !r.laredo_son_check_link) markRegular(row.getCell(28), REG_FMT);
+    if (r.laredo_bwy_regular && !r.laredo_bwy_check_link) markRegular(row.getCell(29), REG_FMT);
 
     // ── cell colours ─────────────────────────────────────────────────────────
     // Green = cheapest of Esp/Son/Bwy/our new list (cols 27, 28, 29, 19); B1: skip outlier (check_link) cells.
@@ -594,6 +594,7 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
 
   // Format columns
   for (const c of [13, 14, 15, 17, 19, 21, 23, 27, 28, 29, 30, 33, 34, 35, 36, 39, 40, 41]) ws.getColumn(c).numFmt = MONEY;
+  reapplyRegularFmt(ws); // L.168: a column format overwrites every cell — the "(regular)" cells get theirs back afterwards.
   for (const c of [16, 18, 20, 22, 32, 37, 42]) ws.getColumn(c).numFmt = PCT;
   ws.getColumn(12).numFmt = "mm/dd/yyyy";
 
@@ -664,10 +665,10 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
     ]);
     // 110.3: (regular) label in numFmt so cells stay NUMBER type (sortable/summable).
     const REG2 = '"$"#,##0.00" (regular)"';
-    if (r.laredo_esp_regular && !r.laredo_esp_check_link) row.getCell(18).numFmt = REG2;
-    if (r.laredo_bwy_regular && !r.laredo_bwy_check_link) row.getCell(19).numFmt = REG2;
-    if (r.laredo_omn_regular && !r.laredo_omn_check_link) row.getCell(20).numFmt = REG2;
-    if (r.laredo_son_regular && !r.laredo_son_check_link) row.getCell(21).numFmt = REG2;
+    if (r.laredo_esp_regular && !r.laredo_esp_check_link) markRegular(row.getCell(18), REG2);
+    if (r.laredo_bwy_regular && !r.laredo_bwy_check_link) markRegular(row.getCell(19), REG2);
+    if (r.laredo_omn_regular && !r.laredo_omn_check_link) markRegular(row.getCell(20), REG2);
+    if (r.laredo_son_regular && !r.laredo_son_check_link) markRegular(row.getCell(21), REG2);
     if (low) for (const [i, [n]] of store.entries()) if (store[i]![1](r) === low[1] && n) row.getCell(18 + i).fill = FILL.green;
     if (r.offer_price_cents != null && low && low[1] < r.offer_price_cents) row.getCell(14).fill = FILL.redFill;
     if (r.sug_flags.some((f) => f.startsWith("NEEDS PRICE"))) row.getCell(25).fill = FILL.needsPrice;
@@ -675,6 +676,7 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
     for (const mc of [15, 17, 24, 26]) { const v = row.getCell(mc).value; if (typeof v === "number" && v < 0) row.getCell(mc).font = { color: { argb: "FFFF0000" } }; }
   }
   for (const i of [12, 13, 14, 16, 18, 19, 20, 21, 22, 25, 27]) ws.getColumn(i).numFmt = MONEY;
+  reapplyRegularFmt(ws); // L.168
   for (const i of [15, 17, 24, 26]) ws.getColumn(i).numFmt = PCT;
   ws.getColumn(10).numFmt = "mm/dd/yyyy";
   const widths: Record<number, number> = { 1: 16, 2: 18, 3: 48, 4: 12, 5: 15, 23: 12, 28: 40, 29: 30 };
@@ -689,6 +691,15 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
 /** L.109.1: one row per app item in Perfumes & body / Accessories / Inventory status / Price book —
  * HK numbers joined (highest-qty first), qty_all and qty_008 summed, avg_cost qty-weighted,
  * remaining fields taken from the row with the most stock. */
+/** L.168 (verifier RUN3 R1): tester cells priced from the store's REGULAR bottle carry "(regular)" in their number format. A later
+ *  ws.getColumn(n).numFmt = MONEY rewrote every cell in the column and erased the label — so the cells are remembered and re-marked. */
+const REGULAR_CELLS = new WeakMap<ExcelJS.Worksheet, Array<{ cell: ExcelJS.Cell; fmt: string }>>();
+export function markRegular(cell: ExcelJS.Cell, fmt: string) {
+  cell.numFmt = fmt;
+  const ws = cell.worksheet; const a = REGULAR_CELLS.get(ws) ?? []; a.push({ cell, fmt }); REGULAR_CELLS.set(ws, a);
+}
+export function reapplyRegularFmt(ws: ExcelJS.Worksheet) { for (const { cell, fmt } of REGULAR_CELLS.get(ws) ?? []) cell.numFmt = fmt; }
+
 export function mergeByItem(rows: AllReportsRow[]): AllReportsRow[] {
   const byItem = new Map<string, AllReportsRow[]>();
   const single: AllReportsRow[] = [];
