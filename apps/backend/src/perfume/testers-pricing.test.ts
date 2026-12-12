@@ -116,11 +116,34 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
     ).toHaveLength(0);
   });
 
-  it("row count ≥ 630, with_priced ≥ 628, needs_price ≤ 13 (R102.2e count guard)", async () => {
+  it("row count ≥ 630, with_priced ≥ 619, needs_price ≤ 22 (R102.2g count guard — 22 genuine NEEDS with no price source)", async () => {
     const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
     expect(r.total, `total rows ${r.total} < 630 — snapshot UNION or item query broken`).toBeGreaterThanOrEqual(630);
-    expect(r.with_priced, `with_priced ${r.with_priced} < 628 — T5 offer-price source or T3 link broken`).toBeGreaterThanOrEqual(628);
-    expect(r.needs_price, `needs_price ${r.needs_price} > 13 — merged item_id not resolved or engine broken`).toBeLessThanOrEqual(13);
+    expect(r.with_priced, `with_priced ${r.with_priced} < 619 — T5 offer-price source or T3 link broken`).toBeGreaterThanOrEqual(619);
+    expect(r.needs_price, `needs_price ${r.needs_price} > 22 — price engine broken`).toBeLessThanOrEqual(22);
+  });
+
+  it("(f) hk_price10_cents is null when snapshot price_10_cents is null, even when sales_price_cents is set (R102.2g guard)", async () => {
+    // Find a snapshot line with price_10_cents NULL and sales_price_cents > 0 at site 008.
+    // The export must show hk_price10_cents null for that item — not the sales price.
+    const snap = (await db.query<{ id: string }>(`SELECT id::text FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1`)).rows[0];
+    if (!snap) return;
+    const { rows: nullP10 } = await db.query<{ item_number: string }>(
+      `SELECT l.item_number FROM perfume.inventory_snapshot_lines l
+        WHERE l.snapshot_id = $1::uuid AND l.site = '008'
+          AND (l.category = 'TESTERS' OR l.category LIKE 'TESTERS(%')
+          AND l.qty > 0 AND l.price_10_cents IS NULL AND l.sales_price_cents > 0
+        LIMIT 1`,
+      [snap.id],
+    );
+    if (!nullP10.length) return; // no such row in snapshot — skip
+    const r = await testersPricingExport(db as unknown as Parameters<typeof testersPricingExport>[0]);
+    const row = r.rows.find((x) => x.hk_code === nullP10[0].item_number);
+    if (!row) return; // item not in export — skip
+    expect(
+      row.hk_price10_cents,
+      `${nullP10[0].item_number}: hk_price10_cents should be null when price_10_cents IS NULL (R102.2g: was showing sales_price instead)`,
+    ).toBeNull();
   });
 
   it("hk_avg_cost_cents column exists in export rows (header 'Avg cost' guard)", async () => {
