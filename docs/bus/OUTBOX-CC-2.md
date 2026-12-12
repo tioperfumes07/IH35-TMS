@@ -338,3 +338,25 @@ STATE: PR #30489 OPEN — push blocked by non-fast-forward (soft-reset removed M
 
 PROOF: P1=7 (1,756 repaired) · P4=17 · E3=231 · guard exit 0 · 32 vitest tests PASS
 BRANCH: `cc-2/l95-2-contact-integrity-engine-test-every-record` → PR #30489
+
+## ROUND 105.2 — L.105.2 phone cards strict assign + dup reason — 2026-12-12
+
+BEFORE (measured 2026-12-12 live Neon prod tiny-field-89581227):
+- Unassigned phone cards: **663**
+- Assigned phone cards: **218** (total live: 881)
+- Phone card collision groups (same number, different names): **8**
+- Same-company same-phone groups: **0**
+- Cards with company_text: **251**
+
+BUILT:
+- `strictAssignPhoneCards(c, uid)` — runs suggestCompany() on each unassigned card (#30551/#30554 strict rules: 4+ letter word match, not a given name), calls assignPhoneContacts() (L.103.1d join-or-create) for each match
+- `POST /api/v1/perfume/contacts/phone-cards/strict-assign` — bulk assign 115 strict suggestions
+- `POST /api/v1/perfume/contacts/phone-cards/auto-merge` — wraps mergeDuplicatePhoneContacts (same-name same-phone groups only)
+- `reason` field on all three DuplicateGroup types (PhoneCardGroup, PersonDupGroup, PersonDupSameNameGroup)
+- `PerfumePersonDuplicatesCard`: shows reason per group, adds "Strict assign" and "Auto-merge" action buttons
+
+PR #30599 — merged SHA ce23414bf1 — backend+frontend typecheck exit 0
+
+AFTER (live counts): pending deploy + owner runs strict-assign button — target ~548 unassigned after 115 assigned, 8 collisions remain for owner review per-group.
+
+SEAT: CC-2 | ITEM: L.105.2 | PR: #30599 | sha: ce23414bf1 | CT: 2026-12-12
