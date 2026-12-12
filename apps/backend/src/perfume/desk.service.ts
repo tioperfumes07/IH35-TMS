@@ -11,6 +11,7 @@ import { readCodedName } from "./mail/readers.js";
 import { lineGender, offerCandidates, type OfferItem } from "./offer-review.js";
 import { likelyLines, type CompetitorLine, type LineCandidate } from "./my-unlinked.js";
 import { MIN_COST_CENTS } from "./accounts.service.js";
+import { mergeItemInto } from "./items.service.js";
 import { closeCents, costFromPrice, marginPct, markupPct, priceFromCost, rankOffers, type RoundDir, type RoundStep } from "./pricing.js";
 import { exwTariffCents, landedCents as exwLandedCents } from "./market-price.js";
 
@@ -207,14 +208,7 @@ export async function canonicalizeItemBrands(c: PoolClient): Promise<{ checked: 
       `SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [key, it.id])).rows[0]?.id;
     if (holder) {
       await recordEngineMerge(c, it.id, holder, "brand_cleanup");
-      await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [it.id, holder]);
-      await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [it.id, holder]);
-      await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [it.id, holder]);
-      await c.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [it.id, holder]);
-      // A merged item's own avg cost goes to the survivor when the survivor has none (owner 2026-11-28 19:19 CT; 376 costs were left
-      // on merged items by this merge) — the same rule as linkItemTo; a survivor that already has a cost keeps it.
-      await c.query(`INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at) SELECT $2, avg_cost_cents, now() FROM perfume.item_costs
-                      WHERE item_id = $1 AND avg_cost_cents IS NOT NULL ON CONFLICT (item_id) DO NOTHING`, [it.id, holder]);
+      await mergeItemInto(c, it.id, holder);
       merged++;
     } else {
       await c.query(`UPDATE perfume.items SET brand = $2, identity_key = $3, display_name = $4, updated_at = now() WHERE id = $1`, [it.id, canon, key, display]);
@@ -262,14 +256,7 @@ export async function rekeyItems(c: PoolClient, opts: { dryRun: boolean }): Prom
     if (opts.dryRun) continue;
     if (mergeInto) {
       await recordEngineMerge(c, it.id, mergeInto, "rekey");
-      await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [it.id, mergeInto]);
-      await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [it.id, mergeInto]);
-      await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [it.id, mergeInto]);
-      await c.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [it.id, mergeInto]);
-      // A merged item's own avg cost goes to the survivor when the survivor has none (owner 2026-11-28 19:19 CT; 376 costs were left
-      // on merged items by this merge) — the same rule as linkItemTo; a survivor that already has a cost keeps it.
-      await c.query(`INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at) SELECT $2, avg_cost_cents, now() FROM perfume.item_costs
-                      WHERE item_id = $1 AND avg_cost_cents IS NOT NULL ON CONFLICT (item_id) DO NOTHING`, [it.id, mergeInto]);
+      await mergeItemInto(c, it.id, mergeInto);
       merged++;
     } else {
       const lineHouseMoved = brand !== it.brand && id.nameText.startsWith(`${it.brand} `);
@@ -1269,14 +1256,7 @@ export async function healItems(c: PoolClient, heals: Map<string, Identity>): Pr
       `SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [id.key, itemId])).rows[0]?.id;
     if (holder) {
       await recordEngineMerge(c, itemId, holder, "rematch_heal");
-      await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1`, [itemId, holder]);
-      await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1`, [itemId, holder]);
-      await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [itemId, holder]);
-      await c.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [itemId, holder]);
-      // A merged item's own avg cost goes to the survivor when the survivor has none (owner 2026-11-28 19:19 CT; 376 costs were left
-      // on merged items by this merge) — the same rule as linkItemTo; a survivor that already has a cost keeps it.
-      await c.query(`INSERT INTO perfume.item_costs (item_id, avg_cost_cents, updated_at) SELECT $2, avg_cost_cents, now() FROM perfume.item_costs
-                      WHERE item_id = $1 AND avg_cost_cents IS NOT NULL ON CONFLICT (item_id) DO NOTHING`, [itemId, holder]);
+      await mergeItemInto(c, itemId, holder);
       mergedTo.set(itemId, holder);
       merged += 1;
     } else {
@@ -1570,9 +1550,7 @@ export async function relinkSplitItems(c: PoolClient, ix: MatchIndex): Promise<{
     const left = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.price_list_rows WHERE item_id = $1`, [from])).rows[0]!.n;
     if (left > 0) continue;
     await recordEngineMerge(c, from, to, "rematch_split", moved.get(from) ?? []);
-    await c.query(`UPDATE perfume.item_upcs SET item_id = $2 WHERE item_id = $1 AND NOT EXISTS (SELECT 1 FROM perfume.item_upcs u WHERE u.item_id = $2 AND u.upc = perfume.item_upcs.upc)`, [from, to]);
-    await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [from, to]);
-    await c.query(`UPDATE perfume.items SET merged_into_id = $2, updated_at = now() WHERE id = $1 AND merged_into_id IS NULL`, [from, to]);
+    await mergeItemInto(c, from, to);
     merged++;
   }
   if (relinked) invalidateGridCache();
