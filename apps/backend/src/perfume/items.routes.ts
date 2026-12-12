@@ -20,6 +20,7 @@ import { applyFillMissing, applyFillMissingSchema, preview as fillMissingPreview
 import { healStrandedMergedCosts } from "./desk.service.js";
 import { archiveFamily, createFamily, FamilyInvalid, familyListQuery, FamilyNotFound, familyProfile, familySchema, listFamilies, updateFamily } from "./families.service.js";
 import { barcodeView, upcCollectApply, upcCollectPreview, upcReport } from "./upc-collect.service.js";
+import { applyOldNewUpcNew, applyOldNewUpcSchema, listOldNewUpcGroups } from "./items-old-new-upc.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -255,6 +256,18 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     if (!p.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => applyUpcMajority(c, uid, p.data)); } catch (e) { return fail(reply, e); }
   });
+  // B19 / 108.3: items with two UPCs (old + new barcode); dry-run list + apply NEW label.
+  app.get("/api/v1/perfume/items/old-new-upc", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => listOldNewUpcGroups(c));
+  });
+  app.post("/api/v1/perfume/items/old-new-upc/apply", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = applyOldNewUpcSchema.safeParse(req.body ?? {});
+    if (!p.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => applyOldNewUpcNew(c, uid, p.data)); } catch (e) { return fail(reply, e); }
+  });
+
   app.get("/api/v1/perfume/items/duplicates", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const groups = await withCurrentUser(uid, (c) => listItemDuplicates(c));
