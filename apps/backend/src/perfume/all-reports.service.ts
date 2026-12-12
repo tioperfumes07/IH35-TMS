@@ -4,7 +4,7 @@
  * 9 tabs: Summary, Perfumes & body, Accessories & other, Nov vs Dec 008 Laredo, Nov vs Dec summary,
  *         Inventory status, Price book, Vendor tiers, Families
  * Read-only. No writes. Suggested price from market-price engine (suggestPrice).
- * CC-2 loader (market-price.loader.ts) not yet landed — sales_low / sales_last passed as null; swap when loader ships.
+ * L.132: sales_low / sales_last come from perfume.hk_sales_lines by HK item number.
  */
 import type pg from "pg";
 import ExcelJS from "exceljs";
@@ -236,6 +236,15 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
   // L.120: the cheapest vendor is the cheapest LANDED in Laredo — an EXW list is never cheapest on its ex-works price.
   for (const v of buyMap.values()) v.sort((a, b) => a.landed_cents - b.landed_cents || a.price_cents - b.price_cents);
 
+  // L.132: own sales from Ricardo's HK invoiced lines (perfume.hk_sales_lines), keyed by the HK item number of the line.
+  // Rule M3 (cheapest real sale ≥ $1) and T1 need them; they were hard-coded null ("loader not landed").
+  const salesRows = (await c.query<{ item_number: string; sales_low: number | null; sales_last: number | null }>(
+    `SELECT item_number,
+            min(unit_price_cents) FILTER (WHERE unit_price_cents >= 100)::int AS sales_low,
+            (array_agg(unit_price_cents ORDER BY ship_date DESC, unit_price_cents) FILTER (WHERE unit_price_cents >= 100))[1]::int AS sales_last
+       FROM perfume.hk_sales_lines GROUP BY item_number`)).rows;
+  const salesByNumber = new Map(salesRows.map((r) => [r.item_number, r]));
+
   // 7. Build rows
   return snapItems.map((snap) => {
     const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
@@ -247,7 +256,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     const isTester = (app?.flags ?? []).includes("TESTER");
     const regularId = app?.regular_item_id ?? null;
 
-    // Build market inputs — sales_low/sales_last null until CC-2 loader lands
+    // Build market inputs (L.132: sales from HK invoiced lines)
     const inputs: MarketInputs = {
       avg_cost_cents: avg_cost_cents ?? null,
       my_list_cents: offer,
@@ -256,8 +265,8 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
         { store: LAREDO_SON, cents: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null },
         { store: LAREDO_BWY, cents: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null },
       ],
-      sales_low_cents: null,  // CC-2 loader (market-price.loader.ts) not yet landed
-      sales_last_cents: null, // CC-2 loader (market-price.loader.ts) not yet landed
+      sales_low_cents: salesByNumber.get(snap.item_number)?.sales_low ?? null,
+      sales_last_cents: salesByNumber.get(snap.item_number)?.sales_last ?? null,
       price10_cents: snap.price_10_cents ?? null,
       vendor_low_cents: buy[0]?.landed_cents ?? null,
       is_tester: isTester,
