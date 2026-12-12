@@ -1016,3 +1016,24 @@ Verifier count re-measured: B6 23 of 641 testers had wrong vendor_low_cents (EXW
 tester-laredo-regular.test.ts guard updated: 4 deduplicated larOf calls (one per store) replaces the old 6-call check.
 
 TESTS: 729/729 unit tests pass (160 files, 217 skipped = DB-only CI).
+
+---
+
+## ROUND 110.3 — CC-3 (2026-12-12)
+
+### 110.3 shipped: SHA 05bc84081d (pushed to main)
+
+ROOT CAUSE: single-word brand alias ("PACO" for "PACO RABANNE") was stripped from the leading word,
+then byHouse parser also removed "BY PACO" (looked like "BY <brand>") → nameWords=[] = same key as POUR HOMME.
+
+FIX (normalize.ts leading brand strip):
+- `isShortAlias = sp.length < canon.split(" ").length`
+- If isShortAlias AND (after.length===0 OR after[0]==="BY"): set brand but keep the word in name.
+- byHouse then correctly strips "BY PACO" → nameWords=["PACO"] ≠ [] (POUR HOMME).
+
+GUARD (normalize.test.ts, L.160.3 — 5 tests):
+- PACO BY PACO ≠ POUR HOMME ✓; CK BY CK ≠ CK OBSESSION ✓; VERSACE not regressive ✓; rename BY PACO→PACO BY PACO both distinct from POUR HOMME ✓
+
+TESTS: 761/761 pass (165 files).
+
+RENAME f00b75ff: owner must PATCH /api/v1/perfume/item-file/f00b75ff {name: "PACO BY PACO"} in the signed-in app. After this fix, the rename will succeed (key = "PACO RABANNE|PACO|...") instead of colliding with POUR HOMME.
