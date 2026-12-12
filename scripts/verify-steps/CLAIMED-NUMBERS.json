@@ -18436,5 +18436,10 @@
     "claimed_at": "2026-11-30T04:30:00Z",
     "claimed_by": "claude-lead",
     "purpose": "verify-books-date-is-business-timezone — accounting/scentsx as-of dates never taken in UTC"
+  },
+  "20337": {
+    "claimed_at": "2026-12-12T01:40:00Z",
+    "claimed_by": "claude-lead",
+    "purpose": "verify-perfume-column-references — perfume SQL never reads/writes a column no migration creates (#30558 class, Sentry IH35-TMS-PROD-75)"
   }
 }
