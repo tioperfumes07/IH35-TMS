@@ -3,20 +3,20 @@
  * marketInputs(c, item_ids?) → Map<item_id, MarketInputs> for each item.
  *
  * Fields:
- *  avg_cost_cents  — item_stock where location_code='008' avg_cost_cents (HK stock avg)
+ *  avg_cost_cents  — current HK on-hand snapshot, warehouse 008, qty-weighted (L.132)
  *  my_list_cents   — current offer-list price (vendor kind='offer', is_current, lowest)
  *  laredo          — Esperanza / Sonia / Broadway current sell-list prices (kind='sell',
  *                    roles ∋ 'wholesale', names exactly those three)
  *  sales_low_cents — cheapest hk_sales_lines line >= $1 (100 cents), linked by item_aliases
  *  sales_last_cents— price on the most-recent sale >= $1
  *  price10_cents   — inventory_snapshot_lines price_10_cents from current snapshot, site='008'
- *  vendor_low_cents— lowest current buy/both vendor list >= $1 (roles ∋ purchase OR kind buy/both)
+ *  vendor_low_cents— lowest LANDED current buy/both vendor price >= $1 (EXW landed, L.132)
  *  is_tester       — 'TESTER' in item.flags
  *  regular_list_cents — tester: regular_item_id's offer price
  *  tester_pct      — tester_pct_override ?? null (engine defaults 70)
  */
 import type { PoolClient } from "pg";
-import type { MarketInputs, LaredoPrice } from "./market-price.js";
+import { landedCents, type MarketInputs, type LaredoPrice } from "./market-price.js";
 
 const LAREDO_NAMES = ["Esperanza", "Sonia", "Broadway"] as const;
 
@@ -37,11 +37,17 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
   const allLookupIds = [...new Set([...ids, ...testerRegularIds])];
 
   // 2. avg_cost_cents from item_stock (HK site 008)
+  // L.132: HK average cost = the current HK on-hand snapshot at warehouse 008 (same source as the exports);
+  // perfume.item_stock is the app's own ledger and holds no 008 cost.
   const stockQ = (await c.query<{ item_id: string; avg_cost_cents: number }>(
-    `SELECT item_id::text, avg_cost_cents::int FROM perfume.item_stock
-      WHERE item_id = ANY($1::uuid[]) AND location_code = '008' AND avg_cost_cents IS NOT NULL`,
+    `SELECT l.item_id::text,
+            round(sum(l.avg_cost_cents * l.qty) / NULLIF(sum(l.qty), 0))::int AS avg_cost_cents
+       FROM perfume.inventory_snapshot_lines l
+       JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
+      WHERE l.item_id = ANY($1::uuid[]) AND l.site = '008' AND l.avg_cost_cents IS NOT NULL AND l.qty > 0
+      GROUP BY l.item_id`,
     [ids]
-  )).rows;
+  )).rows.filter((r) => r.avg_cost_cents != null);
   const avgCostMap = new Map(stockQ.map((r) => [r.item_id, r.avg_cost_cents]));
 
   // 3. my_list_cents (offer list, is_current, lowest price > 0)
@@ -122,17 +128,22 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
   const price10Map = new Map(price10Q.map((r) => [r.item_id, r.price10]));
 
   // 7. vendor_low_cents (buy/both or purchase role, is_current, lowest >= $1)
-  const vendorQ = (await c.query<{ item_id: string; price_cents: number }>(
-    `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int
+  // L.132: the cheapest vendor is the cheapest LANDED in Laredo (EXW list × 1.10 + $1, up to $0.25), as in the exports.
+  const vendorQ = (await c.query<{ item_id: string; price_cents: number; exw_country: string | null }>(
+    `SELECT r.item_id::text, r.price_cents::int, v.exw_country
        FROM perfume.price_list_rows r
        JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
        JOIN perfume.vendors v ON v.id = l.vendor_id AND v.archived_at IS NULL
          AND ('purchase' = ANY(v.roles) OR v.kind IN ('buy', 'both'))
-      WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents >= 100
-      ORDER BY r.item_id, r.price_cents ASC`,
+      WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents >= 100`,
     [ids]
   )).rows;
-  const vendorLowMap = new Map(vendorQ.map((r) => [r.item_id, r.price_cents]));
+  const vendorLowMap = new Map<string, number>();
+  for (const r of vendorQ) {
+    const landed = landedCents(r.price_cents, r.exw_country);
+    const cur = vendorLowMap.get(r.item_id);
+    if (cur == null || landed < cur) vendorLowMap.set(r.item_id, landed);
+  }
 
   // 8. Build output map
   const result = new Map<string, MarketInputs>();

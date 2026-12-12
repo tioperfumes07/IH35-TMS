@@ -89,10 +89,16 @@ describe("market-price loader — field mapping contract", () => {
     expect(r.rule).toBe("T3");
   });
 
-  it("avg_cost_cents null means free goods — no floor applied", () => {
-    const r = suggestPrice({ ...base, is_tester: true, regular_list_cents: 1300 });
+  // Owner 12-10 (R102.1 D2): FREE GOODS only when HK Cost is exactly 0.00 — a missing (null) cost is not free goods.
+  it("avg_cost_cents 0 is free goods — no floor applied", () => {
+    const r = suggestPrice({ ...base, avg_cost_cents: 0, is_tester: true, regular_list_cents: 1300 });
     expect(r.flags).toContain("FREE GOODS ($0 cost)");
     expect(r.cash_cents).toBe(925); // up25(1300 * 0.70) = 925 (910 → next 25 = 925)
+  });
+  it("avg_cost_cents null is not free goods", () => {
+    const r = suggestPrice({ ...base, is_tester: true, regular_list_cents: 1300 });
+    expect(r.flags).not.toContain("FREE GOODS ($0 cost)");
+    expect(r.cash_cents).toBe(925);
   });
 
   it("vendor_low does not become the price — it only appears as a flag (VENDOR BELOW)", () => {
