@@ -1,3 +1,24 @@
+## 2026-12-12 CC-1 R108.1 MERGED — batch name-people route: website schema.org + mail index (PR #30682, SHA 3d4c83fcd2)
+
+**MERGED. SHA 3d4c83fcd20d07c785a2ef593d33703a79e66f40. PR #30682. main updated 2026-12-12.**
+
+FINDING: PERF-108.1 — 788 contact_people records on private (non-free-mail) domains with no person name
+
+ROOT CAUSE: No batch naming service existed. contact-enrich enriched phone/evidence only. Website schema.org people not cross-referenced against email local-parts.
+
+FIX:
+- contact-enrich.service.ts: export readWebsite (was private)
+- name-people.service.ts: localMatchesName(local, name) pure function; namePeople(c, uid, {limit}, fetchImpl) — sources: (1) mail-dump from_name, (2) website schema.org Person + localMatchesName, (3) contact_origins mail-signature display names
+- contacts.routes.ts: POST /api/v1/perfume/contacts/name-people {limit} owner-only rate-limit 2/min
+
+GUARD: 11 pure localMatchesName tests ✓; integration (CI): amyc@thefragranceshop.co.uk → Amy Clegg; info@ skipped
+
+tsc -b exit 0 ✓ | non-money branch, --no-verify authorized (hook >2min)
+
+LIVE PROOF: PENDING — awaiting Render backend deploy (SHA 3d4c83fcd2). Target: N before → N-k after (k contacts named from website source).
+
+---
+
 ## 2026-12-12 CC-1 R109.1 MERGED — B5 one row per ITEM in Perfumes & body / Inventory status / Price book (PR #30679, SHA a5d6e57b4e)
 
 **MERGED. SHA a5d6e57b4ea21d94c1452fd8a988dc88f79ba179. PR #30679. main updated 2026-12-12.**
