@@ -27,5 +27,17 @@ describe("L.134 match audit", () => {
     expect(auditLink({ ...base, priceCents: 20000, line: line(), storedItem: item() })).toContain("price_outlier");
   });
   it("a link to an item that no longer exists is flagged alone", () => expect(auditLink({ ...base, line: line(), storedItem: null })).toEqual(["item_gone"]));
+  it("L.141 same-product spellings are not flagged", () => {
+    const fw = item({ brand: "FRAGRANCE WORLD", name: "JUST ASWAD", conc: "EDP", displayName: "FRAGRANCE WORLD · JUST ASWAD" });
+    expect(auditLink({ ...base, line: line({ brand: "FRAGRANCE", nameText: "WORLD JUST ASWAD", conc: "EDP" }), storedItem: fw, description: "FRAGRANCE WORLD JUST ASWAD 100ML EDP SPRAY" })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ sizeMl: 121 }), storedItem: item({ sizeMl: 125 }) })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ conc: "EXTRAIT" }), storedItem: item({ conc: "EDP" }) })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ sizeMl: 20, flags: ["MINI"] }), storedItem: item({ sizeMl: 20 }) })).toEqual([]);
+    expect(auditLink({ ...base, line: line({ brand: "STERLING" }), storedItem: item({ brand: "ARMAF" }), brandAliases: { STERLING: "ARMAF" } })).toEqual([]);
+  });
+  it("L.141 real wrong items stay flagged", () => {
+    expect(auditLink({ ...base, line: line({ sizeMl: 30, flags: ["MINI"] }), storedItem: item() })).toEqual(expect.arrayContaining(["size", "tester_set_mini"]));
+    expect(auditLink({ ...base, line: line({ brand: "CHANEL", nameText: "BLEU" }), storedItem: item(), description: "CHANEL BLEU 100ML EDT" })).toContain("brand");
+  });
   it("median", () => { expect(median([3, 1, 2])).toBe(2); expect(median([1, 2, 3, 4])).toBe(3); expect(median([])).toBeNull(); });
 });

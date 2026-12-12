@@ -3427,7 +3427,8 @@ export async function auditMatches(c: PoolClient, page: { offset: number; limit:
     const it = ix.items.get(itemId) ?? null;
     const others = (prices.get(itemId) ?? []).filter((x) => x.v !== r.vendor_id).map((x) => x.p);
     const flags: AuditFlag[] = auditLink({ line: m.identity, storedItem: it, engineItemId: m.itemId ? live(m.itemId) : null, storedItemId: itemId,
-      confirmed: r.match_method === "confirmed", priceCents: own ? null : r.price_cents, medianOthersCents: others.length >= 2 ? median(others) : null });
+      confirmed: r.match_method === "confirmed", priceCents: own ? null : r.price_cents, medianOthersCents: others.length >= 2 ? median(others) : null,
+      description: r.description, brandAliases: ix.brandAliases });
     const bv = (byVendor[r.vendor] ??= { lines: 0, flagged: 0 }); bv.lines++;
     if (!flags.length) continue;
     bv.flagged++;
