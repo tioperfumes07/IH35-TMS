@@ -12,6 +12,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { contactLabel, suggestCompany, firstNamesOf, type SuggestCompany } from "./phone-suggest.js";
+import { assignPhoneContacts } from "./company-people.service.js";
 
 type Q = pg.PoolClient;
 
@@ -244,4 +245,41 @@ export async function mergeDuplicatePhoneContacts(c: Q, uid: string | null) {
     merged.push({ kept: keep.id, name: keep.name, gone: rest.map((x) => x.name) });
   }
   return { groups: merged.length, removed: merged.reduce((s, m) => s + m.gone.length, 0), merged };
+}
+
+/* ---------------------------------------------------------------- L.105.2 strict assign */
+
+export type StrictAssignResult = { assigned: number; merged: number; skipped: number };
+
+/**
+ * L.105.2 — assign the 115 unassigned phone cards that have a strict company match via
+ * suggestCompany() (#30551/#30554 rules: company word 4+ letters, not a given name, word must
+ * appear in the company directory). For each match: assignPhoneContacts() handles the join-or-create
+ * logic (L.103.1d — same name at that company → join existing person; else new person).
+ */
+export async function strictAssignPhoneCards(c: Q, uid: string): Promise<StrictAssignResult> {
+  const cards = (await c.query<{ id: string; name: string | null; company_text: string | null; emails: string[]; country: string | null }>(
+    `SELECT id::text, name, company_text, coalesce(emails, '{}') AS emails, country
+       FROM perfume.phone_contacts
+      WHERE archived_at IS NULL AND assigned_person_id IS NULL
+      ORDER BY name NULLS LAST`)).rows;
+
+  if (cards.length === 0) return { assigned: 0, merged: 0, skipped: 0 };
+
+  const companies = (await c.query<SuggestCompany>(
+    `SELECT id::text, name, domain, country FROM perfume.contact_companies WHERE archived_at IS NULL AND merged_into_id IS NULL`)).rows;
+  const firstNames = firstNamesOf((await c.query<{ name: string | null; company: string | null }>(
+    `SELECT p.name, co.name AS company FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
+      WHERE p.archived_at IS NULL AND co.archived_at IS NULL LIMIT 5000`)).rows);
+
+  let assigned = 0, merged = 0, skipped = 0;
+  for (const card of cards) {
+    const suggestion = suggestCompany(card, companies, firstNames);
+    if (!suggestion) { skipped++; continue; }
+    const result = await assignPhoneContacts(c, uid, [card.id], suggestion.id);
+    assigned += result.assigned;
+    merged += result.merged;
+    skipped += result.skipped;
+  }
+  return { assigned, merged, skipped };
 }

@@ -4,6 +4,8 @@
  * (b) same-company same-phone people: a card was assigned twice, creating a duplicate person.
  * Owner picks Merge (keeps every phone, email, origin, history row; archives the other) or Keep apart
  * (remembered in localStorage — nothing merges without the owner's click).
+ *
+ * L.105.2 (2026-12-12): added reason label per group, strict-assign and auto-merge action buttons.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,6 +15,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
   getPersonDuplicates, mergePersonDuplicateCards, mergePersonDuplicatePeople,
+  strictAssignPhoneCards, autoMergePhoneCards,
   type PersonDupGroup, type PersonDupPhoneCardMember, type PersonDupPersonMember,
 } from "../../api/perfume";
 
@@ -73,6 +76,9 @@ function GroupCard({ group, onMerge, onKeepApart }: {
         <span className="text-xs text-[#6B7280]">{isSameName ? `name: ${group.shared_number}` : `shared: ${formatPhone(group.shared_number)}`}</span>
         <span className="ml-auto text-xs text-[#9CA3AF]">{group.members.length} entries</span>
       </div>
+      {group.reason && (
+        <div className="text-xs text-[#6B7280] italic">{group.reason}</div>
+      )}
       <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${group.members.length}, minmax(0, 1fr))` }}>
         {isCards
           ? (group.members as PersonDupPhoneCardMember[]).map((m, i) => (
@@ -129,6 +135,26 @@ export function PerfumePersonDuplicatesCard({ onDone }: { onDone: () => void }) 
     onError: (e) => pushToast(userFacingApiError(e, "Merge failed"), "error"),
   });
 
+  const strictMut = useMutation({
+    mutationFn: strictAssignPhoneCards,
+    onSuccess: (r) => {
+      pushToast(`Strict assign: ${r.assigned + r.merged} assigned (${r.assigned} new, ${r.merged} joined), ${r.skipped} skipped`, "success");
+      void qc.invalidateQueries({ queryKey: ["perfume", "person-duplicates"] });
+      onDone();
+    },
+    onError: (e) => pushToast(userFacingApiError(e, "Strict assign failed"), "error"),
+  });
+
+  const autoMergeMut = useMutation({
+    mutationFn: autoMergePhoneCards,
+    onSuccess: (r) => {
+      pushToast(`Auto-merge: ${r.groups} group${r.groups !== 1 ? "s" : ""} merged, ${r.removed} card${r.removed !== 1 ? "s" : ""} removed`, "success");
+      void qc.invalidateQueries({ queryKey: ["perfume", "person-duplicates"] });
+      onDone();
+    },
+    onError: (e) => pushToast(userFacingApiError(e, "Auto-merge failed"), "error"),
+  });
+
   const handleKeepApart = (key: string) => {
     addKeptApart(key);
     setApart((prev) => new Set([...prev, key]));
@@ -141,7 +167,15 @@ export function PerfumePersonDuplicatesCard({ onDone }: { onDone: () => void }) 
       <div className="flex items-center gap-2 flex-wrap">
         <div className="text-card-title">Person duplicates</div>
         {total > 0 && <span className="rounded bg-[#FEF3C7] px-1.5 py-0.5 text-xs text-[#92400E]">{total}</span>}
-        <div className="ml-auto">
+        <div className="ml-auto flex gap-1.5">
+          <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs"
+            disabled={strictMut.isPending} onClick={() => strictMut.mutate()}>
+            {strictMut.isPending ? "Assigning…" : "Strict assign"}
+          </Button>
+          <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs"
+            disabled={autoMergeMut.isPending} onClick={() => autoMergeMut.mutate()}>
+            {autoMergeMut.isPending ? "Merging…" : "Auto-merge"}
+          </Button>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOpen(!open)}>
             {open ? "Hide" : "Review"}
           </Button>

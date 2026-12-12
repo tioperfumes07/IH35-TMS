@@ -35,6 +35,7 @@ export interface PhoneCardMember {
 
 export interface PhoneCardGroup {
   kind: "phone_card_collision";
+  reason: string;
   key: string;
   shared_number: string;
   members: PhoneCardMember[];
@@ -51,6 +52,7 @@ export interface PersonDupMember {
 
 export interface PersonDupGroup {
   kind: "same_company_same_phone";
+  reason: string;
   key: string;
   shared_number: string;
   members: PersonDupMember[];
@@ -58,6 +60,7 @@ export interface PersonDupGroup {
 
 export interface PersonDupSameNameGroup {
   kind: "same_company_same_name";
+  reason: string;
   key: string;
   shared_number: string; // normalized name, e.g. "jill si"
   members: PersonDupMember[];
@@ -92,7 +95,7 @@ async function listPhoneCardCollisions(c: Q): Promise<PhoneCardGroup[]> {
     // Only surface groups that have at least one dissimilar-name pair (same-name ones are auto-merged).
     const hasDissimilar = members.some((a, i) => members.slice(i + 1).some((b) => !samePhoneName(a.name, b.name)));
     if (!hasDissimilar) continue;
-    groups.push({ kind: "phone_card_collision", key, shared_number: key, members });
+    groups.push({ kind: "phone_card_collision", key, shared_number: key, reason: "Same phone number on cards with different names — owner must decide which card to keep", members });
   }
   return groups;
 }
@@ -148,6 +151,7 @@ async function listSameCompanySamePhone(c: Q): Promise<PersonDupGroup[]> {
         kind: "same_company_same_phone",
         key: `${uniq[0]!.company_id}:${key}`,
         shared_number: key,
+        reason: "Same phone number on two people at the same company — owner must decide if they are the same person",
         members: uniq.map((m) => ({ id: m.id, name: m.name, email: m.email, phones: m.phones, company_id: m.company_id, company_name: m.company_name })),
       });
     }
@@ -195,6 +199,7 @@ async function listSameCompanySameName(c: Q): Promise<PersonDupSameNameGroup[]> 
       kind: "same_company_same_name",
       key,
       shared_number: norm,
+      reason: "Same name and phone at the same company — likely the same person",
       members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, phones: m.phones, company_id: m.company_id, company_name: m.company_name })),
     });
   }
