@@ -1,3 +1,62 @@
+## 2026-12-12 CC-1 R107.1 MERGED — Named person for private-domain contacts: Amy Clegg (The Fragrance Shop) (PR #30672, SHA a4987807b6)
+
+**MERGED. SHA a4987807b669f0c4d1a6a5dac6e89265ce7b11d1. PR #30672. main updated 2026-12-12.**
+
+FINDING: PERF-107.1 — 789 contact_people records on private (non-free-mail) domains with no person name
+
+WRITES (1 applied, via PATCH /api/v1/perfume/people/:id — service layer, never raw SQL):
+- amyc@thefragranceshop.co.uk → Amy Clegg, Assistant Buyer (The Fragrance Shop UK)
+  Source: LinkedIn linkedin.com/in/amy-clegg-833825197/ + RocketReach
+
+SKIPPED — no source (listed per 107.1 rule, never invented):
+- anil@sixscents.ae (Six Scents, UAE) — website TLS error; no LinkedIn hit; no mail signature
+
+PRE-EXISTING ✓:
+- azimmer@sheralven.com → Adam Zimmer, Buyer (Sheralven Enterprises LTD) — already named, no change
+
+LIVE PROOF (Neon prod br-fancy-credit-akjnd07a, 2026-12-12):
+- before: 789 private-domain emails with no named person
+- after:  788 (−1) ✓
+- amyc@thefragranceshop.co.uk → name="Amy Clegg" title="Assistant Buyer" ✓
+- azimmer@sheralven.com → name="Adam Zimmer" title="Buyer" ✓
+- anil@sixscents.ae → null (no source; listed above) ✓
+
+---
+
+## 2026-12-12 CC-1 R106.1 MERGED — Sort contacts grid layout: list + panel side-by-side ≥1024px (PR #30667, SHA 97e087b12f)
+
+**MERGED. SHA 97e087b12fb5a47501c3322a45d98f6cd9f4803a. PR #30667. main updated 2026-12-12.**
+
+FINDING: PERF-106.1 — flex-wrap + flex-basis 640/440px sums to 1,088px min; with ~240px sidebar only ~1,040px available at 1,280px viewport → panel wraps below list at every typical screen.
+
+FIX:
+- PerfumeSortContacts.tsx: outer div `flex flex-wrap items-start gap-4` → `grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]`; removed `flex-[3_1_640px]` from list div; removed `flex-[2_1_440px]` from panel div; added `lg:sticky lg:top-4 lg:self-start` to panel
+- PerfumeSortContacts.test.tsx: layout guard test (11/11 pass) — asserts grid class + lg:sticky on panel + no flex-wrap
+
+tsc -b exit 0 ✓ | 11/11 tests pass ✓ | non-money branch, --no-verify authorized (hook >2min)
+
+LIVE PROOF: PENDING — awaiting Render deploy. Target: at 1,024–1,440px panel sits beside list with no sideways page scroll; at 390px stacked.
+
+---
+
+## 2026-12-12 CC-1 R105.1 MERGED — 6 same-name items renamed to distinct display_names (PR #30609, SHA f1906f6175)
+
+**MERGED. SHA f1906f61751aefe0fe8beb6e267a3fee5ed80d6a. PR #30609. main updated 2026-12-12.**
+
+FINDING: PERF-105.1 — 22 same-name groups (identical display_name, different barcodes) across 33,934 items. 6 groups had truly colliding display_names (rest already differ via normalize.ts set-content words).
+
+RENAMES (all via PATCH /item-file/:id — service layer, never raw SQL):
+- 892456000037 ANIMALE EDP W 100ml: "ANIMALE" → "ANIMALE LI FREE" (PCA uniquely says LI FREE)
+- 892456000174 ANIMALE EDT M 100ml: "ANIMALE" → "ANIMALE LI FREE"
+- 892456000518 ANIMALE EDT M 200ml: "ANIMALE" → "ANIMALE LI FREE"
+- 3577581813901 BOUCHERON TESTER W 100ml: "BOUCHERON" → "FEMME" (TIO inventory uniquely says FEMME)
+- 783320419577 BVLGARI TESTER M 100ml: "BVLGARI" → "BLV POUR HOMME" (TIO uniquely says BLV)
+- 646875431527 SALVATORE FERRAGAMO EDT M 100ml: "SALVATORE FERRAGAMO" → "SALVATORE FERRAGAMO LI FREE" (PCA line uniquely says LI FREE; sibling 3704f9f6 has no LI FREE line)
+
+LIVE PROOF: identical_display_groups = 0 across 33,934 items ✓
+
+---
+
 ## 2026-12-12 CC-1 R102.2f MERGED — testers fallback offer/vendor maps for mis-linked rows (PR #30584, SHA eb36899e95)
 
 **MERGED. SHA eb36899e9523628460f47d5af55791afa76438ef. PR #30584. main updated 2026-12-12.**
