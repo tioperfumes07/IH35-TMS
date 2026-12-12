@@ -77,3 +77,12 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 ### 12-12 11:13 CT — L.143/L.144/L.145
 - Nov vs Dec tabs fixed (#30629, #30631): On both 3,986; Not on current 32 / 10,083; Not on 11-17 911 / 7,009. Nov 218,485 and Dec 210,859 tie to prod.
 - Void route for non-current inventory reports live (#30630). Voiding 42a0d07c + e44027dc waits on owner yes (auto mode blocked).
+
+### 12-12 13:40 CT — L.146–L.149, void, relinks
+- Voided superseded Dec-07 reports 42a0d07c + e44027dc (owner yes 13:12), kept with reason, lines intact (16,797 each).
+- L.146 #30633: NEEDS reason truthful when a vendor cost exists (5,511 of 7,969 rows).
+- 6 VS Fantasies regular offer rows were on TESTER items; relinked by HK# + UPC + description (rows 946/949/952/955/958/961).
+- L.147 #30634: export my-list = the HK line's own offer row, else lowest (was highest). L.148 #30636 / L.149 #30637: Price 10 = 008 first, else any line of the item, in app and export.
+- Live: app vs file 1,574 same / 19 per-HK-line / 0 gaps (was 3). On-hand 4,012 priced / 445 NEEDS / 0 below cost. Testers 630/641, 0 above own list.
+- For the matching lane (not touched, L.141b #30638 unboxed testers): VS Pure Seduction tester 4be8f18a vs NP fb6da1f7 (offer row 960 sku 101316 $5 on 4be8f18a, HK puts 101316 on fb6da1f7); Aqua Kiss 882450c1 vs NP 81889454 (row 948 sku 101346).
+- Offer-list duplicates for owner decision: Malul Ocean Noir Parfum $52 (UPC 810181100617) vs EDP $39 (745178710411) — one item, two UPCs; Tous Kids Girl NEW tester (8436603331029) vs tester (8436038838216); Paco 82990 rows 637/639 $18.50/$18.55; JPG Le Male tester 102470/43204 $41/$43.
