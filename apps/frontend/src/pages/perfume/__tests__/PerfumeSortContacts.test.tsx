@@ -94,6 +94,20 @@ describe("Sort contacts — search, several filters, sort (owner 14:30 + 14:32 C
   });
 });
 
+describe("Sort contacts — layout grid (R106.1)", () => {
+  it("two-column container uses grid not flex-wrap (no sideways scroll at ≥1024px)", async () => {
+    mount();
+    await screen.findByTestId("perfume-sort-layout");
+    const layout = screen.getByTestId("perfume-sort-layout");
+    expect(layout.className).toContain("grid");
+    expect(layout.className).toContain("lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]");
+    expect(layout.className).not.toContain("flex-wrap");
+    const panel = screen.getByTestId("perfume-sort-panel");
+    expect(panel.className).toContain("lg:sticky");
+    expect(panel.className).not.toContain("flex-[2_1_440px]");
+  });
+});
+
 describe("Sort contacts — company and its contact person in separate boxes (owner 14:59 CT)", () => {
   it("a company plus a NEW contact person name sends person_name with the company", async () => {
     mount();
