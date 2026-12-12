@@ -11,7 +11,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
-import { contactLabel, suggestCompany, type SuggestCompany } from "./phone-suggest.js";
+import { contactLabel, suggestCompany, firstNamesOf, type SuggestCompany } from "./phone-suggest.js";
 
 type Q = pg.PoolClient;
 
@@ -125,8 +125,11 @@ export async function reviewPhoneContacts(c: Q, f: z.infer<typeof reviewQuery>) 
   const open = rows.filter((r) => !r.assigned_company_id && !r.archived_at);
   const companies = open.length ? (await c.query<SuggestCompany>(
     `SELECT id::text, name, domain, country FROM perfume.contact_companies WHERE archived_at IS NULL AND merged_into_id IS NULL`)).rows : [];
+  const firstNames = open.length ? firstNamesOf((await c.query<{ name: string | null; company: string | null }>(
+    `SELECT p.name, co.name AS company FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
+      WHERE p.archived_at IS NULL AND p.name IS NOT NULL`)).rows) : new Set<string>();
   for (const r of rows) {
-    const s = !r.assigned_company_id && !r.archived_at ? suggestCompany(r, companies) : null;
+    const s = !r.assigned_company_id && !r.archived_at ? suggestCompany(r, companies, firstNames) : null;
     r.suggested_company_id = s?.id ?? null;
     r.suggested_company = s?.name ?? null;
     r.label = r.assigned_company_id
