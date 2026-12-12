@@ -5,7 +5,7 @@ import { TAB_NAMES, LAREDO_COLS } from "./all-reports.service.js";
 const src = readFileSync(fileURLToPath(new URL("./all-reports.service.ts", import.meta.url)), "utf8");
 describe("L.155 workbook: Laredo 008 stock first, then the desk reports", () => {
   it("tab order", () => {
-    expect(TAB_NAMES.slice(0, 5)).toEqual(["Laredo 008 stock", "Purchase · compare vendors", "Trading · sell to my vendors", "Wholesale · vs competition", "List analysis"]);
+    expect(TAB_NAMES.slice(0, 6)).toEqual(["Conditions", "Laredo 008 stock", "Purchase · compare vendors", "Trading · sell to my vendors", "Wholesale · vs competition", "List analysis"]);
   });
   it("owner's columns, Omni included", () => {
     for (const c of ["Received", "Aging days", "Last cost", "Avg cost", "My offer price", "Margin offer", "Price 10 (if different)", "Margin P10",

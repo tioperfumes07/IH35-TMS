@@ -12,6 +12,7 @@ import { MIN_COST_CENTS } from "./accounts.service.js";
 import { tierQuery, vendorPriceTiers } from "./reports.service.js";
 import { exwLabel, exwTariffCents, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
 import { addDeskReportTabs, DESK_REPORT_TABS } from "./desk-report-tabs.js";
+import { addConditionsSheet, ALL_REPORT_TABS, hasItemConditions, hkNumberFacts, keepItem, NO_CONDITIONS, wantTab, type AllReportsOptions } from "./all-reports-conditions.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
 
@@ -354,6 +355,7 @@ export const allReportsRowsFull = allReportsRows;
 // ── workbook tabs ─────────────────────────────────────────────────────────────
 export const LAREDO_TAB = "Laredo 008 stock";
 export const TAB_NAMES = [
+  "Conditions",
   LAREDO_TAB,
   ...DESK_REPORT_TABS.map(([, n]) => n),
   "Summary",
@@ -595,18 +597,31 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
   tot.font = { bold: true };
 }
 
-export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer> {
-  const [rows, tiers] = await Promise.all([
+export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOptions = NO_CONDITIONS): Promise<Buffer> {
+  const [allRows, tiers] = await Promise.all([
     allReportsRows(c),
     vendorPriceTiers(c, tierQuery.parse({})),
   ]);
+  // L.159: the owner's conditions — the desk's Kind / Gender / Brand / Size / search, and My list.
+  const mineOk = (r: AllReportsRow) => !o.mine || (o.mine === "offer" ? r.offer_price_cents != null
+    : o.mine === "inventory" ? r.qty_all > 0 : r.offer_price_cents != null && r.qty_008 <= 0);
+  const rows = allRows.filter((r) => mineOk(r) && keepItem(o, { brand: r.brand, gender: r.gender, flags: r.flags, size_ml: r.size_ml,
+    display_name: r.display_name, item_number: r.item_number, upc: r.upc }));
+  const facts = hasItemConditions(o) ? await hkNumberFacts(c) : null;
+  const keepNum = (n: string) => !facts || (facts.has(n) && keepItem(o, facts.get(n)!));
 
   const wb = new ExcelJS.Workbook();
+  addConditionsSheet(wb, o, [
+    `Items after conditions: ${rows.length.toLocaleString()} of ${allRows.length.toLocaleString()} HK lines on hand.`,
+    "Kind / Gender / Brand / Size / Search use the price desk's own filters, so a pick means the same on screen and here.",
+    "Nov vs Dec and Sales tabs: each HK number is matched to its app item; an HK number with no app item is left out when conditions are set.",
+    "Purchase / Trading / Wholesale: items on my offer list or in stock; List analysis: my offer list lines.",
+  ]);
 
   // ── L.155 Tab 1: every item in stock at Laredo 008, bottles and testers together (owner 12-12 14:04 CT) ──
-  addLaredoSheet(wb, rows);
+  if (wantTab(o, "laredo")) addLaredoSheet(wb, rows);
   // ── L.155 the desk's reports, built by the desk's own export ──
-  await addDeskReportTabs(wb, c);
+  await addDeskReportTabs(wb, c, o);
 
   // ── Tab 1: Summary ──────────────────────────────────────────────────────────
   const sumWs = wb.addWorksheet("Summary");
@@ -678,7 +693,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
        SELECT sl.item_number, sl.product_name, MAX(sl.brand) AS brand,
               COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
          FROM perfume.inventory_snapshot_lines sl JOIN snap ON sl.snapshot_id = snap.id
-        GROUP BY sl.item_number, sl.product_name`)).rows;
+        GROUP BY sl.item_number, sl.product_name`)).rows.filter((r) => keepNum(r.item_number));
     // L.145: compare like with like — the 11-17 report holds every HK product group (01 liquor 213,326 units at 008, 04, 02 …); the
     // December import is FRAGRANCE & BEAUTY (item group 03). Previous side = items of the current report's main item group, plus any
     // item number the current report carries.
@@ -691,7 +706,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
          FROM perfume.inventory_snapshot_lines sl
         WHERE sl.snapshot_id = $1
           AND (sl.item_group = (SELECT item_group FROM main_group) OR sl.item_number IN (SELECT item_number FROM cur_items))
-        GROUP BY sl.item_number`, [prevSnap.id])).rows;
+        GROUP BY sl.item_number`, [prevSnap.id])).rows.filter((r) => keepNum(r.item_number));
     const novMap = new Map(novLines.map((r) => [r.item_number, r.qty_008]));
     const decMap = new Map(decLines.map((r) => [r.item_number, r]));
     const allNums = new Set([...novMap.keys(), ...decMap.keys()]);
@@ -807,7 +822,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
     unit_price_cents: number; qty: number; net_cents: number; cost_cents: number | null }>(
     `SELECT item_number, description, category, warehouse, ship_date::text, unit_price_cents::int, qty::float8, net_cents::bigint::float8 AS net_cents,
             cost_cents::bigint::float8 AS cost_cents
-       FROM perfume.hk_sales_lines ORDER BY ship_date, item_number`)).rows;
+       FROM perfume.hk_sales_lines ORDER BY ship_date, item_number`)).rows.filter((r) => keepNum(r.item_number));
   const pct = (net: number, cost: number) => (net > 0 ? (net - cost) / net : null);
   const PCT = "0.0%";
   const range = sl.length ? `${sl[0].ship_date} → ${sl[sl.length - 1].ship_date}` : "no sales loaded";
@@ -882,5 +897,8 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   swWs.getColumn(8).numFmt = PCT; swWs.getColumn(1).width = 26;
   swWs.views = [{ state: "frozen", ySplit: 1 }];
 
+  // L.159: the tabs the owner did not pick are left out (the Conditions tab always stays first).
+  const names = new Map<string, string>(ALL_REPORT_TABS.map(([k, n]) => [n, k]));
+  for (const ws of [...wb.worksheets]) { const k = names.get(ws.name); if (k && !wantTab(o, k as never)) wb.removeWorksheet(ws.id); }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
