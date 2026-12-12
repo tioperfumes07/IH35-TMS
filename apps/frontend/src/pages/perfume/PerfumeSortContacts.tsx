@@ -173,16 +173,16 @@ function MultiSelect({ id, label, options, value, onChange }: { id: string; labe
 
 /** 106.3(b): duplicate warning bar with Merge button — only shown when suggestion carries possible_duplicate. */
 function DuplicateMergeBar({ keep, dup, onMerged }: { keep: string; dup: { company_id: string; company_name: string }; onMerged: () => void }) {
-  const { addToast } = useToast();
+  const { pushToast } = useToast();
   const [busy, setBusy] = useState(false);
   const merge = async () => {
     setBusy(true);
     try {
       await mergeSortDuplicate(keep, dup.company_id);
-      addToast({ kind: "success", message: `Merged "${dup.company_name}" into this company.` });
+      pushToast(`Merged "${dup.company_name}" into this company.`, "success");
       onMerged();
     } catch (e) {
-      addToast({ kind: "error", message: userFacingApiError(e) });
+      pushToast(userFacingApiError(e, "not merged"), "error");
     } finally { setBusy(false); }
   };
   return (
