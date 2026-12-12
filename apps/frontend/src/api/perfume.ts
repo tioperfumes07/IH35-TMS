@@ -263,6 +263,16 @@ export const setPerfumeMyPrice = (body: { item_id?: string | null; line_id?: str
 export type PerfumeConfirmPricesResult = { ok: true; updated: number; unchanged: number; not_on_my_list: string[]; no_price: string[]; changes: Array<{ item_id: string; from: number | null; to: number }> };
 export const confirmPerfumePrices = (body: { item_ids: string[]; target_pct?: number | null; earn_pct?: number | null }) =>
   apiRequest<PerfumeConfirmPricesResult>(`/api/v1/perfume/mine/confirm-prices`, { method: "POST", body });
+// L.106.1 — apply the engine's suggested cash price to the owner's list (POST /pricing/suggested/apply, Lead L.133 #30602).
+export type ApplySuggestedResult = {
+  updated: number;
+  unchanged: number;
+  not_on_my_list: string[];
+  no_price: string[];
+  changes: Array<{ item_id: string; from: number; to: number; rule: string; reason: string }>;
+};
+export const applySuggestedPrices = (item_ids: string[]) =>
+  apiRequest<ApplySuggestedResult>(`/api/v1/perfume/pricing/suggested/apply`, { method: "POST", body: { item_ids, confirm: true } });
 /** Match my list ↔ competitor: my offer items with no competitor line linked, and the lines each most likely is. */
 export type PerfumeLineCandidate = { row_id: string; vendor: string; description: string; price_cents: number; score: number; why: string; linked_to: string | null };
 /** gender: the line being linked is Men (M) or Women (W) — the other gender's bottles are never returned. */

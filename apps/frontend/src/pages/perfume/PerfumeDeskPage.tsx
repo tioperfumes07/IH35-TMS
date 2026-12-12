@@ -7,7 +7,7 @@ import { PerfumeSalesByYearPanel } from "./PerfumeSalesByYearPanel";
 import { useEffect, useMemo, useState } from "react";
 import { PerfumeNoBrandPanel } from "./PerfumeNoBrandPanel";
 import { ConfirmPricesButton } from "./PerfumeConfirmPrices";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { ParityTable, type ParityColumn } from "../../components/parity/ParityTable";
@@ -20,6 +20,7 @@ import {
   downloadPerfumeExcel, getPerfumeAccess, getPerfumeGrid, getPerfumeReview, getPerfumeRules, listPerfumeLists, listPerfumeVendors, putPerfumeRules,
   type PerfumeFacetKey, type PerfumeGridRow, type PerfumeGridView, type PerfumeRules,
   canonicalizePerfumeBrands, rematchPerfumeReview, confirmPerfumeRow, searchPerfumeItems, searchPerfumeLines, setPerfumeMyPrice, type PerfumeMyPriceField,
+  applySuggestedPrices,
 } from "../../api/perfume";
 import { myPriceMath } from "./perfumePriceMath";
 import logoUrl from "./tio-perfumes-logo.png";
@@ -268,14 +269,15 @@ const BUY_SET = ["low_buy_price", "buy_margin_pct", "buy_markup_pct"];
  *  Type 64–110, a money column 64–110. */
 const FIT_ITEM = ["brand", "name", "size_ml", "conc"];
 const FIT_VIEWS: Partial<Record<PerfumeGridView, (key: string) => boolean>> = {
-  // Purchase: item, Laredo warehouse qty (owner 11-27), my last cost (owner 11-14), each supplier's list price.
-  buy: (k) => FIT_ITEM.includes(k) || k === "loc:008" || k === "my_last_cost" || /^v:.*:price$/.test(k),
-  // Trading: item, my last cost, my estimated cost, and per supplier what I sell to them at.
-  trade: (k) => FIT_ITEM.includes(k) || k === "my_last_cost" || k === "landed_likely" || /^t:.*:cost$/.test(k),
+  // L.106.1: sug_ helper (Purchase, Trading, Wholesale)
+  // Purchase: item, Laredo warehouse qty (owner 11-27), my last cost (owner 11-14), each supplier's list price, suggested engine.
+  buy: (k) => FIT_ITEM.includes(k) || k === "loc:008" || k === "my_last_cost" || /^v:.*:price$/.test(k) || ["sug_cash", "sug_credit", "sug_rule", "sug_reason"].includes(k),
+  // Trading: item, my last cost, my estimated cost, per supplier what I sell to them at, suggested engine.
+  trade: (k) => FIT_ITEM.includes(k) || k === "my_last_cost" || k === "landed_likely" || /^t:.*:cost$/.test(k) || ["sug_cash", "sug_credit", "sug_rule", "sug_reason"].includes(k),
   // Competition: item, my list price + margin, each competitor's list and real (sales) price.
   comp: (k) => FIT_ITEM.includes(k) || k === "my_offer_price" || k === "offer_margin_pct" || /^c:.*:(price|sales)$/.test(k),
-  // Wholesale: item, my list price + margin, each wholesaler's list and real price.
-  wholesale: (k) => FIT_ITEM.includes(k) || k === "my_offer_price" || k === "offer_margin_pct" || /^s:.*:(price|real)$/.test(k),
+  // Wholesale: item, my list price + margin, each wholesaler's list and real price, suggested engine.
+  wholesale: (k) => FIT_ITEM.includes(k) || k === "my_offer_price" || k === "offer_margin_pct" || /^s:.*:(price|real)$/.test(k) || ["sug_cash", "sug_credit", "sug_rule", "sug_reason"].includes(k),
   // List analysis (the owner's format, trimmed): brand, my description, size, type, last cost, inventory, offer, margin,
   // competitor price, match price, change to match, min purchase price, recommendation.
   // (live 14:40 CT: 571 px over with change-to-match + min purchase price and a 360 px description → those two go to the gear,
@@ -315,9 +317,11 @@ function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = n
   // qty sold … the last price i purchased is important because prices change weekly."
   // Owner 2026-11-27 15:40 / 15:42 CT: "here i do not need by default inventory per location, i need inventory quantity of laredo
   // warehouse by default" (008) — the other sites and the all-sites total are one tick away in the gear.
-  if (view === "buy") return item || /^v:.*:(price|net)$/.test(key) || key === "loc:008" || ["best_vendor", "my_last_cost", "my_avg_cost", "my_purchase_date", "my_qty_purchased", "my_qty_sold"].includes(key);
+  // L.106.1 — Suggested (engine) on Purchase, Trading, Wholesale by default.
+  const isSug = ["sug_cash", "sug_credit", "sug_rule", "sug_reason"].includes(key);
+  if (view === "buy") return isSug || item || /^v:.*:(price|net)$/.test(key) || key === "loc:008" || ["best_vendor", "my_last_cost", "my_avg_cost", "my_purchase_date", "my_qty_purchased", "my_qty_sold"].includes(key);
   // Trading (owner 2026-11-12): my cost ONCE, then per supplier only their list price, what they earn, what I sell to them at.
-  if (view === "trade") return item || /^t:.*:(list|earn|cost)$/.test(key) || /^trade_(low|high|profit)/.test(key) || ["landed_likely", "my_last_cost", "my_qty"].includes(key);
+  if (view === "trade") return isSug || item || /^t:.*:(list|earn|cost)$/.test(key) || /^trade_(low|high|profit)/.test(key) || ["landed_likely", "my_last_cost", "my_qty"].includes(key);
   // Owner 2026-11-14: "in competition their margin … the vendors prices should be after all the esperanza data
   // margins etc. i need to see their data next to mine" — mine, then the competitor (their line, list, cushion, sales
   // price, their cost, what they earn, margin), then every supplier's list price.
@@ -331,7 +335,7 @@ function defaultVisible(view: PerfumeGridView, key: string, mine: MineChoice = n
   // cushion, real price, and me vs their real price ($, %, reduce / raise). No cost, margin or need-to-buy columns.
   // Owner 2026-11-27 15:40 CT: "in wholesale competition … by default we do not need their description. just list and real price.
   // by default, if i want more data ill select" — cushion, difference and action are in the gear.
-  if (view === "wholesale") return item || /^s:.*:(price|real)$/.test(key) || ["my_offer_desc", "my_offer_price"].includes(key);
+  if (view === "wholesale") return isSug || item || /^s:.*:(price|real)$/.test(key) || ["my_offer_desc", "my_offer_price"].includes(key);
   return item || ["upc", "my_qty", "my_last_cost", "my_offer_price", "landed_likely", "best_vendor", "low_sell"].includes(key);
 }
 
@@ -648,6 +652,20 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   const [awaiting, setAwaiting] = useState(false);
   const [confirmed, setConfirmed] = useState<{ at: string; text: string; saved: boolean } | null>(null);
   const [savingDefault, setSavingDefault] = useState(false);
+  // L.106.1 — Apply suggested prices to my list.
+  const [applyPending, setApplyPending] = useState<string[] | null>(null); // ids awaiting confirm
+  const applyMut = useMutation({
+    mutationFn: (ids: string[]) => applySuggestedPrices(ids),
+    onSuccess: (r) => {
+      setApplyPending(null);
+      void qc.invalidateQueries({ queryKey: ["perfume", "grid"] });
+      const parts = [`Updated: ${r.updated}`, `Unchanged: ${r.unchanged}`];
+      if (r.not_on_my_list.length) parts.push(`Not on my list: ${r.not_on_my_list.length}`);
+      if (r.no_price.length) parts.push(`No price: ${r.no_price.length}`);
+      pushToast(parts.join(" · "), r.updated > 0 ? "success" : "info");
+    },
+    onError: (e) => { setApplyPending(null); pushToast(userFacingApiError(e, "Apply failed"), "error"); },
+  });
   const applyAll = () => {
     if (draftTarget === "bad") { pushToast(tr("perfume.desk.target.bad", "Margin must be between 0 and 95%."), "error"); return; }
     if (showEarn && draftEarn === "bad") { pushToast(tr("perfume.desk.earn.bad", "Earn % must be between 0 and 95%."), "error"); return; }
@@ -982,6 +1000,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
   }
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
+    <>
     <section className="space-y-2" aria-label={`${view} view`}>
       <div className="text-xs text-gray-600">{VIEW_HELP[view]}</div>
       {supplierFree(view) && comp.wholesalers.length ? (
@@ -1069,7 +1088,18 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
         columns={columns}
         rows={query.data?.rows ?? []}
         rowKey={(r) => String(r.id)}
-        batchActions={(sel) => <ConfirmPricesButton itemIds={sel.map((r) => String(r.id))} targetPct={target ?? null} earnPct={earn ?? null} />}
+        batchActions={(sel) => (
+          <>
+            <ConfirmPricesButton itemIds={sel.map((r) => String(r.id))} targetPct={target ?? null} earnPct={earn ?? null} />
+            {(view === "buy" || view === "trade" || view === "wholesale") && (
+              <button type="button" data-testid="perfume-apply-suggested-btn"
+                className="h-[34px] rounded-sm border border-[#1F2A44] bg-[#1F2A44] px-3 text-xs font-semibold text-white hover:bg-[#2a3b5c]"
+                onClick={() => setApplyPending(sel.map((r) => String(r.id)))}>
+                Apply suggested to my list
+              </button>
+            )}
+          </>
+        )}
         loading={query.isLoading}
         wrapHeaders
         storageKey={`perfume-desk-${matchDesk ? "match-" : ""}${view}${mine ? "-mine" : ""}${view === "analysis" ? (hideEmpty ? "-h" : "-a") : ""}-v9`}
@@ -1229,6 +1259,34 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
         </span>
       </div>
     </section>
+    {/* L.106.1 — Apply suggested confirm dialog */}
+    {applyPending && (
+      <div role="dialog" aria-modal="true" data-testid="perfume-apply-confirm" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+        <div className="rounded border border-[#E5E7EB] bg-white p-5 shadow-lg" style={{ minWidth: 320, maxWidth: 480 }}>
+          <div className="mb-3 text-sm font-semibold text-[#111827]">Apply engine prices to my list?</div>
+          <p className="mb-4 text-xs text-[#6B7280]">
+            {applyPending.length} row{applyPending.length !== 1 ? "s" : ""} selected. The engine&apos;s suggested cash price will
+            replace the current My offer price on each row that is on your list. Rows without a suggested price or not on your list
+            are skipped.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" data-testid="perfume-apply-confirm-ok"
+              disabled={applyMut.isPending}
+              className="h-[34px] rounded-sm bg-[#1F2A44] px-4 text-xs font-semibold text-white hover:bg-[#2a3b5c] disabled:opacity-50"
+              onClick={() => applyMut.mutate(applyPending)}>
+              {applyMut.isPending ? "Applying…" : "Apply"}
+            </button>
+            <button type="button" data-testid="perfume-apply-confirm-cancel"
+              disabled={applyMut.isPending}
+              className="h-[34px] rounded-sm border border-[#E5E7EB] px-4 text-xs font-semibold text-[#374151] hover:bg-[#F9FAFB]"
+              onClick={() => setApplyPending(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
 

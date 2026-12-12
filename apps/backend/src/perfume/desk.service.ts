@@ -14,7 +14,8 @@ import { likelyLines, type CompetitorLine, type LineCandidate } from "./my-unlin
 import { MIN_COST_CENTS } from "./accounts.service.js";
 import { mergeItemInto } from "./items.service.js";
 import { closeCents, costFromPrice, marginPct, markupPct, priceFromCost, rankOffers, type RoundDir, type RoundStep } from "./pricing.js";
-import { exwTariffCents, landedCents as exwLandedCents } from "./market-price.js";
+import { exwTariffCents, landedCents as exwLandedCents, suggestPrice } from "./market-price.js";
+import { marketInputs } from "./market-price.loader.js";
 
 /* ---------------- rules ---------------- */
 
@@ -2128,6 +2129,13 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     { key: "my_need", label: "Need to buy", group: "Mine", kind: "int" },
   );
   cols.splice(cols.findIndex((c) => c.group === "Mine"), 0, ...mineCols);
+  // L.106.1 — Suggested (engine): cash, credit, rule, reason from the market-price engine.
+  cols.push(
+    { key: "sug_cash", label: "Sug cash", group: "Suggested (engine)", kind: "money" },
+    { key: "sug_credit", label: "Sug credit", group: "Suggested (engine)", kind: "money" },
+    { key: "sug_rule", label: "Rule", group: "Suggested (engine)", kind: "text" },
+    { key: "sug_reason", label: "Reason", group: "Suggested (engine)", kind: "text" },
+  );
   // PURCHASE — one column per supplier: its price.
   // Owner 2026-11-12: "in purchase … I just need their list price and the price after the cushion."
   for (const v of buyV) {
@@ -2442,6 +2450,18 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     const vid = /^[a-z]+:([0-9a-f-]{36}):/.exec(col.key)?.[1];
     const d = vid ? listDates.get(vid) : undefined;
     if (d) col.sub = `List ${d}`;
+  }
+  // L.106.1 — bulk-attach suggested prices from the engine (same suggestPrice as /pricing/suggested).
+  const mktMap = await marketInputs(c, rows.map((r) => String(r.id)));
+  for (const row of rows) {
+    const inp = mktMap.get(String(row.id));
+    if (inp) {
+      const s = suggestPrice(inp);
+      row.sug_cash = s.cash_cents;
+      row.sug_credit = s.credit_cents;
+      row.sug_rule = s.rule;
+      row.sug_reason = s.reason;
+    }
   }
   const _result: GridPayload = { cols, rows, rules, vendors, target_pct: target, earn_pct: earnTyped ?? rules.vendor_earn_pct, _vk: _cacheKey, myLines, theirLines, minMargin };
   // Without a data fingerprint the build is shared by the requests already waiting on it, but never remembered.
