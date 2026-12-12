@@ -193,6 +193,18 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'offer' AND v.archived_at IS NULL
         AND r.price_cents > 0`,
     [itemIds])).rows : [];
+  // L.149: the item's Price 10 (same rule as the app, L.148: 008 with stock first, else any line of the item) — used by the engine when
+  // this HK line carries none (e.g. CK One Summer tester HK 39776, the line at 008: file said NEEDS, app $15.00). The Price 10 column
+  // still shows the line's own value.
+  const itemP10 = itemIds.length ? (await c.query<{ item_id: string; price10: number }>(
+    `SELECT l.item_id::text,
+            COALESCE(min(l.price_10_cents) FILTER (WHERE l.site = '008' AND l.qty > 0), min(l.price_10_cents))::int AS price10
+       FROM perfume.inventory_snapshot_lines l
+       JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
+      WHERE l.item_id = ANY($1::uuid[]) AND l.price_10_cents > 0
+      GROUP BY l.item_id`,
+    [itemIds])).rows : [];
+  const itemP10Map = new Map(itemP10.map((r) => [r.item_id, r.price10]));
   const offerMap = new Map<string, number>();
   const offerBySku = new Map<string, number>();
   for (const r of offerRows) {
@@ -280,7 +292,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       ],
       sales_low_cents: salesByNumber.get(snap.item_number)?.sales_low ?? null,
       sales_last_cents: salesByNumber.get(snap.item_number)?.sales_last ?? null,
-      price10_cents: snap.price_10_cents ?? null,
+      price10_cents: snap.price_10_cents ?? (snap.item_id ? (itemP10Map.get(snap.item_id) ?? null) : null),
       vendor_low_cents: buy[0]?.landed_cents ?? null,
       is_tester: isTester,
       regular_list_cents: regularId ? (regularOfferMap.get(regularId) ?? null) : null,
