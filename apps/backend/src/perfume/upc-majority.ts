@@ -60,7 +60,7 @@ export function isJunkBrand(b: string): boolean {
  * The decision for one item: keep its key, or take the majority's — REFINE ONLY (owner 2026-12-11 20:37 CT; the first
  * dry run 21:00 CT showed a free majority would merge LE MALE INTENSE into LE MALE, move IN MOTION 90 → 100, turn JEAN
  * PAUL GAULTIER into "JP GAULTIER" and lose genders). The majority may only:
- *  - drop name words that are barcodes (6+ digits) or the brand's own words, and add words (a more specific name);
+ *  - drop name words that are barcodes (6+ digits), the brand's own words or a repeated word — it never ADDS a word;
  *  - fill a size / type / gender the item does not know; a known one that differs = no change;
  *  - replace a junk brand (none, UNDEFINED, "- BRAND"); a real brand is never changed;
  *  - never change the flags (TESTER / SET / MINI / BODY) or a set's contents — those are other products.
@@ -85,7 +85,11 @@ export function majorityDecision(currentKey: string, votes: KeyVote[]): { key: s
   const majWords = (maj[1] ?? "").split(" ").filter(Boolean);
   if (!majWords.length) return null;
   const majSet = new Set(majWords);
-  for (const w of (cur[1] ?? "").split(" ").filter(Boolean)) {
+  const curWords = (cur[1] ?? "").split(" ").filter(Boolean);
+  // Second live dry run (21:20 CT, 329 planned): every ADDED word was vendor noise often enough to be unsafe ("M COL",
+  // "ELIZABET ARDEN", "GUES", "UPC", "EMPORIO HE RENO") — the majority never adds a word, and never leaves one twice.
+  if (majWords.some((w) => !curWords.includes(w)) || majSet.size !== majWords.length) return null;
+  for (const w of curWords) {
     if (majSet.has(w) || /^\d{6,}$/.test(w) || brandWords.has(w) || w === "-") continue;
     return null;
   }
