@@ -209,7 +209,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'sell'
         AND v.name IN ($2, $3, $4) AND v.archived_at IS NULL AND r.price_cents > 0
       ORDER BY r.item_id, v.name, r.price_cents ASC`,
-    [itemIds, LAREDO_ESP, LAREDO_SON, LAREDO_BWY])).rows : [];
+    [[...new Set([...itemIds, ...regularIds])], LAREDO_ESP, LAREDO_SON, LAREDO_BWY])).rows : [];
   const laredoEspMap = new Map<string, number>();
   const laredoSonMap = new Map<string, number>();
   const laredoBwyMap = new Map<string, number>();
@@ -245,6 +245,11 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
        FROM perfume.hk_sales_lines GROUP BY item_number`)).rows;
   const salesByNumber = new Map(salesRows.map((r) => [r.item_number, r]));
 
+  // L.141 (owner 12-12 11:49 CT "yes"): a tester the Laredo store does not list is compared with the store's price for its REGULAR
+  // bottle — the same rule the testers file uses (desk.testers.service.ts).
+  const larOf = (m: Map<string, number>, id: string | null, isTester: boolean, regularId: string | null): number | null =>
+    (id ? (m.get(id) ?? null) : null) ?? (isTester && regularId ? (m.get(regularId) ?? null) : null);
+
   // 7. Build rows
   return snapItems.map((snap) => {
     const app = snap.item_id ? appMap.get(snap.item_id) : undefined;
@@ -261,9 +266,9 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       avg_cost_cents: avg_cost_cents ?? null,
       my_list_cents: offer,
       laredo: [
-        { store: LAREDO_ESP, cents: snap.item_id ? (laredoEspMap.get(snap.item_id) ?? null) : null },
-        { store: LAREDO_SON, cents: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null },
-        { store: LAREDO_BWY, cents: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null },
+        { store: LAREDO_ESP, cents: larOf(laredoEspMap, snap.item_id, isTester, regularId) },
+        { store: LAREDO_SON, cents: larOf(laredoSonMap, snap.item_id, isTester, regularId) },
+        { store: LAREDO_BWY, cents: larOf(laredoBwyMap, snap.item_id, isTester, regularId) },
       ],
       sales_low_cents: salesByNumber.get(snap.item_number)?.sales_low ?? null,
       sales_last_cents: salesByNumber.get(snap.item_number)?.sales_last ?? null,
@@ -300,9 +305,9 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       sug_reason: sug.reason,
       sug_confidence: sug.confidence,
       sug_flags: sug.flags,
-      laredo_esp: snap.item_id ? (laredoEspMap.get(snap.item_id) ?? null) : null,
-      laredo_son: snap.item_id ? (laredoSonMap.get(snap.item_id) ?? null) : null,
-      laredo_bwy: snap.item_id ? (laredoBwyMap.get(snap.item_id) ?? null) : null,
+      laredo_esp: larOf(laredoEspMap, snap.item_id, isTester, regularId),
+      laredo_son: larOf(laredoSonMap, snap.item_id, isTester, regularId),
+      laredo_bwy: larOf(laredoBwyMap, snap.item_id, isTester, regularId),
       buy_low1: buy[0]?.price_cents ?? null, buy_low1_vendor: buy[0]?.vendor_name ?? null,
       buy_low1_exw: buy[0]?.exw_country ?? null, buy_low1_landed: buy[0]?.landed_cents ?? null,
       buy_low2: buy[1]?.price_cents ?? null, buy_low2_vendor: buy[1]?.vendor_name ?? null,
