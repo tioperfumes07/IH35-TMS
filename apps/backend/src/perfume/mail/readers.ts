@@ -211,6 +211,10 @@ export function excelCellValue(v: unknown): Cell {
     if (Array.isArray(o.richText)) return (o.richText as Array<{ text?: string }>).map((t) => t.text ?? "").join("");
     if ("text" in o) return excelCellValue(o.text);
     if ("error" in o) return null;
+    // L.125: a formula saved with no cached result ({formula} / {sharedFormula}) is an empty cell, as SheetJS reads it.
+    // String(obj) gave "[object Object]", which counted as a text label: Classic Wholesale's TOTALS row
+    // ("TOTALS " + two SUM cells) became the header and every daily list was held (Dec 8–11, 7 files).
+    return null;
   }
   return String(v);
 }
