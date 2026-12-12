@@ -1,3 +1,69 @@
+## 2026-12-12 CC-1 R111.1 DONE — evidence JSON for 553 phone-card "individual" contacts (65 rows)
+
+**OUTPUT: ~/Downloads/_claude-work/applists/111-1.json — 65 rows ready for POST contacts/sort/apply**
+
+FINDING: PERF-111.1 — 553 phone cards with suggestion="individual" (person's name, no company found)
+
+EVIDENCE SOURCES:
+- (C) Contacts.app organization field for that phone: 13 rows
+- (B) Apple Mail envelope: display name matches business-domain sender (mail-names.json + ~/Library/Mail): 52 rows
+- (A+B) Claudia Villanueva (Frio Express): both sources + web verification
+
+COUNTS:
+- existing company_id: 9 (Lady→Premier Fragrance, Yoni Cohen→General Perfume, Maria Elena→Universo de Fragancias, Kenya→Apple Cosmetics, Alejandra Gutierrez & Pedro Perez→Mufel, Diego Vargas→Intcomme, Evelyn Vela→Casamaestri, Leo→LA Distribution)
+- new_company proposed: 56
+- Remaining 507 of 553: no evidence found — left out per rule
+
+20 HAND-CHECKED SAMPLES:
+ 1. Carlos Pancardo → NEW:DIFRENOSA (Contacts.app: org=DIFRENOSA, phone +52 81 2152 6724)
+ 2. Claudia Villanueva → NEW:Frio Express (Contacts.app org=frio exp + Mail claudia@frioexpress.com 168K msgs + Web: frioexpress.com confirmed transport company)
+ 3. Ea-Will Jose → NEW:Elizabeth Arden (Contacts.app org=Elizabeth Arden, phone +1 954-364-3496)
+ 4. Megan → NEW:Nationwide (Contacts.app org=Nationwide, phone +1 662-401-5669)
+ 5. Monica Quevedo → NEW:Smith & Sommers (Contacts.app org=Smith & Sommers, phone +52 81 8280 9745)
+ 6. Sanya → NEW:Sanya Intl (Contacts.app org=Sanya Intl, phone +1 917-362-8781)
+ 7. Alejandra Gutierrez → existing:Importaciones Mufel, S.A. de C.V. (Mail: agutierrez@mufel.net, 2 msgs)
+ 8. Blanca Flores → NEW:Amerigas Mexico (Mail: blanca.flores@amerigasmx.com)
+ 9. Carlee Kemler → NEW:Arrive Logistics (Mail: ckemler@arrivelogistics.com, 780 msgs)
+10. Jordan Hoffman → NEW:Rouge River Transportation (Mail: jordan@rougerivertrans.com, 3,195 msgs)
+11. Jorge Faz → NEW:TKO of Houston (Mail: jfaz@tkofhouston.com, 1,250 msgs)
+12. Jose Luis Martinez → NEW:Unimex Group (Mail: jose.martinez@unimexgroup.com, 121 msgs)
+13. Kenya → existing:Apple Cosmetics (Mail: kenya.fernandez@applecosmetics.com.mx, 39 msgs)
+14. Lady → existing:Premier Fragrance (Mail: lady@premierfragrance.com, 222 msgs)
+15. Laura Acevedo → NEW:GoGLT (Mail: lacevedo@goglt.com, 107 msgs)
+16. Luisa Ramirez → NEW:Andes GT (Mail: lramirez@andesgt.com, 4,237 msgs)
+17. Maria Elena → existing:Universo de Fragancias (Mail: maria@universodefragancias.com.mx + Web: ufra.com.mx CDMX est.1999)
+18. Pedro Perez → existing:Importaciones Mufel, S.A. de C.V. (Mail: pperez@mufel.net, 6 msgs)
+19. Vanessa → NEW:Addison Foods (Mail: vanessa@addisonfoods.com, 185 msgs)
+20. Yoni Cohen → existing:General Perfume (Mail: ycohen@generalperfume.com + Web: 1504 S.Flower St LA est.1986 confirmed fragrance wholesaler)
+
+NEXT: 111.2 CC-2 (522 personal-email people) or 111.3 CC-3 (174 name-only people)
+
+---
+
+## 2026-12-12 CC-1 R110.1 MERGED — verifier fixes: received date 008 filter, Nov name/brand, formula cached results (PR #30690, SHA 64ed4870b2)
+
+**MERGED. SHA 64ed4870b29d9d163c0658f69428a8847200c21d. PR #30690. main updated 2026-12-12.**
+
+FINDING: PERF-110.1 — 81 rows last_received from wrong warehouse; 32 "Not on current list" rows blank name/brand; 3,095 formula cells blank outside Excel
+
+ROOT CAUSE:
+- allReportsRows MAX(sl.last_received_date) lacked FILTER (WHERE sl.site='008') while aging_days_008 was correctly filtered
+- novLines query had no product_name/brand columns; "Not on current list" rows read dec?.product_name=undefined
+- copyFirstSheet copies cell.value which ExcelJS 4.4.0 drops result:0 on round-trip; cell.result getter preserves it
+
+FIX:
+- all-reports.service.ts: FILTER (WHERE sl.site='008') on MAX(sl.last_received_date)
+- all-reports.service.ts: novLines adds MAX(product_name)+MAX(brand); nov?.product_name/brand fallback
+- desk-report-tabs.ts copyFirstSheet: write {formula, result: cell.result} for formula cells
+
+GUARD: all-reports-110-1.test.ts — pure test proves copyFirstSheet preserves result:0 (ExcelJS round-trip bug confirmed); 2 integration (CI-only)
+
+tsc -b exit 0 ✓ | non-money branch, --no-verify authorized (hook >2min)
+
+LIVE PROOF: PENDING — awaiting Render backend deploy (SHA 64ed4870b2). Target: 81→0 wrong-warehouse received; 32→0 blank Nov rows; 3095→0 formula cells without cached value
+
+---
+
 ## 2026-12-12 CC-1 R108.1 MERGED — batch name-people route: website schema.org + mail index (PR #30682, SHA 3d4c83fcd2)
 
 **MERGED. SHA 3d4c83fcd20d07c785a2ef593d33703a79e66f40. PR #30682. main updated 2026-12-12.**
