@@ -1,3 +1,9 @@
+# NOW — CC-2 — ROUND 106 (12-12-2026 15:15 CT) — CURRENT — READ FIRST
+
+**READ AND EXECUTE YOUR BLOCK: `docs/bus/12-12-2026-Lead-ROUND-106.md` (CC-2 = 106.2). Everything below is older.**
+
+---
+
 # NOW — CC-2 — L.73 (12-09-2026 16:45 CT) — CURRENT — READ FIRST
 
 **READ AND EXECUTE YOUR BLOCK: `docs/bus/12-09-2026-LEAD-ROUND-L.73-HK-ONHAND-TESTERS-UPC.md` (CC-2 = L.73.2). Everything below is older.**
