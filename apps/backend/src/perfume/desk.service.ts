@@ -1252,7 +1252,9 @@ export type BulkAction =
   | { action: "confirm_best"; row_ids: string[] }
   | { action: "link_item"; row_ids: string[]; item_id: string }
   | { action: "create_new"; row_ids: string[] }
-  | { action: "set_gender"; row_ids: string[]; gender: "M" | "W" | "U" };
+  | { action: "set_gender"; row_ids: string[]; gender: "M" | "W" | "U" }
+  // L.107.1 — unlink: set match_status=review, item_id=null, recompute suggestions; keep history rows.
+  | { action: "unlink"; row_ids: string[] };
 
 /**
  * Owner 2026-11-12: "we need to have multiple selector to change gender or assign …". One action over many review
@@ -1278,6 +1280,29 @@ export async function bulkReview(c: PoolClient, userId: string, b: BulkAction) {
         await c.query(`UPDATE perfume.price_list_rows SET match_status = $2, suggestions = $3::jsonb, identity_key = $4, loose_key = $5 WHERE id = $1`,
           [r.id, m.status, JSON.stringify(m.suggestions), m.identity.key, looseKey(m.identity)]);
       }
+    }
+    return out;
+  }
+  // L.107.1 — unlink: move matched rows back to review, recompute suggestions, move UPCs off refused lines.
+  if (b.action === "unlink") {
+    const ix = await loadIndex(c);
+    const rows = await c.query<{ id: string; vendor_id: string; upc: string | null; sku: string | null; brand: string | null; description: string; size_text: string | null; gender_override: string | null; match_method: string | null; item_id: string | null }>(
+      `SELECT r.id, l.vendor_id, r.upc, r.sku, r.brand, r.description, r.size_text, r.gender_override, r.match_method, r.item_id
+         FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id
+        WHERE r.id = ANY($1::uuid[])`, [b.row_ids]);
+    for (const r of rows.rows) {
+      // If the row was linked by UPC, record a upc_moved_out event so the barcode is no longer trusted.
+      if (r.match_method === "upc" && r.upc && r.item_id) {
+        await c.query(
+          `INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1, 'upc_moved_out', $2::jsonb, NULL)`,
+          [r.item_id, JSON.stringify({ upc: r.upc, row_id: r.id, reason: "unlink_contradiction" })]);
+      }
+      // Recompute suggestions then move to review.
+      const m = matchLine(ix, r.vendor_id, { upc: r.upc, sku: r.sku, description: r.description, brand: r.brand, size_text: r.size_text, gender: r.gender_override ?? null }, { allowNewItem: false });
+      await c.query(
+        `UPDATE perfume.price_list_rows SET item_id = NULL, match_method = NULL, match_status = 'review', suggestions = $2::jsonb, identity_key = $3, loose_key = $4 WHERE id = $1`,
+        [r.id, JSON.stringify(m.suggestions), m.identity.key, looseKey(m.identity)]);
+      out.linked++;
     }
     return out;
   }

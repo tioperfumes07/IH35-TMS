@@ -540,6 +540,8 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
       z.object({ action: z.literal("link_item"), row_ids: ids, item_id: z.string().uuid() }),
       z.object({ action: z.literal("create_new"), row_ids: ids }),
       z.object({ action: z.literal("set_gender"), row_ids: ids, gender: z.enum(["M", "W", "U"]) }),
+      // L.107.1 — unlink: move rows back to review and recompute suggestions.
+      z.object({ action: z.literal("unlink"), row_ids: ids }),
     ]).safeParse(req.body);
     if (!body.success) return bad(reply, body.error);
     const result = await withCurrentUser(uid, (c) => bulkReview(c, uid, body.data));
