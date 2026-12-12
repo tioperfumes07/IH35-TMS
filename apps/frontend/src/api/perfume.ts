@@ -1650,7 +1650,10 @@ export type PersonDupPhoneCardGroup = {
 export type PersonDupPeopleGroup = {
   kind: "same_company_same_phone"; key: string; shared_number: string; members: PersonDupPersonMember[];
 };
-export type PersonDupGroup = PersonDupPhoneCardGroup | PersonDupPeopleGroup;
+export type PersonDupSameNameGroup = {
+  kind: "same_company_same_name"; key: string; shared_number: string; members: PersonDupPersonMember[];
+};
+export type PersonDupGroup = PersonDupPhoneCardGroup | PersonDupPeopleGroup | PersonDupSameNameGroup;
 
 export const getPersonDuplicates = () =>
   apiRequest<PersonDupGroup[]>("/api/v1/perfume/contacts/person-duplicates");

@@ -105,4 +105,21 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("company people (real Pos
     const pcRow = (await db.query<{ assigned_person_id: string | null }>(`SELECT assigned_person_id::text FROM perfume.phone_contacts WHERE id = $1`, [pc!.id])).rows[0]!;
     expect(pcRow.assigned_person_id).toBe(rodrigo.person.id);
   });
+
+  // L.103.1d: same-name match — card finds existing person by name even with no shared phone/email.
+  it("L.103.1d: existing 'Jill Si <jsi@lacoste.com>' (no phone) + card 'Jill Si' +852… → merged=1, assigned=0", async () => {
+    const co = (await db.query<{ id: string }>(`INSERT INTO perfume.contact_companies (name, source) VALUES ('ZZ NameOnly Co', 'test') RETURNING id::text`)).rows[0]!.id;
+    const existing = await addPerson(db as never, TEST_OWNER_USER_ID, co, personSchema.parse({ name: "Jill Si", email: "jsi@lacoste.com" }));
+    const { rows: [pc] } = await db.query<{ id: string }>(
+      `INSERT INTO perfume.phone_contacts (name, phones, phone_keys, emails, books, imported_at)
+       VALUES ('Jill Si', ARRAY['+85212345678'], ARRAY['2345678'], '{}', null, now())
+       RETURNING id::text`);
+    const result = await assignPhoneContacts(db as never, TEST_OWNER_USER_ID, [pc!.id], co, {});
+    expect(result.merged).toBe(1);
+    expect(result.assigned).toBe(0);
+    const n = (await db.query<{ n: number }>(`SELECT count(*)::int n FROM perfume.contact_people WHERE company_id = $1 AND archived_at IS NULL`, [co])).rows[0]!.n;
+    expect(n).toBe(1); // still exactly 1 person
+    const pcRow = (await db.query<{ assigned_person_id: string | null }>(`SELECT assigned_person_id::text FROM perfume.phone_contacts WHERE id = $1`, [pc!.id])).rows[0]!;
+    expect(pcRow.assigned_person_id).toBe(existing.person.id);
+  });
 });

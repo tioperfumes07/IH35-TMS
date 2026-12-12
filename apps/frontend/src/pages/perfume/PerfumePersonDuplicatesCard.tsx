@@ -65,11 +65,12 @@ function GroupCard({ group, onMerge, onKeepApart }: {
 }) {
   const [keepIdx, setKeepIdx] = useState(0);
   const isCards = group.kind === "phone_card_collision";
+  const isSameName = group.kind === "same_company_same_name";
   return (
     <div className="rounded border border-[#E5E7EB] bg-white p-3 space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs font-medium text-[#4B5563] uppercase">{isCards ? "Phone card" : "Same company"}</span>
-        <span className="text-xs text-[#6B7280]">shared: {formatPhone(group.shared_number)}</span>
+        <span className="text-xs font-medium text-[#4B5563] uppercase">{isCards ? "Phone card" : isSameName ? "Same name" : "Same company"}</span>
+        <span className="text-xs text-[#6B7280]">{isSameName ? `name: ${group.shared_number}` : `shared: ${formatPhone(group.shared_number)}`}</span>
         <span className="ml-auto text-xs text-[#9CA3AF]">{group.members.length} entries</span>
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${group.members.length}, minmax(0, 1fr))` }}>

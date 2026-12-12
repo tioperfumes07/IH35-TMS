@@ -17,6 +17,7 @@
 import type pg from "pg";
 import { samePhoneName } from "./phone-contacts.service.js";
 import { logEvents } from "./leads.events.js";
+import { nameNorm } from "./company-people.service.js";
 
 type Q = pg.PoolClient;
 
@@ -55,11 +56,18 @@ export interface PersonDupGroup {
   members: PersonDupMember[];
 }
 
-export type DuplicateGroup = PhoneCardGroup | PersonDupGroup;
+export interface PersonDupSameNameGroup {
+  kind: "same_company_same_name";
+  key: string;
+  shared_number: string; // normalized name, e.g. "jill si"
+  members: PersonDupMember[];
+}
+
+export type DuplicateGroup = PhoneCardGroup | PersonDupGroup | PersonDupSameNameGroup;
 
 /** Returns all groups from both sources, unsorted. */
 export async function listPersonDuplicates(c: Q): Promise<DuplicateGroup[]> {
-  return [...await listPhoneCardCollisions(c), ...await listSameCompanySamePhone(c)];
+  return [...await listPhoneCardCollisions(c), ...await listSameCompanySamePhone(c), ...await listSameCompanySameName(c)];
 }
 
 /** (a) Phone contacts sharing a phone_key with different names. */
@@ -143,6 +151,52 @@ async function listSameCompanySamePhone(c: Q): Promise<PersonDupGroup[]> {
         members: uniq.map((m) => ({ id: m.id, name: m.name, email: m.email, phones: m.phones, company_id: m.company_id, company_name: m.company_name })),
       });
     }
+  }
+  return groups;
+}
+
+/** (c) L.103.1d: live people at the same company whose normalized names are equal. */
+async function listSameCompanySameName(c: Q): Promise<PersonDupSameNameGroup[]> {
+  const ppl = (await c.query<{ id: string; name: string | null; email: string | null; phones: string[];
+    company_id: string; company_name: string }>(
+    `SELECT p.id::text, p.name, p.email, coalesce(p.phones, '{}') AS phones,
+            co.id::text AS company_id, co.name AS company_name
+       FROM perfume.contact_people p
+       JOIN perfume.contact_companies co ON co.id = p.company_id AND co.archived_at IS NULL
+      WHERE p.archived_at IS NULL AND p.name IS NOT NULL AND p.name <> ''
+        AND p.company_id IN (
+          SELECT company_id FROM perfume.contact_people
+          WHERE archived_at IS NULL AND name IS NOT NULL AND name <> ''
+          GROUP BY company_id HAVING count(*) > 1
+        )
+      ORDER BY co.id, p.created_at`)).rows;
+
+  // Group by (company_id, normalized name)
+  const byKey = new Map<string, typeof ppl>();
+  for (const p of ppl) {
+    const norm = nameNorm(p.name);
+    if (!norm) continue;
+    const key = `${p.company_id}:name:${norm}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), p]);
+  }
+
+  const groups: PersonDupSameNameGroup[] = [];
+  for (const [key, members] of byKey) {
+    if (members.length < 2) continue;
+    // Only surface when at least one pair lacks distinct emails (same logic as same-phone, 103.1b).
+    const hasAmbiguousPair = members.some((a, i) =>
+      members.slice(i + 1).some((b) =>
+        !(a.email && b.email && a.email.toLowerCase() !== b.email.toLowerCase())
+      )
+    );
+    if (!hasAmbiguousPair) continue;
+    const norm = nameNorm(members[0]!.name);
+    groups.push({
+      kind: "same_company_same_name",
+      key,
+      shared_number: norm,
+      members: members.map((m) => ({ id: m.id, name: m.name, email: m.email, phones: m.phones, company_id: m.company_id, company_name: m.company_name })),
+    });
   }
   return groups;
 }

@@ -1,18 +1,18 @@
 /**
- * L.103.1b guard tests for listSameCompanySamePhone email-filter.
- * Colleagues sharing an office line all have distinct emails → excluded.
- * Same person (one or both without email) → included.
+ * L.103.1b/1d guard tests for listSameCompanySamePhone (email-filter) and listSameCompanySameName.
  * Pure unit tests via mock query client.
  */
 import { describe, expect, it } from "vitest";
 import { listPersonDuplicates } from "./person-duplicates.service.js";
 import type pg from "pg";
 
-function mockClient(rows: object[]): pg.PoolClient {
+function mockClient(phoneRows: object[], nameRows?: object[]): pg.PoolClient {
   return {
     query: async (sql: string) => {
       if (/phone_contacts/i.test(sql)) return { rows: [] };
-      return { rows };
+      // listSameCompanySameName SQL has "name IS NOT NULL"
+      if (/name IS NOT NULL/i.test(sql) && nameRows !== undefined) return { rows: nameRows };
+      return { rows: phoneRows };
     },
   } as unknown as pg.PoolClient;
 }
@@ -51,5 +51,31 @@ describe("listSameCompanySamePhone — 103.1b email filter", () => {
     const groups = await listPersonDuplicates(mockClient(rows));
     const samePhone = groups.filter((g) => g.kind === "same_company_same_phone");
     expect(samePhone).toHaveLength(1);
+  });
+});
+
+describe("listSameCompanySameName — 103.1d name-equality filter", () => {
+  it("Luis Suarez (no email) + Luis Suarez <lsuarez@x.com> same company → 1 same_company_same_name group", async () => {
+    const co = "44444444-4444-4444-4444-444444444444";
+    const nameRows = [
+      { id: "l1", name: "Luis Suarez", email: null, phones: [], company_id: co, company_name: "United Perfumes" },
+      { id: "l2", name: "Luis Suarez", email: "lsuarez@x.com", phones: [], company_id: co, company_name: "United Perfumes" },
+    ];
+    const groups = await listPersonDuplicates(mockClient([], nameRows));
+    const sameName = groups.filter((g) => g.kind === "same_company_same_name");
+    expect(sameName).toHaveLength(1);
+    expect(sameName[0]!.members).toHaveLength(2);
+    expect(sameName[0]!.shared_number).toBe("luis suarez");
+  });
+
+  it("Luis Suarez <a@x.com> + Luis Suarez <b@x.com> both have distinct emails → 0 groups", async () => {
+    const co = "55555555-5555-5555-5555-555555555555";
+    const nameRows = [
+      { id: "l3", name: "Luis Suarez", email: "a@x.com", phones: [], company_id: co, company_name: "Elegance" },
+      { id: "l4", name: "Luis Suarez", email: "b@x.com", phones: [], company_id: co, company_name: "Elegance" },
+    ];
+    const groups = await listPersonDuplicates(mockClient([], nameRows));
+    const sameName = groups.filter((g) => g.kind === "same_company_same_name");
+    expect(sameName).toHaveLength(0);
   });
 });
