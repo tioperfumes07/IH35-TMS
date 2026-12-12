@@ -38,7 +38,7 @@ const NOT_PERFUME = new RegExp("\\b(" + [
   "uber", "lavander\\w*", "plomer\\w*", "electricista",
 ].join("|") + ")\\b", "i");
 /** A sign the contact IS perfume business — beats every rule above (owner: "unless company or name suggests it might be customer"). */
-const PERFUME_SIGN = /perfum|parfum|fragran|cosmet|beauty|duty ?free|\btpmx|broadway|esperanza|cl[aá]sica|lamba|bobby|sanjeev|sanjib|vikram|sharad|\braj\b|sharma|malik|\bhkg?\b|border freight|marcas|distribu|wholesale|mayoreo|boutique/i;
+const PERFUME_SIGN = /perfum|parfum|fragran|cosmet|beauty|duty ?free|\btpmx|broadway|esperanza|cl[aá]sica|lamba|bobby|sanjeev|sanjib|vikram|sharad|\braj\b|sharma|malik|\bhkg?\b|border freight|marcas|distribu|wholesale|mayoreo|boutique|\bclientes?\b|\bcustomers?\b|\bclient\b/i;
 const IH_PREFIX = /^\s*IH\s?-?\s?35\b|^\s*IH\b/i;
 const FAMILY = /\b(mam[aá]|pap[aá]|mom|dad|abuel[oa]|herman[oa]|esposa|wife|suegr[oa]|cu[nñ]ad[oa])\b/i;
 /** Known Laredo perfume people → their company (owner 14:11 CT). Lamba: perfume in Laredo, company not named — kept, sorted by hand. */
