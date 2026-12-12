@@ -1863,5 +1863,10 @@
     "claimed_at": "2026-12-11",
     "claimed_by": "lead",
     "purpose": "L.121 perfume.hk_sales_lines + imports: owner-only policy + GRANT to ih35_app (testers export 500)"
+  },
+  "202617750100": {
+    "claimed_at": "2026-12-12",
+    "claimed_by": "lead",
+    "purpose": "L.131 perfume.vendors.keeps_items_until_replaced + price_lists.rows_carried: daily partial offers keep each item price until the vendor sends a newer one (WCDI)"
   }
 }
