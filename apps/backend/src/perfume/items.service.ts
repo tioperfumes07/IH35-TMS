@@ -1124,18 +1124,29 @@ export type ItemDupGroup = {
 
 /** L.104.2: groups of live items sharing the same identity_key; each UPC's majority description included. */
 export async function listItemDuplicates(c: pg.PoolClient): Promise<ItemDupGroup[]> {
-  // Items that share an identity_key with at least one other live item.
-  const items = (await c.query<{ id: string; display_name: string; identity_key: string }>(
-    `SELECT i.id::text, i.display_name, i.identity_key
-       FROM perfume.items i
-      WHERE i.merged_into_id IS NULL
-        AND i.identity_key IN (
-          SELECT identity_key FROM perfume.items
-          WHERE merged_into_id IS NULL
-          GROUP BY identity_key HAVING count(*) > 1
-        )
-      ORDER BY i.identity_key, i.created_at`,
-  )).rows;
+  // L.153 (owner 12-12 14:04 CT "nothing should be listed twice … check and fix the engines never duplicates"): the finder grouped
+  // only identical identity_keys — which items_identity_key_uq forbids on live items, so it always returned 0 groups (measured
+  // 12-12: 0) while 258 groups / 520 items were the same product written two ways ("9 AM" / "9AM", "L IMPERATRICE" / "LIMPERATRICE",
+  // a tester with and without a gender). Now: same brand, same name ignoring spaces and punctuation, same size, type, kind flags and
+  // set contents; genders compatible (an item with no gender or Unisex joins a group only when the group has one of Men / Women).
+  const all = (await c.query<{ id: string; display_name: string; identity_key: string; brand: string | null; name: string | null;
+      size_ml: string | null; conc: string | null; gender: string | null; flags: string[] | null }>(
+    `SELECT i.id::text, i.display_name, i.identity_key, i.brand, i.name, i.size_ml::text, i.conc, i.gender, i.flags
+       FROM perfume.items i WHERE i.merged_into_id IS NULL ORDER BY i.created_at`)).rows;
+  const contentsOf = (k: string) => k.split("|").slice(6).join("|");
+  const looseKey = (r: (typeof all)[number]) => [
+    (r.brand ?? "").toUpperCase().trim(), (r.name ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""), r.size_ml == null ? "" : String(Number(r.size_ml)),
+    (r.conc ?? "").toUpperCase(), [...(r.flags ?? [])].sort().join("+"), contentsOf(r.identity_key ?? ""),
+  ].join("|");
+  const loose = new Map<string, typeof all>();
+  for (const r of all) { const k = looseKey(r); const a = loose.get(k) ?? []; a.push(r); loose.set(k, a); }
+  const items: Array<{ id: string; display_name: string; identity_key: string }> = [];
+  for (const [k, members] of loose) {
+    if (members.length < 2) continue;
+    const named = new Set(members.map((m) => m.gender).filter((g): g is string => g === "M" || g === "W"));
+    const clusters = named.size <= 1 ? [members] : [members.filter((m) => m.gender === "M"), members.filter((m) => m.gender === "W")];
+    clusters.forEach((cl, ix) => { if (cl.length > 1) for (const m of cl) items.push({ id: m.id, display_name: m.display_name, identity_key: `${k}#${ix}` }); });
+  }
   if (items.length === 0) return [];
 
   // Load UPCs for all candidate items.
