@@ -51,20 +51,52 @@ export function upcMajority(lines: UpcLine[]): UpcMajorityResult | null {
  *  how many vendors. Lines are the vendors' own descriptions read with their list's brand/size/section columns. */
 export type KeyVote = { key: string; lines: number; vendors: number };
 
-/** The decision for one item: keep its key, or take the majority's. Never a reading that loses the brand, the name or
- *  the bottle size; never a one-line opinion; never a tie with the item's own reading. */
+/** A brand the item should never keep: none, unknown, a placeholder, or junk that starts with a symbol ("- CAROLINA HERRERA"). */
+export function isJunkBrand(b: string): boolean {
+  return !b || b === "?" || /^(UNDEFINED|UNKNOWN|N\/A)$/i.test(b) || /^[^A-Z0-9]/i.test(b);
+}
+
+/**
+ * The decision for one item: keep its key, or take the majority's — REFINE ONLY (owner 2026-12-11 20:37 CT; the first
+ * dry run 21:00 CT showed a free majority would merge LE MALE INTENSE into LE MALE, move IN MOTION 90 → 100, turn JEAN
+ * PAUL GAULTIER into "JP GAULTIER" and lose genders). The majority may only:
+ *  - drop name words that are barcodes (6+ digits) or the brand's own words, and add words (a more specific name);
+ *  - fill a size / type / gender the item does not know; a known one that differs = no change;
+ *  - replace a junk brand (none, UNDEFINED, "- BRAND"); a real brand is never changed;
+ *  - never change the flags (TESTER / SET / MINI / BODY) or a set's contents — those are other products.
+ * It needs a clear winner of >= 2 lines that beats the item's own reading. Returns the final key or null.
+ */
 export function majorityDecision(currentKey: string, votes: KeyVote[]): { key: string; lines: number; vendors: number } | null {
   if (!votes.length) return null;
   const sorted = [...votes].sort((a, b) => b.lines - a.lines || b.vendors - a.vendors || a.key.localeCompare(b.key));
   const top = sorted[0]!;
   if (top.key === currentKey) return null;
   const second = sorted[1];
-  if (second && second.lines === top.lines && second.vendors === top.vendors) return null; // no clear majority
+  if (second && second.lines === top.lines && second.vendors === top.vendors) return null;
   const own = votes.find((v) => v.key === currentKey)?.lines ?? 0;
   if (top.lines < 2 || top.lines <= own) return null;
-  const p = top.key.split("|");
-  if (p.length < 6 || !p[0] || p[0] === "?" || !p[1] || p[2] === "?" || !p[2]) return null;
-  return top;
+  const cur = currentKey.split("|"), maj = top.key.split("|");
+  if (maj.length < 6 || cur.length < 6) return null;
+  const known = (x: string | undefined) => !!x && x !== "?";
+  let brand = cur[0]!;
+  if (isJunkBrand(brand)) { if (!known(maj[0]) || isJunkBrand(maj[0]!)) return null; brand = maj[0]!; }
+  else if (known(maj[0]) && maj[0] !== brand) return null;
+  const brandWords = new Set([...brand.split(/[\s&.-]+/), ...cur[0]!.split(/[\s&.-]+/)].filter(Boolean));
+  const majWords = (maj[1] ?? "").split(" ").filter(Boolean);
+  if (!majWords.length) return null;
+  const majSet = new Set(majWords);
+  for (const w of (cur[1] ?? "").split(" ").filter(Boolean)) {
+    if (majSet.has(w) || /^\d{6,}$/.test(w) || brandWords.has(w) || w === "-") continue;
+    return null;
+  }
+  const pick = (i: number): string | null => { if (!known(cur[i])) return maj[i] ?? "?"; if (!known(maj[i]) || maj[i] === cur[i]) return cur[i]!; return null; };
+  const size = pick(2), conc = pick(3), gender = pick(4);
+  if (size === null || conc === null || gender === null || !known(size)) return null;
+  if ((cur[5] ?? "") !== (maj[5] ?? "")) return null;
+  if ((cur[6] ?? "") !== (maj[6] ?? "")) return null;
+  const key = [brand, majWords.join(" "), size, conc, gender, maj[5] ?? "", ...(maj[6] ? [maj[6]] : [])].join("|");
+  if (key === currentKey) return null;
+  return { key, lines: top.lines, vendors: top.vendors };
 }
 
 /** An identity key back to the identity it was made from (brand|name|size|conc|gender|flags[|contents]). */

@@ -110,22 +110,31 @@ describe("L.104.2 upc-majority engine", () => {
 });
 
 import { identityFromKey, majorityDecision } from "./upc-majority.js";
-describe("L.129 majorityDecision — the item is its barcode's most common description", () => {
-  const cur = "CAROLINA HERRERA|CAROLINA HERRERA 212 HEROES FOREVER YOUNG|150|EDT|M|";
-  it("takes the reading most vendors' lines agree on", () => {
-    expect(majorityDecision(cur, [{ key: "CAROLINA HERRERA|212 HEROES|150|EDT|M|", lines: 5, vendors: 3 }, { key: cur, lines: 1, vendors: 1 }])?.key)
+describe("L.129 majorityDecision — refine only, never a different product", () => {
+  const v = (key: string, lines = 3, vendors = 2) => ({ key, lines, vendors });
+  it("drops the barcode and the repeated brand from a junk-brand name", () => {
+    expect(majorityDecision("- CAROLINA HERRERA|CAROLINA HERRERA 212 HEROES 8411061023655|150|EDT|M|", [v("CAROLINA HERRERA|212 HEROES|150|EDT|M|")])?.key)
       .toBe("CAROLINA HERRERA|212 HEROES|150|EDT|M|");
   });
-  it("keeps the item when its own reading is the majority or ties it", () => {
-    expect(majorityDecision(cur, [{ key: cur, lines: 3, vendors: 2 }, { key: "X|Y|150|EDT|M|", lines: 2, vendors: 2 }])).toBeNull();
-    expect(majorityDecision(cur, [{ key: cur, lines: 2, vendors: 1 }, { key: "X|Y|150|EDT|M|", lines: 2, vendors: 2 }])).toBeNull();
+  it("adds words and fills an unknown size", () => {
+    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 5, 5)])?.key).toBe("ARMAF|ODYSSEY BLACK|200|EDP|M|");
+    expect(majorityDecision("PARIS CORNER|FAYORA|?|EDP|W|", [v("PARIS CORNER|FAYORA|100|EDP|W|", 4, 4)])?.key).toBe("PARIS CORNER|FAYORA|100|EDP|W|");
+    expect(majorityDecision("MEMO|LALIBELA|75|EDP|W|", [v("MEMO|LALIBELA|75|EDP|?|")])).toBeNull();
   });
-  it("never acts on one line, a tie between two other readings, or a reading without brand / name / size", () => {
-    expect(majorityDecision(cur, [{ key: "X|Y|150|EDT|M|", lines: 1, vendors: 1 }])).toBeNull();
-    expect(majorityDecision(cur, [{ key: "X|Y|150|EDT|M|", lines: 3, vendors: 2 }, { key: "X|Z|150|EDT|M|", lines: 3, vendors: 2 }])).toBeNull();
-    expect(majorityDecision(cur, [{ key: "?|Y|150|EDT|M|", lines: 4, vendors: 3 }])).toBeNull();
-    expect(majorityDecision(cur, [{ key: "X|Y|?|EDT|M|", lines: 4, vendors: 3 }])).toBeNull();
-    expect(majorityDecision(cur, [{ key: "X||150|EDT|M|", lines: 4, vendors: 3 }])).toBeNull();
+  it("never merges a flanker into the base (LE MALE INTENSE is not LE MALE)", () => {
+    expect(majorityDecision("JEAN PAUL GAULTIER|LE MALE INTENSE|125|EDP|M|", [v("JEAN PAUL GAULTIER|LE MALE|125|EDP|M|")])).toBeNull();
+    expect(majorityDecision("CAROLINA HERRERA|212 HEROES FOREVER YOUNG|150|EDT|M|", [v("CAROLINA HERRERA|212 HEROES|150|EDT|M|")])).toBeNull();
+  });
+  it("never changes a known size, type, flag or a real brand", () => {
+    expect(majorityDecision("HUGO BOSS|IN MOTION|90|EDT|M|TESTER", [v("HUGO BOSS|IN MOTION|100|EDT|M|TESTER")])).toBeNull();
+    expect(majorityDecision("JEAN PAUL GAULTIER|SCANDAL ABSOLU HER|50|PARFUM|W|", [v("JP GAULTIER|SCANDAL ABSOLU HER|50|PARFUM|W|")])).toBeNull();
+    expect(majorityDecision("LATTAFA|AFAQ GOLD|100|EDP|W|", [v("LATTAFA PRIDE|AFAQ GOLD|100|EDP|?|")])).toBeNull();
+    expect(majorityDecision("GUESS|SEDUCTIVE|100|EDT|W|", [v("GUESS|SEDUCTIVE|100|EDT|W|TESTER")])).toBeNull();
+    expect(majorityDecision("X|Y|100|EDT|W|", [v("X|Y Z|100|EDP|W|")])).toBeNull();
+  });
+  it("needs a clear winner of at least 2 lines that beats the item's own reading", () => {
+    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 1, 1)])).toBeNull();
+    expect(majorityDecision("ARMAF|ODYSSEY|200|EDP|M|", [v("ARMAF|ODYSSEY BLACK|200|EDP|M|", 2), v("ARMAF|ODYSSEY|200|EDP|M|", 2)])).toBeNull();
   });
   it("rebuilds the identity from its key", () => {
     const id = identityFromKey("PACO RABANNE|1 MILLION 3PC SET|100|EDT|M|BODY+SET");
