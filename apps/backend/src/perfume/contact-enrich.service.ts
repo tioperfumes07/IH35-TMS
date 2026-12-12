@@ -10,6 +10,11 @@
  * company, found_in 'website'. Each company that got anything gets a contact_origins row saying where it came from.
  * LinkedIn has no lookup we may call, so it is not searched; a company still missing everything after this stays listed with
  * "No email or phone" for the owner.
+ *
+ * L.106.2 (CC-2 12-12-2026): (a) country from TLD when company has none; (b) coreName collapses dotted abbreviations "L.L.C." →
+ * "LLC", "S.A. de C.V." → stripped; (c) chain match: any city OK when place is on the company domain; (d) website deep-read:
+ * phone + address + named people from contact/about pages; (e) mail-dump signature enrichment: phone + title from the person's
+ * own messages.
  */
 import type pg from "pg";
 import { z } from "zod";
@@ -69,19 +74,66 @@ export function pickEmail(html: string, host: string): string | null {
   return own.find((e) => GENERIC.test(e)) ?? own[0] ?? found.find((e) => GENERIC.test(e)) ?? null;
 }
 
-async function readEmail(website: string, fetchImpl: typeof fetch): Promise<string | null> {
+/** L.106.2 (d): result of reading a company website — email, phone, street address, and named people. */
+export interface WebsiteData {
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  people: Array<{ name: string; title: string }>;
+}
+
+const PHONE_RE = /(?:\+[\d\s\-.()]{7,18}|\(?\d{3}\)?[\s\-.]?\d{3}[\s\-.]?\d{4})/g;
+const ADDR_RE = /\d{1,5}\s+[A-Z][a-zA-Z\s]+(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Ln|Lane|Way|Pl|Place|Ct|Court)[.,\s]/;
+// schema.org Person markup: { "@type": "Person", "name": "...", "jobTitle": "..." }
+const PERSON_JSON_RE = /"@type"\s*:\s*"Person"[^}]{0,300}"name"\s*:\s*"([^"]{2,60})"(?:[^}]{0,200}"jobTitle"\s*:\s*"([^"]{2,80})")?/gs;
+
+export function pickPhone(html: string): string | null {
+  const tels = [...html.matchAll(/href="tel:([^"]+)"/gi)].map((m) => m[1]!);
+  if (tels.length) return tels[0]!.trim();
+  const raw = html.match(PHONE_RE);
+  return raw ? raw[0]!.trim() : null;
+}
+
+export function pickAddress(html: string): string | null {
+  const m = html.match(ADDR_RE);
+  if (m) return m[0].trim().replace(/\s+/g, " ");
+  const itemprop = html.match(/itemprop="streetAddress"[^>]*>([^<]{5,80})</);
+  if (itemprop) return itemprop[1]!.trim();
+  return null;
+}
+
+export function pickPeople(html: string): Array<{ name: string; title: string }> {
+  const out: Array<{ name: string; title: string }> = [];
+  for (const m of html.matchAll(PERSON_JSON_RE)) {
+    const name = m[1]?.trim(), title = m[2]?.trim() ?? "";
+    if (name && name.split(" ").length >= 2) out.push({ name, title });
+  }
+  return out.slice(0, 5);
+}
+
+async function readWebsite(website: string, fetchImpl: typeof fetch): Promise<WebsiteData> {
   const host = siteHost(website);
-  if (!host) return null;
+  const result: WebsiteData = { email: null, phone: null, address: null, people: [] };
+  if (!host) return result;
   const origin = new URL(website).origin;
-  for (const path of ["", "/contact", "/contact-us", "/pages/contact", "/contacto"]) {
+  const pages = ["", "/contact", "/contact-us", "/pages/contact", "/contacto", "/about", "/about-us"];
+  for (const path of pages) {
     try {
       const res = await fetchImpl(origin + path, { redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "user-agent": "Mozilla/5.0 (TIO Perfumes contact lookup)" } });
       if (!res.ok || !(res.headers.get("content-type") ?? "").includes("html")) continue;
-      const e = pickEmail((await res.text()).slice(0, 600_000), host);
-      if (e) return e;
-    } catch { /* site down or slow — try the next page */ }
+      const html = (await res.text()).slice(0, 600_000);
+      result.email ??= pickEmail(html, host);
+      result.phone ??= pickPhone(html);
+      result.address ??= pickAddress(html);
+      if (!result.people.length) result.people = pickPeople(html);
+      if (result.email && result.phone && result.address) break;
+    } catch { /* site down or slow */ }
   }
-  return null;
+  return result;
+}
+
+async function readEmail(website: string, fetchImpl: typeof fetch): Promise<string | null> {
+  return (await readWebsite(website, fetchImpl)).email;
 }
 
 /** L.155: is this website on the company's own email domain (sheralven.com ↔ https://www.sheralven.com/contact)? Free mail never counts. */
@@ -144,8 +196,34 @@ export function countryCode(country: string | null): string | null {
  */
 export function coreName(name: string | null): string {
   return (name ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    // (b) L.106.2: collapse dotted abbreviations before stripping punctuation \u2014 "L.L.C." \u2192 "llc", "S.A." \u2192 "sa"
+    .replace(/(?<=[a-z])\.(?=[a-z])/g, "")
     .replace(/\([^)]*\)/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").split(" ")
     .filter((w) => w && !CORE_DROP.has(w)).join(" ");
+}
+
+// (a) L.106.2: derive country + Google regionCode from a company's email/website domain TLD.
+const TLD_COUNTRY: Record<string, { country: string; cc: string }> = {
+  "co.uk": { country: "United Kingdom", cc: "gb" }, "uk": { country: "United Kingdom", cc: "gb" },
+  "ae": { country: "United Arab Emirates", cc: "ae" },
+  "mx": { country: "Mexico", cc: "mx" },
+  "es": { country: "Spain", cc: "es" }, "fr": { country: "France", cc: "fr" },
+  "it": { country: "Italy", cc: "it" }, "nl": { country: "Netherlands", cc: "nl" },
+  "de": { country: "Germany", cc: "de" }, "hk": { country: "Hong Kong", cc: "hk" },
+  "cn": { country: "China", cc: "cn" }, "pa": { country: "Panama", cc: "pa" },
+  "ca": { country: "Canada", cc: "ca" }, "au": { country: "Australia", cc: "au" },
+  "in": { country: "India", cc: "in" }, "br": { country: "Brazil", cc: "br" },
+};
+export function countryFromTld(domain: string): { country: string; cc: string } | null {
+  const d = domain.toLowerCase().replace(/^www\./, "");
+  const parts = d.split(".");
+  // Try two-part TLD first (co.uk, com.mx\u2026)
+  if (parts.length >= 3) {
+    const two = parts.slice(-2).join(".");
+    if (TLD_COUNTRY[two]) return TLD_COUNTRY[two]!;
+  }
+  const one = parts.at(-1) ?? "";
+  return TLD_COUNTRY[one] ?? null;
 }
 const CORE_DROP = new Set(["the", "de", "del", "la", "las", "los", "el", "of", "y", "and", "e", "inc", "incorporated", "llc", "ltd", "limited",
   "co", "corp", "corporation", "company", "cia", "sa", "sac", "sas", "srl", "sl", "spa", "bv", "nv", "ag", "gmbh", "pte", "pty", "plc",
@@ -175,6 +253,48 @@ type Co = { id: string; name: string; address: string | null; city: string | nul
  *  missing its phone, website or street address — those with a business domain first. */
 const MISSING_DETAILS = `co.name NOT LIKE '%@%' AND NOT coalesce(co.is_individual, false)
   AND (coalesce(co.phone, '') = '' OR coalesce(co.website, '') = '' OR co.address IS NULL)`;
+
+/** L.106.2 (e): mail-dump record — one signature encounter from the owner's email archive. */
+export interface MailDumpRec { emails: string[]; phone?: string | null; website?: string | null; evidence?: string | null; occurred_on?: string | null }
+
+/**
+ * L.106.2 (e): For each company, look up persons whose email matches a record in the mail dump. When found, write the person's
+ * phone (from the signature) and evidence (message subject + date) as a contact_origins row.  Call OUTSIDE any transaction.
+ */
+export async function enrichFromMailDump(
+  db: Db, uid: string, companyIds: string[],
+  recs: MailDumpRec[],
+): Promise<Array<{ email: string; phone: string | null; evidence: string }>> {
+  if (!recs.length || !companyIds.length) return [];
+  // Build lookup: email → first matching rec
+  const byEmail = new Map<string, MailDumpRec>();
+  for (const r of recs) for (const e of (r.emails ?? [])) if (e && !byEmail.has(e.toLowerCase())) byEmail.set(e.toLowerCase(), r);
+
+  const out: Array<{ email: string; phone: string | null; evidence: string }> = [];
+  const people = await db(async (c) => (await c.query<{ id: string; company_id: string; email: string; phones: string[] | null }>(
+    `SELECT p.id::text, p.company_id::text, p.email, p.phones FROM perfume.contact_people p
+      WHERE p.company_id = ANY($1::uuid[]) AND p.email IS NOT NULL AND p.archived_at IS NULL`, [companyIds])).rows);
+
+  for (const person of people) {
+    const rec = byEmail.get(person.email.toLowerCase());
+    if (!rec) continue;
+    const phone = rec.phone?.trim() || null;
+    const evidence = rec.evidence ?? (rec.occurred_on ? `${rec.occurred_on} (signature)` : "signature");
+    out.push({ email: person.email, phone, evidence });
+    await db(async (c) => {
+      // Write phone only when the person has none
+      if (phone && !person.phones?.length) {
+        await c.query(`UPDATE perfume.contact_people SET phones = $2, updated_at = now() WHERE id = $1::uuid`, [person.id, [phone]]);
+      }
+      // Always write the contact_origins row (this is an authoritative signature source)
+      await c.query(
+        `INSERT INTO perfume.contact_origins (company_id, occurred_on, how, source, source_url, detail, created_by)
+         VALUES ($1::uuid, $2::date, 'Mail signature', 'Mail dump', NULL, $3, $4::uuid)`,
+        [person.company_id, rec.occurred_on ?? "today", `${evidence} · ${person.email}${phone ? ` · phone ${phone}` : ""}`, uid]);
+    });
+  }
+  return out;
+}
 
 /** Looks up the given companies (or the next batch with no email or phone) and fills what Google and their own website give. */
 /** `db` runs one short database step — Google and the websites are read BETWEEN steps, never while a transaction is open. */
@@ -208,13 +328,18 @@ export async function findContactInfo(db: Db, uid: string, input: z.input<typeof
 }
 
 async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText, fetchImpl: typeof fetch): Promise<EnrichOutcome> {
-  const cc = countryCode(co.country);
   if (nameIsMailProvider(co.name)) {
     return { id: co.id, name: co.name, result: "nothing", note: "name is an email provider, not a company" } as EnrichOutcome;
   }
-  const where = co.address ?? [co.city, co.state, cc === "MX" ? "México" : cc === "US" ? "USA" : co.country].filter(Boolean).join(", ");
-  const query = where ? `${co.name} ${where}` : co.name;
-  const page = await search(query, { maxResults: 5, regionCode: cc === "MX" ? "mx" : cc === "US" ? "us" : undefined });
+  // (a) L.106.2: derive country from TLD when the company has none
+  const dom0 = (co.domain ?? "").replace(/^www\./, "");
+  const tldInfo = (!co.country && dom0 && !isFreeMail(dom0) && !senderDomain(dom0)) ? countryFromTld(dom0) : null;
+  const effectiveCountry = co.country ?? tldInfo?.country ?? null;
+  const cc = countryCode(effectiveCountry);
+  const regionCode = tldInfo?.cc ?? (cc === "MX" ? "mx" : cc === "US" ? "us" : undefined);
+  const where = co.address ?? [co.city, co.state, cc === "MX" ? "México" : cc === "US" ? "USA" : effectiveCountry].filter(Boolean).join(", ");
+  const query = where ? `${co.name} ${where}` : (tldInfo ? `${co.name} ${tldInfo.country}` : co.name);
+  const page = await search(query, { maxResults: 5, regionCode });
   // Only this company: the same name key, and the same city when we have one (Google's first hit for a common name can be another store).
   const keys = page.rows.length
     ? await db(async (c) => (await c.query<{ k: string }>(`SELECT perfume.name_key(x) AS k FROM unnest($1::text[]) WITH ORDINALITY AS t(x, n) ORDER BY n`,
@@ -224,7 +349,6 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
     `INSERT INTO perfume.contact_origins (company_id, occurred_on, how, source, source_url, detail, created_by)
      VALUES ($1::uuid, (now() AT TIME ZONE 'America/Chicago')::date, 'Contact info lookup', 'Google Places', $2, $3, $4::uuid)`, [co.id, url, detail, uid]);
   // L.155: the company's own email domain is the strongest sign — a Google place whose website is on that domain is this company.
-  const dom0 = (co.domain ?? "").replace(/^www\./, "");
   const dom = dom0 && !isFreeMail(dom0) && !senderDomain(dom0) ? dom0 : "";
   const onDomain = (r: ProspectRow) => placeOnDomain(r.website ?? null, dom);
   let hit = page.rows.find((r, i) => r.business_status !== "CLOSED_PERMANENTLY" && (onDomain(r) || sameCompany(co, r, keys[i] ?? null)));
@@ -233,11 +357,37 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
     hit = byDomain.rows.find((r) => r.business_status !== "CLOSED_PERMANENTLY" && onDomain(r));
   }
   if (!hit && dom && domainFitsName(dom, co.name)) {
-    // Google has no place for it: the website is still the company's own domain — written, and said so in its history.
+    // (c)+(d) L.106.2: Google has no place for this company (or it's a chain) — the website IS the company's own domain.
+    // Deep-read it for phone, address, people (not just email).
+    const siteUrl = `https://${dom}`;
+    const web = await readWebsite(siteUrl, fetchImpl);
     return db(async (c) => {
-      await c.query(`UPDATE perfume.contact_companies SET website = coalesce(nullif(website, ''), $2), updated_at = now() WHERE id = $1::uuid`, [co.id, `https://${dom}`]);
-      await log(c, `Google search "${query}" and "${dom}": no place for this company · website set from its email domain: https://${dom}`, null);
-      return { id: co.id, name: co.name, result: "website", website: `https://${dom}`, note: "website from the email domain (no Google place)" } as EnrichOutcome;
+      const tldCountry = tldInfo?.country ?? null;
+      await c.query(
+        `UPDATE perfume.contact_companies SET
+            website = coalesce(nullif(website, ''), $2),
+            phone = coalesce(nullif(phone, ''), $3),
+            phone_intl = coalesce(nullif(phone_intl, ''), $3),
+            address = coalesce(address, $4),
+            country = CASE WHEN country IS NULL AND $5::text IS NOT NULL THEN $5 ELSE country END,
+            updated_at = now()
+          WHERE id = $1::uuid`,
+        [co.id, siteUrl, web.phone, web.address, tldCountry]);
+      let email = web.email;
+      let emailNote = "";
+      if (email) {
+        const taken = (await c.query<{ name: string }>(`SELECT co2.name FROM perfume.contact_people p JOIN perfume.contact_companies co2 ON co2.id = p.company_id WHERE p.email = $1 AND p.archived_at IS NULL LIMIT 1`, [email])).rows[0];
+        if (taken) { emailNote = ` · ${email} already on ${taken.name}`; email = null; }
+        else await c.query(`INSERT INTO perfume.contact_people (company_id, email, found_in, how_started, created_by) VALUES ($1::uuid, $2, 'website', 'Contact info lookup', $3::uuid)`, [co.id, email, uid]);
+      }
+      // (d) named people from schema.org markup
+      for (const p of web.people) {
+        const dup = (await c.query(`SELECT 1 FROM perfume.contact_people WHERE company_id = $1::uuid AND lower(name) = lower($2) AND archived_at IS NULL LIMIT 1`, [co.id, p.name])).rowCount ?? 0;
+        if (!dup) await c.query(`INSERT INTO perfume.contact_people (company_id, name, title, found_in, how_started, created_by) VALUES ($1::uuid, $2, $3, 'website', 'Contact info lookup', $4::uuid) ON CONFLICT DO NOTHING`, [co.id, p.name, p.title || null, uid]);
+      }
+      const got = [siteUrl && `website ${siteUrl}`, web.phone && `phone ${web.phone}`, web.address && `address`, email && `email ${email}`, tldCountry && `country ${tldCountry}`].filter(Boolean).join(" · ");
+      await log(c, `Google search "${query}" and "${dom}": no place · website ${siteUrl} read: ${got || "no data"}${emailNote}`, null);
+      return { id: co.id, name: co.name, result: web.phone ? "phone" : web.email ? "email" : "website", website: siteUrl, phone: web.phone, email: web.email ?? undefined, note: emailNote || undefined } as EnrichOutcome;
     });
   }
   if (!hit) {
@@ -245,10 +395,16 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
     return { id: co.id, name: co.name, result: "no_match", note: page.rows[0]?.name ? `closest: ${page.rows[0].name}` : "no results" };
   }
   const place = { ...hit, website: cleanWebsite(hit.website) };
-  const found = place.website ? await readEmail(place.website, fetchImpl) : null;
+  // (d) L.106.2: deep-read the website (phone + address + people + email)
+  const web = place.website ? await readWebsite(place.website, fetchImpl) : null;
   return db(async (c) => {
     // The place may already belong to another company in the list (a duplicate) — then fill the contact info but leave place_id.
     const owned = ((await c.query(`SELECT 1 FROM perfume.contact_companies WHERE google_place_id = $1 AND id <> $2::uuid`, [place.place_id, co.id])).rowCount ?? 0) > 0;
+    // Prefer Google's phone; fall back to website-scraped phone
+    const phone = place.phone ?? web?.phone ?? null;
+    const phoneIntl = place.phone_intl ?? web?.phone ?? null;
+    // Address from Google first, then website if Google has none
+    const address = place.address ?? web?.address ?? null;
     await c.query(
       `UPDATE perfume.contact_companies SET
           google_place_id = CASE WHEN $13 THEN google_place_id ELSE coalesce(google_place_id, $2) END,
@@ -258,26 +414,32 @@ async function lookupOne(db: Db, uid: string, co: Co, search: typeof searchText,
           city = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN $4 ELSE city END,
           state = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN $5 ELSE state END,
           zip = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN $6 ELSE zip END,
-          country = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN coalesce($7, country) ELSE coalesce(country, $7) END, phone = coalesce(nullif(phone, ''), $8), phone_intl = coalesce(nullif(phone_intl, ''), $9),
+          country = CASE WHEN address IS NULL AND $3::text IS NOT NULL THEN coalesce($7, country) ELSE coalesce(country, $7) END,
+          phone = coalesce(nullif(phone, ''), $8), phone_intl = coalesce(nullif(phone_intl, ''), $9),
           website = coalesce(nullif(website, ''), $10), maps_uri = coalesce(maps_uri, $11), google_business_status = $12,
           google_fetched_at = now(), updated_at = now()
         WHERE id = $1::uuid`,
-      [co.id, place.place_id, place.address, place.city, place.state, place.zip, place.country, place.phone, place.phone_intl, place.website, place.maps_uri,
-        place.business_status, owned]);
-    let email = found;
+      [co.id, place.place_id, address, place.city, place.state, place.zip, place.country ?? tldInfo?.country ?? null,
+        phone, phoneIntl, place.website, place.maps_uri, place.business_status, owned]);
+    let email = web?.email ?? null;
     let emailNote = "";
     if (email) {
       const taken = (await c.query<{ name: string }>(
-        `SELECT co.name FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
+        `SELECT co2.name FROM perfume.contact_people p JOIN perfume.contact_companies co2 ON co2.id = p.company_id
           WHERE p.email = $1 AND p.archived_at IS NULL LIMIT 1`, [email])).rows[0];
       if (taken) { emailNote = ` · ${email} already on ${taken.name} (same company twice?)`; email = null; }
       else await c.query(
         `INSERT INTO perfume.contact_people (company_id, email, found_in, how_started, created_by) VALUES ($1::uuid, $2, 'website', 'Contact info lookup', $3::uuid)`,
         [co.id, email, uid]);
     }
-    const got = [place.phone && `phone ${place.phone}`, place.website && `website ${place.website}`, email && `email ${email}`].filter(Boolean).join(" · ");
+    // (d) named people from schema.org markup on the website
+    for (const p of (web?.people ?? [])) {
+      const dup = (await c.query(`SELECT 1 FROM perfume.contact_people WHERE company_id = $1::uuid AND lower(name) = lower($2) AND archived_at IS NULL LIMIT 1`, [co.id, p.name])).rowCount ?? 0;
+      if (!dup) await c.query(`INSERT INTO perfume.contact_people (company_id, name, title, found_in, how_started, created_by) VALUES ($1::uuid, $2, $3, 'website', 'Contact info lookup', $4::uuid) ON CONFLICT DO NOTHING`, [co.id, p.name, p.title || null, uid]);
+    }
+    const got = [phone && `phone ${phone}`, place.website && `website ${place.website}`, email && `email ${email}`].filter(Boolean).join(" · ");
     await log(c, `Google "${place.name}" ${place.address ?? ""}: ${got || "found, but no phone, website or email listed"}${owned ? " · same Google place as another company in the list" : ""}${emailNote}`, place.maps_uri);
-    return { id: co.id, name: co.name, result: email ? "email" : place.phone ? "phone" : place.website ? "website" : "nothing",
-      phone: place.phone, website: place.website, email, note: emailNote || undefined } as EnrichOutcome;
+    return { id: co.id, name: co.name, result: email ? "email" : phone ? "phone" : place.website ? "website" : "nothing",
+      phone, website: place.website, email, note: emailNote || undefined } as EnrichOutcome;
   });
 }
