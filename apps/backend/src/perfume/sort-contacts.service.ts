@@ -138,6 +138,19 @@ export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "
   if (!r.name && BUSINESS_NAME.test(local.replace(/[._-]+/g, " "))) {
     return { kind: "company", reason: "business word in the email", company_id: null, company_name: titleCase(local), role: "customer" };
   }
+  // L.107.2: free-mail address whose stripped local part shares ≥6 consecutive chars with a known company name
+  // (angiesimportpr@gmail.com → "angiesimportpr" ⊃ "angies" ∈ "1angiesimport" → 1Angie's Import)
+  if (dom && isFreeMail(dom) && local.length >= 6) {
+    const loc = local.toLowerCase().replace(/[^a-z0-9]/g, "");
+    for (const co of ctx.companies) {
+      const coKey = co.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (coKey.length < 6) continue;
+      let hit = false;
+      for (let i = 0; i + 6 <= loc.length && !hit; i++) if (coKey.includes(loc.slice(i, i + 6))) hit = true;
+      if (!hit) for (let i = 0; i + 6 <= coKey.length && !hit; i++) if (loc.includes(coKey.slice(i, i + 6))) hit = true;
+      if (hit) return { kind: "company", reason: `email name "${local}" names the company`, company_id: co.id, company_name: co.name, role: role(co.role) };
+    }
+  }
   return { kind: "individual", reason: r.email ? "personal email, no company found" : "person's name, no company found", role: "customer" };
 }
 
@@ -203,6 +216,9 @@ export async function sortQueue(c: Q) {
   const countries = new Map((await c.query<{ id: string; country: string | null }>(
     `SELECT id::text, country FROM perfume.contact_companies WHERE archived_at IS NULL AND country IS NOT NULL`)).rows.map((r) => [r.id, r.country]));
   // Candidates: phone contacts on nobody yet, and people on file. Indexed by canonical first name and by surname.
+  // L.107.2 invariant: approved email/phone never offered again — phone_cards already filter assigned_person_id IS NULL;
+  // people on approved companies ARE included as match targets (you need to find them to merge), but a person whose
+  // exact email already matches the row is a self-match and excluded in matchesFor below.
   const cards = view.rows.filter((r) => r.kind === "phone_card" && r.status === "pending");
   const people = view.rows.filter((r) => r.kind === "person" && r.status !== "removed" && (r.name ?? "").trim());
   const index = <T extends { name: string | null }>(xs: T[]) => { const m = new Map<string, T[]>();
@@ -217,6 +233,8 @@ export async function sortQueue(c: Q) {
     const out: SortMatch[] = [];
     for (const x of pool.values()) {
       if (x.id === r.id) continue;
+      // L.107.2 invariant: skip a person who already carries this exact email (they ARE this contact, already assigned)
+      if (r.email && x.email && r.email.toLowerCase() === x.email.toLowerCase()) continue;
       const samePhone = (x.phones ?? []).some((p) => mine.has(digits(p)));
       const score = samePhone ? 1 : sameNameScore(r.name, x.name, x.name);
       if (score < 0.7) continue;
