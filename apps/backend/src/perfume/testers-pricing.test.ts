@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import { testersPricingExport, type TesterPricingExportRow } from "./testers-pricing.service.js";
+import { listTesters } from "./desk.testers.service.js";
 import { suggestPrice } from "./market-price.js";
 
 const REQUIRED_KEYS: Array<keyof TesterPricingExportRow> = [
@@ -136,6 +137,63 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
       for (const key of REQUIRED_KEYS) {
         expect(key in row, `Key "${key}" missing from row ${row.hk_code ?? row.display_name}`).toBe(true);
       }
+    }
+  });
+
+  it("(a) two snapshot lines on one item_id produce 2 rows with their own item numbers (R102.2d guard)", async () => {
+    const { rows: multi } = await db.query<{ item_id: string; item_numbers: string[] }>(
+      `SELECT item_id::text, array_agg(item_number ORDER BY item_number) AS item_numbers
+         FROM perfume.inventory_snapshot_lines l
+         JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
+        WHERE l.site = '008' AND (l.category = 'TESTERS' OR l.category LIKE 'TESTERS(%')
+          AND l.qty > 0 AND l.item_id IS NOT NULL
+        GROUP BY item_id HAVING count(*) >= 2 LIMIT 1`,
+    );
+    if (!multi.length) return;
+    const r = await listTesters(db as unknown as Parameters<typeof listTesters>[0]);
+    const forItem = r.rows.filter((x) => x.item_id === multi[0].item_id);
+    expect(forItem.length, `item_id ${multi[0].item_id} must produce ≥2 rows, got ${forItem.length}`).toBeGreaterThanOrEqual(2);
+    const nums = forItem.map((x) => x.tester_item_number).sort();
+    const expected = [...multi[0].item_numbers].sort();
+    expect(nums, `tester_item_numbers ${JSON.stringify(nums)} != snapshot item_numbers ${JSON.stringify(expected)}`).toEqual(expected);
+  });
+
+  it("(b) line linked by item_id with no inventory alias produces a row (R102.2d guard)", async () => {
+    const { rows: noAlias } = await db.query<{ item_number: string }>(
+      `SELECT l.item_number
+         FROM perfume.inventory_snapshot_lines l
+         JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
+        WHERE l.site = '008' AND (l.category = 'TESTERS' OR l.category LIKE 'TESTERS(%')
+          AND l.qty > 0 AND l.item_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM perfume.item_aliases a
+              JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
+             WHERE a.item_id = l.item_id AND a.sku IS NOT NULL
+          )
+        LIMIT 1`,
+    );
+    if (!noAlias.length) return;
+    const r = await listTesters(db as unknown as Parameters<typeof listTesters>[0]);
+    const found = r.rows.find((x) => x.tester_item_number === noAlias[0].item_number);
+    expect(found, `item_number ${noAlias[0].item_number} (linked, no inventory alias) missing from listTesters output`).toBeDefined();
+  });
+
+  it("(c) tester_item_number equals snapshot line item_number, never another alias (R102.2d guard)", async () => {
+    const r = await listTesters(db as unknown as Parameters<typeof listTesters>[0]);
+    if (!r.rows.length) return;
+    const snap = (await db.query<{ id: string }>(`SELECT id::text FROM perfume.inventory_snapshots WHERE is_current AND voided_at IS NULL LIMIT 1`)).rows[0];
+    if (!snap) return;
+    const sample = r.rows.slice(0, 20);
+    const { rows: lineCheck } = await db.query<{ item_number: string }>(
+      `SELECT item_number FROM perfume.inventory_snapshot_lines
+        WHERE snapshot_id = $1::uuid AND site = '008'
+          AND (category = 'TESTERS' OR category LIKE 'TESTERS(%') AND qty > 0
+          AND item_number = ANY($2)`,
+      [snap.id, sample.map((x) => x.tester_item_number)],
+    );
+    const foundSet = new Set(lineCheck.map((x) => x.item_number));
+    for (const row of sample) {
+      expect(foundSet.has(row.tester_item_number), `tester_item_number '${row.tester_item_number}' is not a snapshot TESTER line item_number`).toBe(true);
     }
   });
 });

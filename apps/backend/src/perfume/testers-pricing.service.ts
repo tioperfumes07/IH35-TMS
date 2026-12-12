@@ -176,7 +176,7 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
 
     return {
       section: sectionOf(it), brand: it.brand, display_name: it.display_name, size_ml: it.size_ml,
-      conc: it.conc, gender: it.gender, hk_code: it.hk_codes[0] ?? null,
+      conc: it.conc, gender: it.gender, hk_code: it.tester_item_number,
       upc: upcMap.get(it.item_id) ?? (it.upcs[0] ?? null),
       qty_008: it.qty_008, aging_days: it.aging_days, last_received: it.last_received_date,
       hk_last_cost_cents: hkExt?.last_cost_cents ?? null, hk_avg_cost_cents: hkAvg,
