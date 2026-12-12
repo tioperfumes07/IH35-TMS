@@ -287,7 +287,10 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = findContactInfoSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     if (!googleKey()) return reply.code(503).send({ error: "google_places_key_missing" });
-    try { return await findContactInfo((fn) => withCurrentUser(uid, (c) => fn(c)), uid, b.data); }
+    // L.169: every DB step and the whole batch are timed in the log (live 12-12: batches never answered and no step was visible).
+    const t0 = Date.now(); let dbMs = 0, dbCalls = 0;
+    const timedDb = async <T,>(fn: (c: import("pg").PoolClient) => Promise<T>) => { const t = Date.now(); try { return await withCurrentUser(uid, (c) => fn(c)); } finally { dbMs += Date.now() - t; dbCalls++; if (Date.now() - t > 5000) req.log.warn({ ms: Date.now() - t }, "find contact info: slow db step"); } };
+    try { const r = await findContactInfo(timedDb, uid, b.data); req.log.info({ ms: Date.now() - t0, dbMs, dbCalls, looked_up: r.looked_up }, "find contact info batch"); return r; }
     catch (e) {
       if (e instanceof GoogleProspectsNotConfigured) return reply.code(503).send({ error: "google_places_key_missing" });
       req.log.error({ err: (e as Error).message }, "perfume find contact info failed");

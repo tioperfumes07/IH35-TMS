@@ -35,7 +35,7 @@ export const findContactInfoSchema = z.object({
 });
 
 export type EnrichOutcome = { id: string; name: string; result: "phone" | "website" | "email" | "nothing" | "no_match" | "error";
-  phone?: string | null; website?: string | null; email?: string | null; note?: string };
+  phone?: string | null; website?: string | null; email?: string | null; note?: string; ms?: number };
 
 const NO_REACH = `coalesce(co.phone, '') = '' AND coalesce(co.phone_intl, '') = ''
   AND NOT EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL
@@ -336,8 +336,10 @@ export async function findContactInfo(db: Db, uid: string, input: z.input<typeof
   const worker = async () => {
     while (next < cos.length && Date.now() - started < ENRICH_BUDGET_MS) {
       const co = cos[next++]!;
+      const t = Date.now();
       try { out.push(await lookupOne(db, uid, co, search, fetchImpl)); }
       catch (e) { out.push({ id: co.id, name: co.name, result: "error", note: String((e as Error).message).slice(0, 200) }); }
+      const last = out[out.length - 1]; if (last) last.ms = Date.now() - t;
     }
   };
   await Promise.all(Array.from({ length: Math.min(5, cos.length) }, worker));
