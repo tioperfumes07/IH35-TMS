@@ -124,6 +124,38 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
     expect(r2?.sug_flags.some((f) => f.includes("FREE GOODS"))).toBe(false);
   });
 
+  // R102.1e guard (a): HK category "GIFT WITH PURCHASE" + non-fragrance → Accessories & other
+  it("(e) GWP HK category non-fragrance lands in Accessories", async () => {
+    const g1 = (await createItem(db as never, U, { brand: "ZZR", name: "GWP BAG SET", tio_code: "ZZR-AR020" })).id;
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, category)
+      VALUES ($1, $2, 'ZZR-AR020', 'GWP BAG SET', '008', 2, 400, 'GIFT WITH PURCHASE')`, [snapId, g1]);
+    const rows = await allReportsRowsFull(db as never);
+    const r = rows.find((row) => row.item_id === g1);
+    expect(r?.tab).toBe("acc");
+  });
+
+  // R102.1e guard (b): HK category "GIFT WITH PURCHASE" + EDT fragrance → Perfumes & body
+  it("(f) GWP HK category EDT fragrance lands in Perfumes", async () => {
+    const g2 = (await createItem(db as never, U, { brand: "ZZR", name: "GWP EDT FRAG", size_ml: 30, conc: "EDT", gender: "W", tio_code: "ZZR-AR021" })).id;
+    await db.query(`UPDATE perfume.items SET flags = ARRAY['VARIOUS'] WHERE id = $1`, [g2]);
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, category)
+      VALUES ($1, $2, 'ZZR-AR021', 'GWP EDT FRAG', '008', 1, 500, 'GIFT WITH PURCHASE')`, [snapId, g2]);
+    const rows = await allReportsRowsFull(db as never);
+    const r = rows.find((row) => row.item_id === g2);
+    expect(r?.tab).toBe("frag");
+  });
+
+  // R102.1e guard (c): HK category "SETS" + VARIOUS desk flag → Perfumes & body
+  it("(g) SETS HK category VARIOUS-flagged item lands in Perfumes", async () => {
+    const g3 = (await createItem(db as never, U, { brand: "ZZR", name: "SETS GIFT VARIOUS", tio_code: "ZZR-AR022" })).id;
+    await db.query(`UPDATE perfume.items SET flags = ARRAY['VARIOUS'] WHERE id = $1`, [g3]);
+    await db.query(`INSERT INTO perfume.inventory_snapshot_lines (snapshot_id, item_id, item_number, product_name, site, qty, value_cents, category)
+      VALUES ($1, $2, 'ZZR-AR022', 'SETS GIFT VARIOUS', '008', 3, 900, 'SETS')`, [snapId, g3]);
+    const rows = await allReportsRowsFull(db as never);
+    const r = rows.find((row) => row.item_id === g3);
+    expect(r?.tab).toBe("frag");
+  });
+
   // (d) Latest-snapshot guard: item on hand only in an older snapshot does not appear
   it("(d) item on hand only in an older snapshot does not appear when a newer snapshot exists", async () => {
     // Create a newer empty snapshot (is_current stays false — simulates import that flip failed)

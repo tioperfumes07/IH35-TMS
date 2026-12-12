@@ -11,9 +11,12 @@ Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17
 - PERF-103.3C/D: canonical-relations re-sync to 1020 (PRs 30520+30549)
 - PERF-103.3E: removed unclaimed migration 202612110901 (sorted before newest applied)
 
-## 2026-12-11 ROUND 103.4 — LinkedIn store — PENDING
+## 2026-12-11 ROUND 103.4 — LinkedIn store — MERGED #30558
 
-Branch `cc-3/round-103-4-linkedin-store` — push in-flight, PR pending.
+**Merged:** 2026-12-11 · SHA `04fde48bc385cba4d67e7ffd3dbc8cb89e4f158c` · PR #30558
+
+- PERF-103.4: LinkedIn store — `linkedin.service.ts` + `POST /perfume/people/linkedin` route + guard
+- DOD-A PENDING-MIGRATION: CC-1 workorder PERFUME-LINKEDIN-COLUMNS-CC1-20261211 (four linkedin_* columns on perfume.contact_people; migration 202612110900 removed — sorts before perfume schema creation; CC-1 must claim slot > 202616490100)
 
 
 ## 2026-12-11 ROUND 102.1c — latest snapshot by as_of/imported_at + FREE GOODS test fix — MERGED #30539
