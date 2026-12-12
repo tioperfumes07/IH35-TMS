@@ -113,15 +113,14 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
   const salesLastMap = new Map<string, number | null>(salesQ.map((r) => [r.item_id, r.sales_last ?? null]));
 
   // 6. price10_cents from current inventory_snapshot_lines site='008'
+  // L.140: Price 10 straight from the current HK snapshot lines linked to the item (as the exports read it); the alias-only join
+  // missed HK numbers with no inventory alias (e.g. Burberry Men tester 16974: Price 10 $17.00 in the file, null here).
   const price10Q = (await c.query<{ item_id: string; price10: number }>(
-    `SELECT a.item_id::text,
-            round(avg(l.price_10_cents))::int AS price10
-       FROM perfume.item_aliases a
-       JOIN perfume.vendors v ON v.id = a.vendor_id AND v.kind = 'inventory'
-       JOIN perfume.inventory_snapshot_lines l ON l.item_number = a.sku AND l.site = '008'
+    `SELECT l.item_id::text, min(l.price_10_cents)::int AS price10
+       FROM perfume.inventory_snapshot_lines l
        JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
-      WHERE a.item_id = ANY($1::uuid[]) AND l.price_10_cents > 0
-      GROUP BY a.item_id`,
+      WHERE l.item_id = ANY($1::uuid[]) AND l.site = '008' AND l.qty > 0 AND l.price_10_cents > 0
+      GROUP BY l.item_id`,
     [ids]
   )).rows;
   const price10Map = new Map(price10Q.map((r) => [r.item_id, r.price10]));

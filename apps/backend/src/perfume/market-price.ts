@@ -79,6 +79,8 @@ export function suggestPrice(x: MarketInputs): MarketSuggestion {
       const under = up25(L * 0.9);
       if (cash == null || under < cash) { cash = under; rule = "T4"; reason = `10% under ${low!.store} ${usd(L)}`; confidence = "A"; matchedDown = true; }
     }
+    // L.140: a tester on my list with no market rule keeps my list — M6 is "No list, Laredo, sale, Price 10, vendor or cost".
+    if (cash == null && pos(x.my_list_cents) != null) { cash = x.my_list_cents!; rule = "M1"; reason = `My list ${usd(cash)} (tester, no market data)`; confidence = "B"; }
     // L.137 never raise (design 12-10 guard; D3): a tester already on my list is never suggested above it.
     // Measured 12-12: 247 of 1,530 in-stock items were (e.g. Tous Your Powers tester list $15.05 → T5 $20.00).
     if (cash != null && pos(x.my_list_cents) != null && cash > x.my_list_cents!) {
