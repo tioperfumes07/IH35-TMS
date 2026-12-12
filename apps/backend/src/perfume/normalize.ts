@@ -524,7 +524,8 @@ const FLAG_RULES: Array<[RegExp, string]> = [
   [/\bREFILL?\b|\bRECARGA\b/, "REFILL"],
   [/\bBOX DAMAGE\b|\bDAMAGED?\b|\bDMG\b/, "DAMAGED"],
   // E-READ fix 1 cont.: NO BOX / SIN CAJA also map to TESTER per owner M5. UNBOXED/UNBOX are covered by the TESTER rule above.
-  [/\bNO BOX\b|\bSIN CAJA\b/, "TESTER"],
+  // B7: PROBADOR (Spanish: tester/prober) = TESTER.
+  [/\bNO BOX\b|\bSIN CAJA\b|\bPROBADOR\b/, "TESTER"],
 ];
 // "REFILLABLE" is the bottle design, not a refill — it stays out of REFILL on purpose (\bREFILL\b).
 

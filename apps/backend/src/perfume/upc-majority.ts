@@ -12,6 +12,8 @@ export type UpcLine = {
   description: string;
   vendorId: string;
   brandAliases?: Record<string, string>;
+  /** B6: pre-computed SOURCE_TRUST rank; falls back to SOURCE_TRUST[vendorId] if omitted. */
+  sourceRank?: number;
 };
 
 export type UpcMajorityResult = {
@@ -19,27 +21,38 @@ export type UpcMajorityResult = {
   identity: Identity;
   lineCount: number;
   vendorCount: number;
+  topRank?: number;
 };
+
+/**
+ * B6 trust order: PCA > MTZ > own HK Dec > HK Nov > others.
+ * Stored as the topRank on each KeyVote; upcMajority callers may also pass sourceRank per UpcLine.
+ */
+export const SOURCE_TRUST: Record<string, number> = { PCA: 4, MTZ: 3 };
 
 /** Returns the majority identity for a set of price-list lines, or null if lines is empty. */
 export function upcMajority(lines: UpcLine[]): UpcMajorityResult | null {
   if (lines.length === 0) return null;
-  const counts = new Map<string, { identity: Identity; lineCount: number; vendors: Set<string> }>();
+  const counts = new Map<string, { identity: Identity; lineCount: number; vendors: Set<string>; topRank: number }>();
   for (const line of lines) {
     const id = identify({ description: line.description, brandAliases: line.brandAliases });
+    const rank = line.sourceRank ?? SOURCE_TRUST[line.vendorId.toUpperCase()] ?? 0;
     const existing = counts.get(id.key);
     if (existing) {
       existing.lineCount++;
       existing.vendors.add(line.vendorId);
+      if (rank > existing.topRank) existing.topRank = rank;
     } else {
-      counts.set(id.key, { identity: id, lineCount: 1, vendors: new Set([line.vendorId]) });
+      counts.set(id.key, { identity: id, lineCount: 1, vendors: new Set([line.vendorId]), topRank: rank });
     }
   }
   let best: UpcMajorityResult | null = null;
-  for (const [key, { identity, lineCount, vendors }] of counts) {
+  for (const [key, { identity, lineCount, vendors, topRank }] of counts) {
     const vendorCount = vendors.size;
-    if (!best || lineCount > best.lineCount || (lineCount === best.lineCount && vendorCount > best.vendorCount)) {
-      best = { key, identity, lineCount, vendorCount };
+    if (!best || lineCount > best.lineCount
+      || (lineCount === best.lineCount && topRank > (best.topRank ?? 0))
+      || (lineCount === best.lineCount && topRank === (best.topRank ?? 0) && vendorCount > best.vendorCount)) {
+      best = { key, identity, lineCount, vendorCount, topRank };
     }
   }
   return best;
@@ -48,8 +61,8 @@ export function upcMajority(lines: UpcLine[]): UpcMajorityResult | null {
 /* ---------------- L.129 — apply: the item IS its barcode's most common description ---------------- */
 
 /** One reading of an item's barcodes: the identity key every price line carrying them was read as, how many lines,
- *  how many vendors. Lines are the vendors' own descriptions read with their list's brand/size/section columns. */
-export type KeyVote = { key: string; lines: number; vendors: number };
+ *  how many vendors, and the highest B6 source trust rank among lines voting for this key. */
+export type KeyVote = { key: string; lines: number; vendors: number; topRank?: number };
 
 /** A brand the item should never keep: none, unknown, a placeholder, or junk that starts with a symbol ("- CAROLINA HERRERA"). */
 export function isJunkBrand(b: string): boolean {
@@ -68,7 +81,9 @@ export function isJunkBrand(b: string): boolean {
  */
 export function majorityDecision(currentKey: string, votes: KeyVote[]): { key: string; lines: number; vendors: number } | null {
   if (!votes.length) return null;
-  const sorted = [...votes].sort((a, b) => b.lines - a.lines || b.vendors - a.vendors || a.key.localeCompare(b.key));
+  // B6: PCA > MTZ > own HK Dec > HK Nov > others when line counts tie.
+  const sorted = [...votes].sort((a, b) =>
+    b.lines - a.lines || (b.topRank ?? 0) - (a.topRank ?? 0) || b.vendors - a.vendors || a.key.localeCompare(b.key));
   const top = sorted[0]!;
   if (top.key === currentKey) return null;
   const second = sorted[1];

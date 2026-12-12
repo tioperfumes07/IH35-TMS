@@ -391,3 +391,46 @@ describe("F20 — SET not doubled in display (2026-12-10)", () => {
     expect(id.nameText).toBeTruthy();
   });
 });
+
+describe("B7 — owner slang table (Spanish/English, 2026-12-12)", () => {
+  it("dama → gender W; caballero → gender M", () => {
+    const dama = identify({ description: "VERSACE CRYSTAL NOIR 3.4 EDP DAMA" });
+    expect(dama.gender).toBe("W");
+    const cab = identify({ description: "VERSACE EROS 3.4 EDP CABALLERO" });
+    expect(cab.gender).toBe("M");
+  });
+  it("probador → TESTER flag", () => {
+    const id = identify({ description: "VERSACE BRIGHT CRYSTAL PROBADOR 3.4 EDP W" });
+    expect(id.flags).toContain("TESTER");
+  });
+  it("tester (English) → TESTER flag", () => {
+    const id = identify({ description: "VERSACE BRIGHT CRYSTAL TESTER 3.4 EDP W" });
+    expect(id.flags).toContain("TESTER");
+  });
+  it("sin caja → TESTER flag; unboxed → TESTER flag", () => {
+    const sc = identify({ description: "VERSACE BRIGHT CRYSTAL 3.4 EDP W SIN CAJA" });
+    expect(sc.flags).toContain("TESTER");
+    const ub = identify({ description: "VERSACE BRIGHT CRYSTAL 3.4 EDP W UNBOXED" });
+    expect(ub.flags).toContain("TESTER");
+  });
+  it("estuche / set → SET flag", () => {
+    expect(identify({ description: "ESTUCHE VERSACE CRYSTAL NOIR 3PC 3.4+1.7 EDP W" }).flags).toContain("SET");
+    expect(identify({ description: "SET VERSACE CRYSTAL NOIR 3PC 3.4+1.7 EDP W" }).flags).toContain("SET");
+  });
+  it("mini → MINI flag; refil (cut-off) → REFILL flag", () => {
+    expect(identify({ description: "MINI VERSACE BRIGHT CRYSTAL 0.17 EDP W" }).flags).toContain("MINI");
+    expect(identify({ description: "VERSACE BRIGHT CRYSTAL REFIL 3.4 EDP W" }).flags).toContain("REFILL");
+  });
+  it("blanco/naranja stay in the name (color words, not flags)", () => {
+    const blanco = identify({ description: "VERSACE BRIGHT CRYSTAL BLANCO 3.4 EDP W" });
+    expect(blanco.nameText.toUpperCase()).toContain("BLANCO");
+    expect(blanco.flags).toEqual([]);
+    const naranja = identify({ description: "CLUB DE NUIT NARANJA 3.4 EDP M" });
+    expect(naranja.nameText.toUpperCase()).toContain("NARANJA");
+  });
+  it("caja alone is neutral — not a SET flag on its own", () => {
+    const id = identify({ description: "VERSACE BRIGHT CRYSTAL CAJA 3.4 EDP W" });
+    expect(id.flags).not.toContain("SET");
+    expect(id.flags).not.toContain("TESTER");
+  });
+});

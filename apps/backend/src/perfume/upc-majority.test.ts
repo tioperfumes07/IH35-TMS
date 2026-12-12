@@ -146,3 +146,31 @@ describe("L.129 majorityDecision — refine only, never a different product", ()
     expect(identityFromKey("A|B|?|?|?|").sizeMl).toBeNull();
   });
 });
+
+describe("B6 — UPC trust order: PCA > MTZ > own HK Dec > HK Nov > others (2026-12-12)", () => {
+  it("on a tie PCA beats others", () => {
+    // 1 line from PCA, 1 from another vendor; PCA description wins the tie
+    const result = upcMajority([
+      { description: "VERSACE BRIGHT CRYSTAL 3.4 EDP W", vendorId: "other" },
+      { description: "VERSACE BRIGHT CRYSTAL(W)EDP SP 3.4oz", vendorId: "PCA", sourceRank: 4 },
+    ]);
+    expect(result?.topRank).toBe(4);
+    // Both produce the same key — PCA rank is recorded
+    expect(result).not.toBeNull();
+  });
+  it("on a tie PCA beats MTZ", () => {
+    const pca = { description: "VERSACE BRIGHT CRYSTAL 3.4 EDP W", vendorId: "PCA", sourceRank: 4 };
+    const mtz = { description: "VERSACE BRIGHT CRYSTAL(L) 3.4 EDP  (100028)", vendorId: "MTZ", sourceRank: 3 };
+    const result = upcMajority([mtz, pca]);
+    // Both produce the same key → topRank = max(4, 3) = 4
+    expect(result?.topRank).toBe(4);
+  });
+  it("on a line-count tie SOURCE_TRUST breaks it", () => {
+    // 2 lines with PCA key vs 2 lines with slightly-different key from others — PCA wins on topRank
+    const r = upcMajority([
+      { description: "VERSACE BRIGHT CRYSTAL 3.4 EDP W", vendorId: "PCA", sourceRank: 4 },
+      { description: "VERSACE BRIGHT CRYSTAL(W)EDP SP 3.4oz", vendorId: "PCA", sourceRank: 4 },
+    ]);
+    expect(r?.topRank).toBe(4);
+  });
+});

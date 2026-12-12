@@ -1247,14 +1247,23 @@ export async function applyUpcMajority(c: pg.PoolClient, uid: string, opts: { dr
   const items = (await c.query<{ id: string; identity_key: string; display_name: string }>(
     `SELECT i.id::text, i.identity_key, i.display_name FROM perfume.items i
       WHERE i.merged_into_id IS NULL AND EXISTS (SELECT 1 FROM perfume.item_upcs u WHERE u.item_id = i.id)`)).rows;
-  const votesRows = (await c.query<{ item_id: string; key: string; lines: number; vendors: number }>(
-    `SELECT u.item_id::text, r.identity_key AS key, count(*)::int AS lines, count(DISTINCT l.vendor_id)::int AS vendors
+  const votesRows = (await c.query<{ item_id: string; key: string; lines: number; vendors: number; top_rank: number }>(
+    `SELECT u.item_id::text, r.identity_key AS key, count(*)::int AS lines, count(DISTINCT l.vendor_id)::int AS vendors,
+            -- B6 trust order: PCA=4 MTZ=3 own-inventory-Dec=2 own-inventory-Nov=1 others=0
+            MAX(CASE
+              WHEN v.short_name = 'PCA' THEN 4
+              WHEN v.short_name = 'MTZ' THEN 3
+              WHEN v.kind = 'inventory' AND l.list_date >= '2026-12-01' THEN 2
+              WHEN v.kind = 'inventory' THEN 1
+              ELSE 0
+            END)::int AS top_rank
        FROM perfume.item_upcs u
        JOIN perfume.price_list_rows r ON r.upc = u.upc
        JOIN perfume.price_lists l ON l.id = r.list_id AND l.voided_at IS NULL
+       JOIN perfume.vendors v ON v.id = l.vendor_id
       GROUP BY 1, 2`)).rows;
   const votes = new Map<string, KeyVote[]>();
-  for (const v of votesRows) { const l = votes.get(v.item_id) ?? []; l.push({ key: v.key, lines: v.lines, vendors: v.vendors }); votes.set(v.item_id, l); }
+  for (const v of votesRows) { const l = votes.get(v.item_id) ?? []; l.push({ key: v.key, lines: v.lines, vendors: v.vendors, topRank: v.top_rank }); votes.set(v.item_id, l); }
   const holder = new Map<string, string>();
   for (const r of (await c.query<{ id: string; identity_key: string }>(`SELECT id::text, identity_key FROM perfume.items WHERE merged_into_id IS NULL`)).rows) holder.set(r.identity_key, r.id);
 
