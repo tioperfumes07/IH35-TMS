@@ -3125,7 +3125,9 @@ export async function exportWorkbook(cols0: GridCol[], rows: GridRow[], rules: D
       if (t < 0 || (r[f.target] == null && !always && !costLed) || f.deps.some((k) => r[k] == null && !(always && (k === "a:min_buy" || k === "a:low_price")) && !(costLed && (k === "a:last_cost" || k === "a:avg_cost")))) continue;
       const ref = (k: string) => `${L(idx(k))}${excelRow}`;
       const kind = cols[t]!.kind;
-      const result = r[f.target] == null ? "" : kind === "money" || kind === "pct" ? Number(r[f.target]) / 100 : r[f.target];
+      // R111 RUN3: null money/pct formula values use result:0 (not "") so ExcelJS writes <v>0</v> and
+      // openpyxl data_only reads 0.0 instead of None. Same pattern as R110.1 for a:margin/a:markup.
+      const result = r[f.target] == null ? (kind === "money" || kind === "pct" ? 0 : "") : kind === "money" || kind === "pct" ? Number(r[f.target]) / 100 : r[f.target];
       row.getCell(t + 1).value = { formula: f.build(ref), result: result as number };
     }
   });
