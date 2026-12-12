@@ -19,7 +19,7 @@ import { embeddedUpcsOf, identify, looseKey, normalizeUpc } from "./normalize.js
 import { displayNameOf } from "./matching.js";
 import { itemProfile } from "./profiles.service.js";
 import { confirmRow, invalidateGridCache } from "./desk.service.js";
-import { upcMajority } from "./upc-majority.js";
+import { identityFromKey, majorityDecision, upcMajority, type KeyVote } from "./upc-majority.js";
 import { setItemFamily } from "./families.service.js";
 import { carryItemLinkOnMerge, returnItemLinkOnSplit } from "../scentsx/item-links.service.js";
 import { textKeyOf } from "./matching.js";
@@ -1190,4 +1190,66 @@ export async function listItemDuplicates(c: pg.PoolClient): Promise<ItemDupGroup
     groups.push({ kind: hasConflict ? "same_key_different_upcs" : "same_key_no_upc_conflict", identity_key: key, members: enriched });
   }
   return groups;
+}
+
+/* ---------------- L.129 — every item named by its barcode's most common description ---------------- */
+
+export const upcMajorityApplySchema = z.object({ dry_run: z.boolean().default(true), limit: z.number().int().min(1).max(2000).default(400) });
+
+/**
+ * Owner 2026-12-11 20:37 CT: "If they have the most common description in upc there should be no errors." For every live
+ * item that carries a barcode, the vote is every price line (any non-voided list) printing one of its barcodes, each line
+ * counted by the identity key the list reader gave it. The clear majority (majorityDecision) renames the item; when a live
+ * item already holds that reading, the item merges into it through the ONE merge engine (linkItemTo). One savepoint per
+ * item: a refused merge is reported and the run goes on. dry_run (default) writes nothing.
+ */
+export async function applyUpcMajority(c: pg.PoolClient, uid: string, opts: { dry_run: boolean; limit: number }) {
+  const items = (await c.query<{ id: string; identity_key: string; display_name: string }>(
+    `SELECT i.id::text, i.identity_key, i.display_name FROM perfume.items i
+      WHERE i.merged_into_id IS NULL AND EXISTS (SELECT 1 FROM perfume.item_upcs u WHERE u.item_id = i.id)`)).rows;
+  const votesRows = (await c.query<{ item_id: string; key: string; lines: number; vendors: number }>(
+    `SELECT u.item_id::text, r.identity_key AS key, count(*)::int AS lines, count(DISTINCT l.vendor_id)::int AS vendors
+       FROM perfume.item_upcs u
+       JOIN perfume.price_list_rows r ON r.upc = u.upc
+       JOIN perfume.price_lists l ON l.id = r.list_id AND l.voided_at IS NULL
+      GROUP BY 1, 2`)).rows;
+  const votes = new Map<string, KeyVote[]>();
+  for (const v of votesRows) { const l = votes.get(v.item_id) ?? []; l.push({ key: v.key, lines: v.lines, vendors: v.vendors }); votes.set(v.item_id, l); }
+  const holder = new Map<string, string>();
+  for (const r of (await c.query<{ id: string; identity_key: string }>(`SELECT id::text, identity_key FROM perfume.items WHERE merged_into_id IS NULL`)).rows) holder.set(r.identity_key, r.id);
+
+  let renamed = 0, merged = 0, refused = 0, planned = 0;
+  const samples: Array<{ id: string; from: string; to: string; action: "rename" | "merge"; into?: string; lines: number; vendors: number; error?: string }> = [];
+  for (const it of items) {
+    const d = majorityDecision(it.identity_key, votes.get(it.id) ?? []);
+    if (!d) continue;
+    const into = holder.get(d.key);
+    const action = into && into !== it.id ? "merge" : "rename";
+    planned++;
+    const sample: (typeof samples)[number] = { id: it.id, from: it.display_name, to: d.key, action, ...(action === "merge" ? { into } : {}), lines: d.lines, vendors: d.vendors };
+    if (opts.dry_run) { if (samples.length < 3000) samples.push(sample); continue; }
+    if (renamed + merged >= opts.limit) break;
+    await c.query("SAVEPOINT upc_majority");
+    try {
+      if (action === "merge") {
+        await linkItemTo(c, uid, it.id, into!);
+        merged++;
+      } else {
+        const id = identityFromKey(d.key);
+        await c.query(
+          `UPDATE perfume.items SET brand = $2, name = $3, size_ml = $4, conc = $5, gender = $6, flags = $7, identity_key = $8, loose_key = $9, display_name = $10, updated_at = now() WHERE id = $1`,
+          [it.id, id.brand, id.nameText, id.sizeMl, id.conc, id.gender, id.flags, id.key, looseKey(id), displayNameOf(id)]);
+        await event(c, it.id, uid, "renamed_by_upc_majority", { from_key: it.identity_key, to_key: d.key, lines: d.lines, vendors: d.vendors });
+        holder.delete(it.identity_key); holder.set(d.key, it.id);
+        renamed++;
+      }
+      await c.query("RELEASE SAVEPOINT upc_majority");
+    } catch (e) {
+      await c.query("ROLLBACK TO SAVEPOINT upc_majority");
+      refused++; sample.error = e instanceof Error ? e.message : String(e);
+    }
+    if (samples.length < 400) samples.push(sample);
+  }
+  if (!opts.dry_run && (renamed || merged)) invalidateGridCache();
+  return { dry_run: opts.dry_run, checked: items.length, planned, renamed, merged, refused, samples };
 }

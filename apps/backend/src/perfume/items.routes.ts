@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemDuplicates, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
+  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemDuplicates, applyUpcMajority, upcMajorityApplySchema, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
@@ -247,6 +247,13 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
   app.get("/api/v1/perfume/items/merge-history", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => listItemMergeHistory(c));
+  });
+  // L.129: rename every barcode item to its barcode's most common description; dry_run (default) writes nothing.
+  app.post("/api/v1/perfume/items/upc-majority/apply", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = upcMajorityApplySchema.safeParse(req.body ?? {});
+    if (!p.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => applyUpcMajority(c, uid, p.data)); } catch (e) { return fail(reply, e); }
   });
   app.get("/api/v1/perfume/items/duplicates", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
