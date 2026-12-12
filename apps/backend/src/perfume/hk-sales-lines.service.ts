@@ -15,6 +15,8 @@ export class HkSalesImportError extends Error {
 }
 
 type ParsedLine = {
+  // L.109.2: 1-based row ordinal from the source file (excludes header); part of the new unique key (import_id, source_row_ordinal)
+  source_row_ordinal: number;
   sales_order: string;
   ship_date: string; // ISO date string YYYY-MM-DD
   site: string;
@@ -87,8 +89,10 @@ export async function parseHkSalesXlsx(buf: Buffer, filename = "upload.xlsx"): P
   const date1904 = workbook.properties.date1904 === true;
 
   const lines: ParsedLine[] = [];
+  let dataRowOrdinal = 0;
   ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     if (rowNumber === 1) return;
+    dataRowOrdinal++;
     // 1-based: [1]=Sales order [2]=Ship date [3]=Site [4]=Warehouse [5]=Item number
     // [6]=Item description [7]=Category [8]=Main category [9]=Sales price [10]=Invoiced qty
     // [11]=Invoiced net [12]=Invoiced cost
@@ -107,7 +111,7 @@ export async function parseHkSalesXlsx(buf: Buffer, filename = "upload.xlsx"): P
     const netCents = toCents(cellEffective(row.getCell(11).value));
     const costRaw = cellEffective(row.getCell(12).value);
     const costCents = costRaw == null ? null : toCents(costRaw);
-    lines.push({ sales_order: salesOrder, ship_date: shipDate, site, warehouse, item_number: itemNumber, description, category, unit_price_cents: unitPriceCents, qty, net_cents: netCents, cost_cents: costCents });
+    lines.push({ source_row_ordinal: dataRowOrdinal, sales_order: salesOrder, ship_date: shipDate, site, warehouse, item_number: itemNumber, description, category, unit_price_cents: unitPriceCents, qty, net_cents: netCents, cost_cents: costCents });
   });
   if (!lines.length) throw new HkSalesImportError("No data rows found in sheet");
   return lines;
@@ -168,13 +172,15 @@ export async function importHkSalesLines(c: PoolClient, uid: string, buf: Buffer
     const batch = lines.slice(i, i + BATCH);
     for (const l of batch) {
       const itemId = skuToItemId.get(l.item_number) ?? null;
+      // L.109.2: source_row_ordinal is the row's 1-based position in the source file (the new unique key column);
+      // the migration 202617760100 drops the old (sales_order, item_number, ship_date, unit_price_cents, qty)
+      // constraint and adds UNIQUE (import_id, source_row_ordinal) so every row in the same file is unique.
       const r = await c.query(
         `INSERT INTO perfume.hk_sales_lines
-           (import_id, sales_order, ship_date, site, warehouse, item_number, description, category,
+           (import_id, source_row_ordinal, sales_order, ship_date, site, warehouse, item_number, description, category,
             unit_price_cents, qty, net_cents, cost_cents, item_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-         ON CONFLICT (sales_order, item_number, ship_date, unit_price_cents, qty) DO NOTHING`,
-        [importId, l.sales_order, l.ship_date, l.site, l.warehouse,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [importId, l.source_row_ordinal, l.sales_order, l.ship_date, l.site, l.warehouse,
          l.item_number, l.description, l.category, l.unit_price_cents, l.qty, l.net_cents,
          l.cost_cents, itemId]
       );
