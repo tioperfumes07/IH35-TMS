@@ -1,0 +1,49 @@
+// L.152 (owner 12-12-2026 14:11 CT): the Sort contacts suggestions — every rule the owner named, pinned.
+import { describe, expect, it } from "vitest";
+import { localArea, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
+
+const ctx: SortCtx = { companies: [
+  { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
+  { id: "c-esp", name: "La Esperanza", domain: null, role: "vendor" },
+  { id: "c-bs", name: "B&S Global", domain: "bs-htg.com", role: "vendor" },
+] };
+const row = (x: Partial<Parameters<typeof suggestFor>[0]>) => ({ kind: "phone_card" as const, name: null, email: null, phones: [], company: null, company_id: null, role: null, ...x });
+
+describe("L.152 sort suggestions", () => {
+  it("transport and helper words go to Not relevant", () => {
+    for (const name of ["Juan Chofer", "Operador Luis", "Taxi Centro", "Trafix Tech", "Traffic Mex", "Ayuda Casa", "Contador Martin", "Transportes del Norte", "Gruas Arle"]) {
+      expect(suggestFor(row({ name, phones: ["+52 81 1111 2222"] }), ctx).kind, name).toBe("not_relevant");
+    }
+  });
+  it("IH / IH35 contacts are trucking", () => expect(suggestFor(row({ name: "IH35 Mike shop" }), ctx).kind).toBe("not_relevant"));
+  it("a perfume sign beats the junk words", () => expect(suggestFor(row({ name: "Border Freight Perfumes" }), ctx).kind).not.toBe("not_relevant"));
+  it("Laredo / San Antonio / Nuevo Laredo numbers with nothing perfume go out", () => {
+    expect(suggestFor(row({ name: "Pepe", phones: ["+1 (956) 555-1212"] }), ctx)).toMatchObject({ kind: "not_relevant" });
+    expect(suggestFor(row({ name: "Ana", phones: ["+52 867 123 4567"] }), ctx)).toMatchObject({ kind: "not_relevant" });
+    expect(suggestFor(row({ name: "Lamba", phones: ["+1 (956) 555-1212"] }), ctx).kind).not.toBe("not_relevant");
+    // a real company on the record keeps it (Walgreens from Research)
+    expect(suggestFor(row({ kind: "person", company: "Walgreens", company_id: "w", phones: ["+12106627764"] }), ctx).kind).toBe("company");
+  });
+  it("Bobby / Sanjeev → Broadway, Vikram → La Esperanza", () => {
+    expect(suggestFor(row({ name: "Bobby Perfumero Centro" }), ctx)).toMatchObject({ kind: "company", company_id: "c-broadway" });
+    expect(suggestFor(row({ name: "Sanjeev" }), ctx)).toMatchObject({ kind: "company", company_id: "c-broadway" });
+    expect(suggestFor(row({ name: "Vikram" }), ctx)).toMatchObject({ kind: "company", company_id: "c-esp" });
+  });
+  it("a business email finds its company by domain; a personal one is an individual", () => {
+    expect(suggestFor(row({ kind: "person", name: "Amine", email: "asomrani@bs-htg.com" }), ctx)).toMatchObject({ kind: "company", company_id: "c-bs" });
+    expect(suggestFor(row({ kind: "person", name: "Gerardo Rangel", email: "mary.lore@live.com.mx", company: "Gerardo Rangel" }), ctx)).toMatchObject({ kind: "individual" });
+    expect(suggestFor(row({ kind: "person", name: "Joe", email: "joe@scentcity.com" }), ctx)).toMatchObject({ kind: "company", company_id: null, company_name: "Scentcity" });
+  });
+  it("local area codes", () => {
+    expect(localArea("+1 (210) 555-0000")).toBe("San Antonio (210)");
+    expect(localArea("+52 1 867 555 0000")).toBe("Nuevo Laredo (867)");
+    expect(localArea("+1 (305) 555-0000")).toBeNull();
+  });
+  it("approve needs exactly one target", () => {
+    const items = [{ kind: "phone_card", id: "00000000-0000-4000-8000-000000000001" }];
+    expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer" }).success).toBe(false);
+    expect(sortApplySchema.safeParse({ action: "approve", items, role: "customer", individual: true }).success).toBe(true);
+    expect(sortApplySchema.safeParse({ action: "approve", items, role: "vendor", person_id: "00000000-0000-4000-8000-000000000002" }).success).toBe(true);
+    expect(sortApplySchema.safeParse({ action: "approve", items, role: "both", new_company: "X", individual: true }).success).toBe(false);
+  });
+});
