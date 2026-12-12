@@ -1,6 +1,6 @@
 // L.152 (owner 12-12-2026 14:11 CT): the Sort contacts suggestions — every rule the owner named, pinned.
 import { describe, expect, it } from "vitest";
-import { companyOwnKey, emailNamesCompany, countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
+import { companyOwnKey, companyTitle, emailNamesCompany, splitTradeWords, countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
 
 const ctx: SortCtx = { companies: [
   { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
@@ -117,5 +117,18 @@ describe("L.152 sort suggestions", () => {
     expect(emailNamesCompany("angiesimportpr", cos)?.id).toBe("an");
     // two different companies fit → no guess
     expect(emailNamesCompany("angiestokyocentral", cos)).toBeNull();
+  });
+  it("L.171 a free-mail address made of a business name suggests that NEW company", () => {
+    expect(splitTradeWords("abperfume")).toBe("ab perfume");
+    expect(companyTitle(splitTradeWords("perfumeriamajed"))).toBe("Perfumeria Majed");
+    expect(companyTitle(splitTradeWords("karishmaimportacionesltda"))).toBe("Karishma Importaciones Ltda");
+    expect(suggestFor(row({ kind: "person", name: "Amit Chawla", email: "maperfumesinc@gmail.com" }), ctx))
+      .toMatchObject({ kind: "company", company_id: null, company_name: "MA Perfumes Inc" });
+    expect(suggestFor(row({ kind: "person", name: null, email: "amgperfumes@aol.com" }), ctx))
+      .toMatchObject({ kind: "company", company_name: "AMG Perfumes" });
+    // a personal address stays a person
+    expect(suggestFor(row({ kind: "person", name: "Maria Lopez", email: "maria.lopez1985@gmail.com" }), ctx)).toMatchObject({ kind: "individual" });
+    // a trade word alone is not a company
+    expect(suggestFor(row({ kind: "person", name: "X Y", email: "perfumes2010@yahoo.com" }), ctx)).toMatchObject({ kind: "individual" });
   });
 });

@@ -48,6 +48,15 @@ const KNOWN: Array<{ re: RegExp; company: RegExp; label: string }> = [
 ];
 const BUSINESS_NAME = /\b(inc|llc|ltd|limited|corp|co|company|s\.?a\.?|cv|gmbh|bv|srl|spa|group|grupo|trading|store|shop|tienda|perfum\w*|parfum\w*|fragranc\w*|beauty|cosmetic\w*|distrib\w*|wholesale|import\w*|export\w*|supply|boutique|international|enterprises?)\b/i;
 
+/** L.171: trade words glued inside a free-mail address ("abperfume", "perfumeriamajed", "karishmaimportacionesltda") — split them out so
+ *  the address can name a NEW company ("AB Perfume", "Perfumeria Majed", "Karishma Importaciones Ltda"). Longest words first. */
+const GLUED_TRADE = /(perfumeria|perfumes|perfume|parfums|parfum|fragrances|fragrance|fragancias|cosmetics|cosmetica|cosmetic|trading|importaciones|imports|import|wholesale|scents|beauty|outlet|boutique|distributors|distribution)/gi;
+const GLUED_END = /(ltda|llc|inc|ltd|corp)$/i;
+export function splitTradeWords(local: string): string {
+  const core = local.toLowerCase().replace(/[0-9]+/g, " ").replace(/[._-]+/g, " ");
+  return core.split(" ").map((w) => w.replace(GLUED_END, " $1").replace(GLUED_TRADE, " $1 ")).join(" ").replace(/\s+/g, " ").trim();
+}
+
 /** Local (Laredo 956, San Antonio 210, Nuevo Laredo 867) phone — owner: not perfume prospects unless the name says so. */
 export function localArea(phone: string | null | undefined): "Laredo (956)" | "San Antonio (210)" | "Nuevo Laredo (867)" | null {
   let d = String(phone ?? "").replace(/\D/g, "");
@@ -63,6 +72,11 @@ export function localArea(phone: string | null | undefined): "Laredo (956)" | "S
 export type SortCtx = { companies: Array<{ id: string; name: string; domain: string | null; role: string | null }> };
 const domainOf = (email: string | null) => (email && email.includes("@") ? email.split("@")[1]!.toLowerCase().trim() : null);
 const titleCase = (s: string) => s.replace(/[-_.]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()).trim();
+/** "ab perfume" → "AB Perfume", "karishma importaciones ltda" → "Karishma Importaciones Ltda": short letter groups are initials. */
+export const companyTitle = (s: string) => s.split(" ").filter(Boolean)
+  .map((w) => w.length <= 3 && !/^(the|and|de|del|la|el|los|las|y|of|llc|inc|ltd)$/i.test(w) ? w.toUpperCase()
+    : /^(llc|inc|ltd)$/i.test(w) ? (w.toLowerCase() === "llc" ? "LLC" : w[0]!.toUpperCase() + w.slice(1).toLowerCase())
+    : w[0]!.toUpperCase() + w.slice(1).toLowerCase()).join(" ");
 const looksLikeEmail = (s: string | null | undefined) => !!s && s.includes("@");
 
 /** Strip legal suffixes, filler, language variants of "perfume/parfum", country codes → lowercase alpha only. Used for duplicate detection. */
@@ -150,8 +164,11 @@ export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "
   }
   if (/^\s*tpmx/i.test(r.name ?? "")) return { kind: "individual", reason: "TPMX — Mexico customer", role: "customer" };
   const local = (r.email ?? "").split("@")[0] ?? "";
-  if (!r.name && BUSINESS_NAME.test(local.replace(/[._-]+/g, " "))) {
-    return { kind: "company", reason: "business word in the email", company_id: null, company_name: titleCase(local), role: "customer" };
+  // L.171: a free-mail address made of a business name ("abperfume@aol.com", "perfumeriamajed@gmail.com") names a NEW company, whether or not
+  // the row has a person's name (the person then goes on that company). Trade words are split out first; the name needs 2+ letters besides them.
+  const split = splitTradeWords(local);
+  if (BUSINESS_NAME.test(split) && split.replace(BUSINESS_NAME, "").replace(/[^a-z]/gi, "").length >= 2) {
+    return { kind: "company", reason: "business word in the email", company_id: null, company_name: companyTitle(split), role: "customer" };
   }
   return { kind: "individual", reason: r.email ? "personal email, no company found" : "person's name, no company found", role: "customer" };
 }
