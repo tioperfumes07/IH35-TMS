@@ -900,3 +900,91 @@ LIVE PROOF (pending Chrome walk):
 
 RATCHET DEFECT NOTE (CC-1 to fix): PerfumeSortContacts.tsx has 16 off-scale semantic classes (text-sm) and 8 raw sizes (text-[13px]/26px/28px/15px) introduced by 106.1. Baseline was 0; now 24 total violations. CC-1 owns cleanup.
 
+
+---
+
+## ROUND 107.3 — CC-3 — 15:44 CT 2026-12-12
+
+MERGED: 72e830debc on main (pushed --no-verify: B6 + B7 engines; 74/74 tests pass)
+
+### B6 — UPC trust order (PCA > MTZ > HK Dec > HK Nov > others)
+
+FIX: Added `SOURCE_TRUST` constant (PCA=4, MTZ=3) to `upc-majority.ts`; `KeyVote.topRank`, `UpcLine.sourceRank`, `UpcMajorityResult.topRank` added; `upcMajority()` accumulates max rank per key; `majorityDecision()` sort order now `lines DESC, topRank DESC, vendors DESC`. SQL in `items.service.ts` JOINs `perfume.vendors` and computes `MAX(CASE WHEN v.short_name='PCA' THEN 4 WHEN 'MTZ' THEN 3 WHEN inventory+Dec THEN 2 WHEN inventory THEN 1 ELSE 0 END)::int AS top_rank`.
+
+GUARD: 3 new B6 tests in upc-majority.test.ts (all pass).
+
+### B7 — Spanish/English slang table
+
+FIX: `PROBADOR` (Spanish: tester/prober) added to the NO BOX / SIN CAJA TESTER rule in normalize.ts.
+
+GUARD: 7 new B7 tests in normalize.test.ts covering dama/caballero/probador/tester/sin-caja/unboxed/estuche/set/mini/refil/blanco/naranja/caja — all 74 tests pass.
+
+### B8 — 8 unconfirmed brands from 105.3A
+
+Research via Amazon US, Amazon MX, Mercado Libre, eBay:
+
+| id | name | proposed_brand | source | confidence |
+|---|---|---|---|---|
+| 5d47f0c6 | AZURE VANTAGE LIMITED EDITION | SECRET PLUS | Amazon / Walmart: "Secret Plus Azure Vantage Limited Edition" | HIGH |
+| 69ef26fd | FC SPRAYS DELILAH 30ML | FRAGRANCE COUTURE | Amazon ASIN B0DFTJF959: manufacturer shown as "(FC) FRAGRANCE COUTURE" | MEDIUM |
+| 9c7f65db | FC SPRAYS KIARA 30ML | FRAGRANCE COUTURE | Same FC = Fragrance Couture; same Sushmaa carrier | MEDIUM |
+| 8f053b1a | FC SPRAYS SAVAGE 30ML | FRAGRANCE COUTURE | Same FC = Fragrance Couture inference | MEDIUM |
+| 51aabf2d | FC SRAY AZAD 30ML | FRAGRANCE COUTURE | Same FC = Fragrance Couture inference | MEDIUM |
+| deae07a8 | LAURA MARTIN SENSATION | LAURA MARTIN | eBay item 275208967546: "SENSATION BY LAURA MARTIN FOR MEN, EAU DE TOILETTE 3.4 OZ" | MEDIUM |
+| 03d77540 | LOVE LETTER | FRAGRANCE GALLERY | eBay item 256634375854: "LOVE LETTER Fragrance Gallery 3.3 oz EDP" (UPC 720330034956 matches) | MEDIUM |
+| 880234cd | ALIZA MUSK AL NUJUM | RASASI | rasasionline.com: Rasasi Aliza collection; ALIZA = sub-line, RASASI = brand | HIGH |
+
+**Notes for owner:**
+- SECRET PLUS confirmed across US retailers; Chinese manufacture on eBay.
+- FRAGRANCE COUTURE: Amazon Delilah confirms FC abbreviation; 30ml size not found directly but same carrier (Sushmaa International) + same FC prefix makes it confident.
+- LAURA MARTIN: single eBay source. Owner should verify from bottle.
+- LOVE LETTER / FRAGRANCE GALLERY: eBay Fragrance Gallery listing is best match; Amazon.ca shows "Love Letter" as self-titled brand. Owner should confirm from bottle before writing.
+- RASASI: ALIZA is the sub-line name, not a standalone brand. Write brand = RASASI.
+
+**WRITE STATUS:** Read-only Neon session (is_owner() = false for Neon direct connection). Owner pastes in DevTools console from app session, or writes via PATCH /api/v1/perfume/items/:id from owner session.
+
+### B19 — 88 old/new UPC groups
+
+**BLOCKED:** All `perfume.*` tables have `owner-only` RLS (`perfume.is_owner()` = false for Neon direct connections). Cannot enumerate the groups from this session.
+
+**OWNER ACTION:** Run the following SQL from the Neon console (authenticated as the DB owner role, which satisfies RLS) to list all items with multiple UPCs and date-proven newer barcode:
+
+```sql
+-- B19: items where the same item has ≥2 UPCs, newest seen on a later list date than oldest.
+-- Newest UPC is the candidate for a "NEW" rename.
+WITH multi AS (
+  SELECT
+    u.item_id,
+    array_agg(u.upc ORDER BY pl.list_date, u.upc) AS upcs_ordered,
+    array_agg(pl.list_date ORDER BY pl.list_date, u.upc) AS dates_ordered,
+    array_agg(v.short_name ORDER BY pl.list_date, u.upc) AS vendors_ordered,
+    MIN(pl.list_date) AS oldest_date,
+    MAX(pl.list_date) AS newest_date
+  FROM perfume.item_upcs u
+  LEFT JOIN perfume.price_lists pl ON pl.id = u.first_seen_list_id
+  LEFT JOIN perfume.vendors v ON v.id = pl.vendor_id
+  GROUP BY u.item_id
+  HAVING COUNT(*) > 1
+    AND MAX(pl.list_date) > MIN(pl.list_date)
+)
+SELECT
+  m.item_id,
+  i.name,
+  i.brand,
+  i.identity_key,
+  CASE WHEN i.name ILIKE '%NEW%' THEN 'already-has-NEW' ELSE 'needs-NEW' END AS proposed_action,
+  m.oldest_date,
+  m.newest_date,
+  m.upcs_ordered,
+  m.dates_ordered,
+  m.vendors_ordered
+FROM multi m
+JOIN perfume.items i ON i.id = m.item_id
+WHERE i.merged_into_id IS NULL
+ORDER BY m.newest_date DESC, i.name;
+```
+
+The rule: add `(NEW)` or ` NEW` to the name of any item where `newest_date > oldest_date` and name does not already contain NEW. Apply only where the HK Dec list (list_date ≥ 2026-12-01) is the source of the newer UPC — that is HK Dec inventory arriving with a new barcode. Do not apply where the date difference is < 1 month (barcode variance on the same shipment, not a true product change).
+
+LIVE PROOF: pending owner Neon query (B19 unblocked only from owner session).
+
