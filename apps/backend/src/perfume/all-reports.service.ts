@@ -521,10 +521,10 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
       r.sug_reason,                                      // 24
       r.sug_confidence,                                  // 25
       r.sug_flags.join("; ") || "",                      // 26
-      // B1/B9 109.3: "check link" for outlier prices; "(regular)" for tester fallback cells.
-      r.laredo_esp_check_link ?? (r.laredo_esp_regular ? `${dollars(r.laredo_esp)} (regular)` : dollars(r.laredo_esp)), // 27
-      r.laredo_son_check_link ?? (r.laredo_son_regular ? `${dollars(r.laredo_son)} (regular)` : dollars(r.laredo_son)), // 28
-      r.laredo_bwy_check_link ?? (r.laredo_bwy_regular ? `${dollars(r.laredo_bwy)} (regular)` : dollars(r.laredo_bwy)), // 29
+      // B1/B9 109.3: check_link = text warning (outlier); _regular = number with numFmt set below (not text).
+      r.laredo_esp_check_link ?? dollars(r.laredo_esp), // 27
+      r.laredo_son_check_link ?? dollars(r.laredo_son), // 28
+      r.laredo_bwy_check_link ?? dollars(r.laredo_bwy), // 29
       dollars(lowestLaredoCents),                        // 30
       lowestLaredoIs ?? "",                              // 31
       marginAtMatch,                                     // 32
@@ -542,6 +542,13 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
       r.buy_vendor_count || null,                        // 44
       r.item_id ?? "",                                   // 45
     ]);
+
+    // ── (regular) numFmt — number cell, label in format string so Excel can sort/sum ─────────────
+    // B1 add-on (110.3): _regular cells must be NUMBER type; "(regular)" goes in numFmt, not cell value.
+    const REG_FMT = '"$"#,##0.00" (regular)"';
+    if (r.laredo_esp_regular && !r.laredo_esp_check_link) row.getCell(27).numFmt = REG_FMT;
+    if (r.laredo_son_regular && !r.laredo_son_check_link) row.getCell(28).numFmt = REG_FMT;
+    if (r.laredo_bwy_regular && !r.laredo_bwy_check_link) row.getCell(29).numFmt = REG_FMT;
 
     // ── cell colours ─────────────────────────────────────────────────────────
     // Green = cheapest of Esp/Son/Bwy/our new list (cols 27, 28, 29, 19); B1: skip outlier (check_link) cells.
@@ -647,14 +654,20 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
       dollars(r.last_cost_cents), dollars(r.avg_cost_cents),
       dollars(r.offer_price_cents), margin(r.offer_price_cents, r.avg_cost_cents),
       dollars(p10), margin(p10, r.avg_cost_cents),
-      // B1/B9: check_link (outlier) overrides dollars; fromRegular adds "(regular)" note.
-      r.laredo_esp_check_link ?? (r.laredo_esp_regular ? `${dollars(r.laredo_esp)} (regular)` : dollars(r.laredo_esp)),
-      r.laredo_bwy_check_link ?? (r.laredo_bwy_regular ? `${dollars(r.laredo_bwy)} (regular)` : dollars(r.laredo_bwy)),
-      r.laredo_omn_check_link ?? (r.laredo_omn_regular ? `${dollars(r.laredo_omn)} (regular)` : dollars(r.laredo_omn)),
-      r.laredo_son_check_link ?? (r.laredo_son_regular ? `${dollars(r.laredo_son)} (regular)` : dollars(r.laredo_son)),
+      // B1/B9: check_link = text warning; _regular = number, numFmt label applied below.
+      r.laredo_esp_check_link ?? dollars(r.laredo_esp), // 18
+      r.laredo_bwy_check_link ?? dollars(r.laredo_bwy), // 19
+      r.laredo_omn_check_link ?? dollars(r.laredo_omn), // 20
+      r.laredo_son_check_link ?? dollars(r.laredo_son), // 21
       dollars(low?.[1] ?? null), low?.[0] ?? "", margin(low?.[1] ?? null, r.avg_cost_cents),
       dollars(r.sug_cash_cents), margin(r.sug_cash_cents, r.avg_cost_cents), dollars(r.sug_credit_cents), r.sug_reason, r.sug_flags.join("; "),
     ]);
+    // 110.3: (regular) label in numFmt so cells stay NUMBER type (sortable/summable).
+    const REG2 = '"$"#,##0.00" (regular)"';
+    if (r.laredo_esp_regular && !r.laredo_esp_check_link) row.getCell(18).numFmt = REG2;
+    if (r.laredo_bwy_regular && !r.laredo_bwy_check_link) row.getCell(19).numFmt = REG2;
+    if (r.laredo_omn_regular && !r.laredo_omn_check_link) row.getCell(20).numFmt = REG2;
+    if (r.laredo_son_regular && !r.laredo_son_check_link) row.getCell(21).numFmt = REG2;
     if (low) for (const [i, [n]] of store.entries()) if (store[i]![1](r) === low[1] && n) row.getCell(18 + i).fill = FILL.green;
     if (r.offer_price_cents != null && low && low[1] < r.offer_price_cents) row.getCell(14).fill = FILL.redFill;
     if (r.sug_flags.some((f) => f.startsWith("NEEDS PRICE"))) row.getCell(25).fill = FILL.needsPrice;
