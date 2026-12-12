@@ -6,6 +6,7 @@
  * Read-only. No writes. Suggested price from market-price engine (suggestPrice).
  * L.132: sales_low / sales_last come from perfume.hk_sales_lines by HK item number.
  */
+import { isFragranceLine } from "./inventory-home.service.js";
 import type pg from "pg";
 import ExcelJS from "exceljs";
 import { MIN_COST_CENTS } from "./accounts.service.js";
@@ -168,6 +169,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       MAX(sl.aging_days) FILTER (WHERE sl.site = '008')::int AS aging_days_008
     FROM perfume.inventory_snapshot_lines sl
     JOIN snap ON sl.snapshot_id = snap.id
+    WHERE ${isFragranceLine("sl")}
     GROUP BY sl.item_id, sl.item_number, sl.product_name
     HAVING SUM(sl.qty) > 0`)).rows;
 
@@ -693,19 +695,17 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
        SELECT sl.item_number, sl.product_name, MAX(sl.brand) AS brand,
               COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
          FROM perfume.inventory_snapshot_lines sl JOIN snap ON sl.snapshot_id = snap.id
+        WHERE ${isFragranceLine("sl")}
         GROUP BY sl.item_number, sl.product_name`)).rows.filter((r) => keepNum(r.item_number));
     // L.145: compare like with like — the 11-17 report holds every HK product group (01 liquor 213,326 units at 008, 04, 02 …); the
     // December import is FRAGRANCE & BEAUTY (item group 03). Previous side = items of the current report's main item group, plus any
     // item number the current report carries.
+    // L.164: both sides = HK item group 03 (Fragrance & beauty). The L.145 "main group + any current item number" rule pulled the
+    // November BuzzBalls liquor (14,304 units) in because HK tags them FRAGRANCE & BEAUTY in December.
     const novLines = (await c.query<{ item_number: string; qty_008: number }>(
-      `WITH cur AS (SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1),
-            main_group AS (SELECT sl.item_group FROM perfume.inventory_snapshot_lines sl JOIN cur ON sl.snapshot_id = cur.id
-                            WHERE sl.item_group IS NOT NULL GROUP BY sl.item_group ORDER BY count(*) DESC LIMIT 1),
-            cur_items AS (SELECT DISTINCT sl.item_number FROM perfume.inventory_snapshot_lines sl JOIN cur ON sl.snapshot_id = cur.id)
-       SELECT sl.item_number, COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
+      `SELECT sl.item_number, COALESCE(SUM(sl.qty) FILTER (WHERE sl.site = '008'), 0)::float8 AS qty_008
          FROM perfume.inventory_snapshot_lines sl
-        WHERE sl.snapshot_id = $1
-          AND (sl.item_group = (SELECT item_group FROM main_group) OR sl.item_number IN (SELECT item_number FROM cur_items))
+        WHERE sl.snapshot_id = $1 AND ${isFragranceLine("sl")}
         GROUP BY sl.item_number`, [prevSnap.id])).rows.filter((r) => keepNum(r.item_number));
     const novMap = new Map(novLines.map((r) => [r.item_number, r.qty_008]));
     const decMap = new Map(decLines.map((r) => [r.item_number, r]));

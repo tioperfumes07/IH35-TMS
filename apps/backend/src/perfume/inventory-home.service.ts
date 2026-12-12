@@ -32,6 +32,10 @@ export const snapshotSalesSchema = z.object({ rows: z.array(z.object({
 })).min(1).max(5000) });
 
 /** HKG item groups (the first column of the aging report). Named from the products filed under each code in the 11-17 report. */
+/** L.164 (independent verifier B3, 12-12): perfume reports read HK item group 03 (Fragrance & beauty) only. HK tags some liquor
+ *  (BuzzBalls 111203/111204, group 01) with Main category FRAGRANCE & BEAUTY — they never count as perfume. A line with no group is kept. */
+export const FRAGRANCE_GROUP = "03";
+export const isFragranceLine = (alias: string) => `coalesce(${alias}.item_group, '${FRAGRANCE_GROUP}') = '${FRAGRANCE_GROUP}'`;
 export const ITEM_GROUPS: Record<string, string> = { "01": "Liquor", "02": "Tobacco", "03": "Fragrance & beauty", "04": "Electronics", "05": "Watches",
   "06": "Eyewear", "08": "Pens", "12": "Pet products", "13": "Appliances" };
 /** Ricardo (HKG) 2026-11-23: wholesale ("mayoreo") is basically warehouse 008; every other warehouse is a store. */
