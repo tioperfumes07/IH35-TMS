@@ -52,6 +52,7 @@ const hasSource = (r: PerfumeSortRow, f: Filter | Src) => r.sources.some((s) => 
 const SOURCE_LABEL: Record<string, { label: string; cls: string }> = {
   phone: { label: "Cel contacts", cls: "bg-[#E8F3EC] text-[#1F6B3A]" }, "tio email": { label: "Email", cls: "bg-[#EEF4FB] text-[#1F4E8C]" },
   leaked: { label: "Leaked", cls: "bg-[#FFF4E5] text-[#8A4208]" }, research: { label: "Research", cls: "bg-[#F1ECF8] text-[#5B3A8A]" },
+  linkedin: { label: "LinkedIn", cls: "bg-[#E8F0FA] text-[#0A4A8F]" }, excel: { label: "Excel", cls: "bg-[#EEF2F6] text-[#3D4F63]" },
 };
 function SourceBadges({ r }: { r: PerfumeSortRow }) {
   return <span className="flex shrink-0 flex-wrap justify-end gap-1">{r.sources.map((s) => { const m = SOURCE_LABEL[s.toLowerCase()] ?? { label: s, cls: "bg-[#EEF2F6] text-[#3D4F63]" };
@@ -311,7 +312,8 @@ export function PerfumeSortContacts() {
                 { value: "phone", label: "Cel contacts", n: left.filter((r) => hasSource(r, "phone")).length },
                 { value: "email", label: "Emails", n: left.filter((r) => hasSource(r, "email")).length },
                 { value: "leaked", label: "Leaked", n: left.filter((r) => hasSource(r, "leaked")).length },
-                { value: "research", label: "Research", n: left.filter((r) => hasSource(r, "research")).length }]} />
+                { value: "research", label: "Research", n: left.filter((r) => hasSource(r, "research")).length },
+                { value: "linkedin", label: "LinkedIn", n: left.filter((r) => hasSource(r, "linkedin" as Src)).length }]} />
               <MultiSelect id="sug" label="Suggestion" value={sugs} onChange={(v) => { setSugs(v); reset(); }} options={[
                 { value: "company", label: "Company", n: left.filter((r) => r.suggestion.kind === "company").length },
                 { value: "individual", label: "Individual", n: left.filter((r) => r.suggestion.kind === "individual").length },

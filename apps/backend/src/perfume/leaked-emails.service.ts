@@ -13,6 +13,7 @@
  * record along (merge — its leak origins and history go with it); otherwise the person moves and its leak origins are copied to the
  * company it joins. History rows on both sides. Nothing is deleted.
  */
+import { NOT_A_SOURCE_HOWS } from "./how-started.js";
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
@@ -23,7 +24,12 @@ export const LEAK_KINDS = ["Leaked email", "Shared list (Kumar)"] as const;
 export type LeakedStatus = "pending" | "lead" | "approved" | "removed";
 
 /** Where a contact came from, in the owner's words (Leads tabs). One person can carry several. */
-const SOURCE_OF = `CASE WHEN o.source_kind IN ('Leaked email', 'Shared list (Kumar)') THEN 'Leaked'
+// L.160 (owner 12-12-2026 15:20 CT "many of those that you have for cel contact and research, are only from research, i never had their
+// telephone numbers"): an enrichment step (Phone E.164 repair, Contact info lookup, Email domain …) is never where a contact came from —
+// "Phone E.164 repair" read as how ILIKE 'Phone%' and labelled 641 research companies "Cel contacts". His own LinkedIn messages are his.
+export const SOURCE_OF = `CASE WHEN coalesce(o.how, '') IN (${NOT_A_SOURCE_HOWS.map((h) => `'${h}'`).join(", ")}) THEN NULL
+       WHEN o.how = 'LinkedIn message' THEN 'LinkedIn'
+       WHEN o.source_kind IN ('Leaked email', 'Shared list (Kumar)') THEN 'Leaked'
        WHEN o.source_kind = 'Phone contact' THEN 'Phone'
        WHEN o.source_kind IN ('Email', 'Email & phone (Master Database)') OR o.how IN ('Email signature', 'Email invoice') THEN 'TIO email'
        WHEN o.source_kind = 'Added in Excel' THEN 'Excel'

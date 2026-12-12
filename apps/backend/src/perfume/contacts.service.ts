@@ -2,7 +2,7 @@
  * PERFUME-CONTACTS service — the TIO Perfumes contacts database (owner 2026-11-25 22:04 / 22:11 CT) and the Google business
  * search that feeds it (22:09 CT). Reads and writes perfume.* only; every call runs as the desk owner (RLS perfume.is_owner()).
  */
-import { howStartedKindSql, howStartedSql, personHowStartedSql } from "./how-started.js";
+import { howStartedKindSql, howStartedSql, NOT_A_SOURCE_HOWS, personHowStartedSql } from "./how-started.js";
 import type pg from "pg";
 import { withCurrentUser } from "../auth/db.js";
 import { ContactMatcher, nameKeys } from "./contacts.matcher.js";
@@ -40,8 +40,10 @@ export type ContactFacet = typeof CONTACT_FACETS[number];
 /** Owner 2026-11-28 15:17 CT: the contacts from his phones, his emails and the leaked lists are "My contacts"; everything gathered by
  *  research (export / import data, Google, BBB, the border towns, Miami / NJ / NY / CA) is "Research" — two sections of Leads.
  *  A company is "mine" when any of its origins came from him; a company with no origin row falls back on its own source kind. */
+/** L.160: an enrichment step is never where a contact came from (Phone E.164 repair made research companies look like phone contacts). */
+const NOT_ENRICH = `coalesce(o.how, '') NOT IN (${NOT_A_SOURCE_HOWS.map((h) => `'${h}'`).join(", ")})`;
 export const MINE_KINDS = ["Email", "Leaked email", "Shared list (Kumar)", "Phone contact", "Trade show"];
-export const MINE_SQL = `(EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.source_kind = ANY('{${MINE_KINDS.map((k) => `"${k}"`).join(",")}}'::text[]))
+export const MINE_SQL = `(EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND ${NOT_ENRICH} AND o.source_kind = ANY('{${MINE_KINDS.map((k) => `"${k}"`).join(",")}}'::text[]))
   OR (NOT EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id)
       AND coalesce(co.source_kind, '') NOT LIKE 'Research%' AND coalesce(co.source_kind, '') <> 'Google'))`;
 
@@ -50,7 +52,7 @@ export const MINE_SQL = `(EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE 
  *  TIO Emails = his 5 mailboxes: an Email origin, or a letterhead / signature read from them. Leaked = the vendor lists other
  *  people sent (copied on a vendor email) and the shared Kumar list. Research = nothing of his own (unchanged). */
 export type LeadOrigin = "mine" | "research" | "phone" | "email" | "leaked";
-const originHas = (cond: string) => `EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND (${cond}))`;
+const originHas = (cond: string) => `EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND ${NOT_ENRICH} AND (${cond}))`;
 export const ORIGIN_SQL: Record<Exclude<LeadOrigin, "mine" | "research">, string> = {
   // Owner 18:37 CT ("there are over 1000 contacts from my phone"): a company is from his phones when it was created from a phone
   // contact OR a phone contact was later put on one of its people (the 140 counted only the first kind; 230 with both).
