@@ -14,7 +14,7 @@ describe("L.155 workbook: Laredo 008 stock first, then the desk reports", () => 
   });
   it("only items in stock at 008", () => { expect(src).toContain("all.filter((x) => x.qty_008 > 0)"); });
   it("L.158 one row per item: HK numbers joined, qty summed", () => {
-    expect(src).toContain('.map((l) => l.item_number).join(" / ")');
-    expect(src).toContain("const qty = lines.reduce((t, l) => t + l.qty_008, 0);");
+    expect(src).toContain('byW.map((l) => l.item_number).join(" / ")');
+    expect(src).toContain("combineItemLines(lines, (l) => l.qty_008), qty_008: lines.reduce((t, l) => t + l.qty_008, 0)");
   });
 });

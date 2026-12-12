@@ -96,6 +96,14 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
 
   const rawItemIds = [...new Set(lines.map((l) => l.item_id).filter((id): id is string => id != null))];
 
+  // L.165 (verifier RUN2 N3): Price 10 = this 008 line's, else any line of the same item in the current report — the same rule as the
+  // app and the all-reports workbook (L.148/L.149). CK One Summer tester 39776 has none; its 104113/103103/41032 carry $18/$15/$15.
+  const itemP10 = new Map((rawItemIds.length ? (await c.query<{ item_id: string; p10: number }>(
+    `SELECT item_id::text, COALESCE(min(price_10_cents) FILTER (WHERE site = '008' AND qty > 0), min(price_10_cents))::int AS p10
+       FROM perfume.inventory_snapshot_lines
+      WHERE snapshot_id = $1::uuid AND item_id = ANY($2::uuid[]) AND price_10_cents > 0
+      GROUP BY item_id`, [snap.id, rawItemIds])).rows : []).map((r) => [r.item_id, r.p10]));
+
   // Resolve merge chains: a snapshot line may point to an item that was merged into a survivor.
   // A recursive CTE follows merged_into_id until a live (non-merged) item is reached (R102.2e).
   const resolveQ = rawItemIds.length ? (await c.query<{ id: string; live_id: string }>(
@@ -315,7 +323,7 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
       laredo: LAREDO_FOR_ENGINE.map((n) => ({ store: n, cents: Object.entries(comp).find(([name]) => laredoStoreOf(name) === n)?.[1] ?? null })),
       sales_low_cents: sales_?.sales_low_cents ?? null,
       sales_last_cents: sales_?.sales_last_cents ?? null,
-      price10_cents: ln.price_10_cents,
+      price10_cents: (ln.price_10_cents ?? 0) > 0 ? ln.price_10_cents : (ln.item_id ? (itemP10.get(ln.item_id) ?? null) : null),
       vendor_low_cents: vendor_?.landed_cents ?? null,  // B6: landed price for EXW vendors (L.120)
       is_tester: true,
       regular_list_cents: regOffer ?? null,

@@ -133,7 +133,50 @@ export type AllReportsRow = {
   buy_low2: number | null; buy_low2_vendor: string | null; buy_low2_exw: string | null; buy_low2_landed: number | null;
   buy_vendor_count: number;
   kind: ItemKind | "GWP/Various"; tab: "frag" | "acc";
+  // L.165: exact value at HK average cost (sum of each HK line's units × its cost) when several HK numbers are one item.
+  value_cents?: number;
+  // L.165: the engine inputs this row was priced with — re-run once for the whole item when its HK lines are combined.
+  inputs?: MarketInputs;
 };
+
+/** L.165 (independent verifier RUN2 N1–N3): one item carried under 2+ HK numbers is ONE row with
+ *  - value = Σ(units × that line's HK avg cost) exactly (HK treats a blank cost as $0, so the value ties to HK to the cent);
+ *  - avg cost = value ÷ all units (no line left out of the units, rounded only for display);
+ *  - my list = the lowest of the item's offer rows (same rule as pricing/suggested and the testers file);
+ *  - the engine re-run once with that cost, list, the lowest sale and the item's Price 10 — so the price is never under the item's cost.
+ *  `weight` picks the units the row reports (all warehouses, or 008 for the Laredo tab). */
+export function combineItemLines(lines: AllReportsRow[], weight: (l: AllReportsRow) => number): AllReportsRow {
+  const byW = [...lines].sort((a, b) => weight(b) - weight(a));
+  const main = byW[0]!;
+  const units = lines.reduce((t, l) => t + weight(l), 0);
+  const anyCost = lines.some((l) => l.avg_cost_cents != null);
+  const value = lines.reduce((t, l) => t + weight(l) * (l.avg_cost_cents ?? 0), 0);
+  const avg = anyCost && units > 0 ? Math.round(value / units) : anyCost ? main.avg_cost_cents : null;
+  const offers = lines.map((l) => l.offer_price_cents).filter((n): n is number => n != null);
+  const offer = offers.length ? Math.min(...offers) : null;
+  const rec = lines.map((l) => l.last_received).filter((d): d is Date => d != null).sort((a, b) => +b - +a)[0] ?? null;
+  const recLine = lines.find((l) => l.last_received != null && rec != null && +l.last_received === +rec);
+  const ages = lines.map((l) => l.aging_days_008).filter((n): n is number => n != null);
+  const out: AllReportsRow = { ...main, item_number: byW.map((l) => l.item_number).join(" / "),
+    avg_cost_cents: avg, value_cents: value, offer_price_cents: offer,
+    last_cost_cents: recLine?.last_cost_cents ?? main.last_cost_cents,
+    last_received: rec, aging_days_008: ages.length ? Math.min(...ages) : null,
+    price_10_cents: main.price_10_cents ?? lines.map((l) => l.price_10_cents).find((n) => n != null) ?? null,
+    upc: lines.map((l) => l.upc).find((u) => u) ?? null };
+  if (main.inputs) {
+    const lows = lines.map((l) => l.inputs?.sales_low_cents).filter((n): n is number => n != null);
+    const inputs: MarketInputs = { ...main.inputs, avg_cost_cents: avg, my_list_cents: offer,
+      sales_low_cents: lows.length ? Math.min(...lows) : null,
+      price10_cents: main.inputs.price10_cents ?? lines.map((l) => l.inputs?.price10_cents).find((n) => n != null) ?? null };
+    const sug = suggestPrice(inputs);
+    Object.assign(out, { inputs, sug_cash_cents: sug.cash_cents, sug_credit_cents: sug.credit_cents, sug_rule: sug.rule,
+      sug_reason: sug.reason, sug_confidence: sug.confidence, sug_flags: sug.flags });
+  }
+  return out;
+}
+
+/** Value at HK average cost of a report row (exact for combined rows). */
+export const rowValueCents = (r: AllReportsRow, units = r.qty_all) => r.value_cents ?? units * (r.avg_cost_cents ?? 0);
 
 const LAREDO_ESP = "La Esperanza Fragrances (Clasica / Versailles - Vikram)";
 const LAREDO_SON = "Sonia";
@@ -376,7 +419,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       buy_low2: buy[1]?.price_cents ?? null, buy_low2_vendor: buy[1]?.vendor_name ?? null,
       buy_low2_exw: buy[1]?.exw_country ?? null, buy_low2_landed: buy[1]?.landed_cents ?? null,
       buy_vendor_count: buy.length,
-      kind, tab,
+      kind, tab, inputs,
     };
   });
 }
@@ -585,19 +628,7 @@ function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
   const combined: AllReportsRow[] = [...single];
   for (const lines of byItem.values()) {
     if (lines.length === 1) { combined.push(lines[0]!); continue; }
-    const main = [...lines].sort((a, b) => b.qty_008 - a.qty_008)[0]!;
-    const qty = lines.reduce((t, l) => t + l.qty_008, 0);
-    const wavg = (f: (l: AllReportsRow) => number | null) => {
-      const w = lines.filter((l) => f(l) != null); const q = w.reduce((t, l) => t + l.qty_008, 0);
-      return q > 0 ? Math.round(w.reduce((t, l) => t + f(l)! * l.qty_008, 0) / q) : null;
-    };
-    const rec = lines.map((l) => l.last_received).filter((d): d is Date => d != null).sort((a, b) => +b - +a)[0] ?? null;
-    const recLine = lines.find((l) => l.last_received != null && rec != null && +l.last_received === +rec);
-    const ages = lines.map((l) => l.aging_days_008).filter((n): n is number => n != null);
-    combined.push({ ...main, item_number: [...lines].sort((a, b) => b.qty_008 - a.qty_008).map((l) => l.item_number).join(" / "),
-      qty_008: qty, avg_cost_cents: wavg((l) => l.avg_cost_cents), last_cost_cents: recLine?.last_cost_cents ?? main.last_cost_cents,
-      last_received: rec, aging_days_008: ages.length ? Math.min(...ages) : null,
-      upc: lines.map((l) => l.upc).find((u) => u) ?? null });
+    combined.push({ ...combineItemLines(lines, (l) => l.qty_008), qty_008: lines.reduce((t, l) => t + l.qty_008, 0) });
   }
   const rows = combined.sort((a, b) =>
     (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? "") || a.item_number.localeCompare(b.item_number));
@@ -655,23 +686,8 @@ export function mergeByItem(rows: AllReportsRow[]): AllReportsRow[] {
   const out: AllReportsRow[] = [...single];
   for (const lines of byItem.values()) {
     if (lines.length === 1) { out.push(lines[0]!); continue; }
-    const main = [...lines].sort((a, b) => b.qty_all - a.qty_all)[0]!;
-    const qtyAll = lines.reduce((t, l) => t + l.qty_all, 0);
-    const qty008 = lines.reduce((t, l) => t + l.qty_008, 0);
-    const wavg = (f: (l: AllReportsRow) => number | null) => {
-      const w = lines.filter((l) => f(l) != null);
-      const q = w.reduce((t, l) => t + l.qty_all, 0);
-      return q > 0 ? Math.round(w.reduce((t, l) => t + f(l)! * l.qty_all, 0) / q) : null;
-    };
-    const rec = lines.map((l) => l.last_received).filter((d): d is Date => d != null).sort((a, b) => +b - +a)[0] ?? null;
-    const recLine = lines.find((l) => l.last_received != null && rec != null && +l.last_received === +rec);
-    const ages = lines.map((l) => l.aging_days_008).filter((n): n is number => n != null);
-    const hkNumbers = [...lines].sort((a, b) => b.qty_all - a.qty_all).map((l) => l.item_number).join(" / ");
-    out.push({ ...main, item_number: hkNumbers, qty_all: qtyAll, qty_008: qty008,
-      avg_cost_cents: wavg((l) => l.avg_cost_cents),
-      last_cost_cents: recLine?.last_cost_cents ?? main.last_cost_cents,
-      last_received: rec, aging_days_008: ages.length ? Math.min(...ages) : null,
-      upc: lines.map((l) => l.upc).find((u) => u) ?? null });
+    out.push({ ...combineItemLines(lines, (l) => l.qty_all), qty_all: lines.reduce((t, l) => t + l.qty_all, 0),
+      qty_008: lines.reduce((t, l) => t + l.qty_008, 0) });
   }
   return out;
 }
@@ -727,7 +743,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
 
     for (const kind of orderedKinds) {
       const kr = byKind.get(kind) ?? [];
-      const valCents = kr.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0);
+      const valCents = kr.reduce((s, r) => s + rowValueCents(r), 0);
       const priced = kr.filter((r) => r.sug_cash_cents != null).length;
       const needsPrice = kr.filter((r) => r.sug_flags.includes("NEEDS PRICE")).length;
       sumWs.addRow([
@@ -740,7 +756,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
     const totRow = sumWs.addRow([
       "TOTAL", tabName, tabRows.length,
       tabRows.reduce((s, r) => s + r.qty_all, 0), tabRows.reduce((s, r) => s + r.qty_008, 0),
-      dollars(tabRows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0)),
+      dollars(tabRows.reduce((s, r) => s + rowValueCents(r), 0)),
       tabRows.filter((r) => r.sug_cash_cents != null).length,
       tabRows.filter((r) => r.sug_flags.includes("NEEDS PRICE")).length,
     ]);
@@ -835,10 +851,10 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
   invWs.getRow(1).font = { bold: true };
   const sortedInv = [...mergedRows].sort((a, b) => (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? ""));
   for (const r of sortedInv) {
-    const valueCents = r.qty_all * (r.avg_cost_cents ?? 0);
+    const valueCents = rowValueCents(r);
     invWs.addRow([r.item_number, r.brand, r.display_name, r.qty_all || null, r.qty_008 || null, dollars(r.avg_cost_cents), dollars(valueCents)]);
   }
-  const invTotValue = mergedRows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0);
+  const invTotValue = mergedRows.reduce((s, r) => s + rowValueCents(r), 0);
   const invTot = invWs.addRow(["", `Total — ${mergedRows.length.toLocaleString()} items`, "", mergedRows.reduce((s, r) => s + r.qty_all, 0), mergedRows.reduce((s, r) => s + r.qty_008, 0), "", dollars(invTotValue)]);
   invTot.font = { bold: true };
   invWs.getColumn(6).numFmt = MONEY; invWs.getColumn(7).numFmt = MONEY;
@@ -879,7 +895,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
     const e = famMap.get(key)!;
     e.items++;
     e.units += r.qty_all;
-    e.value += r.qty_all * (r.avg_cost_cents ?? 0);
+    e.value += rowValueCents(r);
   }
   const famWs = wb.addWorksheet("Families");
   famWs.addRow(["Brand", "Items on hand", "Units on hand", "Value at avg cost"]);
@@ -888,7 +904,7 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
   for (const [brand, e] of sortedFam) {
     famWs.addRow([brand, e.items, e.units || null, dollars(e.value)]);
   }
-  const famTot = famWs.addRow([`Total — ${famMap.size.toLocaleString()} brands`, rows.length, rows.reduce((s, r) => s + r.qty_all, 0), dollars(rows.reduce((s, r) => s + r.qty_all * (r.avg_cost_cents ?? 0), 0))]);
+  const famTot = famWs.addRow([`Total — ${famMap.size.toLocaleString()} brands`, rows.length, rows.reduce((s, r) => s + r.qty_all, 0), dollars(rows.reduce((s, r) => s + rowValueCents(r), 0))]);
   famTot.font = { bold: true };
   famWs.getColumn(4).numFmt = MONEY;
   famWs.getColumn(1).width = 34;
