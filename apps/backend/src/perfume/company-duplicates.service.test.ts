@@ -1,9 +1,10 @@
 /**
  * L.108.2 — company duplicate pairs by domain, place_id, phone, same name + country.
+ * L.110.2 — classification: person_as_company / related_companies / duplicate.
  * Country rule: same name + different country → NOT a pair from name alone.
  */
 import { describe, expect, it } from "vitest";
-import { companyDuplicates } from "./company-duplicates.service.js";
+import { companyDuplicates, looksLikePerson } from "./company-duplicates.service.js";
 import type { CompanyDupPair } from "./company-duplicates.service.js";
 
 type Row = { id: string; name: string; country: string | null; domain: string | null; phone: string | null; google_place_id: string | null };
@@ -129,5 +130,84 @@ describe("L.108.2 company duplicates — by_kind counts", () => {
     for (let i = 1; i < r.pairs.length; i++) {
       expect(r.pairs[i - 1]!.confidence).toBeGreaterThanOrEqual(r.pairs[i]!.confidence);
     }
+  });
+});
+
+// L.110.2 — looksLikePerson helper
+describe("L.110.2 looksLikePerson", () => {
+  it("person names → true", () => {
+    expect(looksLikePerson("Mohan Tewani", null)).toBe(true);
+    expect(looksLikePerson("Katlin Forget", null)).toBe(true);
+    expect(looksLikePerson("Ahmad Noureddine", null)).toBe(true);
+    expect(looksLikePerson("Srinivas Venkumahanti", null)).toBe(true);
+  });
+
+  it("business names → false", () => {
+    expect(looksLikePerson("Gold Palace", null)).toBe(false);         // PALACE is a business word
+    expect(looksLikePerson("Fragrance Depot", null)).toBe(false);     // FRAGRANCE + DEPOT
+    expect(looksLikePerson("Paris Fragrance", null)).toBe(false);     // FRAGRANCE
+    expect(looksLikePerson("Cosmetic Gallery", null)).toBe(false);    // COSMETIC + GALLERY
+    expect(looksLikePerson("Perfume Center of America", null)).toBe(false); // too many words + PERFUME
+    expect(looksLikePerson("Perfume Worldwide", null)).toBe(false);   // PERFUME + WORLDWIDE
+    expect(looksLikePerson("Miami Trading Zone", null)).toBe(false);  // MIAMI + TRADING + ZONE
+    expect(looksLikePerson("Worldwide Perfumes", null)).toBe(false);  // WORLDWIDE + PERFUMES
+  });
+
+  it("name with domain → false (has website = business)", () => {
+    expect(looksLikePerson("Mohan Tewani", "goldpalace.com")).toBe(false);
+  });
+
+  it("single word → false (not a full person name)", () => {
+    expect(looksLikePerson("John", null)).toBe(false);
+  });
+});
+
+// L.110.2 — classification
+describe("L.110.2 classification", () => {
+  it("Mohan Tewani (no domain) ↔ Gold Palace → person_as_company, person_side=a", async () => {
+    const rows: Row[] = [
+      { id: "mohan", name: "Mohan Tewani", country: "USA", domain: null, phone: "13055551111", google_place_id: null },
+      { id: "gold",  name: "Gold Palace",  country: "USA", domain: null, phone: "13055551111", google_place_id: null },
+    ];
+    const r = await companyDuplicates(makeDb(rows));
+    expect(r.pairs).toHaveLength(1);
+    expect(r.pairs[0]!.classification).toBe("person_as_company");
+    expect(r.pairs[0]!.person_side).toBe("a");
+    expect(r.by_class.person_as_company).toBe(1);
+  });
+
+  it("Perfume Center of America ↔ Perfume Worldwide (phone only, both business) → related_companies", async () => {
+    const rows: Row[] = [
+      { id: "pca", name: "Perfume Center of America", country: "USA", domain: null, phone: "13055552222", google_place_id: null },
+      { id: "pw",  name: "Perfume Worldwide",          country: "USA", domain: null, phone: "13055552222", google_place_id: null },
+    ];
+    const r = await companyDuplicates(makeDb(rows));
+    expect(r.pairs).toHaveLength(1);
+    expect(r.pairs[0]!.classification).toBe("related_companies");
+    expect(r.by_class.related_companies).toBe(1);
+  });
+
+  it("two businesses with same domain → duplicate (not phone-only, both business)", async () => {
+    const a: Row = { id: "d1", name: "Fragrance Depot", country: "USA", domain: "fragrancedepot.com", phone: null, google_place_id: null };
+    const b: Row = { id: "d2", name: "Fragrance Depot Inc", country: "USA", domain: "fragrancedepot.com", phone: null, google_place_id: null };
+    const r = await companyDuplicates(makeDb([a, b]));
+    expect(r.pairs).toHaveLength(1);
+    expect(r.pairs[0]!.classification).toBe("duplicate");
+    expect(r.by_class.duplicate).toBe(1);
+  });
+
+  it("by_class sums correctly across multiple pairs", async () => {
+    const rows: Row[] = [
+      // pair 1: person_as_company (Ahmad ↔ Paris Fragrance, phone match)
+      { id: "ahmad",  name: "Ahmad Noureddine", country: "USA", domain: null, phone: "13055553333", google_place_id: null },
+      { id: "paris",  name: "Paris Fragrance",  country: "USA", domain: null, phone: "13055553333", google_place_id: null },
+      // pair 2: related_companies (Miami Trading Zone ↔ Worldwide Perfumes, phone match)
+      { id: "miami",  name: "Miami Trading Zone",  country: "USA", domain: null, phone: "13055554444", google_place_id: null },
+      { id: "world",  name: "Worldwide Perfumes",  country: "USA", domain: null, phone: "13055554444", google_place_id: null },
+    ];
+    const r = await companyDuplicates(makeDb(rows));
+    expect(r.by_class.person_as_company).toBe(1);
+    expect(r.by_class.related_companies).toBe(1);
+    expect(r.by_class.duplicate).toBe(0);
   });
 });

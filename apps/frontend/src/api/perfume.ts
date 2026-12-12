@@ -1742,3 +1742,24 @@ export const applyPerfumeSort = (b: PerfumeSortApply) =>
 // 106.3(b): merge the duplicate twin into the suggested company (keeps the suggested company).
 export const mergeSortDuplicate = (keep: string, merge_into: string) =>
   apiRequest<{ merged: number }>("/api/v1/perfume/contacts/duplicates/merge-one", { method: "POST", body: { keep, ids: [merge_into] } });
+
+// L.108.2 / L.110.2 — company duplicate pairs with classification
+export type DupClassification = "person_as_company" | "related_companies" | "duplicate";
+export interface CompanyDupRef { id: string; name: string; country: string | null; domain: string | null; phone: string | null; google_place_id: string | null }
+export interface CompanyDupPair {
+  a: CompanyDupRef; b: CompanyDupRef;
+  evidence: string[]; confidence: number;
+  classification: DupClassification;
+  person_side?: "a" | "b";
+}
+export interface CompanyDupResult {
+  pairs: CompanyDupPair[];
+  by_kind: Record<string, number>;
+  by_class: Record<DupClassification, number>;
+}
+export const getCompanyDuplicates = () =>
+  apiRequest<CompanyDupResult>("/api/v1/perfume/contacts/companies/duplicates");
+
+// L.110.2 — move a person-as-company into the real company (merge + archive)
+export const movePersonCompany = (person_company_id: string, real_company_id: string) =>
+  apiRequest<{ merged: number }>("/api/v1/perfume/contacts/companies/move-person", { method: "POST", body: { person_company_id, real_company_id } });

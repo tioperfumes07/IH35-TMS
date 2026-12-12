@@ -321,6 +321,14 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => companyDuplicates(c));
   });
+  // L.110.2: move a person-as-company into the real company (merge + archive the person-company).
+  app.post("/api/v1/perfume/contacts/companies/move-person", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ person_company_id: z.string().uuid(), real_company_id: z.string().uuid() }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    const merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.real_company_id, [b.data.person_company_id], "person-as-company: moved to real company"));
+    rescanDuplicatesSoon(uid, req.log); return { merged };
+  });
   // Owner 17:17 CT: automatic duplicate detector — recommendations (same / similar name, phone, domain, address); the owner confirms.
   app.get("/api/v1/perfume/contacts/duplicate-recommendations", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
