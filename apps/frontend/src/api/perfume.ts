@@ -1538,6 +1538,24 @@ export async function downloadPerfumeItemMergeHistoryExcel() {
   window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
 }
 
+// ─── L.104.2 Item duplicates ───────────────────────────────────────────────
+export type ItemDupMember = {
+  id: string;
+  display_name: string;
+  identity_key: string;
+  upcs: string[];
+  majority_key: string | null;
+  majority_desc: string | null;
+  majority_vendor_count: number;
+};
+export type ItemDupGroup = {
+  kind: "same_key_no_upc_conflict" | "same_key_different_upcs";
+  identity_key: string;
+  members: ItemDupMember[];
+};
+export const getPerfumeItemDuplicates = () =>
+  apiRequest<{ groups: ItemDupGroup[] }>("/api/v1/perfume/items/duplicates");
+
 // ─── L.73.2 Tester Engine ──────────────────────────────────────────────────
 
 export type TesterRow = {
