@@ -77,8 +77,8 @@ describe("L.139 laredoStoreOf", () => {
     expect(laredoStoreOf("Broadway (wholesale competition)")).toBe("Broadway");
     expect(laredoStoreOf("Sonia")).toBe("Sonia");
   });
-  it("other vendors are not Laredo stores", () => {
-    expect(laredoStoreOf("Omni (wholesale competition)")).toBeNull();
+  it("other vendors are not Laredo stores; Omni is (owner 12-12 14:04 CT: esperanza, broadway, omni, sonia)", () => {
+    expect(laredoStoreOf("Omni (wholesale competition)")).toBe("Omni");
     expect(laredoStoreOf("Perfume Center of America (Kanak)")).toBeNull();
   });
 });

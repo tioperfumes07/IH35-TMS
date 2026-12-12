@@ -50,7 +50,8 @@ export function creditOf(cash: number, laredoLow: number | null, matchedDown: bo
 
 /** L.139: the Laredo store a competitor vendor is ("La Esperanza Fragrances (Clasica / Versailles - Vikram)" → "Esperanza",
  *  "Broadway (wholesale competition)" → "Broadway", "Sonia" → "Sonia"); null for any other vendor. Exact-name lookups missed 2 of 3. */
-export const LAREDO_STORES = ["Esperanza", "Sonia", "Broadway"] as const;
+// L.155: Omni is a Laredo store too (owner 12-12 14:04 CT); it prices as soon as its list is imported.
+export const LAREDO_STORES = ["Esperanza", "Sonia", "Broadway", "Omni"] as const;
 export function laredoStoreOf(vendorName: string | null | undefined): (typeof LAREDO_STORES)[number] | null {
   const n = (vendorName ?? "").toLowerCase();
   for (const s of LAREDO_STORES) if (new RegExp(`\\b${s.toLowerCase()}\\b`).test(n)) return s;
