@@ -55,3 +55,9 @@ Owner questions still open (one line each): Netherlands vendor name for EXW · h
 - P12 Engines must handle slang, two languages (Spanish/English), owner rules, laws, logic.
 - P13 Online research for brands: Amazon Mexico, Amazon USA, Mercado Libre, any reference.
 - P14 LAW: local tests pass → fast-merge (4-minute weekend method) for lead and all coders.
+
+### Status 12-12 10:22 CT (live 16:20 UTC)
+- P5 engine: steps 1, 2, 4 (L.133 #30602) DONE; step 3 desk grid → CC-2 ROUND 106.1 (deadline 22:00 UTC). L.132 #30600 fixed sales null in all-reports + loader cost/landed.
+- P6 files: on-hand priced EXACT vs owner (P&B 3,978 = 3,978; Acc 249 = 249), 0 below cost; 1 item (68294) tab differs. Testers 641 / 619 / 22 NEEDS (honest: no Price 10, owner's 12-10 vendor prices gone). Both files replaced on Desktop + Downloads 10:21 CT.
+- P1/P2 OPEN: Van Caem (prestigesupply.com) and B&S Group BV (bs-htg.com) have no vendor or price list in the app — create when their lists arrive / owner confirms which country each.
+- P14 fast-merge law: re-sent to CC-1/2/3 10:18 CT; lead PRs #30600 #30601 #30602 #30603 merged same minute.
