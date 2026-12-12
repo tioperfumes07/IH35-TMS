@@ -15,7 +15,8 @@ beforeEach(() => {
     calls.push([path, opts?.method, opts?.body]);
     if (path === "/api/v1/perfume/contacts/sort-queue") return { counts: { to_sort: 3, not_relevant: 1, individual: 1, company: 1 }, rows: [
       { kind: "person", id: A, name: "Gerardo Rangel", email: "mary.lore@live.com.mx", phones: [], company_id: "g", company: "Gerardo Rangel", role: "customer", sources: ["Phone"],
-        suggestion: { kind: "individual", reason: "personal email, no company found", role: "customer" } },
+        suggestion: { kind: "individual", reason: "personal email, no company found", role: "customer" },
+        matches: [{ kind: "phone_card", id: "00000000-0000-4000-8000-0000000000dd", name: "Gerardo R", detail: "+52 55 3276 3855", score: 0.8, why: "same first name + surname initial" }] },
       { kind: "phone_card", id: B, name: "Juan Chofer", email: null, phones: ["+52 81 1111 2222"], company_id: null, company: null, role: null, sources: ["Phone"],
         suggestion: { kind: "not_relevant", reason: "\"Chofer\" in the name — not perfume" } },
       { kind: "phone_card", id: C, name: "Sanjeev", email: null, phones: ["+1 (956) 555-0000"], company_id: null, company: null, role: null, sources: ["Phone"],
@@ -109,5 +110,14 @@ describe("Sort contacts — company and its contact person in separate boxes (ow
     expect(screen.queryByTestId("perfume-sort-filter-phone")).toBeNull();
     fireEvent.click(screen.getByTestId("perfume-sort-dd-came-btn"));
     expect(screen.getByTestId("perfume-sort-filter-phone")).toBeTruthy();
+  });
+});
+
+describe("Sort contacts — same person in the phone book (owner 15:12 CT)", () => {
+  it("shows the phone contact that is probably the same person and links it to the open person", async () => {
+    mount();
+    expect(await screen.findByTestId("perfume-sort-matches")).toHaveTextContent("Gerardo R");
+    fireEvent.click(screen.getByTestId("perfume-sort-link-00000000-0000-4000-8000-0000000000dd"));
+    await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "phone_card", id: "00000000-0000-4000-8000-0000000000dd" }], role: "customer", person_id: A }));
   });
 });

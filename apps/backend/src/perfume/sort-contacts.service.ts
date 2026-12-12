@@ -121,6 +121,42 @@ export function countryOf(companyCountry: string | null | undefined, phones: str
   return null;
 }
 
+/* ------------------------------------------------------------------------------------------------------------------------------
+ * L.159 (owner 12-12-2026 15:12 CT): "gerardo rangel … his telephone number is empty, in my contacts he should appear, gerardo r,
+ * rangel, gera, etc. where are those suggestions … if already assigned then should not be available". For each contact to sort, the
+ * phone contacts (not on anyone yet) that are probably the same person — and for each phone contact, the people on file that are.
+ * ---------------------------------------------------------------------------------------------------------------------------- */
+const NICK: Record<string, string> = { gera: "gerardo", jerry: "gerardo", pepe: "jose", chepe: "jose", paco: "francisco", pancho: "francisco",
+  kiko: "francisco", lupe: "guadalupe", lupita: "guadalupe", chuy: "jesus", chucho: "jesus", memo: "guillermo", beto: "roberto", tono: "antonio",
+  tony: "antonio", lalo: "eduardo", nacho: "ignacio", quique: "enrique", rafa: "rafael", fer: "fernando", ale: "alejandro", alex: "alejandro",
+  manny: "manuel", meme: "manuel", poncho: "alfonso", toño: "antonio", chema: "jose", juancho: "juan", nico: "nicolas", santi: "santiago",
+  mike: "miguel", bob: "robert", bobby: "robert", bill: "william", will: "william", jim: "james", jimmy: "james", joe: "joseph", dave: "david",
+  chris: "christopher", tom: "thomas", tommy: "thomas", dan: "daniel", danny: "daniel", sam: "samuel", ben: "benjamin", nick: "nicholas" };
+const TITLES = new Set(["sr", "sra", "srta", "lic", "ing", "dr", "dra", "don", "dona", "mr", "mrs", "ms", "c", "cp", "arq", "mtro", "tpmx"]);
+export function nameTokens(name: string | null | undefined): string[] {
+  return (name ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, " ").split(/\s+/)
+    .filter((w) => w.length >= 1 && !TITLES.has(w));
+}
+const canon = (w: string) => NICK[w] ?? w;
+/** How likely two names are the same person: 1 full first + last; .8 first + last initial ("Gerardo R"); .7 a title + the surname
+ *  ("Sr Rangel") when the other has that surname; .6 nickname + surname; 0 otherwise. First names alone never match (too many Gerardos). */
+export function sameNameScore(a: string | null | undefined, b: string | null | undefined, rawB?: string | null): number {
+  const x = nameTokens(a), y = nameTokens(b);
+  if (!x.length || !y.length) return 0;
+  const fx = canon(x[0]!), fy = canon(y[0]!), lx = x.slice(1), ly = y.slice(1);
+  const nick = (x[0] !== fx) || (y[0] !== fy);
+  if (fx === fy && lx.length && ly.length) {
+    if (lx.some((w) => ly.includes(w))) return nick ? 0.9 : 1;
+    if (ly.some((w) => w.length === 1 && lx.some((v) => v.startsWith(w))) || lx.some((w) => w.length === 1 && ly.some((v) => v.startsWith(w)))) return 0.8;
+  }
+  // "Sr Rangel" / "Rangel": one token that is the other's surname, with a title in front.
+  const titled = /^\s*(sr|sra|srta|lic|ing|dr|don|dona|mr|mrs)\b/i.test(rawB ?? b ?? "");
+  if (y.length === 1 && lx.includes(y[0]!) && y[0]!.length >= 4 && titled) return 0.7;
+  if (x.length === 1 && ly.includes(x[0]!) && x[0]!.length >= 4 && /^\s*(sr|sra|srta|lic|ing|dr|don|dona|mr|mrs)\b/i.test(a ?? "")) return 0.7;
+  return 0;
+}
+export type SortMatch = { kind: "phone_card" | "person"; id: string; name: string | null; detail: string; score: number; why: string };
+
 export async function sortQueue(c: Q) {
   const view = await listContactsView(c);
   const companies = (await c.query<SortCtx["companies"][number]>(
@@ -129,9 +165,33 @@ export async function sortQueue(c: Q) {
   const ctx: SortCtx = { companies };
   const countries = new Map((await c.query<{ id: string; country: string | null }>(
     `SELECT id::text, country FROM perfume.contact_companies WHERE archived_at IS NULL AND country IS NOT NULL`)).rows.map((r) => [r.id, r.country]));
+  // Candidates: phone contacts on nobody yet, and people on file. Indexed by canonical first name and by surname.
+  const cards = view.rows.filter((r) => r.kind === "phone_card" && r.status === "pending");
+  const people = view.rows.filter((r) => r.kind === "person" && r.status !== "removed" && (r.name ?? "").trim());
+  const index = <T extends { name: string | null }>(xs: T[]) => { const m = new Map<string, T[]>();
+    for (const x of xs) for (const w of nameTokens(x.name)) { const k = canon(w); if (k.length < 3) continue; m.set(k, [...(m.get(k) ?? []), x]); } return m; };
+  const cardIx = index(cards), peopleIx = index(people);
+  const digits = (p: string) => p.replace(/\D/g, "").slice(-10);
+  const matchesFor = (r: ContactViewRow): SortMatch[] => {
+    const pool = new Map<string, ContactViewRow>();
+    const ix = r.kind === "person" ? cardIx : peopleIx;
+    for (const w of nameTokens(r.name)) for (const x of ix.get(canon(w)) ?? []) pool.set(x.id, x);
+    const mine = new Set((r.phones ?? []).map(digits).filter((d) => d.length >= 7));
+    const out: SortMatch[] = [];
+    for (const x of pool.values()) {
+      if (x.id === r.id) continue;
+      const samePhone = (x.phones ?? []).some((p) => mine.has(digits(p)));
+      const score = samePhone ? 1 : sameNameScore(r.name, x.name, x.name);
+      if (score < 0.7) continue;
+      out.push({ kind: x.kind, id: x.id, name: x.name, score, why: samePhone ? "same phone number" : score === 1 ? "same name" : score >= 0.8 ? "same first name + surname initial" : "title + surname",
+        detail: x.kind === "phone_card" ? (x.phones ?? []).slice(0, 2).join(", ") : [x.email, x.company].filter(Boolean).join(" · ") });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, 5);
+  };
   const rows = view.rows.filter((r) => r.status === "pending" || r.status === "lead")
     .map((r) => ({ kind: r.kind, id: r.id, name: r.name, email: r.email, phones: r.phones, company_id: r.company_id, company: r.company,
-      role: r.role, sources: r.sources, country: countryOf(r.company_id ? countries.get(r.company_id) : null, r.phones), suggestion: suggestFor(r, ctx) }));
+      role: r.role, sources: r.sources, country: countryOf(r.company_id ? countries.get(r.company_id) : null, r.phones), suggestion: suggestFor(r, ctx),
+      matches: matchesFor(r) }));
   const counts = { to_sort: rows.length, not_relevant: rows.filter((r) => r.suggestion.kind === "not_relevant").length,
     individual: rows.filter((r) => r.suggestion.kind === "individual").length, company: rows.filter((r) => r.suggestion.kind === "company").length };
   return { counts, rows };

@@ -1,6 +1,6 @@
 // L.152 (owner 12-12-2026 14:11 CT): the Sort contacts suggestions — every rule the owner named, pinned.
 import { describe, expect, it } from "vitest";
-import { countryOf, localArea, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
+import { countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
 
 const ctx: SortCtx = { companies: [
   { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
@@ -47,6 +47,15 @@ describe("L.152 sort suggestions", () => {
     expect(countryOf("Not verified", ["+971 50 155 5888"])).toBe("UAE");
     expect(countryOf(null, ["+1 (305) 555-0000"])).toBe("United States");
     expect(countryOf(null, [])).toBeNull();
+  });
+  it("L.159 same person in the phone book: Gerardo R / Sr Rangel / Gera Rangel match Gerardo Rangel; another Gerardo does not", () => {
+    expect(sameNameScore("Gerardo Rangel", "Gerardo R")).toBe(0.8);
+    expect(sameNameScore("Gerardo Rangel", "Sr Rangel", "Sr Rangel")).toBe(0.7);
+    expect(sameNameScore("Gerardo Rangel", "Gera Rangel")).toBe(0.9);
+    expect(sameNameScore("Gerardo Rangel", "Gerardo Rangel")).toBe(1);
+    expect(sameNameScore("Gerardo Rangel", "Gerardo Faz")).toBe(0);
+    expect(sameNameScore("Gerardo Rangel", "Gerardo")).toBe(0);
+    expect(sameNameScore("Gerardo Rangel", "Pedro Rangel")).toBe(0);
   });
   it("local area codes", () => {
     expect(localArea("+1 (210) 555-0000")).toBe("San Antonio (210)");
