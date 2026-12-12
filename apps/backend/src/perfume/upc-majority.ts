@@ -44,3 +44,42 @@ export function upcMajority(lines: UpcLine[]): UpcMajorityResult | null {
   }
   return best;
 }
+
+/* ---------------- L.129 — apply: the item IS its barcode's most common description ---------------- */
+
+/** One reading of an item's barcodes: the identity key every price line carrying them was read as, how many lines,
+ *  how many vendors. Lines are the vendors' own descriptions read with their list's brand/size/section columns. */
+export type KeyVote = { key: string; lines: number; vendors: number };
+
+/** The decision for one item: keep its key, or take the majority's. Never a reading that loses the brand, the name or
+ *  the bottle size; never a one-line opinion; never a tie with the item's own reading. */
+export function majorityDecision(currentKey: string, votes: KeyVote[]): { key: string; lines: number; vendors: number } | null {
+  if (!votes.length) return null;
+  const sorted = [...votes].sort((a, b) => b.lines - a.lines || b.vendors - a.vendors || a.key.localeCompare(b.key));
+  const top = sorted[0]!;
+  if (top.key === currentKey) return null;
+  const second = sorted[1];
+  if (second && second.lines === top.lines && second.vendors === top.vendors) return null; // no clear majority
+  const own = votes.find((v) => v.key === currentKey)?.lines ?? 0;
+  if (top.lines < 2 || top.lines <= own) return null;
+  const p = top.key.split("|");
+  if (p.length < 6 || !p[0] || p[0] === "?" || !p[1] || p[2] === "?" || !p[2]) return null;
+  return top;
+}
+
+/** An identity key back to the identity it was made from (brand|name|size|conc|gender|flags[|contents]). */
+export function identityFromKey(key: string): Identity {
+  const [brand = "", name = "", size = "?", conc = "?", gender = "?", flags = "", contents] = key.split("|");
+  const nameWords = name ? name.split(" ") : [];
+  return {
+    brand: brand === "?" ? "" : brand,
+    nameWords,
+    nameText: nameWords.join(" "),
+    sizeMl: size === "?" || size === "" ? null : Number(size),
+    conc: (conc === "?" ? "" : conc) as Identity["conc"],
+    gender: (gender === "?" ? "" : gender) as Identity["gender"],
+    flags: flags ? flags.split("+") : [],
+    key,
+    ...(contents ? { contents } : {}),
+  };
+}

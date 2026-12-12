@@ -108,3 +108,28 @@ describe("L.104.2 upc-majority engine", () => {
     });
   });
 });
+
+import { identityFromKey, majorityDecision } from "./upc-majority.js";
+describe("L.129 majorityDecision — the item is its barcode's most common description", () => {
+  const cur = "CAROLINA HERRERA|CAROLINA HERRERA 212 HEROES FOREVER YOUNG|150|EDT|M|";
+  it("takes the reading most vendors' lines agree on", () => {
+    expect(majorityDecision(cur, [{ key: "CAROLINA HERRERA|212 HEROES|150|EDT|M|", lines: 5, vendors: 3 }, { key: cur, lines: 1, vendors: 1 }])?.key)
+      .toBe("CAROLINA HERRERA|212 HEROES|150|EDT|M|");
+  });
+  it("keeps the item when its own reading is the majority or ties it", () => {
+    expect(majorityDecision(cur, [{ key: cur, lines: 3, vendors: 2 }, { key: "X|Y|150|EDT|M|", lines: 2, vendors: 2 }])).toBeNull();
+    expect(majorityDecision(cur, [{ key: cur, lines: 2, vendors: 1 }, { key: "X|Y|150|EDT|M|", lines: 2, vendors: 2 }])).toBeNull();
+  });
+  it("never acts on one line, a tie between two other readings, or a reading without brand / name / size", () => {
+    expect(majorityDecision(cur, [{ key: "X|Y|150|EDT|M|", lines: 1, vendors: 1 }])).toBeNull();
+    expect(majorityDecision(cur, [{ key: "X|Y|150|EDT|M|", lines: 3, vendors: 2 }, { key: "X|Z|150|EDT|M|", lines: 3, vendors: 2 }])).toBeNull();
+    expect(majorityDecision(cur, [{ key: "?|Y|150|EDT|M|", lines: 4, vendors: 3 }])).toBeNull();
+    expect(majorityDecision(cur, [{ key: "X|Y|?|EDT|M|", lines: 4, vendors: 3 }])).toBeNull();
+    expect(majorityDecision(cur, [{ key: "X||150|EDT|M|", lines: 4, vendors: 3 }])).toBeNull();
+  });
+  it("rebuilds the identity from its key", () => {
+    const id = identityFromKey("PACO RABANNE|1 MILLION 3PC SET|100|EDT|M|BODY+SET");
+    expect(id).toMatchObject({ brand: "PACO RABANNE", nameText: "1 MILLION 3PC SET", sizeMl: 100, conc: "EDT", gender: "M", flags: ["BODY", "SET"] });
+    expect(identityFromKey("A|B|?|?|?|").sizeMl).toBeNull();
+  });
+});
