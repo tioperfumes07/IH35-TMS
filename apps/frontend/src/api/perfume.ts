@@ -16,6 +16,8 @@ export type PerfumeVendor = {
   name: string;
   /** The owner's column-header abbreviation (PCA, MTZ, NAND, PPW …); the full name when empty. */
   short_name: string | null;
+  /** L.104.1: set on vendors outside the US — drives EXW header label + tariff + landed columns. */
+  exw_country: string | null;
   kind: PerfumeVendorKind;
   roles: PerfumeVendorRole[];
   cushion_lo_cents: number | null;

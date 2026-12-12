@@ -816,7 +816,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
       // Owner 2026-11-27 15:42 CT: "the description and name should not be centered … on the left hand side, as in excel" —
       // every text column (brand, name, descriptions, vendor names) reads left; numbers stay right.
       cellClass: [c.kind === "text" ? "text-left" : "text-right tabular-nums", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : ""].filter(Boolean).join(" ") || undefined,
-      className: [c.kind === "text" ? "text-left" : "", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : ""].filter(Boolean).join(" ") || undefined,
+      className: [c.kind === "text" ? "text-left" : "", groupStart.has(c.key) ? "border-l-2 border-l-slate-500" : "", c.group.includes(" · EXW ") ? "bg-[#F8CBAD]" : ""].filter(Boolean).join(" ") || undefined,
       sortValue: (r: PerfumeGridRow) => r[c.key] ?? null,
       ...(c.key === "a:c_desc" ? { minWidth: 360 } : deskColumnFit(view, c.key)),
       exportValue: (r: PerfumeGridRow) => (Array.isArray(r[c.key]) ? (r[c.key] as unknown as Array<{ label: string }>).map((x) => x.label).join("; ") : r[c.key] ?? null),
