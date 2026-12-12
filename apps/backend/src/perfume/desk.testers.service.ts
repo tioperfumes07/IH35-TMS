@@ -248,37 +248,6 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     for (const r of roQ) regOfferMap.set(r.item_id, r.price_cents);
   }
 
-  // R102.2f: fallback lookups — offer rows are sometimes on the tester item (not the regular);
-  // buy rows are sometimes on the regular item (not the tester). Two fallback maps resolve both.
-  //
-  // testerOfferMap: offer rows on the tester item itself — used as regOffer fallback when the
-  // regular item has no offer row (the owner's list price was linked to the wrong item).
-  const testerOfferMap = new Map<string, number>();
-  if (itemIds.length) {
-    const toQ = (await c.query<{ item_id: string; price_cents: number }>(
-      `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int
-         FROM perfume.price_list_rows r
-         JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
-         JOIN perfume.vendors v ON v.id = l.vendor_id AND v.kind = 'offer'
-        WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
-        ORDER BY r.item_id, r.price_cents ASC`, [itemIds])).rows;
-    for (const r of toQ) testerOfferMap.set(r.item_id, r.price_cents);
-  }
-
-  // regVendorMap: buy rows on the regular item — used as vendor_ fallback when the tester has
-  // no buy row of its own (the vendor list row was linked to the regular, not the tester).
-  const regVendorMap = new Map<string, { price_cents: number; name: string }>();
-  if (regIds.length) {
-    const rvQ = (await c.query<{ item_id: string; price_cents: number; vendor_name: string }>(
-      `SELECT DISTINCT ON (r.item_id) r.item_id::text, r.price_cents::int, v.name AS vendor_name
-         FROM perfume.price_list_rows r
-         JOIN perfume.price_lists l ON l.id = r.list_id AND l.is_current AND l.voided_at IS NULL
-         JOIN perfume.vendors v ON v.id = l.vendor_id AND ('purchase' = ANY(v.roles) OR v.kind IN ('buy', 'both'))
-        WHERE r.item_id = ANY($1::uuid[]) AND r.price_cents > 0
-        ORDER BY r.item_id, r.price_cents ASC`, [regIds])).rows;
-    for (const r of rvQ) regVendorMap.set(r.item_id, { price_cents: r.price_cents, name: r.vendor_name });
-  }
-
   const allLookupIds = [...new Set([...itemIds, ...regIds])];
   const compVendors = (await c.query<{ id: string; name: string }>(
     `SELECT DISTINCT v.id::text, v.name FROM perfume.vendors v
@@ -304,15 +273,8 @@ export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; s
     const eid = ln.item_id ? (effectiveId.get(ln.item_id) ?? ln.item_id) : null;
     const it = eid ? itemMap.get(eid) : null;
     const sales_ = eid ? salesMap.get(eid) : null;
-    // T2: tester's own buy row first; fall back to the regular item's buy row (R102.2f)
-    const vendor_ = eid
-      ? (vendorMap.get(eid) ?? (it?.regular_item_id ? (regVendorMap.get(it.regular_item_id) ?? null) : null))
-      : null;
-    // T3: regular item's offer row first; fall back to tester item's own offer row (R102.2f).
-    // The tester's offer row is often the owner's regular-bottle list price linked to the wrong item.
-    const regOffer = it?.regular_item_id
-      ? (regOfferMap.get(it.regular_item_id) ?? (eid ? (testerOfferMap.get(eid) ?? null) : null))
-      : null;
+    const vendor_ = eid ? vendorMap.get(eid) : null;
+    const regOffer = it?.regular_item_id ? (regOfferMap.get(it.regular_item_id) ?? null) : null;
     const pctOverride = it?.tester_pct_override ?? null;
     const pctUsed = pctOverride ?? DEFAULT_TESTER_PCT;
     const testerPctResult = regOffer != null ? Math.round((regOffer * pctUsed) / 100) : null;
