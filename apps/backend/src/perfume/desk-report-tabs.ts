@@ -9,7 +9,8 @@
  */
 import ExcelJS from "exceljs";
 import type pg from "pg";
-import { buildGrid, exportColumnsWithInputs, exportWorkbook, getOrBuildView, withUpcColumns, type GridView } from "./desk.service.js";
+import { buildGrid, deskListRows, exportColumnsWithInputs, exportWorkbook, filterFacets, getOrBuildView, withUpcColumns, type GridView } from "./desk.service.js";
+import { picksOf, wantTab, type AllReportsOptions, NO_CONDITIONS } from "./all-reports-conditions.js";
 
 export const DESK_REPORT_TABS: ReadonlyArray<readonly [GridView, string]> = [
   ["buy", "Purchase · compare vendors"],
@@ -58,13 +59,17 @@ async function copyFirstSheet(wb: ExcelJS.Workbook, buf: Buffer, name: string): 
   return { rows: s.rowCount };
 }
 
-export async function addDeskReportTabs(wb: ExcelJS.Workbook, c: pg.PoolClient): Promise<Array<{ tab: string; rows: number }>> {
-  const g = await buildGrid(c, {});
+export async function addDeskReportTabs(wb: ExcelJS.Workbook, c: pg.PoolClient, o: AllReportsOptions = NO_CONDITIONS): Promise<Array<{ tab: string; rows: number }>> {
+  const views = DESK_REPORT_TABS.filter(([view]) => wantTab(o, view as "buy" | "trade" | "wholesale" | "analysis"));
+  if (!views.length) return [];
+  // L.159: the desk's own conditions — margin %, My list, competitors, Kind / Gender / Brand / Size, search.
+  const g = await buildGrid(c, { targetPct: o.target_pct ?? null });
   const out: Array<{ tab: string; rows: number }> = [];
-  for (const [view, name] of DESK_REPORT_TABS) {
-    const vp = getOrBuildView(g, view, undefined, undefined, "asc", "mine", "all", null);
-    const rows = view === "analysis" ? vp.sorted
+  for (const [view, name] of views) {
+    const vp = getOrBuildView(g, view, o.mine, undefined, "asc", "mine", "all", o.comps.length ? o.comps : null);
+    const base = view === "analysis" || o.mine ? vp.sorted
       : vp.sorted.filter((r) => r.my_offer_price != null || Number(r.my_qty ?? 0) > 0 || Number(r["loc:008"] ?? 0) > 0);
+    const rows = filterFacets(o.q.trim() ? deskListRows(base, o.q) : base, picksOf(o));
     const shown = g.cols.filter((col) => workbookColumn(view, col.key));
     const { cols, added } = exportColumnsWithInputs(view === "analysis" ? shown : withUpcColumns(shown), g.cols);
     const buf = await exportWorkbook(cols, rows, g.rules, name, added);

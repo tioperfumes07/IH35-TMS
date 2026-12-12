@@ -11,6 +11,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { familyReport, inventoryStatus, itemInquiry, priceBook, priceBookQuery, reportFilter, ReportInvalid, ReportNotFound, tierQuery, vendorPriceTiers } from "./reports.service.js";
 import { testersPricingExport, GROUP_COLORS } from "./testers-pricing.service.js";
 import { buildAllReportsWorkbook } from "./all-reports.service.js";
+import { allReportsQuery } from "./all-reports-conditions.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -308,7 +309,9 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
   // All-reports workbook (ROUND 100.1 — 2026-12-10): 7-tab Excel, every number from live engines, read-only.
   app.get("/api/v1/perfume/reports/all-reports/export.xlsx", RL_FILE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    const buf = await withCurrentUser(uid, (c) => buildAllReportsWorkbook(c));
+    const q = allReportsQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "invalid_query", details: q.error.issues.slice(0, 3) });
+    const buf = await withCurrentUser(uid, (c) => buildAllReportsWorkbook(c, q.data));
     return send(reply, buf, "TIO all-reports.xlsx");
   });
 

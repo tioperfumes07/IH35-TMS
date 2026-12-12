@@ -17,7 +17,7 @@ import { Combobox, SelectCombobox } from "../../components/Combobox";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  downloadPerfumeExcel, getPerfumeAccess, getPerfumeGrid, getPerfumeReview, getPerfumeRules, listPerfumeLists, listPerfumeVendors, putPerfumeRules,
+  downloadAllReports, downloadPerfumeExcel, getPerfumeAccess, getPerfumeGrid, getPerfumeReview, getPerfumeRules, listPerfumeLists, listPerfumeVendors, putPerfumeRules,
   type PerfumeFacetKey, type PerfumeGridRow, type PerfumeGridView, type PerfumeRules,
   canonicalizePerfumeBrands, rematchPerfumeReview, confirmPerfumeRow, searchPerfumeItems, searchPerfumeLines, setPerfumeMyPrice, type PerfumeMyPriceField,
   applySuggestedPrices,
@@ -1231,6 +1231,21 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
               }}
             >
               {tr("perfume.desk.8", "Export to Excel")}
+            </Button>
+            {/* L.159 (owner 12-12 14:35 CT): every report in one workbook, with the conditions set on this desk right now. */}
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-[34px] px-3 text-xs"
+              data-testid="perfume-desk-all-reports"
+              onClick={() => {
+                pushToast("Building all reports with these conditions — about a minute.", "success");
+                downloadAllReports({ category: picks.category, gender: picks.gender, brand: picks.brand, size: picks.size, q, mine, comps, target_pct: target })
+                  .then(() => pushToast("All reports downloaded — the Conditions tab shows what was selected.", "success"))
+                  .catch((e) => pushToast(String(e?.message ?? e), "error"));
+              }}
+            >
+              {tr("perfume.desk.allReports", "All reports (Excel)")}
             </Button>
           </div>
         }

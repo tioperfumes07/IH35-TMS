@@ -679,6 +679,28 @@ export async function downloadPerfumeFile(path: string, fallbackName: string) {
   window.setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60_000);
 }
 
+/** L.159 (owner 12-12 14:35 CT "all these reports in one excel tab by tab … with all the conditions selected"): the all-reports
+ *  workbook with the price desk's conditions. Empty lists = all. */
+export const ALL_REPORT_TABS: ReadonlyArray<readonly [string, string]> = [
+  ["laredo", "Laredo 008 stock"], ["buy", "Purchase · compare vendors"], ["trade", "Trading · sell to my vendors"],
+  ["wholesale", "Wholesale · vs competition"], ["analysis", "List analysis"], ["summary", "Summary"], ["perfumes", "Perfumes & body"],
+  ["accessories", "Accessories & other"], ["novdec", "Nov vs Dec 008 Laredo"], ["novdecsum", "Nov vs Dec summary"],
+  ["invstatus", "Inventory status"], ["pricebook", "Price book"], ["tiers", "Vendor tiers"], ["families", "Families"],
+  ["salesitem", "Sales by item"], ["salesmonth", "Sales by month"], ["saleswarehouse", "Sales by warehouse"],
+];
+export type AllReportsConditions = { tabs?: string[]; category?: string[]; gender?: string[]; brand?: string[]; size?: string[]; q?: string;
+  mine?: "offer" | "inventory" | "need" | null; comps?: string[]; target_pct?: number | null };
+export function allReportsPath(c: AllReportsConditions): string {
+  const s = new URLSearchParams();
+  for (const k of ["tabs", "category", "gender", "brand", "size", "comps"] as const) if (c[k]?.length) s.set(k, c[k]!.join(","));
+  if (c.q?.trim()) s.set("q", c.q.trim());
+  if (c.mine) s.set("mine", c.mine);
+  if (c.target_pct != null) s.set("target_pct", String(c.target_pct));
+  const qs = s.toString();
+  return `/api/v1/perfume/reports/all-reports/export.xlsx${qs ? `?${qs}` : ""}`;
+}
+export const downloadAllReports = (c: AllReportsConditions) => downloadPerfumeFile(allReportsPath(c), "TIO all-reports.xlsx");
+
 /* ------------------------------------------------------------------ Sales orders (owner 2026-11-26 19:08 / 19:12 CT) */
 export type PerfumeOrderStatus = "open" | "shipped" | "cancelled";
 export type PerfumeOrderRow = { id: string; number: string; quote_id: string | null; quote_number: string | null; company_id: string | null; customer_name: string;
