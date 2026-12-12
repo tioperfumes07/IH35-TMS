@@ -1,4 +1,4 @@
--- 202617730200 — L.121 (lead 2026-12-11). perfume.hk_sales_lines / hk_sales_line_imports were created
+-- 202617740200 — L.121 (lead 2026-12-11). perfume.hk_sales_lines / hk_sales_line_imports were created
 -- (202617720600) with RLS FORCE but no policy and no GRANT, so the app role reads nothing:
 -- testers export 500 "permission denied for table hk_sales_lines" (measured 2026-12-12 01:10 UTC).
 -- Same owner-only pattern as perfume.inventory_snapshot_lines (202617410100). No DELETE grant.
