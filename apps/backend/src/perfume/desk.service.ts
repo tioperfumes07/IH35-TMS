@@ -2038,6 +2038,14 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
   const myCostQ = await c.query<{ item_id: string; last_cost_cents: number | null; avg_cost_cents: number | null }>(
     `SELECT item_id, last_cost_cents, avg_cost_cents FROM perfume.item_costs`);
   const typedCost = new Map(myCostQ.rows.map((r) => [r.item_id, r]));
+  // L.156: a cost of 0 on my inventory list is HK's BLANK cost (the import wrote 0) — shown blank, never $0 with a 100% margin.
+  // Measured 12-12: 226–235 Purchase / Trading rows read "My last cost $0" (e.g. Hugo Boss Ma Vie tester 43984: HK avg cost blank,
+  // inventory list 0). Owner rule FREE GOODS = HK avg cost exactly 0: those items keep $0.
+  const freeGoods = new Set((await c.query<{ item_id: string }>(
+    `SELECT DISTINCT l.item_id::text FROM perfume.inventory_snapshot_lines l
+       JOIN perfume.inventory_snapshots s ON s.id = l.snapshot_id AND s.is_current AND s.voided_at IS NULL
+      WHERE l.item_id IS NOT NULL AND l.avg_cost_cents = 0`)).rows.map((r) => r.item_id));
+  const realCost = (itemId: string, cents: number | null | undefined) => (cents == null ? null : cents === 0 && !freeGoods.has(itemId) ? null : cents);
   // My stock = EVERY line of the bottle on my inventory list in use, summed (owner 2026-11-20: the HK file carries one
   // bottle under two item numbers; one line per item undercounted it), and the same per location.
   const invLineQ = await c.query<{ item_id: string; qty: number | null; qty_by_location: Record<string, number> | null }>(
@@ -2326,7 +2334,7 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     let myQty: number | null = null, myCost: number | null = null, myOffer: number | null = null, offerQty: number | null = null;
     let myPurch: string | null = null, myQtyPurch: number | null = null, mySold: number | null = null, mySku: string | null = null;
     let myInvDesc: string | null = null;
-    for (const v of invV) { const o = offersMap.get(v.id); if (o) { myQty = (myQty ?? 0) + (o.qty ?? 0); myCost = myCost ?? o.price; myPurch = myPurch ?? o.purchase_date; myQtyPurch = myQtyPurch ?? o.qty_purchased; mySold = mySold ?? o.qty_sold; mySku = mySku ?? o.sku; myInvDesc = myInvDesc ?? o.desc; } }
+    for (const v of invV) { const o = offersMap.get(v.id); if (o) { myQty = (myQty ?? 0) + (o.qty ?? 0); myCost = myCost ?? realCost(it.id, o.price); myPurch = myPurch ?? o.purchase_date; myQtyPurch = myQtyPurch ?? o.qty_purchased; mySold = mySold ?? o.qty_sold; mySku = mySku ?? o.sku; myInvDesc = myInvDesc ?? o.desc; } }
     const stock = invStock.get(it.id);
     if (stock) {
       myQty = stock.qty;
@@ -2338,8 +2346,8 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
     const invUploaded = hasInv;
     // My inventory file's last cost wins; else the cost I typed on the desk. Average cost: only what I typed.
     const typed = typedCost.get(it.id);
-    if (myCost == null && typed?.last_cost_cents != null) myCost = typed.last_cost_cents;
-    const myAvg = typed?.avg_cost_cents ?? null;
+    if (myCost == null && typed?.last_cost_cents != null) myCost = realCost(it.id, typed.last_cost_cents);
+    const myAvg = realCost(it.id, typed?.avg_cost_cents ?? null);
     // No inventory file yet: the quantity on my offer list IS my stock (owner 2026-11-14). Never a guessed number.
     if (!invUploaded && offerQtySum.has(it.id)) myQty = offerQtySum.get(it.id)!;
     // Owner 2026-11-28 17:10 CT: "my inventory … many without my description, but you have costs" — an item on my inventory file and

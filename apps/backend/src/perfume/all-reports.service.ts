@@ -11,6 +11,7 @@ import ExcelJS from "exceljs";
 import { MIN_COST_CENTS } from "./accounts.service.js";
 import { tierQuery, vendorPriceTiers } from "./reports.service.js";
 import { exwLabel, exwTariffCents, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
+import { addDeskReportTabs, DESK_REPORT_TABS } from "./desk-report-tabs.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
 
@@ -121,7 +122,8 @@ export type AllReportsRow = {
   // engine output (R101.3)
   sug_cash_cents: number | null; sug_credit_cents: number | null;
   sug_rule: string; sug_reason: string; sug_confidence: string; sug_flags: string[];
-  laredo_esp: number | null; laredo_son: number | null; laredo_bwy: number | null;
+  laredo_esp: number | null; laredo_son: number | null; laredo_bwy: number | null; laredo_omn: number | null;
+  aging_days_008: number | null;
   buy_low1: number | null; buy_low1_vendor: string | null; buy_low1_exw: string | null; buy_low1_landed: number | null;
   buy_low2: number | null; buy_low2_vendor: string | null; buy_low2_exw: string | null; buy_low2_landed: number | null;
   buy_vendor_count: number;
@@ -131,6 +133,8 @@ export type AllReportsRow = {
 const LAREDO_ESP = "La Esperanza Fragrances (Clasica / Versailles - Vikram)";
 const LAREDO_SON = "Sonia";
 const LAREDO_BWY = "Broadway (wholesale competition)";
+// L.155 (owner 12-12 14:04 CT: "the competition in laredo, esperanza, broadway, omni, sonia").
+const LAREDO_OMN = "Omni (wholesale competition)";
 
 export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]> {
   // 1. Current snapshot — all items on hand, one row per item
@@ -139,7 +143,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     qty_all: number; qty_008: number; on_order: number; last_received: Date | null;
     purchase_price_cents: number | null; avg_cost_cents_snap: number | null;
     sales_price_cents: number | null; price_10_cents: number | null;
-    hk_category: string | null;
+    hk_category: string | null; aging_days_008: number | null;
   }>(`
     WITH snap AS (
       SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL ORDER BY as_of DESC, imported_at DESC LIMIT 1)
@@ -159,7 +163,8 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       MAX(sl.avg_cost_cents)::int AS avg_cost_cents_snap,
       MAX(sl.sales_price_cents)::int AS sales_price_cents,
       MAX(sl.price_10_cents)::int AS price_10_cents,
-      MAX(sl.category) AS hk_category
+      MAX(sl.category) AS hk_category,
+      MAX(sl.aging_days) FILTER (WHERE sl.site = '008')::int AS aging_days_008
     FROM perfume.inventory_snapshot_lines sl
     JOIN snap ON sl.snapshot_id = snap.id
     GROUP BY sl.item_id, sl.item_number, sl.product_name
@@ -227,16 +232,18 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
     `SELECT DISTINCT ON (r.item_id, v.name) r.item_id::text, v.name AS vendor_name, r.price_cents
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'sell'
-        AND v.name IN ($2, $3, $4) AND v.archived_at IS NULL AND r.price_cents > 0
+        AND v.name IN ($2, $3, $4, $5) AND v.archived_at IS NULL AND r.price_cents > 0
       ORDER BY r.item_id, v.name, r.price_cents ASC`,
-    [[...new Set([...itemIds, ...regularIds])], LAREDO_ESP, LAREDO_SON, LAREDO_BWY])).rows : [];
+    [[...new Set([...itemIds, ...regularIds])], LAREDO_ESP, LAREDO_SON, LAREDO_BWY, LAREDO_OMN])).rows : [];
   const laredoEspMap = new Map<string, number>();
   const laredoSonMap = new Map<string, number>();
   const laredoBwyMap = new Map<string, number>();
+  const laredoOmnMap = new Map<string, number>();
   for (const r of laredoPrices) {
     if (r.vendor_name === LAREDO_ESP) laredoEspMap.set(r.item_id, r.price_cents);
     else if (r.vendor_name === LAREDO_SON) laredoSonMap.set(r.item_id, r.price_cents);
     else if (r.vendor_name === LAREDO_BWY) laredoBwyMap.set(r.item_id, r.price_cents);
+    else if (r.vendor_name === LAREDO_OMN) laredoOmnMap.set(r.item_id, r.price_cents);
   }
 
   // 6. Buy vendor prices (lowest 2)
@@ -289,6 +296,7 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
         { store: LAREDO_ESP, cents: larOf(laredoEspMap, snap.item_id, isTester, regularId) },
         { store: LAREDO_SON, cents: larOf(laredoSonMap, snap.item_id, isTester, regularId) },
         { store: LAREDO_BWY, cents: larOf(laredoBwyMap, snap.item_id, isTester, regularId) },
+        { store: LAREDO_OMN, cents: larOf(laredoOmnMap, snap.item_id, isTester, regularId) },
       ],
       sales_low_cents: salesByNumber.get(snap.item_number)?.sales_low ?? null,
       sales_last_cents: salesByNumber.get(snap.item_number)?.sales_last ?? null,
@@ -328,6 +336,8 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
       laredo_esp: larOf(laredoEspMap, snap.item_id, isTester, regularId),
       laredo_son: larOf(laredoSonMap, snap.item_id, isTester, regularId),
       laredo_bwy: larOf(laredoBwyMap, snap.item_id, isTester, regularId),
+      laredo_omn: larOf(laredoOmnMap, snap.item_id, isTester, regularId),
+      aging_days_008: snap.aging_days_008 ?? null,
       buy_low1: buy[0]?.price_cents ?? null, buy_low1_vendor: buy[0]?.vendor_name ?? null,
       buy_low1_exw: buy[0]?.exw_country ?? null, buy_low1_landed: buy[0]?.landed_cents ?? null,
       buy_low2: buy[1]?.price_cents ?? null, buy_low2_vendor: buy[1]?.vendor_name ?? null,
@@ -342,7 +352,10 @@ export async function allReportsRows(c: pg.PoolClient): Promise<AllReportsRow[]>
 export const allReportsRowsFull = allReportsRows;
 
 // ── workbook tabs ─────────────────────────────────────────────────────────────
+export const LAREDO_TAB = "Laredo 008 stock";
 export const TAB_NAMES = [
+  LAREDO_TAB,
+  ...DESK_REPORT_TABS.map(([, n]) => n),
   "Summary",
   "Perfumes & body",
   "Accessories & other",
@@ -502,6 +515,60 @@ function addItemSheet(wb: ExcelJS.Workbook, name: string, tabRows: AllReportsRow
   ws.views = [{ state: "frozen", xSplit: 3, ySplit: 1 }]; // freeze at D2
 }
 
+
+/** L.155 (owner 12-12 14:04 CT): "in one tab all my inventory items from both lists that we have in stock in laredo. with last cost
+ *  avg cost, rec date, aging, the offer price i had uploaded the price 10 if different as well all with the margins and then the
+ *  competition in laredo, esperanza, broadway, omni, sonia. and the lowest price with new margins." */
+export const LAREDO_COLS = [
+  "Kind", "Brand", "Description", "HK item #", "UPC", "Size ml", "Type", "Gender",
+  "Qty 008", "Received", "Aging days", "Last cost", "Avg cost",
+  "My offer price", "Margin offer", "Price 10 (if different)", "Margin P10",
+  "Esperanza", "Broadway", "Omni", "Sonia", "Lowest Laredo", "Lowest is", "Margin at lowest",
+  "New price (cash)", "New margin", "New credit", "How priced", "Flags",
+] as const;
+function addLaredoSheet(wb: ExcelJS.Workbook, all: AllReportsRow[]) {
+  const ws = wb.addWorksheet(LAREDO_TAB);
+  const hdr = ws.addRow([...LAREDO_COLS]);
+  hdr.font = { bold: true };
+  const band = (i: number) => (i >= 9 && i <= 11 ? FILL.qty : i >= 12 && i <= 13 ? FILL.cost : i >= 14 && i <= 17 ? FILL.price
+    : i >= 18 && i <= 24 ? FILL.laredo : i >= 25 && i <= 29 ? FILL.engine : null);
+  for (let i = 1; i <= LAREDO_COLS.length; i++) { const f = band(i); if (f) hdr.getCell(i).fill = f; }
+  const rows = all.filter((r) => r.qty_008 > 0).sort((a, b) =>
+    (a.brand ?? "").localeCompare(b.brand ?? "") || (a.display_name ?? "").localeCompare(b.display_name ?? "") || a.item_number.localeCompare(b.item_number));
+  const store: Array<[string, (r: AllReportsRow) => number | null]> = [
+    ["Esperanza", (r) => r.laredo_esp], ["Broadway", (r) => r.laredo_bwy], ["Omni", (r) => r.laredo_omn], ["Sonia", (r) => r.laredo_son]];
+  for (const r of rows) {
+    const comp = store.map(([n, f]) => [n, f(r)] as const).filter((x): x is readonly [string, number] => x[1] != null);
+    const low = comp.length ? comp.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
+    const p10 = r.price_10_cents != null && r.price_10_cents !== r.offer_price_cents ? r.price_10_cents : null;
+    const row = ws.addRow([
+      r.kind, r.brand, r.display_name, r.item_number, r.upc ?? "", r.size_ml, r.conc ?? "", r.gender ?? "",
+      r.qty_008, r.last_received, r.aging_days_008,
+      dollars(r.last_cost_cents), dollars(r.avg_cost_cents),
+      dollars(r.offer_price_cents), margin(r.offer_price_cents, r.avg_cost_cents),
+      dollars(p10), margin(p10, r.avg_cost_cents),
+      dollars(r.laredo_esp), dollars(r.laredo_bwy), dollars(r.laredo_omn), dollars(r.laredo_son),
+      dollars(low?.[1] ?? null), low?.[0] ?? "", margin(low?.[1] ?? null, r.avg_cost_cents),
+      dollars(r.sug_cash_cents), margin(r.sug_cash_cents, r.avg_cost_cents), dollars(r.sug_credit_cents), r.sug_reason, r.sug_flags.join("; "),
+    ]);
+    if (low) for (const [i, [n]] of store.entries()) if (store[i]![1](r) === low[1] && n) row.getCell(18 + i).fill = FILL.green;
+    if (r.offer_price_cents != null && low && low[1] < r.offer_price_cents) row.getCell(14).fill = FILL.redFill;
+    if (r.sug_flags.some((f) => f.startsWith("NEEDS PRICE"))) row.getCell(25).fill = FILL.needsPrice;
+    else if (r.sug_flags.some((f) => f.startsWith("STOPPED AT COST"))) row.getCell(25).fill = FILL.orange;
+    for (const mc of [15, 17, 24, 26]) { const v = row.getCell(mc).value; if (typeof v === "number" && v < 0) row.getCell(mc).font = { color: { argb: "FFFF0000" } }; }
+  }
+  for (const i of [12, 13, 14, 16, 18, 19, 20, 21, 22, 25, 27]) ws.getColumn(i).numFmt = MONEY;
+  for (const i of [15, 17, 24, 26]) ws.getColumn(i).numFmt = PCT;
+  ws.getColumn(10).numFmt = "mm/dd/yyyy";
+  const widths: Record<number, number> = { 1: 16, 2: 18, 3: 48, 4: 12, 5: 15, 23: 12, 28: 40, 29: 30 };
+  for (const [i, w] of Object.entries(widths)) ws.getColumn(Number(i)).width = w;
+  ws.autoFilter = { from: "A1", to: { row: 1, column: LAREDO_COLS.length } };
+  ws.views = [{ state: "frozen", xSplit: 3, ySplit: 1 }];
+  const t = ws.addRow([]); void t;
+  const tot = ws.addRow(["TOTAL", "", `${rows.length.toLocaleString()} items at Laredo 008`, "", "", "", "", "", rows.reduce((a, r) => a + r.qty_008, 0)]);
+  tot.font = { bold: true };
+}
+
 export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer> {
   const [rows, tiers] = await Promise.all([
     allReportsRows(c),
@@ -509,6 +576,11 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient): Promise<Buffer>
   ]);
 
   const wb = new ExcelJS.Workbook();
+
+  // ── L.155 Tab 1: every item in stock at Laredo 008, bottles and testers together (owner 12-12 14:04 CT) ──
+  addLaredoSheet(wb, rows);
+  // ── L.155 the desk's reports, built by the desk's own export ──
+  await addDeskReportTabs(wb, c);
 
   // ── Tab 1: Summary ──────────────────────────────────────────────────────────
   const sumWs = wb.addWorksheet("Summary");

@@ -1,0 +1,16 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { TAB_NAMES, LAREDO_COLS } from "./all-reports.service.js";
+const src = readFileSync(fileURLToPath(new URL("./all-reports.service.ts", import.meta.url)), "utf8");
+describe("L.155 workbook: Laredo 008 stock first, then the desk reports", () => {
+  it("tab order", () => {
+    expect(TAB_NAMES.slice(0, 5)).toEqual(["Laredo 008 stock", "Purchase · compare vendors", "Trading · sell to my vendors", "Wholesale · vs competition", "List analysis"]);
+  });
+  it("owner's columns, Omni included", () => {
+    for (const c of ["Received", "Aging days", "Last cost", "Avg cost", "My offer price", "Margin offer", "Price 10 (if different)", "Margin P10",
+      "Esperanza", "Broadway", "Omni", "Sonia", "Lowest Laredo", "Margin at lowest", "New price (cash)", "New margin"]) expect(LAREDO_COLS).toContain(c);
+    expect(src).toContain("AND v.name IN ($2, $3, $4, $5)");
+  });
+  it("only items in stock at 008", () => { expect(src).toContain("all.filter((r) => r.qty_008 > 0)"); });
+});
