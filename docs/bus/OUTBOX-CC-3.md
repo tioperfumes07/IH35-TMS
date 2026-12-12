@@ -849,3 +849,36 @@ Chrome extension offline at time of research. Console script generated at:
 `/private/tmp/.../scratchpad/item-brand-patch-console.js`
 **To apply:** open ih35dispatch.com (owner session), paste script in DevTools console, verify `46 OK, 0 FAIL`.
 UNVERIFIED: Chrome extension offline — no live write proof yet.
+
+## 2026-12-12 ROUND 105.3(b) — Company contacts from mail dump
+
+**Branch:** `cc-3/round-105-3b-company-contacts` (this commit)
+**Method:** mail-dump-12-11.json (146,140 recs) → single-external-domain filter + IH35 phone exclusion → domain match against `perfume.contact_companies`. 278 vendor/both no-phone companies queried; 13 clean matches found (phone and/or website).
+
+### 13 COMPANY CONTACT WRITES
+Route: `PATCH /api/v1/perfume/companies/:id/details` with `{phone?, website?}`
+
+| company | id | phone | website | evidence |
+|---|---|---|---|---|
+| Aroma Centre | 23cf5c9e-9c8c-4b41-b81e-b8fb90eb8bf4 | — | https://aromacentre.fr | aromacentre.fr sole-external-domain recs |
+| Beautybrandsa | 09a68a36-54fb-4fdc-acab-a3e9c44d287a | +16162837055 | — | beautybrandsa.com sole-external recs (616=Grand Rapids MI) |
+| Blackbirdpackaging | 01bbab4a-b584-4ff3-96b9-98e28cad2773 | — | https://blackbirdpackaging.com | blackbirdpackaging.com recs |
+| Buying Labs | 54db1390-7375-4291-9849-d2c778dbf087 | — | https://www.buyinglabs.com | buyinglabs.com recs |
+| Enescostudios | 109594c2-f3f1-4732-9388-05e0c65d328b | — | https://enescostudios.com | enescostudios.com recs |
+| Faces Group Inc. | e9b5acca-46ed-4f87-ae1b-97b72204f616 | +13254670887 | — | facesgroupinc.com recs (325=Abilene TX) |
+| Ffhevents | 868f37d9-1f88-4fee-b9c2-fbe0fe9d125e | +17540732453 | — | ffhevents.ccsend.com recs (754=Fort Lauderdale FL) |
+| Gpstogo | 0caa12b5-4c6a-4152-8358-ef62794d4a10 | +16136950444 | https://www.gpstogo.ca | gpstogo.ca recs (613=Ottawa Canada) |
+| Manosgerakinis | 70d3219c-fd9d-4440-9a27-e688bf7c90fd | — | https://www.manosgerakinis.com | manosgerakinis.com recs |
+| Media Factory | e8d11e82-11f9-4496-8311-6fe3db74609d | — | https://www.mediafactory.co.in | mediafactory.co.in recs |
+| Mopar | 794d3c31-f238-4709-b835-428f9959d252 | — | https://www.mopar.com.mx | mopar.com.mx recs |
+| Scents Forever | e082ff2b-33be-4936-b020-515c52f0a251 | +15169323616 | — | scentsforever.net recs (516=Nassau County NY) |
+| Try Magic Box | 45464368-1723-41ec-a582-72c23d55026a | — | https://trymagicbox.com | trymagicbox.com recs |
+
+### WRITE STATUS
+Chrome extension offline. Console script at:
+`/private/tmp/.../scratchpad/company-contact-patch-console.js`
+**To apply:** owner paste in DevTools console (ih35dispatch.com owner session). Expect `13 OK, 0 FAIL`.
+UNVERIFIED: Chrome extension offline — no live write proof.
+
+### REMAINING (no evidence found)
+278 − 13 = 265 vendor/both companies with no phone still unmatched from this dump. The 306 figure the Lead cited may include customer-role companies or count no-phone + no-website combined.
