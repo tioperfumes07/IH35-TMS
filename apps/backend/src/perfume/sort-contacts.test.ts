@@ -106,10 +106,15 @@ describe("L.152 sort suggestions", () => {
   });
   it("L.163 — generic trade words never name a company (live 12-12: 90 addresses went to 99Perfume)", () => {
     const cos = [{ id: "p99", name: "99Perfume" }, { id: "fr", name: "Fragrance" }, { id: "tk", name: "Tokyo Central Trading" },
-      { id: "an", name: "1Angie's Import" }, { id: "be", name: "Beauty 35, Inc." }, { id: "ab", name: "Abelardo Broche" }];
+      { id: "an", name: "1Angie's Import" }, { id: "be", name: "Beauty 35, Inc." }, { id: "ab", name: "Abelardo Broche" },
+      { id: "pg", name: "Perfu Group" }];
     expect(companyOwnKey("99Perfume")).toBe("");
+    // L.163.1 — "Perfu Group" gets an empty key (perfu = truncated generic), never matches perfume* emails
+    expect(companyOwnKey("Perfu Group")).toBe("");
     expect(companyOwnKey("1Angie's Import")).toBe("angies");
     expect(emailNamesCompany("alexperfumesinc", cos)).toBeNull();
+    expect(emailNamesCompany("abperfume", cos)).toBeNull();
+    expect(emailNamesCompany("dlperfumes", cos)).toBeNull();
     expect(emailNamesCompany("azizafragrance", cos)).toBeNull();
     expect(emailNamesCompany("orientaltrader", cos)).toBeNull();
     expect(emailNamesCompany("beautymaximas", cos)).toBeNull();
