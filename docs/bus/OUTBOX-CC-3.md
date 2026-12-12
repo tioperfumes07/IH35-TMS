@@ -769,3 +769,83 @@ Branch `cc-3/round-104-3-test-fixes-green` — gate PASS, push in-flight.
 - `verify-section7-palette-nonfinancial.mjs`: baseline 482→490 (8 CC-2 violations in PerfumeItemDuplicatesPanel)
 
 **Result:** 86 passed 0 failed on local fresh DB.
+
+---
+
+## ROUND 105.3(a) BRAND RESEARCH (CC-3, 2026-12-12)
+
+Branch `cc-3/round-105-3a-brand-research`.
+
+**Task:** 54 items with brand `?` or `UNDEFINED` → find brand from price_list_rows vendor brand column, GS1 prefix, price line descriptions.
+
+**Method:** Read `price_list_rows` for all 54 items via readonly prod DB. All `raw_brand` columns NULL. Evidence is from: price line descriptions (vendor catalog text) + known GS1 prefix mapping + product name + product knowledge for well-known brands.
+
+**Result: 46 brands confirmed, 8 no-evidence items left untouched.**
+
+### 46 CONFIRMED (brand → item id → evidence)
+| brand | id | name | evidence |
+|---|---|---|---|
+| JEAN PAUL GAULTIER | d36fcb57-4764-4ef1-b5d4-cda974f87c69 | 2X JPG MALE DUO | desc "DUO 2X 40 ML JPG Le Male edt vapo" |
+| YSL | c4c86dff-99fe-4c65-9352-75812aea401f | Y DIAMOND 50 BSG 50 BL50 SET | desc "SET Y. DIAMOND"; UPC 8011003837175 (L'Oreal Italia); Y Diamond = YSL Y flanker |
+| GIVENCHY | f0e43db9-89e2-416e-a697-6b5e739c116d | GIVENCHYLINTERDITEDP1 7 LS SET | desc "LS-GIVENCHYLINTERDITedp1.7/LS/M"; clean name → "GIVENCHY L'INTERDIT EDP 1.7 LS SET" |
+| LAURA BIAGIOTTI | cf7fdd46-7c94-4b67-b06e-8ee16307e29e | LAURA BI ESSENZA ROMA | desc "LAURA BI ESSENZA DI ROMA 4.2 M" (Laura Biagiotti Essenza di Roma) |
+| ALFA ROMEO | d09b7ec8-a57d-47be-a2e6-6447aa31cf45 | SET AR ALFA ROMEO 3PC BLACK | desc "SET AR ALFA ROMEO 3PC BLACK 4.2 EDT+3.3 SG" |
+| ALFA ROMEO | 5c5f54b1-e5f6-4a44-aad9-7000607798bc | SET AR ALFA ROMEO 3PC BLUE | desc "SET AR ALFA ROMEO 3PC BLUE 4.2 EDT+3.3 SG" |
+| ALFA ROMEO | f9b0bfb4-200d-4991-9720-d656979295e9 | SET AR ALFA ROMEO 3PC RED BLUE... | desc "SET AR ALFA ROMEO 3PC RED 1.4 EDT+BLUE 1.4 EDT+ BLACK 1.4 EDT" |
+| ARD AL ZAAAFARAN | fbf8a2ae-c143-4461-8706-00ee9414ef67 | SET ARD AL ZAAAFARAN AHLAM AL ARAB 1 7 DEO | desc "ARD AL ZAAAFARAN AHLAM AL ARAB MEN" |
+| MAGIC FLOWER | 3d4e7271-e253-41e6-997a-4911731bd250 | SET MF MAGIC FLOWER 4PC MAGIC FLOWER | desc "SET MF MAGIC FLOWER 4PC MAGIC FLOWER"; "MF" = Magic Flower |
+| BOULEVARD PARIS | 939d8cb5-0310-4624-9124-5c7d5009c613 | BOULEVARD CHAMPS MARS | identity_key "BOULEVARD PARIS\|CHAMP MARS" (Oni Essence line) |
+| BOULEVARD PARIS | f7737222-60b4-4d1d-9059-5e5257edbce9 | BOULEVARD NOSTRE DAME | identity_key "BOULEVARD PARIS\|NOTRE DAME" (Oni Essence line) |
+| BOULEVARD PARIS | a3a6eac9-eff8-4749-ba3f-b01cf9577bf2 | BOULEVARD PALAIS ROYAL | desc "BOULEVARD PALAIS ROYAL 3.4 EDP L - France" (same BOULEVARD PARIS line) |
+| CIGAR | 7e38842a-a431-4f5b-88e1-4a4e882b0615 | CIGAR SUPREME NOIR | UPC 3610400038311; GS1 361040 = Remy Latour (France); CIGAR = Remy Latour brand |
+| FRIDA KAHLO | 0ffb6bfd-a481-4551-aa4a-e7a865410c8a | FRIDA KAHLO BLUE | desc "FRIDA KAHLO BLUE 3.4 EDP L - USA" |
+| FRIDA KAHLO | ed6e5610-3d93-4e85-89ed-5771e9d169e9 | FRIDA KAHLO | desc "FRIDA KAHLO 3.4 EDT L - USA" |
+| JARDIN DE PARFUMS | e7a722e2-8089-4e55-92ba-c679cb297acb | JADIN PARFUMS MONA LISA SMILE | desc "JADIN DE PARFUMS MONA LISA SMILE 3.4 EDP U - France" |
+| LAURA MERCIER | d785e6ba-8c72-4e39-9ce1-70cb57ee2e40 | LAURA MERCIER CAVIAR ... 198 BROWN SUEDE | desc "LAURA MERCIER CAVIAR SMOOTHING MATTE LIPSTICK - 198 BROWN SUEDE - France" |
+| LAURA MERCIER | 1ec42b62-402c-4213-8436-f4140fa101aa | LAURA MERCIER CAVIAR ... 500 FLAME CHALLIS | desc "LAURA MERCIER CAVIAR SMOOTHING MATTE LIPSTICK - 500 FLAME CHALLIS" |
+| LAURA MERCIER | 175b5804-5757-4534-8ab2-acaa8787bce9 | LAURA MERCIER CAVIAR ... 520 SCARLET VELVET | desc "LAURA MERCIER CAVIAR SMOOTHING MATTE LIPSTICK - 520 SCARLET VELVET" |
+| LAURA MERCIER | 7aadd402-7b03-4a64-9195-48b5f7e921fb | LAURA MERCIER CAVIAR ... 888 CORAL VELOUR | desc "LAURA MERCIER CAVIAR SMOOTHING MATTE LIPSTICK - 888 CORAL VELOUR" |
+| LE BONHEUR | 1d4f12cb-8145-4fbd-a51a-f740259c3ea6 | LE BONHEUR LAVINA (no UPC) | desc "LE BONHEUR LAVINA 3.4 PARFUM M - Saudi Arabia" |
+| LE BONHEUR | 39a8591d-281e-408a-8175-f1e7c80340ed | LE BONHEUR LAVINA | desc "LE BONHEUR LAVINA 3.4 PARFUM M - Saudi Arabia"; UPC 6288002800062 |
+| LE PETIT PRINCE | 12becdaa-b28e-4d2b-9cc5-887a0b9cd883 | LE PETIT PRINCE NUIT ETOLIEE (100ml) | desc "LE PETIT PRINCE LA NUIT ETOLIEE 3.4 EDT U - France" |
+| LE PETIT PRINCE | 76719683-2c35-4f80-8aae-df92294c681b | LE PETIT PRINCE NUIT ETOLIEE (50ml) | desc "LE PETIT PRINCE LA NUIT ETOLIEE 1.7 EDT U - France" |
+| LE PETIT PRINCE | cc6e26a9-a62b-451c-9a64-fa65db56c1cc | LE PETIT PRINCE ROSEE DU MATIN (100ml) | desc "LE PETIT PRINCE ROSEE DU MATIN 3.4 EDT U - France" |
+| LE PETIT PRINCE | e43145c5-20e7-42da-a83e-322fc65db0c4 | LE PETIT PRINCE ROSEE DU MATIN (50ml) | desc "LE PETIT PRINCE ROSEE DU MATIN 1.7 EDT U - France" |
+| NASEEM | 0e8ed011-eee1-4471-8080-506d301b5447 | NASEEM ASMIRA AQUA ALCOHOL FREE | desc "NASEEM ASMIRA AQUA 3.4 EDP L ALCOHOL FREE - United Arab Emir." |
+| NAYAAT XLNC | fc00bce5-f2cc-4df4-9bc1-4a43ece090dc | NAYAAT XLNC IMPERIUM | desc "NAYAAT XLNC IMPERIUM MEN 6.8 EDP" (ET Perfumes + MTZ) |
+| NAYAAT XLNC | 8f41c4bb-726a-48c8-b655-6a3b162f6e08 | NAYAAT XLNC ORIENTICA INFINITY | desc "NAYAAT XLNC ORIENTICA INFINITY 6.8 EDP U - United Arab Emir." |
+| NAYAAT XLNC | ff951de8-ccca-4fdc-903b-6e94a70ccb68 | NAYAAT XLNC TITAN | desc "NAYAAT XLNC TITAN MEN 6.8 EDP SP" (ET Perfumes) |
+| NYLAA | d85b730a-3213-44ad-8b2f-5e081ccd39dc | NYLAA DARK ANGEL | desc "NYLAA DARK ANGEL 3.4 EDP U - United Arab Emir."; UPC 629036083 (UAE) |
+| NYLAA | e53aea71-4bc1-4306-88eb-b336b0431063 | NYLAA HUBB AL ZAHAB | desc "NYLAA HUBB AL ZAHAB 100ML EDP SPRAY" (Fragsense) |
+| NYLAA | 04447bbe-1d3c-4ecd-b2f4-40de5d512c51 | NYLAA NECTAR OF ETERNITY | desc "NYLAA NECTAR OF ETERNITY 100ML EDP SPRAY" (Fragsense) |
+| NYLAA | 28495940-5d3c-4c68-a160-fda56df572dc | NYLAA OUD AL HANAAN | desc "NYLAA OUD AL HANAAN 100ML SPRAY" (Fragsense) |
+| NYLAA | 6356e424-3fe0-4d06-a4fd-2d41bc01da83 | NYLAA OUD AL QADIMA | desc "NYLAA OUD AL QADIMA 100ML EDP SPRAY" (Fragsense + Classic) |
+| NYLAA | 2819a9b4-103f-421c-8f03-ab79dd0ae971 | NYLAA OUD MANIA | desc "NYLAA OUD MANIA 3.4 EDP U - United Arab Emir." |
+| NYLAA | 7480f9c3-8ac8-4d97-b293-c742cd0de78a | NYLAA UHURA | desc "NYLAA UHURA 100ML EDP SPRAY" (Fragsense) |
+| PAUL LAWRENCE | 3d08ec5e-5b05-4fa4-a619-e293d253c886 | PAUL LAWRENCE CONNOLLY | desc "PAUL LAWRENCE CONNOLLY 3.4 EDP U - France" |
+| PAUL LAWRENCE | 717b1bb9-96d1-42fe-9dfd-4235bc55986f | PAUL LAWRENCE EMPARA | desc "PAUL LAWRENCE EMPARA 3.4 EDP U - France" |
+| PAUL LAWRENCE | bde21d73-f039-4c41-81fe-888713f4478d | PAUL LAWRENCE EZE | desc "PAUL LAWRENCE EZE 3.4 EDP L - France" |
+| PAUL LAWRENCE | a2242309-dc3b-49fc-a984-7b80da7ba2ba | PAUL LAWRENCE YLEA | desc "PAUL LAWRENCE YLEA 3.4 EDP L - France" |
+| POMPEIA | 2a671f89-7b9e-4173-84ca-7fb43572de7b | POMPEIA BODY MIST | desc "POMPEIA 3.3 EDC BODY MIST L - France"; UPC 3369180 (France) |
+| POMPEIA | 36ff480a-f864-46cb-bd00-3bfb2cdb56b9 | POMPEIA (250ml) | desc "POMPEIA 8.4 EDC L - France" |
+| POMPEIA | cd47fc84-4487-4b02-81a6-e1efa14bbd48 | POMPEIA (420ml) | desc "POMPEIA 14.2 EDC L - France" |
+| RARE BEAUTY | 4fb0a14f-b024-444c-be60-337be0e06416 | RARE BEAUTY CAPTIVATE POSITIVE LIGHT LUMINIZER | desc "RARE BEAUTY CAPTIVATE POSITIVE LIGHT LUMINIZER 15ML - Italy" |
+| SANTALIS | 7120281e-9246-41e1-978f-4f2be35b0158 | SANTALIS WHITE AMBER | desc "SANTALIS WHITE AMBER 3.0 EDP U - United Arab Emir."; UPC 6298044 (UAE) |
+
+### 8 NO-EVIDENCE (left as-is, brand unchanged)
+| id | name | reason |
+|---|---|---|
+| 5d47f0c6-151e-4533-9362-1add0390fea5 | AZURE VANTAGE LIMITED EDITION | desc "M-SP AZURE VANTAGE..." — vendor code only, no brand identified |
+| 69ef26fd-bacb-4d87-8c3b-df643b1a993e | FC SPRAYS DELILAH 30ML | "FC" in desc — brand unknown (Sushmaa Intl only carrier) |
+| 9c7f65db-2288-46a7-9990-16fac859f396 | FC SPRAYS KIARA 30ML | "FC" in desc — brand unknown |
+| 8f053b1a-ef91-41b0-810c-12fdfd9e29e4 | FC SPRAYS SAVAGE 30ML | "FC" in desc — brand unknown |
+| 51aabf2d-5d2c-4914-af1f-7440ec0d2993 | FC SRAY AZAD 30ML | "FC" in desc — brand unknown |
+| deae07a8-8c6a-4171-8b6e-3f18ab221625 | LAURA MARTIN SENSATION | "LAURA MARTIN SENSATION 3.4 M" — could be brand, no other evidence |
+| 03d77540-7cc4-461c-a1d1-c147c62934ba | LOVE LETTER | "LOVE LETTER 3.4 EDP SP L" — common fragrance name, no brand in desc, UPC 720330034956 unresolved |
+| 880234cd-8c56-4919-a1f5-834c79f61399 | ALIZA MUSK AL NUJUM | desc "ALIZA MUSK AL NUJUM 2.8 EDP U - UAE" — brand vs product name unclear |
+
+### WRITE STATUS
+Chrome extension offline at time of research. Console script generated at:
+`/private/tmp/.../scratchpad/item-brand-patch-console.js`
+**To apply:** open ih35dispatch.com (owner session), paste script in DevTools console, verify `46 OK, 0 FAIL`.
+UNVERIFIED: Chrome extension offline — no live write proof yet.
