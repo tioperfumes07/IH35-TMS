@@ -138,7 +138,8 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
     const newest = (await c.query<{ list_date: string }>(
       `SELECT list_date::text FROM perfume.price_lists WHERE vendor_id = $1 AND voided_at IS NULL AND label IS NULL
         ORDER BY list_date DESC LIMIT 1`, [v.id])).rows[0];
-    if (newest && listDateOf(f.receivedAt) < newest.list_date.slice(0, 10)) {
+    // L.131c: a keeps-items vendor's older offer is still read — only its items no newer offer prices are kept.
+    if (!keeps && newest && listDateOf(f.receivedAt) < newest.list_date.slice(0, 10)) {
       return { ...base, status: "duplicate", reason: `Older than the list in use (${newest.list_date.slice(0, 10)}) — the newest list is kept.` };
     }
     const cur = (await c.query<{ rows_saved: number }>(
