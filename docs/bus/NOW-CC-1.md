@@ -1,2 +1,2 @@
 # NOW CC-1
-ROUND 108 box 108.1 — docs/bus/12-12-2026-Lead-ROUND-108.md (deadline 23:59 UTC). Fast-merge law.
+PRIORITY: ROUND 109 box 109.1 — docs/bus/12-12-2026-Lead-ROUND-109.md (deadline 01:00 UTC). Then back to 108.1. Fast-merge law.
