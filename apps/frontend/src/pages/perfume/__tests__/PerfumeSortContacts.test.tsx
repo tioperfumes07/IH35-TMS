@@ -28,33 +28,42 @@ beforeEach(() => {
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeSortContacts /></ToastProvider></QueryClientProvider>);
 const applied = () => calls.filter(([p]) => p === "/api/v1/perfume/contacts/sort/apply").map(([, , b]) => b);
 
-describe("Sort contacts", () => {
-  it("✓ on a row accepts its suggestion (company → that company with its role)", async () => {
+describe("Sort contacts — the mockup: click a contact, decide on the right", () => {
+  it("the first contact opens with its suggestion; Approve saves it as suggested and opens the next", async () => {
     mount();
-    fireEvent.click(await screen.findByTestId(`perfume-sort-ok-${C}`));
-    await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "phone_card", id: C }], role: "both", company_id: "c-bw" }));
+    expect(await screen.findByTestId("perfume-sort-current")).toHaveTextContent("Gerardo Rangel");
+    fireEvent.click(screen.getByTestId("perfume-sort-save"));
+    await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "person", id: A }], role: "customer", individual: true }));
+    await waitFor(() => expect(screen.getByTestId("perfume-sort-current")).toHaveTextContent("Juan Chofer"));
   });
-  it("select all + Accept suggestions sends one call per suggestion group", async () => {
+  it("clicking a contact opens it; a company suggestion pre-fills company and role", async () => {
     mount();
-    fireEvent.click(await screen.findByTestId("perfume-sort-select-page"));
-    fireEvent.click(screen.getByTestId("perfume-sort-accept"));
-    await waitFor(() => expect(applied()).toHaveLength(3));
-    expect(applied()).toEqual(expect.arrayContaining([
-      { action: "approve", items: [{ kind: "person", id: A }], role: "customer", individual: true },
-      expect.objectContaining({ action: "not_relevant", items: [{ kind: "phone_card", id: B }] }),
-    ]));
+    fireEvent.click(await screen.findByTestId(`perfume-sort-open-${C}`));
+    expect(screen.getByTestId("perfume-sort-current")).toHaveTextContent("Sanjeev");
+    expect(screen.getByTestId("perfume-sort-target-picked")).toHaveTextContent("Broadway Perfumes");
+    fireEvent.click(screen.getByTestId("perfume-sort-save"));
+    await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "phone_card", id: C }], role: "both", company_id: "c-bw", title_id: null }));
   });
-  it("manual: Individual + Vendor + Save", async () => {
+  it("manual: a person, as vendor", async () => {
     mount();
-    fireEvent.click((await screen.findByTestId(`perfume-sort-row-${A}`)).querySelector("input")!);
-    fireEvent.click(screen.getByTestId("perfume-sort-target-individual"));
+    await screen.findByTestId("perfume-sort-current");
+    fireEvent.click(screen.getByTestId("perfume-sort-who-person"));
     fireEvent.click(screen.getByTestId("perfume-sort-role-vendor"));
     fireEvent.click(screen.getByTestId("perfume-sort-save"));
     await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "person", id: A }], role: "vendor", individual: true }));
   });
-  it("✕ sets the row aside and it leaves the list", async () => {
+  it("tick all + Accept each one's suggestion sends one call per suggestion group", async () => {
     mount();
-    fireEvent.click(await screen.findByTestId(`perfume-sort-x-${B}`));
+    await screen.findByTestId(`perfume-sort-row-${C}`);
+    fireEvent.click(screen.getByTestId("perfume-sort-select-page"));
+    fireEvent.click(await screen.findByTestId("perfume-sort-accept"));
+    await waitFor(() => expect(applied()).toHaveLength(3));
+    expect(applied()).toEqual(expect.arrayContaining([expect.objectContaining({ action: "not_relevant", items: [{ kind: "phone_card", id: B }] })]));
+  });
+  it("Not relevant sets the open contact aside and it leaves the list", async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId(`perfume-sort-open-${B}`));
+    fireEvent.click(screen.getByTestId("perfume-sort-notrelevant"));
     await waitFor(() => expect(applied()[0]).toMatchObject({ action: "not_relevant", items: [{ kind: "phone_card", id: B }] }));
     await waitFor(() => expect(screen.queryByTestId(`perfume-sort-row-${B}`)).toBeNull());
   });

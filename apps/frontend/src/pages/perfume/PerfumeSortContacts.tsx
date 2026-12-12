@@ -1,86 +1,83 @@
 /**
- * L.152 — Sort contacts (owner 12-12-2026 13:50 + 14:11 CT): ONE screen replaces the Leads tabs (Approve, Telephone contacts, Emails,
- * Leaked emails, Research). "fast so i can just click click save"; "a multiple selector … categorize as vendors or customers or both";
- * "boxes linked and searchable … creator if no company"; "a number i can assign to amine from bs".
- * Each row shows the app's suggestion and why. ✓ accepts it; select many and "Accept suggestions" does them all; or pick a target
- * (Individual / a company — searchable, or create it — / a person) and a role, then Save. "Not relevant" goes to Deleted (Put back).
+ * L.152 / L.152c — Sort contacts (owner 12-12-2026 13:50 + 14:11 CT; 14:27 CT "they are not clickable, i click and it does not look like
+ * your design"). Built as the approved mockup: the queue on the left (click a contact to open it; tick several for bulk), the decision on
+ * the right — 1 Who is this (a person / works at a company), 2 Company (search, or create; or a person like Amine at B&S) + Title,
+ * 3 Role — then Approve / Skip for now / Not relevant. Approve opens the next one. Nothing is deleted: Not relevant → Deleted (Put back).
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "../../components/Button";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { applyPerfumeSort, getPerfumeContactPicker, getPerfumeSortQueue, listPerfumeContacts, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
-import { ctl } from "./perfumeDocParts";
 
 type Role = "customer" | "vendor" | "both";
-type Target = { kind: "individual" } | { kind: "company"; id: string | null; name: string } | { kind: "person"; id: string; name: string } | null;
-type Filter = "all" | "not_relevant" | "individual" | "company";
-const PAGE = 200;
+type Who = "person" | "company";
+type Target = { kind: "company"; id: string | null; name: string } | { kind: "person"; id: string; name: string } | null;
+type Filter = "all" | "phone" | "email" | "leaked" | "research" | "not_relevant";
+const PAGE = 100;
 const keyOf = (r: PerfumeSortRow) => `${r.kind}:${r.id}`;
 const itemOf = (r: PerfumeSortRow) => ({ kind: r.kind, id: r.id });
+const fmt = (n: number | undefined) => (n ?? 0).toLocaleString("en-US");
+const input = "h-[38px] w-full rounded-md border border-[#C6D1DC] px-[10px] text-sm text-[#14314F]";
+const pill = (on: boolean) => `h-[44px] rounded-md px-[18px] text-sm ${on ? "border-2 border-[#1F4E8C] bg-[#EEF4FB] font-semibold" : "border border-[#C6D1DC] bg-white"} text-[#14314F]`;
 
-function suggestionText(r: PerfumeSortRow): { text: string; cls: string } {
+function suggestionLine(r: PerfumeSortRow): { text: string; cls: string } {
   const s = r.suggestion;
-  if (s.kind === "not_relevant") return { text: "Not relevant", cls: "text-[#8A1F1F]" };
-  if (s.kind === "individual") return { text: "Individual customer", cls: "text-[#1F6B3A]" };
-  return { text: `${s.company_id ? "" : "New: "}${s.company_name} · ${s.role}`, cls: "text-[#1F4E8C]" };
+  if (s.kind === "not_relevant") return { text: `Suggestion: not relevant — ${s.reason}`, cls: "text-[#8A1F1F]" };
+  if (s.kind === "individual") return { text: "Suggestion: individual customer", cls: "text-[#1F6B3A]" };
+  return { text: `Suggestion: ${s.company_id ? "" : "new company "}“${s.company_name}” (${s.role})`, cls: "text-[#1F4E8C]" };
 }
-
-/** The apply call that accepts a group of rows sharing one suggestion. */
+/** What the decision panel starts with for one row: the app's suggestion. */
+function preset(r: PerfumeSortRow): { who: Who; target: Target; role: Role } {
+  const s = r.suggestion;
+  if (s.kind === "company") return { who: "company", target: { kind: "company", id: s.company_id, name: s.company_name }, role: s.role };
+  return { who: "person", target: null, role: "customer" };
+}
 function acceptCall(rows: PerfumeSortRow[]): PerfumeSortApply {
   const s = rows[0]!.suggestion; const items = rows.map(itemOf);
   if (s.kind === "not_relevant") return { action: "not_relevant", items, reason: `Sort contacts: ${s.reason}` };
   if (s.kind === "individual") return { action: "approve", items, role: "customer", individual: true };
   return s.company_id ? { action: "approve", items, role: s.role, company_id: s.company_id } : { action: "approve", items, role: s.role, new_company: s.company_name };
 }
-const groupKey = (r: PerfumeSortRow) => {
-  const s = r.suggestion;
-  return s.kind === "company" ? `c:${s.company_id ?? s.company_name.toLowerCase()}:${s.role}` : s.kind;
-};
+const groupKey = (r: PerfumeSortRow) => { const s = r.suggestion; return s.kind === "company" ? `c:${s.company_id ?? s.company_name.toLowerCase()}:${s.role}` : s.kind; };
+const hasSource = (r: PerfumeSortRow, f: Filter) => r.sources.some((s) => s.toLowerCase().includes(f === "email" ? "email" : f));
 
-function TargetPicker({ target, setTarget }: { target: Target; setTarget: (t: Target) => void }) {
+function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: Target) => void }) {
   const [text, setText] = useState(""); const [deb, setDeb] = useState("");
   useEffect(() => { const t = setTimeout(() => setDeb(text.trim()), 250); return () => clearTimeout(t); }, [text]);
   const cos = useQuery({ queryKey: ["perfume", "sort-company-search", deb], queryFn: () => listPerfumeContacts({ q: deb, stage: "all", limit: 8 }), enabled: deb.length >= 2 });
-  const ppl = useQuery({ queryKey: ["perfume", "sort-person-search", deb], queryFn: () => getPerfumeContactPicker({ q: deb, source: "people", limit: 8 }), enabled: deb.length >= 2 });
+  const ppl = useQuery({ queryKey: ["perfume", "sort-person-search", deb], queryFn: () => getPerfumeContactPicker({ q: deb, source: "people", limit: 6 }), enabled: deb.length >= 2 });
   const companies = (cos.data?.rows ?? []).filter((c) => !c.name.includes("@"));
   const people = (ppl.data?.people ?? []).filter((p) => p.name || p.email);
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1" data-testid="perfume-sort-target">
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setTarget({ kind: "individual" })} data-testid="perfume-sort-target-individual"
-          className={`h-[36px] rounded-sm border px-3 text-xs font-semibold ${target?.kind === "individual" ? "border-[#1F4E8C] bg-[#EEF4FB]" : "border-[#C6D1DC] bg-white"}`}>
-          Individual (no company)
-        </button>
-        <input type="search" className={`${ctl} h-[36px] min-w-[220px] flex-1`} placeholder="…or type a company or a person" value={text}
-          onChange={(e) => setText(e.target.value)} aria-label="Search company or person" data-testid="perfume-sort-target-q" />
-      </div>
-      {target && target.kind !== "individual" ? (
-        <div className="text-xs font-semibold text-[#14314F]" data-testid="perfume-sort-target-picked">
-          {`${target.kind === "person" ? "Person" : target.id ? "Company" : "New company"}: ${target.name}`}
-          <button type="button" className="ml-2 text-[#8A1F1F] underline" onClick={() => setTarget(null)}>clear</button>
+    <div className="flex flex-col gap-1" data-testid="perfume-sort-target">
+      {target ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#1F4E8C] bg-[#EEF4FB] px-3 py-2 text-sm font-semibold text-[#14314F]" data-testid="perfume-sort-target-picked">
+          {target.kind === "person" ? `Person: ${target.name}` : target.id ? `Company: ${target.name}` : `New company: ${target.name}`}
+          <button type="button" className="text-xs font-normal text-[#8A1F1F] underline" onClick={() => setTarget(null)} data-testid="perfume-sort-target-clear">change</button>
         </div>
       ) : null}
+      <input type="search" className={input} placeholder="Type to search companies and people, or a new company name" value={text}
+        onChange={(e) => setText(e.target.value)} aria-label="Search company or person" data-testid="perfume-sort-target-q" />
       {deb.length >= 2 ? (
-        <div className="max-h-[220px] overflow-auto rounded-sm border border-[#D8E0E8] bg-white text-xs" data-testid="perfume-sort-target-results">
+        <div className="max-h-[220px] overflow-auto rounded-md border border-[#D8E0E8] bg-white text-sm" data-testid="perfume-sort-target-results">
           {companies.map((c) => (
-            <button key={c.id} type="button" className="block w-full px-2 py-1 text-left hover:bg-[var(--surface-hover)]" data-testid={`perfume-sort-target-co-${c.id}`}
+            <button key={c.id} type="button" className="block w-full px-3 py-2 text-left hover:bg-[#EEF4FB]" data-testid={`perfume-sort-target-co-${c.id}`}
               onClick={() => { setTarget({ kind: "company", id: c.id, name: c.name }); setText(""); }}>
-              <span className="font-semibold">{c.name}</span> <span className="text-[#5B6B7E]">{[c.role, c.city, c.country].filter(Boolean).join(" · ")}</span>
+              <span className="font-semibold">{c.name}</span> <span className="text-xs text-[#5B6B7E]">{[c.role, c.city, c.country].filter(Boolean).join(" · ")}</span>
             </button>
           ))}
           {people.map((p) => (
-            <button key={p.id} type="button" className="block w-full px-2 py-1 text-left hover:bg-[var(--surface-hover)]" data-testid={`perfume-sort-target-person-${p.id}`}
+            <button key={p.id} type="button" className="block w-full px-3 py-2 text-left hover:bg-[#EEF4FB]" data-testid={`perfume-sort-target-person-${p.id}`}
               onClick={() => { setTarget({ kind: "person", id: p.id, name: `${p.name ?? p.email} — ${p.company}` }); setText(""); }}>
-              <span className="font-semibold">{`Person: ${p.name ?? p.email}`}</span> <span className="text-[#5B6B7E]">{p.company}</span>
+              <span className="font-semibold">{`Person: ${p.name ?? p.email}`}</span> <span className="text-xs text-[#5B6B7E]">{p.company}</span>
             </button>
           ))}
-          <button type="button" className="block w-full border-t border-[#E3E9EF] px-2 py-1 text-left font-semibold text-[#1F4E8C] hover:bg-[var(--surface-hover)]"
+          <button type="button" className="block w-full border-t border-[#E3E9EF] px-3 py-2 text-left font-semibold text-[#1F4E8C] hover:bg-[#EEF4FB]"
             onClick={() => { setTarget({ kind: "company", id: null, name: deb }); setText(""); }} data-testid="perfume-sort-target-create">
-            {`+ Create company "${deb}"`}
+            {`+ Create company “${deb}”`}
           </button>
         </div>
       ) : null}
@@ -92,141 +89,205 @@ export function PerfumeSortContacts() {
   const qc = useQueryClient();
   const { pushToast } = useToast();
   const q = useQuery({ queryKey: ["perfume", "sort-queue"], queryFn: getPerfumeSortQueue, staleTime: 30_000 });
+  const tot = useQuery({ queryKey: ["perfume", "sort-totals"], queryFn: () => listPerfumeContacts({ limit: 1 }), staleTime: 30_000 });
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [checked, setChecked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [currentKey, setCurrentKey] = useState<string | null>(null);
+  const [who, setWho] = useState<Who>("person");
   const [target, setTarget] = useState<Target>(null);
   const [role, setRole] = useState<Role>("customer");
   const [as, setAs] = useState<AssignAs>({ title_id: null, division: null });
   const [busy, setBusy] = useState(false);
 
+  const left = useMemo(() => (q.data?.rows ?? []).filter((r) => !done.has(keyOf(r))), [q.data, done]);
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
-    return (q.data?.rows ?? []).filter((r) => !done.has(keyOf(r)))
-      .filter((r) => filter === "all" || r.suggestion.kind === filter)
+    const base = left.filter((r) => filter === "all" ? true : filter === "not_relevant" ? r.suggestion.kind === "not_relevant" : hasSource(r, filter))
       .filter((r) => !s || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(s)));
-  }, [q.data, filter, search, done]);
+    return [...base.filter((r) => !skipped.has(keyOf(r))), ...base.filter((r) => skipped.has(keyOf(r)))];
+  }, [left, filter, search, skipped]);
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
-  const picked = rows.filter((r) => sel.has(keyOf(r)));
-  const counts = useMemo(() => {
-    const left = (q.data?.rows ?? []).filter((r) => !done.has(keyOf(r)));
-    return { all: left.length, not_relevant: left.filter((r) => r.suggestion.kind === "not_relevant").length,
-      individual: left.filter((r) => r.suggestion.kind === "individual").length, company: left.filter((r) => r.suggestion.kind === "company").length };
-  }, [q.data, done]);
+  const current = rows.find((r) => keyOf(r) === currentKey) ?? rows[0] ?? null;
+  const bulk = rows.filter((r) => checked.has(keyOf(r)));
+  const working = bulk.length >= 2 ? bulk : current ? [current] : [];
 
+  // Opening a contact loads the app's suggestion into the three steps.
+  useEffect(() => {
+    if (!current || bulk.length >= 2) return;
+    const p = preset(current); setWho(p.who); setTarget(p.target); setRole(p.role); setAs({ title_id: null, division: null });
+  }, [current?.id, bulk.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const next = (ks: string[]) => { const i = rows.findIndex((r) => keyOf(r) === ks[ks.length - 1]); const n = rows.slice(i + 1).find((r) => !ks.includes(keyOf(r))); setCurrentKey(n ? keyOf(n) : null); };
   const run = async (calls: Array<{ call: PerfumeSortApply; rows: PerfumeSortRow[] }>, label: string) => {
-    setBusy(true); let ok = 0; const errs: string[] = [];
+    setBusy(true); let ok = 0; const errs: string[] = []; const ks: string[] = [];
     for (const { call, rows: rs } of calls) {
-      try { await applyPerfumeSort(call); ok += rs.length; setDone((d) => new Set([...d, ...rs.map(keyOf)])); }
+      try { await applyPerfumeSort(call); ok += rs.length; ks.push(...rs.map(keyOf)); }
       catch (e) { errs.push(userFacingApiError(e, "not saved")); }
     }
-    setBusy(false); setSel(new Set());
+    next(ks); setDone((d) => new Set([...d, ...ks])); setChecked(new Set()); setBusy(false);
     pushToast(errs.length ? `${label}: ${ok} saved, ${errs.length} not — ${errs[0]}` : `${label}: ${ok} saved`, errs.length ? "error" : "success");
-    void qc.invalidateQueries({ queryKey: ["perfume", "contacts"] });
+    void qc.invalidateQueries({ queryKey: ["perfume", "contacts"] }); void tot.refetch();
   };
-  const accept = (rs: PerfumeSortRow[]) => {
-    const groups = new Map<string, PerfumeSortRow[]>();
-    for (const r of rs) { const k = groupKey(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
-    const calls = [...groups.values()].flatMap((g) => { const out = []; for (let i = 0; i < g.length; i += 500) out.push({ call: acceptCall(g.slice(i, i + 500)), rows: g.slice(i, i + 500) }); return out; });
-    void run(calls, "Accepted");
-  };
-  const saveManual = () => {
-    if (!target || !picked.length) return;
-    const items = picked.map(itemOf);
-    const call: PerfumeSortApply = target.kind === "individual" ? { action: "approve", items, role, individual: true }
-      : target.kind === "person" ? { action: "approve", items, role, person_id: target.id, title_id: as.title_id }
-      : target.id ? { action: "approve", items, role, company_id: target.id, title_id: as.title_id }
+  const approve = () => {
+    if (!working.length) return;
+    const items = working.map(itemOf);
+    let call: PerfumeSortApply | null = null;
+    if (who === "person") call = { action: "approve", items, role, individual: true };
+    else if (target?.kind === "person") call = { action: "approve", items, role, person_id: target.id, title_id: as.title_id };
+    else if (target?.kind === "company") call = target.id ? { action: "approve", items, role, company_id: target.id, title_id: as.title_id }
       : { action: "approve", items, role, new_company: target.name, title_id: as.title_id };
-    void run([{ call, rows: picked }], "Saved");
+    if (!call) { pushToast("Pick the company (step 2) first", "error"); return; }
+    void run([{ call, rows: working }], "Approved");
   };
-  const notRelevant = (rs: PerfumeSortRow[]) => void run([{ call: { action: "not_relevant", items: rs.map(itemOf), reason: "Sort contacts: not relevant (by hand)" }, rows: rs }], "Set aside");
-  const toggle = (k: string) => setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const allShown = shown.length > 0 && shown.every((r) => sel.has(keyOf(r)));
+  const acceptSuggestions = () => {
+    const groups = new Map<string, PerfumeSortRow[]>();
+    for (const r of working) { const k = groupKey(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
+    void run([...groups.values()].map((g) => ({ call: acceptCall(g), rows: g })), "Accepted");
+  };
+  const notRelevant = () => working.length && void run([{ call: { action: "not_relevant", items: working.map(itemOf), reason: "Sort contacts: not relevant" }, rows: working }], "Set aside");
+  const skip = () => { if (!current) return; setSkipped((s) => new Set([...s, keyOf(current)])); next([keyOf(current)]); };
+  const toggle = (k: string) => setChecked((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const allShown = shown.length > 0 && shown.every((r) => checked.has(keyOf(r)));
 
   if (q.isError) return <ListErrorState title="Couldn't load the contacts to sort" status={0} message={(q.error as Error)?.message} onRetry={() => void q.refetch()} />;
+  const counts = tot.data?.counts;
   const chip = (f: Filter, label: string, n: number) => (
-    <button key={f} type="button" onClick={() => { setFilter(f); setPage(0); setSel(new Set()); }} data-testid={`perfume-sort-filter-${f}`}
-      className={`h-[32px] rounded-full px-3 text-xs font-semibold ${filter === f ? "bg-[#14314F] text-white" : "bg-[#EEF2F6] text-[#14314F]"}`}>
-      {`${label} ${n.toLocaleString("en-US")}`}
+    <button key={f} type="button" onClick={() => { setFilter(f); setPage(0); setChecked(new Set()); setCurrentKey(null); }} data-testid={`perfume-sort-filter-${f}`}
+      className={`rounded-full px-[10px] py-1 text-xs ${filter === f ? "bg-[#14314F] font-semibold text-white" : f === "not_relevant" ? "bg-[#FFF4E5] text-[#8A4208]" : "bg-[#EEF2F6] text-[#14314F]"}`}>
+      {`${label} ${fmt(n)}`}
     </button>
   );
+  const box = (label: string, n: number | undefined, sub: string, strong = false) => (
+    <div className={`flex flex-col gap-1 rounded-lg bg-white px-4 py-[14px] ${strong ? "border-2 border-[#1F4E8C]" : "border border-[#D8E0E8]"}`}>
+      <div className={`text-[13px] font-semibold ${strong ? "text-[#1F4E8C]" : "text-[#3D4F63]"}`}>{label}</div>
+      <div className="text-[26px] font-bold text-[#14314F]">{fmt(n)}</div>
+      <div className="text-xs text-[#5B6B7E]">{sub}</div>
+    </div>
+  );
+  const head = working.length >= 2 ? `${working.length} selected` : current ? (current.name ?? current.email ?? current.company ?? (current.phones ?? [])[0] ?? "Contact") : "";
+
   return (
-    <div className="space-y-3 text-xs" data-testid="perfume-sort-contacts">
-      <div>
-        <h2 className="m-0 text-lg font-bold text-[#14314F]">Sort contacts</h2>
-        <p className="m-0 text-[#3D4F63]">Every contact not approved yet, with the app's suggestion. ✓ accepts it. Or select many, pick who they belong to and a role, and Save. Nothing is deleted — "Not relevant" goes to Deleted (Put back).</p>
+    <div className="flex flex-col gap-4 bg-[#F4F6F9] p-1 text-[#14314F]" data-testid="perfume-sort-contacts">
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 text-[28px] font-bold">Sort contacts</h2>
+        <div className="text-sm text-[#3D4F63]">One record at a time: who is it, which company, what role — then approve.</div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {chip("all", "To sort", counts.all)}{chip("company", "Suggested company", counts.company)}{chip("individual", "Suggested individual", counts.individual)}{chip("not_relevant", "Suggested not relevant", counts.not_relevant)}
-        <input type="search" className={`${ctl} h-[32px] min-w-[220px] flex-1`} placeholder="Search name, email, phone, company" value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0); }} aria-label="Search contacts to sort" data-testid="perfume-sort-search" />
-      </div>
-
-      <div className="sticky top-0 z-10 flex flex-wrap items-start gap-3 rounded-sm border border-[#C6D1DC] bg-white p-2 shadow-sm" data-testid="perfume-sort-bar">
-        <div className="flex flex-col gap-1">
-          <div className="font-semibold text-[#14314F]" data-testid="perfume-sort-selected">{`${picked.length.toLocaleString("en-US")} selected`}</div>
-          <div className="flex flex-wrap gap-1">
-            <Button type="button" className="h-[36px] px-3 text-xs" disabled={busy || !picked.length} onClick={() => accept(picked)} data-testid="perfume-sort-accept">Accept suggestions</Button>
-            <Button type="button" variant="secondary" className="h-[36px] px-3 text-xs" disabled={busy || !picked.length} onClick={() => notRelevant(picked)} data-testid="perfume-sort-notrelevant">Not relevant</Button>
-          </div>
-        </div>
-        <TargetPicker target={target} setTarget={setTarget} />
-        <div className="flex flex-col gap-1">
-          <div className="flex gap-1" role="group" aria-label="Role">
-            {(["customer", "vendor", "both"] as const).map((r) => (
-              <button key={r} type="button" onClick={() => setRole(r)} data-testid={`perfume-sort-role-${r}`} aria-pressed={role === r}
-                className={`h-[36px] rounded-sm border px-3 text-xs font-semibold capitalize ${role === r ? "border-[#1F4E8C] bg-[#EEF4FB]" : "border-[#C6D1DC] bg-white"}`}>{r}</button>
-            ))}
-          </div>
-          {target && target.kind !== "individual" ? <AssignAsFields value={as} onChange={setAs} testId="perfume-sort-as" /> : null}
-          <Button type="button" className="h-[36px] px-3 text-xs" disabled={busy || !picked.length || !target} onClick={saveManual} data-testid="perfume-sort-save">
-            {`Save ${picked.length ? picked.length.toLocaleString("en-US") + " " : ""}as ${role}`}
-          </Button>
-        </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {box("To sort", left.length, "not approved yet", true)}
+        {box("Customers", counts?.approved_customers, "approved · businesses and individuals")}
+        {box("Vendors", counts?.approved_vendors, "approved")}
+        {box("Not relevant", counts?.deleted, "set aside · can be put back")}
       </div>
 
-      {q.isLoading ? <div className="text-[#5B6B7E]">Loading…</div> : (
-        <div className="overflow-x-auto rounded-sm border border-[#D8E0E8] bg-white">
-          <table className="w-full min-w-[900px] border-collapse text-left" data-testid="perfume-sort-table">
-            <thead className="bg-[#F4F6F9] text-[#3D4F63]">
-              <tr>
-                <th className="w-[36px] p-2"><input type="checkbox" aria-label="Select all on this page" checked={allShown} data-testid="perfume-sort-select-page"
-                  onChange={() => setSel((s) => { const n = new Set(s); for (const r of shown) { if (allShown) n.delete(keyOf(r)); else n.add(keyOf(r)); } return n; })} /></th>
-                <th className="p-2">Name</th><th className="p-2">Email</th><th className="p-2">Phone</th><th className="p-2">Now on</th><th className="p-2">Suggestion — why</th><th className="w-[120px] p-2">Quick</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => { const s = suggestionText(r); const k = keyOf(r); return (
-                <tr key={k} className={`border-t border-[#E3E9EF] ${sel.has(k) ? "bg-[#EEF4FB]" : ""}`} data-testid={`perfume-sort-row-${r.id}`}>
-                  <td className="p-2"><input type="checkbox" aria-label={`Select ${r.name ?? r.email ?? "contact"}`} checked={sel.has(k)} onChange={() => toggle(k)} /></td>
-                  <td className="p-2 font-semibold text-[#14314F]">{r.name ?? "—"}<div className="font-normal text-[#5B6B7E]">{r.sources.join(" · ")}</div></td>
-                  <td className="p-2">{r.email ?? ""}</td>
-                  <td className="p-2">{(r.phones ?? []).slice(0, 2).join(", ")}</td>
-                  <td className="p-2">{r.company ?? ""}</td>
-                  <td className="p-2"><span className={`font-semibold ${s.cls}`}>{s.text}</span><div className="text-[#5B6B7E]">{r.suggestion.reason}</div></td>
-                  <td className="p-2">
-                    <div className="flex gap-1">
-                      <button type="button" disabled={busy} onClick={() => accept([r])} aria-label={`Accept suggestion for ${r.name ?? r.email ?? "contact"}`} data-testid={`perfume-sort-ok-${r.id}`}
-                        className="h-[32px] w-[40px] rounded-sm border border-[#1F6B3A] bg-white font-bold text-[#1F6B3A]">✓</button>
-                      <button type="button" disabled={busy} onClick={() => notRelevant([r])} aria-label={`Not relevant: ${r.name ?? r.email ?? "contact"}`} data-testid={`perfume-sort-x-${r.id}`}
-                        className="h-[32px] w-[40px] rounded-sm border border-[#E6C9C9] bg-white font-bold text-[#8A1F1F]">✕</button>
-                    </div>
-                  </td>
-                </tr>
-              ); })}
-            </tbody>
-          </table>
-          <div className="flex items-center justify-between gap-2 border-t border-[#E3E9EF] p-2 text-[#5B6B7E]">
-            <span>{`${rows.length ? page * PAGE + 1 : 0}–${Math.min(rows.length, page * PAGE + PAGE)} of ${rows.length.toLocaleString("en-US")}`}</span>
-            <div className="flex gap-1">
-              <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</Button>
-              <Button type="button" variant="secondary" className="h-[30px] px-3 text-xs" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage((p) => p + 1)}>Next</Button>
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex min-w-0 flex-[1_1_420px] flex-col rounded-lg border border-[#D8E0E8] bg-white">
+          <div className="flex flex-col gap-[10px] border-b border-[#E3E9EF] p-3">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-[#3D4F63]">Search
+              <input type="search" className={input} placeholder="Name, email, phone or company" value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(0); setCurrentKey(null); }} data-testid="perfume-sort-search" />
+            </label>
+            <div className="flex flex-wrap gap-[6px]">
+              {chip("all", "All", left.length)}
+              {chip("phone", "From my phone", left.filter((r) => hasSource(r, "phone")).length)}
+              {chip("email", "From my email", left.filter((r) => hasSource(r, "email")).length)}
+              {chip("leaked", "Vendor lists", left.filter((r) => hasSource(r, "leaked")).length)}
+              {chip("research", "Research", left.filter((r) => hasSource(r, "research")).length)}
+              {chip("not_relevant", "Suggested not relevant", left.filter((r) => r.suggestion.kind === "not_relevant").length)}
             </div>
+            <label className="flex items-center gap-2 text-xs text-[#3D4F63]">
+              <input type="checkbox" checked={allShown} data-testid="perfume-sort-select-page"
+                onChange={() => setChecked((s) => { const n = new Set(s); for (const r of shown) { if (allShown) n.delete(keyOf(r)); else n.add(keyOf(r)); } return n; })} />
+              {`Tick all ${fmt(shown.length)} on this page (to do many at once)`}
+            </label>
           </div>
+          {q.isLoading ? <div className="p-4 text-sm text-[#5B6B7E]">Loading…</div> : (
+            <div className="flex flex-col" data-testid="perfume-sort-table">
+              {shown.map((r) => { const k = keyOf(r); const on = current && keyOf(current) === k; const s = suggestionLine(r); return (
+                <div key={k} className={`flex items-start gap-2 border-t border-[#E3E9EF] px-[14px] py-3 ${on ? "border-l-4 border-l-[#1F4E8C] bg-[#EEF4FB]" : checked.has(k) ? "bg-[#F7F9FB]" : "bg-white"}`}
+                  data-testid={`perfume-sort-row-${r.id}`}>
+                  <input type="checkbox" className="mt-1" aria-label={`Tick ${r.name ?? r.email ?? "contact"}`} checked={checked.has(k)} onChange={() => toggle(k)} data-testid={`perfume-sort-tick-${r.id}`} />
+                  <button type="button" className="flex min-w-0 flex-1 flex-col gap-[3px] text-left" onClick={() => { setChecked(new Set()); setCurrentKey(k); }} data-testid={`perfume-sort-open-${r.id}`}>
+                    <span className="flex justify-between gap-2"><span className="truncate text-sm font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
+                      <span className="shrink-0 text-[11px] text-[#5B6B7E]">{r.sources.join(" · ")}</span></span>
+                    <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null].filter(Boolean).join(" · ")}</span>
+                    <span className={`text-xs font-semibold ${s.cls}`}>{s.text}</span>
+                  </button>
+                </div>
+              ); })}
+              <div className="flex items-center justify-between gap-2 border-t border-[#E3E9EF] p-3 text-xs text-[#5B6B7E]">
+                <span>{`${rows.length ? page * PAGE + 1 : 0}–${Math.min(rows.length, page * PAGE + PAGE)} of ${fmt(rows.length)}`}</span>
+                <span className="flex gap-1">
+                  <button type="button" className="h-[32px] rounded-md border border-[#C6D1DC] bg-white px-3" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button>
+                  <button type="button" className="h-[32px] rounded-md border border-[#C6D1DC] bg-white px-3" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage((p) => p + 1)}>Next</button>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-[18px] rounded-lg border border-[#D8E0E8] bg-white p-5" data-testid="perfume-sort-panel">
+          {!working.length ? <div className="text-sm text-[#5B6B7E]">Nothing left to sort here.</div> : (<>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="m-0 text-[22px] font-bold" data-testid="perfume-sort-current">{head}</h3>
+              <div className="text-xs text-[#5B6B7E]">{working.length >= 2 ? "Bulk: the same choice for every ticked contact" : `Came from: ${current?.sources.join(", ") || "—"}`}</div>
+            </div>
+            {working.length === 1 && current ? <div className={`text-sm font-semibold ${suggestionLine(current).cls}`}>{`${suggestionLine(current).text} — ${current.suggestion.reason}`}</div> : null}
+
+            <div className="flex flex-col gap-2">
+              <div className="text-[13px] font-bold">1 · Who is this?</div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={pill(who === "person")} onClick={() => setWho("person")} data-testid="perfume-sort-who-person">A person (no company)</button>
+                <button type="button" className={pill(who === "company")} onClick={() => setWho("company")} data-testid="perfume-sort-who-company">Works at a company</button>
+              </div>
+            </div>
+
+            {who === "company" ? (
+              <div className="flex flex-col gap-2 rounded-md border border-dashed border-[#C6D1DC] bg-[#F7F9FB] p-3">
+                <div className="text-[13px] font-bold">2 · Company <span className="font-normal text-[#5B6B7E]">— or a person already on file (e.g. Amine at B&amp;S) to add this number or email to</span></div>
+                <CompanySearch target={target} setTarget={setTarget} />
+                {target ? <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#3D4F63]">Title <AssignAsFields value={as} onChange={setAs} testId="perfume-sort-as" /></div> : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              <div className="text-[13px] font-bold">{who === "company" ? "3 · Role" : "2 · Role"}</div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Role">
+                {(["customer", "vendor", "both"] as const).map((r) => (
+                  <button key={r} type="button" className={`${pill(role === r)} capitalize`} onClick={() => setRole(r)} aria-pressed={role === r} data-testid={`perfume-sort-role-${r}`}>{r}</button>
+                ))}
+              </div>
+            </div>
+
+            {working.length === 1 && current ? (
+              <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                <div><div className="text-xs font-semibold text-[#3D4F63]">Email</div><div>{current.email ?? "—"}</div></div>
+                <div><div className="text-xs font-semibold text-[#3D4F63]">Phone</div><div>{(current.phones ?? []).join(", ") || "—"}</div></div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2 border-t border-[#E3E9EF] pt-4">
+              <button type="button" disabled={busy} onClick={approve} data-testid="perfume-sort-save"
+                className="h-[46px] rounded-md bg-[#1F4E8C] px-[22px] text-[15px] font-bold text-white disabled:opacity-50">
+                {`Approve ${working.length >= 2 ? fmt(working.length) + " " : ""}as ${role}`}
+              </button>
+              {working.length >= 2 ? (
+                <button type="button" disabled={busy} onClick={acceptSuggestions} data-testid="perfume-sort-accept"
+                  className="h-[46px] rounded-md border border-[#1F6B3A] bg-white px-[18px] text-sm font-semibold text-[#1F6B3A]">Accept each one's suggestion</button>
+              ) : (
+                <button type="button" disabled={busy} onClick={skip} data-testid="perfume-sort-skip"
+                  className="h-[46px] rounded-md border border-[#C6D1DC] bg-white px-[18px] text-sm">Skip for now</button>
+              )}
+              <button type="button" disabled={busy} onClick={notRelevant} data-testid="perfume-sort-notrelevant"
+                className="h-[46px] rounded-md border border-[#E6C9C9] bg-white px-[18px] text-sm text-[#8A1F1F]">Not relevant</button>
+            </div>
+            <div className="text-xs text-[#5B6B7E]">Approve moves it to Customers / Vendors and opens the next one. Nothing is ever deleted: “Not relevant” can be put back.</div>
+          </>)}
+        </div>
+      </div>
     </div>
   );
 }
