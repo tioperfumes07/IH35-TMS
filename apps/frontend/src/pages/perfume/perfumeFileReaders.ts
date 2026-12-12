@@ -32,7 +32,7 @@ const GUESS: Record<Field, RegExp[]> = {
   type: [/^type$/, /^tipo$/, /concentration/],
   gender: [/gender/, /g[eé]nero/, /\bsex\b/, /item\s*type/],
   section: [/^dept/, /department/, /categor/, /secci[oó]n/],
-  price: [/price/, /precio/, /cost/, /costo/, /wholesale/, /\bwhs\b/, /^special$/, /mayoreo/, /\bnet\b/, /\bunit\b/, /\$/],
+  price: [/price/, /precio/, /cost/, /costo/, /wholesale/, /\bwhs\b/, /^special$/, /mayoreo/, /\bnet\b/, /\bunit\b/, /\$/, /\bexw\b/, /\bfob\b/],
   qty: [/qty/, /quantity/, /cantidad/, /stock/, /avail/, /inventory/, /existencia/, /on hand/],
   case_pack: [/case\s*pack/, /casepack/, /full box/, /box qty/, /master/, /\bpack\b/],
   purchase_date: [/purch.*date/, /date.*purch/, /fecha.*compra/, /last.*date/, /^date$/, /^fecha$/],
@@ -50,6 +50,8 @@ export function guessMapping(headers: string[]): Mapping {
       if (i >= 0) { m[f] = i; used.add(i); break; }
     }
   }
+  // L.127: an offer laid out "Brand | EAN | Item | Qty | EXW HK-USD" has no description column; its "Item" column is the name.
+  if (m.desc == null && m.sku != null && /^item$/.test(String(headers[m.sku] ?? "").toLowerCase().trim())) { m.desc = m.sku; delete m.sku; }
   return m;
 }
 
