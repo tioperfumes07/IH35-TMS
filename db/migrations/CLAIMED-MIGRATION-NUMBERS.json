@@ -1853,5 +1853,10 @@
     "desc": "perfume.brands RLS ENABLE+FORCE + owner-only policy + REVOKE DELETE",
     "lane": "CC-1",
     "round": "103.6"
+  },
+  "202617740100": {
+    "desc": "perfume.contact_people linkedin_url/title/location/checked_at - columns the 103.4 LinkedIn store writes",
+    "lane": "lead",
+    "round": "103.4b"
   }
 }
