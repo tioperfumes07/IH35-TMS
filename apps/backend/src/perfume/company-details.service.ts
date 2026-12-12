@@ -21,6 +21,8 @@ export const companyDetailsSchema = z.object({
   review_tags: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   // L.70.2 (migration 202617600700): the payment method for this company — defaults Receive payment and Pay bill.
   payment_method_id: z.string().uuid().nullable().optional(),
+  // L.151 (owner 12-12-2026 13:50 CT, migration 202617750300): a physical person with no company — a customer under their own name.
+  is_individual: z.boolean().optional(),
   // Relationship and Business type are retired (owner 2026-11-29 18:59 CT, migration 202617550100) — the role and Customer type say it.
 }).strict();
 export type CompanyDetails = z.infer<typeof companyDetailsSchema>;
@@ -37,7 +39,7 @@ const DETAIL_COLUMNS = Object.keys(companyDetailsSchema.shape) as Array<keyof Co
 export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: string, x: CompanyDetails) {
   const cur = (await c.query<Record<string, unknown>>(
     `SELECT phone, website, domain, address, city, state, zip, country, notes, segment, main_category, categories, review_tags, relationships, business_types,
-            linkedin, facebook, instagram, tiktok, x_handle, whatsapp, youtube, payment_method_id
+            linkedin, facebook, instagram, tiktok, x_handle, whatsapp, youtube, payment_method_id, is_individual
        FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [id])).rows[0];
   if (!cur) throw new CompanyDetailsError("not_found", "Company not found.");
   // Every list value must be a live value of its own list (no free text sneaking a new category in).

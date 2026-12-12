@@ -58,6 +58,8 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
     ...(Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, s(co[f.key])])) as Record<SocialKey, string>),
   });
   const [paymentMethodId, setPaymentMethodId] = useState<string>(s(co["payment_method_id"]));
+  // L.151 (owner 12-12-2026 13:50 CT): "if it is a physical person then it will be a customer" — no invented company.
+  const [isIndividual, setIsIndividual] = useState<boolean>(co["is_individual"] === true);
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<Row[]>(() => (people.length ? people.map(toRow) : []));
   const before = new Map(people.map((p) => [p.id, toRow(p)]));
@@ -94,7 +96,7 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
       const t = (x: string) => x.trim() || null;
       const r = await updatePerfumeCompanyDetails(id, { phone: t(v.phone), website: t(v.website), address: t(v.address), city: t(v.city), state: t(v.state), zip: t(v.zip),
         country: t(v.country), notes: t(v.notes), categories: v.categories, review_tags: v.review_tags,
-        payment_method_id: paymentMethodId.trim() || null,
+        payment_method_id: paymentMethodId.trim() || null, is_individual: isIndividual,
         ...Object.fromEntries(SOCIAL_FIELDS.map((f) => [f.key, t(v[f.key])])) });
       const problems = await saveContacts();
       if (problems.length) { pushToast(`Saved, but ${problems.length} contact(s) not: ${problems.slice(0, 2).join(" · ")}`, "error"); onSaved(); return; }
@@ -108,6 +110,10 @@ function EditModal({ id, co, people, onClose, onSaved }: { id: string; co: Co; p
         {cats.isError ? <ListErrorState title={tr("perfume.coedit.catsError", "Couldn't load the catalog lists")} status={0} message={(cats.error as Error)?.message} onRetry={() => void cats.refetch()} /> : null}
         <CompanyFields v={v} set={setV} lists={lists} testPrefix="perfume-coedit" />
         <div className="flex flex-wrap items-end gap-3 border-t border-[#D8E0E8] pt-3">
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#14314F]" data-testid="perfume-coedit-individual-label">
+            <input type="checkbox" checked={isIndividual} onChange={(e) => setIsIndividual(e.target.checked)} data-testid="perfume-coedit-individual" />
+            {tr("perfume.coedit.individual", "Individual (no company) — a person, not a business")}
+          </label>
           <label className="text-xs">{tr("perfume.coedit.payment_method", "Default payment method")}
             <SelectCombobox className={`${ctl} mt-1 block w-[200px]`} value={paymentMethodId}
               aria-label={tr("perfume.coedit.payment_method", "Default payment method")}

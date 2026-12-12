@@ -158,7 +158,7 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
   const rows = (await c.query(
     `SELECT co.id, co.name, co.domain, co.role, co.vendor_type, co.customer_type, co.main_category, co.categories, co.city, co.state, co.country,
             co.phone, co.website, co.maps_uri, co.google_rating, co.google_rating_count, co.status, co.source,
-            co.first_contact_on, co.last_email_on,
+            co.first_contact_on, co.last_email_on, co.is_individual,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL) AS people,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL AND p.email IS NOT NULL) AS with_email,
             ${howStartedSql()} AS how_started,
