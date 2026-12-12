@@ -208,6 +208,19 @@ describeIntegration("item file + linkage (real Postgres, rolled back)", () => {
     await db.query("ROLLBACK TO SAVEPOINT tr");
   });
 
+  it("two items with different barcodes never share a display name after rename (R105.1 guard)", async () => {
+    const u = TEST_OWNER_USER_ID;
+    // Create two items with identical brand|name|size|conc|gender — same display_name initially
+    const a = await createItem(db as never, u, { brand: "ZZRENAME", name: "ZZRENAME", size_ml: 50, conc: "EDP", gender: "W" });
+    const b = await createItem(db as never, u, { brand: "ZZRENAME", name: "ZZRENAME", size_ml: 50, conc: "EDP", gender: "W" });
+    const before = await db.query<{ display_name: string }>(`SELECT display_name FROM perfume.items WHERE id = ANY($1)`, [[a.id, b.id]]);
+    expect(before.rows[0]!.display_name).toBe(before.rows[1]!.display_name);
+    // Rename one with a word that survives identify() — "INTENSE" is not in NOISE
+    await updateItemFile(db as never, u, a.id, { name: "ZZRENAME INTENSE" });
+    const after = await db.query<{ display_name: string }>(`SELECT display_name FROM perfume.items WHERE id = ANY($1)`, [[a.id, b.id]]);
+    expect(after.rows[0]!.display_name).not.toBe(after.rows[1]!.display_name);
+  });
+
   it("the creator files our TIO code and the HK code on the new item, links our own list lines to it, refuses a used HK code", async () => {
     const inv = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZH Inventory', 'inventory') RETURNING id`)).rows[0]!.id;
     const hl = await list(inv);
