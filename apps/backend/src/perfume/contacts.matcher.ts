@@ -40,6 +40,7 @@ export class ContactMatcher {
   private byEmail = new Map<string, string[]>();
   private byDomain = new Map<string, string[]>();
   private byNameCity = new Map<string, string[]>();
+  private byName = new Map<string, string[]>();
 
   /** One read of the owner's companies and people (oldest first, so "first match" = the SQL's ORDER BY created_at). */
   static async load(c: pg.PoolClient): Promise<ContactMatcher> {
@@ -65,6 +66,7 @@ export class ContactMatcher {
     if (digits) push(this.byCoPhone, digits.slice(-10), r.id);
     if (r.domain) push(this.byDomain, r.domain, r.id);
     if (r.name_key && r.city_l) push(this.byNameCity, `${r.name_key}\u0000${r.city_l}`, r.id);
+    if (r.name_key) push(this.byName, r.name_key, r.id);
   }
 
   /** Re-read one company's keys after an insert or a fill-blanks update in this transaction. */
@@ -99,6 +101,11 @@ export class ContactMatcher {
     }
     if (q.domain && !opts.freeMail?.has(q.domain)) { const id = (this.byDomain.get(q.domain) ?? []).find(live); if (id) return [id, "domain"]; }
     if (q.nameKey && q.city) { const id = (this.byNameCity.get(`${q.nameKey}\u0000${q.city.toLowerCase()}`) ?? []).find(live); if (id) return [id, "name + city"]; }
+    // Owner 2026-12-11 20:37 CT "no duplicates at all": a record that is not a directory listing (LinkedIn, a signature, a hand
+    // entry) and carries no city joins the live company of the same name (measured 21:25 CT: 171 LinkedIn connections made
+    // Puig x10, Coty x2, Parlux x3, SuKarne x3 because the name was only matched together with a city). Directory listings
+    // (two "Sin Nombre" depots) keep the name + city rule.
+    if (q.nameKey && !q.city && !src && !q.externalId) { const id = (this.byName.get(q.nameKey) ?? []).find(live); if (id) return [id, "name"]; }
     return [null, null];
   }
 }
