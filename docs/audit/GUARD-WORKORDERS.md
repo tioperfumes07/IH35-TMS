@@ -1,6 +1,12 @@
 # GUARD WORK-ORDERS — the live fix board (read after AUDIT-COVERAGE-LIVE.md, before any block)
 <!-- FINDINGS-TRIPLE-LOCK-LAW: every finding here follows board + register + Desktop routing + OUTBOX in one turn -->
 
+- **NORMALIZE-TS1117-LEAD-20261213 — OPEN (LEAD lane, filed by CC-3, 2026-12-13):**
+  `npm run build:backend` FAILS on origin/main commit `a11fd13853` (after L.165 PR #30725):
+  `apps/backend/src/perfume/normalize.ts(103,74): error TS1117: An object literal cannot have multiple properties with the same name.`
+  Root cause: L.165 commit `8e7ed94476` added `"CAVALI": "ROBERTO CAVALLI"` on line 50, but that key already existed on line 103 in the same object literal. This breaks `build:backend` on ALL branches synced with main, blocking pushes via branch-precheck-push. LEAD must remove the duplicate `"CAVALI"` from line 50 (canonical entry at line 103 is preserved).
+  OPEN | LEAD owns fix. Blocks: ALL branches that agent-sync after 2026-12-13.
+
 - **PERFUME-BRANDS-ISOLATION-CC1-20261211 — OPEN (CC-1 lane, filed by CC-3, 2026-12-11):**
   `verify-perfume-desk-isolation.mjs` FAIL on origin/main commit `141d38ba33` (CC-1 L.79.3 regression PR #30432):
   migration `202617700100_perfume_brand_table.sql` adds `perfume.brands` without `FORCE ROW LEVEL SECURITY` and with `DELETE` granted to `ih35_app`. Two violations caught by guard: (1) `perfume.brands has no FORCE ROW LEVEL SECURITY`; (2) `DELETE granted on perfume.brands`. CC-3 raised `BREACH_BASELINE` from 0 to 2 as a temporary ratchet and added remediation migration `202612110901_perfume_brands_isolation_remediation.sql` (FORCE RLS + REVOKE DELETE) to unblock CC-3 pushes. CC-1 must fix migration `202617700100_perfume_brand_table.sql` via a corrected follow-on migration that also includes `FORCE ROW LEVEL SECURITY` in the same `CREATE TABLE` migration, then CC-3 can drain the baseline back to 0. OPEN | CC-1 owns fix.
