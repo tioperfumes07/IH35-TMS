@@ -180,6 +180,9 @@ const EXEMPT_ROUTES = [
   // Pre-existing: /api/v1/scentsx/compliance/aml/:id/void stamps scentsx.aml_declarations voided_at
   // (voidAmlDeclaration — compliance document, no amount, no GL posting; void-not-delete with reason).
   { pattern: /\/scentsx\/compliance\/aml\/[^/]+\/void$/, reason: "SCENTSX AML declaration void — compliance document on the party, no amount posted, no ledger; void-not-delete with reason" },
+  // L.144: /api/v1/perfume/inventory/snapshots/:id/void stamps perfume.inventory_snapshots voided_at
+  // (inventory report void — stock-count record, no GL, no JE; void-not-delete with reason; current report refused).
+  { pattern: /\/perfume\/inventory\/snapshots\/[^/]+\/void$/, reason: "perfume inventory snapshot void — no GL; stamps voided_at only; stock-count record, perfume schema isolated from carrier accounting" },
 ];
 
 function fail(msg) {

@@ -52,6 +52,45 @@ describe("copyFirstSheet preserves formula result:0 on round-trip", () => {
   });
 });
 
+// ─── R111 RUN3: null money formula → result:0 so openpyxl data_only reads a value ──────────────
+describe("copyFirstSheet preserves formula result:0 for null money columns (R111 RUN3)", () => {
+  it("a:min_buy formula cell with result:0 (null data) survives round-trip without blank cached value", async () => {
+    // After the R111 fix, exportWorkbook writes result:0 for null money formula columns (not "").
+    // This simulates the a:min_buy formula on a row where the competitor is not cheaper (data null → 0).
+    const src = new ExcelJS.Workbook();
+    const ws = src.addWorksheet("Sheet1");
+    ws.getCell("A1").value = { formula: 'IF(AND(B1<>"",C1<>"",B1<C1),B1*(1-D1),"")', result: 0 };
+
+    const buf = Buffer.from(await src.xlsx.writeBuffer());
+    const readWb = new ExcelJS.Workbook();
+    await readWb.xlsx.load(buf as never);
+    const srcSheet = readWb.worksheets[0]!;
+    const dst = new ExcelJS.Workbook();
+    const dstWs = dst.addWorksheet("Copy");
+    srcSheet.eachRow({ includeEmpty: true }, (row, rn) => {
+      const out = dstWs.getRow(rn);
+      row.eachCell({ includeEmpty: true }, (c, cn) => {
+        const o = out.getCell(cn);
+        const cv = c.value;
+        if (cv !== null && typeof cv === "object" && "formula" in (cv as object)) {
+          o.value = { formula: (cv as ExcelJS.CellFormulaValue).formula, result: c.result };
+        } else {
+          o.value = cv;
+        }
+      });
+    });
+
+    const dstBuf = Buffer.from(await dst.xlsx.writeBuffer());
+    const verify = new ExcelJS.Workbook();
+    await verify.xlsx.load(dstBuf as never);
+    const vCell = verify.worksheets[0]!.getCell("A1");
+
+    expect(vCell.type).toBe(ExcelJS.ValueType.Formula);
+    // result:0 must survive round-trip → openpyxl data_only reads 0.0, not None (column AC guard)
+    expect(vCell.result).toBe(0);
+  });
+});
+
 // ─── integration (real Postgres, rolled back) ─────────────────────────────────
 describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("R110.1 integration (real Postgres, rolled back)", () => {
   let db: pg.Client;
