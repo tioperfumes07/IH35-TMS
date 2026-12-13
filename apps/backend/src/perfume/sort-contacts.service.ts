@@ -220,7 +220,8 @@ export function countryOf(companyCountry: string | null | undefined, phones: str
   if (cc && !/^not (verified|stated)$/i.test(cc)) return COUNTRY_NAME[cc.toUpperCase()] ?? cc;
   for (const p of phones ?? []) {
     const raw = String(p).trim(); const d = raw.replace(/\D/g, "");
-    if (!raw.startsWith("+") && d.length === 10) return "United States";
+    // L.178 (owner 12-13 11:58 CT): a 10-digit number with no country code says nothing about the country (856 and 867, 551 and 55…) —
+    // no guess; it stays "No country" until he or a real source sets it.
     for (const [code, name] of CC) if (raw.startsWith("+") && d.startsWith(code)) return name;
   }
   return null;

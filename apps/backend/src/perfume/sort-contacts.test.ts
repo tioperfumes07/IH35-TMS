@@ -52,6 +52,9 @@ describe("L.152 sort suggestions", () => {
     expect(countryOf("Not verified", ["+971 50 155 5888"])).toBe("UAE");
     expect(countryOf(null, ["+1 (305) 555-0000"])).toBe("United States");
     expect(countryOf(null, [])).toBeNull();
+    // L.178: no country code → no guess (811-777-1662 is Monterrey, 956 is Laredo — 10 digits alone cannot tell)
+    expect(countryOf(null, ["811-777-1662"])).toBeNull();
+    expect(countryOf(null, ["(956) 744-2853"])).toBeNull();
   });
   it("L.159 same person in the phone book: Gerardo R / Sr Rangel / Gera Rangel match Gerardo Rangel; another Gerardo does not", () => {
     expect(sameNameScore("Gerardo Rangel", "Gerardo R")).toBe(0.8);

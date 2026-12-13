@@ -13,6 +13,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { contactLabel, suggestCompany, firstNamesOf, type SuggestCompany } from "./phone-suggest.js";
 import { assignPhoneContacts } from "./company-people.service.js";
+import { logEvent } from "./leads.events.js";
 
 type Q = pg.PoolClient;
 
@@ -153,6 +154,19 @@ export async function archivePhoneContacts(c: Q, uid: string, ids: string[], rea
   const r = await c.query(`UPDATE perfume.phone_contacts SET archived_at = now(), archived_by = $2::uuid, archive_reason = $3
                             WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [ids, uid, reason ?? null]);
   return { deleted: r.rowCount ?? 0 };
+}
+/** L.178 (owner 12-13-2026 11:58 CT: "many of my cel contacts don't have a country code, USA or Mexico and you assigned one. Verify"):
+ *  a phone contact's numbers set back to what his phone book has (the import / E.164 repair added +1 / +52 by guess). The numbers before
+ *  are kept in the history row; nothing is deleted. */
+export const setPhonesSchema = z.object({ phones: z.array(z.string().trim().min(3).max(40)).min(1).max(10), reason: z.string().trim().max(300) });
+export async function setPhoneContactPhones(c: Q, uid: string, id: string, phones: string[], reason: string) {
+  const before = (await c.query<{ phones: string[] }>(`SELECT phones FROM perfume.phone_contacts WHERE id = $1::uuid`, [id])).rows[0];
+  if (!before) return { changed: false, not_found: true };
+  const next = [...new Set(phones.map((p) => p.trim()))];
+  if (JSON.stringify(next) === JSON.stringify(before.phones)) return { changed: false };
+  await c.query(`UPDATE perfume.phone_contacts SET phones = $2::text[] WHERE id = $1::uuid`, [id, next]);
+  await logEvent(c, uid, { entity: "phone_contact", entity_id: id, action: "phones_restored", detail: { before: before.phones, after: next, reason } });
+  return { changed: true, before: before.phones, after: next };
 }
 export async function restorePhoneContacts(c: Q, ids: string[]) {
   const r = await c.query(`UPDATE perfume.phone_contacts SET archived_at = NULL, archived_by = NULL, archive_reason = NULL

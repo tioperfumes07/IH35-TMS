@@ -1884,5 +1884,10 @@
     "claimed_at": "2026-12-12",
     "claimed_by": "CC-2",
     "purpose": "L.109.2 hk_sales_lines unique key: drop (sales_order,item_number,ship_date,unit_price_cents,qty), add source_row_ordinal integer, new UNIQUE (import_id, source_row_ordinal) so 54 dropped lines per import are preserved"
+  },
+  "202617770100": {
+    "claimed_at": "2026-12-13",
+    "claimed_by": "lead",
+    "purpose": "L.178 lead_events entity CHECK adds person_title + phone_contact (phone numbers restored to the owner's phone book)"
   }
 }
