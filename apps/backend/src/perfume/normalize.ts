@@ -44,6 +44,10 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   // short forms of known houses ("FC WOMEN - RED LOVE", "KENNETH C MANKIND", "BETSEY J", "S.DALI CRAZY RED") were the largest group.
   "FC": "FRAGRANCE COUTURE", "KENNETH C": "KENNETH COLE", "KENNETH C.": "KENNETH COLE", "BETSEY J": "BETSEY JOHNSON",
   "S.DALI": "SALVADOR DALI",
+  // L.165: vendor house codes measured on the items with no house (each confirmed by the item master's own barcode prefix).
+  "SECRET PLUS": "SECRET PLUS", "AAZ": "ARD AL ZAAFARAN", "G RECH": "MORABITO", "J.": "J-DOT", "KOSMOS": "VIDA BEST", "MARC JOSEPH": "DELROBA",
+  "PERRIS": "PERRIS MONTE CARLO", "MDM": "FRAGRANCE COUTURE", "MKORS": "MICHAEL KORS", "C.HERRERA": "CAROLINA HERRERA",
+  "ROYAL COPEN": "ROYAL COPENHAGEN", "YDS": "YVES DE SISTELLE", "CAVALI": "ROBERTO CAVALLI", "OMAN LUXURY": "OMANLUXURY",
   // ESPERANZA short forms measured live 11-15 (each checked against the item master's own brand spelling).
   "MAISON A": "MAISON ALHAMBRA",
   "MAISON A.": "MAISON ALHAMBRA",
@@ -803,6 +807,10 @@ export function identify(input: IdentityInput): Identity {
     leadFlag = f === "S" ? "SET" : f === "T" ? "TESTER" : f === "MS" ? "MINI SET" : f === "MINI" ? "MINI" : f === "OIL" ? "OIL" : "";
     return " ";
   });
+  // L.165 (owner 12-13 00:17 CT "find the brand for those items"): after the Perfumes Plus code, "SP" is the house Secret Plus
+  // ("L-SP LOVELY LOLITA 3.4 EDP SPR"; its barcodes 819929… are Secret Plus per upcitemdb). Measured: 49 Secret Plus items had no
+  // house and 22 carried a famous house guessed from the copied name (717 VIP → Carolina Herrera).
+  if (ppLine) s = s.replace(/^\s*SP\s+/, " SECRET PLUS ");
   // Euro Perfumes marks a tester with a leading "TT" ("TT-M Benz MAN Fresh edt 100 ml vapo", "TT ATKINSONS 44 Gerrard
   // Street EDC 100ML vapo"): measured 11-26 22:40Z, 9 Euro tester lines sat in Review against their own TESTER item
   // because the line read as a plain bottle.
