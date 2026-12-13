@@ -82,7 +82,35 @@ Nothing found: `{"company_id": "…", "none": true, "queries": […], "urls_open
 - `DONE 128.n = rows written / with phone / with address / with ≥1 person / none` — counts the lead recomputes from the file.
 - Applied counts are re-read from the live app (contacts view: leaked with no phone, leaked with no name) before and after each apply and written to the register.
 
-## 7. No drift
+## 7. LOGIC — Updated 12-13 13:30 CT (owner: "for most of these emails you do not have web pages, so you must design the plan … google, linkedin, webpage, other sources until you gather the entire company data")
+
+Every leaked contact falls in ONE of four types. The type decides the ladder. Measured live 13:31 CT on 1,549 leaked contacts:
+
+| Type | How to recognize | Count | Ladder (go down until every field is filled or the ladder ends) |
+|---|---|---|---|
+| **T1 Own domain, live site** | email is @company-domain and https://domain opens a real business page | part of 889 | M1 site (contact/about/team/footer/legal) → M2 registry by the legal name printed on the site → M4 Google Maps → M5 LinkedIn X-ray for the person → M6 Facebook/Instagram |
+| **T2 Own domain, NO live site** (parked, for sale, dead, redirects elsewhere) | same email, but the domain doesn't open a business page | part of 889 | Google `"@domain"` and `"domain"` (pages that print the address) → M5 `site:linkedin.com/company` + `site:linkedin.com/in "<domain word>"` → M2 registry by the domain word and by the company name in the app → M4 Maps → M6 Facebook/Instagram → M3 DENUE if Mexico-looking (.mx, Spanish) |
+| **T3 Free mail, business-looking name** (azizafragrance@gmail, perfumeriaX@hotmail, or a company name already on the record) | gmail/yahoo/hotmail etc. + business word or real company on file | **271** (`box-129-free-bizname.json`) | M7 exact email in quotes → turn the name into a business name ("Aziza Fragrance") → M4 Maps `"<name>" perfume` + city → M6 Facebook/Instagram page with that email/phone → M3 DENUE (Mexico) → M2 registry by that name → M5 LinkedIn for the owner |
+| **T4 Free mail, personal-looking** (jdoe123@gmail) | no business word, no company | **389** (`box-129-free-personal.json`) | M8 Apple Contacts + Apple Mail FROM/TO that address → M7 exact email in quotes (Facebook, Instagram, marketplace, directories of their own store) → M5 LinkedIn by the name if a name is found → if a store is found, continue as T3 → else honest `none` |
+
+**Use the leak itself as a clue.** Every leaked contact carries `leaked_by` (the vendor whose mailing exposed it) and `first_leak_on`. Same vendor's list = same trade and usually the same region (e.g. a Panama vendor's list → LatAm buyers). Use it to pick the city/country words in searches and to judge a match. Never write it as the contact's company.
+
+**How far to go (no stopping early, no endless loop):** every record gets the full ladder for its type — at least 6 distinct queries/sources, each logged in `queries`/`urls_opened`. Only after the full ladder may it be `none`. A record that found a company name but no phone stays open and goes through M4/M6/M2 again with that name.
+
+**Profile complete =** company name · type of business (store, distributor, trader, duty free…) · phone · street address · city · country · website or social page · ≥1 person (name + title). Partial is written as partial, never padded.
+
+**Seats (supersedes §4 lists; methods/format unchanged):**
+
+| Seat | Records | Deadline (UTC) |
+|---|---|---|
+| CC-1 | `box-128-corp-A.json` (295 own-domain companies) — classify each T1/T2 first, then its ladder | 2026-12-14 04:00 |
+| CC-2 | `box-128-corp-B.json` (295 own-domain companies) — T1/T2 | 2026-12-14 04:00 |
+| CC-3 | `box-127-cards-nocompany.json` (377 cel cards) → then `box-129-free-personal.json` (389, T4) | 127-3: 2026-12-13 23:00 · 129-3: 2026-12-14 10:00 |
+| Lead | `box-129-free-bizname.json` (271, T3) in the built-in browser with real Google/Maps results + LinkedIn X-ray for every company the coders resolve + QA of all files | rolling |
+
+Output file names: CC-1 `128-1.json`, CC-2 `128-2.json`, CC-3 `127-3.json` then `129-3.json`. Add `"type": "T1|T2|T3|T4"` to every row.
+
+## 8. No drift
 
 - Only these lists, only these methods, only this format.
 - No new lists, no research leads (hidden by owner 12-13), no price list sending, no deleting anything.
