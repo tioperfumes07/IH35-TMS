@@ -1,3 +1,19 @@
+---
+## ROUND 127 box 127.2 — CC-2 — Apple Mail signature extraction, leaked/TIO list (12-13-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/127-2.json` — 477 entries, 0 found, 477 none (32 mailboxes).
+
+**Method:** For each of 477 people (box-127-noname-B.json — leaked/TIO email database, name = email address): queried Apple Mail FROM their address + Apple Contacts by email. Phone exactly as printed, never add country code. Generic mailboxes (sales@, info@, workorder@ etc) → mailbox:true.
+
+**Counts:**
+- Input (box-127-noname-B.json): 477 entries
+- Found in Apple Mail: 0 (leaked contacts — they did not email us)
+- Found (name or phone or title): 0
+- Mailboxes: 32
+- None: 477
+
+**Result:** These are leaked database contacts. None of them have sent us email, so Apple Mail has no matching messages and Apple Contacts has no matching cards. All 477 entries are `{none:true}` (32 as `mailbox:true`).
+
 
 ---
 ## ROUND 123 box 123.2 — CC-2 — redo none-rows web research (12-13-2026 CT)
