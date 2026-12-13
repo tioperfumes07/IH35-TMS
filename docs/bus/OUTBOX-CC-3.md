@@ -2,6 +2,10 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-13 ROUND 125.3 — 169 companies web-researched, 0 enriched (all none:true)
+
+REMAINING: Lead applies ~/Downloads/_claude-work/applists/125-3.json (169 entries, 0 with data)
+
 ## 2026-12-11 ROUND 103.3 — mail extractor + perfume desk isolation guard — MERGED #30555
 
 **Merged:** 2026-12-11 · SHA `3bc4faf74e76aa6d5342fe832377384c1a50e130` · PR #30555
