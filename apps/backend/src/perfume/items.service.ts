@@ -974,7 +974,21 @@ export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: st
   if (!it) throw new ItemNotFound();
   if (!it.merged_into_id) throw new ItemInvalid("That item is not merged into another item.");
   const to = await liveItem(c, it.merged_into_id);
-  await c.query(`UPDATE perfume.items SET merged_into_id = NULL, updated_at = now() WHERE id = $1::uuid`, [splitId]);
+  // L.167 (owner 12-13: item master must be right; measured live: HK 109659 Halloween My Wish was merged into Hugo Boss Ma Vie
+  // L'Eau, and Unmerge failed with items_identity_key_uq because the same product already lives as its own item). When a live
+  // item already carries the split item's identity, the split item goes to THAT item — it is the same product — and the lines
+  // it takes back go there too. Never two live items with one identity.
+  const twin = (await c.query<{ id: string }>(
+    `SELECT id::text FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2::uuid AND id <> $3::uuid LIMIT 1`,
+    [it.identity_key, splitId, to.id])).rows[0];
+  const dest = twin?.id ?? splitId;
+  await c.query(`UPDATE perfume.items SET merged_into_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, [splitId, twin?.id ?? null]);
+  if (twin) {
+    // Stock, sales and invoiced sales the merge carried onto the wrong item, recorded under the split item, follow to the twin.
+    await c.query(`UPDATE perfume.inventory_snapshot_lines SET item_id = $2::uuid WHERE item_id = $1::uuid`, [splitId, twin.id]);
+    await c.query(`UPDATE perfume.item_sales_periods SET item_id = $2::uuid WHERE item_id = $1::uuid`, [splitId, twin.id]);
+    await c.query(`UPDATE perfume.hk_sales_lines SET item_id = $2::uuid WHERE item_id = $1::uuid`, [splitId, twin.id]);
+  }
   // L.89 (owner 12-10 06:55 CT "Yes unmerge button"): which lines go back, in this order —
   //  1. the lines the owner picked (row_ids), when they still sit on the item it was merged into;
   //  2. the exact lines the merge recorded (Rematch merges record row_ids / upcs since L.89);
@@ -996,27 +1010,27 @@ export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: st
   }
   let upcs = 0, aliases = 0;
   for (const u of recorded?.upcs ?? []) {
-    upcs += (await c.query(`UPDATE perfume.item_upcs SET item_id = $3::uuid WHERE item_id = $1::uuid AND upc = $2`, [to.id, u, splitId])).rowCount ?? 0;
+    upcs += (await c.query(`UPDATE perfume.item_upcs SET item_id = $3::uuid WHERE item_id = $1::uuid AND upc = $2`, [to.id, u, dest])).rowCount ?? 0;
   }
   for (const r of lines) {
-    await c.query(`UPDATE perfume.price_list_rows SET item_id = $2::uuid WHERE id = $1::uuid`, [r.id, splitId]);
+    await c.query(`UPDATE perfume.price_list_rows SET item_id = $2::uuid WHERE id = $1::uuid`, [r.id, dest]);
     const tk = textKeyOf({ brand: r.brand ?? undefined, description: r.description, size_text: r.size_text ?? undefined } as Parameters<typeof textKeyOf>[0]);
     aliases += (await c.query(`UPDATE perfume.item_aliases SET item_id = $3::uuid WHERE item_id = $1::uuid AND vendor_id = $2::uuid AND text_key = $4`,
-      [to.id, r.vendor_id, splitId, tk])).rowCount ?? 0;
+      [to.id, r.vendor_id, dest, tk])).rowCount ?? 0;
     const u = normalizeUpc(r.upc);
-    if (u) upcs += (await c.query(`UPDATE perfume.item_upcs SET item_id = $3::uuid WHERE item_id = $1::uuid AND upc = $2`, [to.id, u, splitId])).rowCount ?? 0;
+    if (u) upcs += (await c.query(`UPDATE perfume.item_upcs SET item_id = $3::uuid WHERE item_id = $1::uuid AND upc = $2`, [to.id, u, dest])).rowCount ?? 0;
   }
   const merged = (await c.query<{ code: string | null }>(
     `SELECT detail->>'tio_code' AS code FROM perfume.item_events WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail->>'merged_from_item_id' = $2
       ORDER BY created_at DESC LIMIT 1`, [to.id, splitId])).rows[0];
   let code: string | null = null;
-  if (merged?.code && to.internal_code === merged.code) {
+  if (merged?.code && to.internal_code === merged.code && !twin) {
     await c.query(`UPDATE perfume.items SET internal_code = NULL, updated_at = now() WHERE id = $1::uuid`, [to.id]);
-    await c.query(`UPDATE perfume.items SET internal_code = $2, updated_at = now() WHERE id = $1::uuid`, [splitId, merged.code]);
+    await c.query(`UPDATE perfume.items SET internal_code = $2, updated_at = now() WHERE id = $1::uuid`, [dest, merged.code]);
     code = merged.code;
   }
-  const scentsx = await returnItemLinkOnSplit(c, uid, splitId, to.id, it.display_name);
-  const detail = { lines: lines.length, upcs, aliases, tio_code: code, scentsx };
+  const scentsx = twin ? null : await returnItemLinkOnSplit(c, uid, splitId, to.id, it.display_name);
+  const detail = { lines: lines.length, upcs, aliases, tio_code: code, scentsx, ...(twin ? { into_twin_item_id: twin.id } : {}) };
   await event(c, splitId, uid, "split", { split_from_item_id: to.id, from: to.display_name, ...detail });
   await event(c, to.id, uid, "split", { split_off_item_id: splitId, item: it.display_name, ...detail });
   invalidateGridCache();
