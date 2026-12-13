@@ -1,5 +1,28 @@
 
 ---
+## ROUND 117 box 117.2 — CC-2 — I-Q named-people from own site (12-13-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/117-2.json` — 2 entries, 3 people.
+
+**Method:** companies-12-12.json I-Q + has website + main_contact empty or generic mailbox → 37 targets. Excluded large chains (Nike, Liverpool, Miniso, Innovasport, Mall del Norte, Mi Tienda del Ahorro), Facebook/TikTok/Google Drive URLs. Fetched About/Team/Contact/Imprint pages on 11 own-site targets + used web-fetch agent for JS-rendered/Facebook pages. Own site only; no directories.
+
+**Counts:**
+- I-Q with website and no named person: 37
+- Own-site fetchable (after excluding chains, social-only): 11
+- People found: 3 (across 2 companies)
+- Blocked (HTTP 429): I&C Perfumes Outlet, Lotions & Potions
+- Connection refused: Il Regalo Preferito, Paseo Monterrey (workplace.com.mx)
+- JS-rendered / no people visible: Magik Beauty, Perfumes Nuevo Laredo
+- No people on page: Paris Fragrance (about.php — company info only), Perfumes 4U (404s), Peony Prestige (team section unnamed), namebrandsperfume.com (no names)
+- Facebook pages (7): About section not accessible without auth
+- Large chains excluded: 10
+
+**Finds:**
+- `La Florería Nuevo Laredo` — Alejandro Treviño Cardenas (family business owner, /pages/personaliza)
+- `Makeup Lizeth` — Irzema Domínguez + Lizeth Domínguez, 2 sisters/founders, Lizeth14dominguez@gmail.com (/about)
+
+
+---
 ## ROUND 116 box 116.2 — CC-2 — I-Q Google research (website discovery) (12-12-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/116-2.json` — 12 entries covering I-Q companies from companies-12-12.json (no-website subset).
