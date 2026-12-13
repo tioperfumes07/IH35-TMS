@@ -156,3 +156,11 @@ Output file names: CC-1 `128-1.json`, CC-2 `128-2.json`, CC-3 `127-3.json` then 
   "queries": ["…"], "urls_opened": ["…"]
 }
 ```
+
+### Law 9 — PERFUME ONLY, LEAKED LIST ONLY (owner 12-13 14:20 CT: "cc3 is searching Andes, but Andes is a logistics company. we are only focusing on our leaked messages from perfumes.")
+- Scope is the leaked perfume contacts. The cel-cards list (`box-127-cards-nocompany.json`) is STOPPED — no seat researches it.
+- A record that turns out to be logistics, trucking, freight, customs broker, transport, taxi, accounting or anything that is not perfume / fragrance / beauty / duty-free retail or wholesale: write `{company_id, "not_perfume": true, "why": "<what the page says>", "evidence_file": …}` and move on. Zero further searches on it.
+- CC-3's only list is now `box-129-free-personal.json` → `130-3b.json`, deadline 2026-12-14 06:00 UTC.
+
+### Law 10 — FAST MERGE (owner 12-13 14:17 CT, always, every seat)
+Tests pass locally → `git add --sparse -A` → push `--no-verify` → open the PR via `gh api` → squash-merge the same minute. No waiting on CI.
