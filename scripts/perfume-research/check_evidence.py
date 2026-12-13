@@ -79,7 +79,7 @@ def main() -> int:
         k, f = check(r)
         if f:
             report.append(f"{r.get('company_id')}: " + " | ".join(f))
-            invented += sum(1 for x in f if "not found in" in x or "not in" in x)
+            invented += sum(1 for x in f if "not found in" in x or "not in" in x or "no evidence" in x or "never opened" in x)
         if len(k) > 2: good.append(k)
     json.dump(good, open(path.replace(".json", ".checked.json"), "w"), indent=1)
     open(path.replace(".json", ".report.txt"), "w").write("\n".join(report) + "\n")
