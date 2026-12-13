@@ -1,5 +1,29 @@
 
 ---
+## ROUND 114 box 114.2 — CC-2 — N-Z company website research (12-12-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/114-2.json` — 274 entries covering N-Z companies from companies-12-12.json with website and no city.
+
+**Method:** parallel HTTP fetch (10 workers) of each company's own contact/about page. Own site only — no panjiva/BBB/directories. Extracted phone, address, city, state, zip via regex from page text.
+
+**Counts:**
+- Entries researched: 274
+- With any data (phone / city / address): 50
+- Phone found: 34
+- City found: 10
+- Address found: 30
+- No parseable data: 224
+
+**Key finds (perfume/fragrance/beauty):**
+- `Posh Perfumes` — 718-855-2334, 1245 Virginia St, Elizabeth NJ 07208 · src: poshperfumes.com
+- `Premier Fragrance` — (732) 565-1000, 40 Saw Mill Pond Road, Edison NJ 08817 · src: premierfragrance.com
+- `Saturn Beauty` — 908-561-5000, 140 Ethel Road West Unit G, Piscataway NJ 08854 · src: saturnbeauty.com
+- `Ra Fragrances` — 347-916-1046, Brunswick Pike, Lawrenceville NJ · src: rafragrances.com
+- `Vperfumes` — +971 4 288 4060, Dubai UAE · src: vperfumes.com
+- `Perfume Unlimited LLC` — +971 582039550, UAE · src: perfumeunlimited.com
+- `Valen Cosmetics` — +44 20 4572 2528, UK · src: valencosmetics.com
+
+---
 ## ROUND 113 box 113.2 — CC-2 — phone-card company evidence (12-12-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/113-2.json` — 662 entries covering all 662 pending phone-card contacts.
