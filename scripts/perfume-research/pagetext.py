@@ -14,7 +14,7 @@ import datetime, html, os, re, subprocess, sys, urllib.parse
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ROOT = os.path.expanduser("~/Downloads/_claude-work/applists/evidence")
-REFUSE = re.compile(r"(google\.|bing\.com|duckduckgo|yahoo\.com/search|linkedin\.com|zoominfo|rocketreach|apollo\.io|lusha|dnb\.com|yelp\.)", re.I)
+REFUSE = re.compile(r"(google\.|bing\.com|duckduckgo|yahoo\.com/search|linkedin\.com|zoominfo|rocketreach|apollo\.io|lusha|dnb\.com|yelp\.|whitepages|spokeo|beenverified|truepeoplesearch|fastpeoplesearch|radaris|peoplefinders|intelius|mylife|thatsthem|nuwber|instantcheckmate|truthfinder|peekyou|clustrmaps|usphonebook|411\.com)", re.I)
 PHONE = re.compile(r"\+?\(?\d{1,4}\)?[\s.\-]?\(?\d{2,4}\)?[\s.\-]\d{3,4}[\s.\-]\d{3,5}")
 EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]+")
 
