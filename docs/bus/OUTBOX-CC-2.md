@@ -5,26 +5,30 @@
 DONE. Output: `~/Downloads/_claude-work/applists/113-2.json` — 662 entries covering all 662 pending phone-card contacts.
 
 **Sources used:**
-- Apple Contacts (all Sources/* databases): 552 matches — name, org, title, email, address
-- Apple Mail signature search: 0 — phone numbers from physical business cards not in email bodies
-- No match anywhere: 110 entries (name from app card if present)
+- Apple Contacts (11 source databases): 552 card matches — name, org, title, email, address
+- Apple Mail signature search: 6 entries — email addrs from matched Contacts cards → found messages FROM those addresses → emlx body parsed for signature blocks (name, title, company, phone, address)
+- No match anywhere: 110 entries
 
 **Counts:**
-- With company from Apple Contacts org field: 4 entries
-- With name only (no org): 545 entries
-- Not relevant (trucking/sports/transport): 3 entries
+- Mail evidence (signature block + date + subject): 6 entries
+- Contacts company (org field, no mail): 2 entries
+- Contacts name only (no org, no mail): 540 entries
+- Not relevant (trucking/food/directory): 4 entries
 - No Contacts match: 110 entries
 
-**Notable companies found:**
-- `Prestige Fragrances` — Rao Sunkara, +1 (908) 745-9207 (NJ perfume company)
-- `DIFRENOSA` — Carlos Pancardo (title: VENDEDOR), +52 81 2152 6724 (Mexican company)
-- `Alejandro Ramirez` — Ale land, +52 81 2568 1559 (may be person name as org)
-- `Productos Alimenticios Real de Villa, S.A de C.V.` — Glenn Villarreal, +1 (818) 317-3980 (food company)
+**Mail evidence entries (highest value — real signatures):**
+- `Perfume Center Of America` — Kanak Golia (President), 2020 Ocean Ave Ronkonkoma NY 11779, +1 (516) 348-1101 · Mail msg 2026-12-11 'PERFUME CENTER OF AMERICA — NEW ARRIVALS & PRICE LIST'
+- `Allure International` — aig@allureinternational.net · Mail msg 2026-05-18 'Please send us your updated Pricelist.'
+- `BS Fragrances` — Mayra · Mail msg 2022-09-13 'FACTURA CARLO CORINTO'
+- `Victory International` — Jeet, 75 Newfield Ave Edison NJ 08837 · Mail msg 2015-08-27 'Returned check'
+- `Scents Forever` — info@scentsforever.net · Mail msg 2024-04-10 (subject empty)
+- `Productos Alimenticios Real de Villa S.A. de C.V.` — Glenn Villarreal · Mail msg 2015-02-13 'DEP JORGE PABLO.pdf' + Contacts card org
 
 **Not relevant (tagged not_relevant:true):**
 - EL SURTIDOR DEL REMOLQUE — trailer/trucking parts supplier
 - Sertres (sertresdelnorte.com) — transport services company
 - Club de Futbol Monterrey — sports team
+- Corporativo Ubicalo S de RL de CV — business directory service (Monterrey, NL)
 
 
 ---
