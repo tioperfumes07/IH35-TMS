@@ -1,5 +1,29 @@
 
 ---
+## ROUND 115 box 115.2 — CC-2 — N-Z Apple Mail signature blocks (12-12-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/115-2.json` — 19 entries covering 19 N-Z companies found in Apple Mail Envelope Index.
+
+**Method:** Queried Envelope Index for messages FROM N-Z company domains → glob-found emlx files (two-level mbox nesting: `[Gmail].mbox/All Mail.mbox/`) → extracted signature blocks → parsed phone/address/city/state/zip/people.
+
+**Counts:**
+- Domains searched: 324
+- Companies with mail in Envelope Index: 19
+- Entries with data (phone/city/address/people): 10
+
+**Key finds:**
+- `Perfume Center of America, Inc.` — Kanak Golia (President), 2020 Ocean Ave Ronkonkoma NY 11779, 516-348-1101 · Kanak@perfume-center.com 2026-12-11
+- `PBG LLC` — 212.643.7017, 396 Veterans Blvd Carlstadt NJ 07072 · sunny@pbgllc.net 2026-06-22
+- `Quality King Inc.` — 732-294-1732, 135 White Oak Lane Old Bridge NJ · Neelam Anand · gkumar@qualityfragrancegroup.com 2026-12-11
+- `Park Fragrance` — (305) 919-9500, 1801 NE 149th Street North Miami · Adrian Bluvol (Accountant)
+- `Victory International (USA) LLC` — (848) 888-3786, 40 Christopher Way Eatontown NJ 07724
+- `Nandansons International, Inc.` — 1801 NE 149th Street North Miami · Danny Benoliel
+- `Perfume Champs Elysees` — 956-722-5251, 6551 Star CT Laredo TX
+- `Nyb International` — 956-725-5557, 1103 Grant St
+- `Perfume Worldwide` — Sean Monga (President) · yelian@perfumeworldwide.com
+- `Vanity Trading Inc.` — +1 347-606-4643 · priti@vanitytradinginc.com
+
+---
 ## ROUND 114 box 114.2 — CC-2 — N-Z company website research (12-12-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/114-2.json` — 274 entries covering N-Z companies from companies-12-12.json with website and no city.
