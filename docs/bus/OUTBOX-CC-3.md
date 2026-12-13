@@ -1099,3 +1099,25 @@ DONE. ~/Downloads/_claude-work/applists/122-3.json written — 622 entries total
 602 none:true: free-mail only, personal names, closed/defunct businesses, unverifiable, search budget exhausted, or directory-only source.
 
 Do NOT write to app — Lead applies.
+
+## ROUND 123.3 — CC-3 (2026-12-13) — COMPLETE (redo of 122.3 none rows)
+
+DONE. ~/Downloads/_claude-work/applists/123-3.json written — 420 entries, 8 with data.
+
+**Scope:** box-123-3.json — 420 companies (the none:true rows from 122.3 with real company names, re-searched).
+**Match rule:** official site accepted only when same company name AND (city OR domain OR phone). Country alone not a match.
+**Constraint:** 6 parallel forks share the session-wide web search budget — forks run in parallel exhaust it quickly; each fork searched ~8-16 companies before hitting the limit. 36+ of chunk 1's entries were pure personal names / free-mail with no business site to find.
+
+**8 enriched entries:**
+- Style Fashion → stylefashion.com.mx (match:domain)
+- Thedfo → thedfo.co, Colombia (match:domain)
+- TRC Cay → trc-cayman.com (match:domain; Carlos Espinosa)
+- Vale Trading → valetrading.com.mt, Malta (match:domain; Julie Niemann)
+- Avolta (Dufry) · Duty Free Americas → dutyfreeamericas.com | Hollywood FL (match:domain)
+- Maison Francis Kurkdjian → mfkparfums.com | New York NY (match:city)
+- Molton Brown USA Limited → moltonbrown.com | +1-212-965-1740 | New York NY (match:city)
+- Peacekeeper Cause-Metics → iamapeacekeeper.com | New York NY (match:city)
+
+412 none:true: free-mail / personal names (36+ chunk 1), no own-site found in search, search budget exhausted before reaching.
+
+Do NOT write to app — Lead applies.
