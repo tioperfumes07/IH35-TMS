@@ -122,3 +122,37 @@ Output file names: CC-1 `128-1.json`, CC-2 `128-2.json`, CC-3 `127-3.json` then 
 - Only these lists, only these methods, only this format.
 - No new lists, no research leads (hidden by owner 12-13), no price list sending, no deleting anything.
 - Questions go to the lead in the pane; the method does not change without an owner instruction written here.
+
+## 9. THE LAW — tools that give real text + a machine judge (owner 12-13 13:46 CT: "find a solution so the coders search tools do provide the text … strict rules and laws so they work honestly and provide truthful and honest and real data")
+
+**Why:** the coders' WebSearch returns titles and links but not the page text, and a summary of a page can be wrong. Scraping search engines from a script hits bot checks (tested 12-13: DuckDuckGo shows a robot challenge) — we never get around those. So we split the job:
+
+| Step | Tool | What it is allowed to give |
+|---|---|---|
+| Find pages | **WebSearch** (and the lead's real Google in the built-in browser) | URLs + result titles only. A title is never a phone or address. |
+| Read a page | **`python3 scripts/perfume-research/pagetext.py <company_id> <url> …`** — real headless Google Chrome on the Mac (JavaScript runs, frames followed), saves the exact visible text to `~/Downloads/_claude-work/applists/evidence/<company_id>/NN-<host>.txt` | The ONLY source of phones, addresses, names, emails. Tested 12-13: aairieperfume.com → frame → "+1 (954) 953-4679". |
+| Judge | **`python3 scripts/perfume-research/check_evidence.py <file>.json`** | Passes a value only if it is found inside its evidence file. Writes `<file>.checked.json` + `<file>.report.txt`. |
+
+**Laws (breaking one = the whole file is rejected and redone):**
+1. **No value without an evidence file.** Every phone, address and company name carries `"evidence_file": "<company_id>/NN-host.txt"`; every person carries `evidence_file` or (LinkedIn) `url` + `search_result_title` exactly as the search returned it.
+2. **Copy, never compose.** The value is copied character-for-character from the evidence file. No reformatting, no added +1/+52, no completed addresses, no guessed names, no translated names.
+3. **WebFetch summaries are not evidence.** WebFetch may be used to decide which page to open; the value still comes from a `pagetext.py` file.
+4. **No search-engine scraping, no CAPTCHA, no login walls.** `pagetext.py` refuses Google/Bing/DuckDuckGo/LinkedIn/directories by design. Do not modify it to get around that.
+5. **`none` is a result, not a failure** — but only after the full ladder of its type (§7) with ≥6 logged queries.
+6. **Run the judge before saying DONE.** Every 25 rows: run `check_evidence.py` on your file; fix or drop every FAIL; the DONE line quotes the judge's own summary line (`rows=… passed_rows=… values_not_in_evidence=0`).
+7. **The lead re-runs the judge** on every file and re-opens 10% of evidence URLs with `pagetext.py`. Only `<file>.checked.json` rows are applied to the app, fill-blank only.
+8. **Stay in your lane:** your list, your output file, this plan. No new lists, no app writes, no deletes, no edits to the scripts. Questions go to the lead.
+
+**Updated output row (replaces §5):**
+```json
+{
+  "company_id": "uuid", "type": "T1|T2|T3|T4",
+  "company_name_found": "As printed", "company_name_evidence": "<cid>/01-example.com.txt",
+  "phone": [{"value": "+1 (954) 953-4679", "evidence_file": "<cid>/02-example.wixsite.com.txt"}],
+  "address": {"street": "6851 W Sunrise Blvd, Suite 180", "city": "Plantation", "state": "FL", "zip": "33313", "country": "United States", "evidence_file": "<cid>/03-example.com.txt"},
+  "website": "https://example.com",
+  "people": [{"name": "Full Name", "title": "Owner", "evidence_file": "<cid>/03-example.com.txt"},
+             {"name": "Full Name", "title": "Buyer", "url": "https://www.linkedin.com/in/…", "search_result_title": "Full Name - Buyer - Example Inc | LinkedIn"}],
+  "queries": ["…"], "urls_opened": ["…"]
+}
+```
