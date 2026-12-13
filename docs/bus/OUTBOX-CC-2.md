@@ -1,5 +1,33 @@
 
 ---
+## ROUND 113 box 113.2 — CC-2 — phone-card company evidence (12-12-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/113-2.json` — 662 entries covering all 662 pending phone-card contacts.
+
+**Sources used:**
+- Apple Contacts (all Sources/* databases): 552 matches — name, org, title, email, address
+- Apple Mail signature search: 0 — phone numbers from physical business cards not in email bodies
+- No match anywhere: 110 entries (name from app card if present)
+
+**Counts:**
+- With company from Apple Contacts org field: 4 entries
+- With name only (no org): 545 entries
+- Not relevant (trucking/sports/transport): 3 entries
+- No Contacts match: 110 entries
+
+**Notable companies found:**
+- `Prestige Fragrances` — Rao Sunkara, +1 (908) 745-9207 (NJ perfume company)
+- `DIFRENOSA` — Carlos Pancardo (title: VENDEDOR), +52 81 2152 6724 (Mexican company)
+- `Alejandro Ramirez` — Ale land, +52 81 2568 1559 (may be person name as org)
+- `Productos Alimenticios Real de Villa, S.A de C.V.` — Glenn Villarreal, +1 (818) 317-3980 (food company)
+
+**Not relevant (tagged not_relevant:true):**
+- EL SURTIDOR DEL REMOLQUE — trailer/trucking parts supplier
+- Sertres (sertresdelnorte.com) — transport services company
+- Club de Futbol Monterrey — sports team
+
+
+---
 ## ROUND 112 box 112.2 — CC-2 — personal-email company evidence (12-12-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/112-2.json` — 97 entries out of 366 pending personal-email people (after 111-2 and 111-3 already-done IDs removed).
