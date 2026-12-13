@@ -97,6 +97,9 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   // L.162 (owner 12-12 17:58 CT): "hugo woman is usually the hugo red woman and the boss woman is usually the boss white woman
   // boss blanco". Only when nothing but size / concentration / tester marks follow, so "HUGO WOMAN EXTREME", "BOSS WOMAN 2024"
   // or "HUGO WOMAN RED" keep their own names.
+  // L.164: Sushmaa writes Fragrance Couture as "FC MEN - CAPTIVATED" / "FC WOMEN - EMPIRE": the gender is a column, not the name.
+  [/^(\s*)FC\s+MEN\s*-\s*/, "$1FC (M) "],
+  [/^(\s*)FC\s+WOMEN\s*-\s*/, "$1FC (W) "],
   [/^(\s*(?:H\.?\s*B\.?\s+)?)HUGO\s+(?:WOMAN|WOMEN|FEMME)\b(?=\s*(?:\((?!RED|ROJ)|EDT|EDP|EAU|\d|SP\b|TESTER|TST|$))/, "$1HUGO WOMAN RED "],
   [/^(\s*(?:H\.?\s*B\.?\s+)?)HUGO\s*\(W\)/, "$1HUGO WOMAN RED (W)"],
   [/^(\s*(?:L-)?(?:H\.?\s*B\.?\s+)?)BOSS\s+(?:WOMAN|WOMEN)\s*\((?:WHITE|BLANCO|BLANCA)\)/, "$1BOSS WOMAN WHITE "],
