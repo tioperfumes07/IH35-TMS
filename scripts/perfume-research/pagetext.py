@@ -51,7 +51,7 @@ def main() -> int:
         host = urllib.parse.urlparse(url).netloc.replace(":", "_")
         path = os.path.join(d, f"{n:02d}-{host}.txt")
         with open(path, "w") as fh:
-            fh.write(f"URL: {url}\nFETCHED: {datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")}Z\n\n{txt}\n")
+            fh.write(f"URL: {url}\nFETCHED: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')}Z\n\n{txt}\n")
         phones = sorted(set(p.strip() for p in PHONE.findall(txt) if len(re.sub(r"\D", "", p)) >= 10))[:8]
         emails = sorted(set(EMAIL.findall(txt)))[:8]
         print(f"{path}\n  chars={len(txt)} phones={phones} emails={emails}")
