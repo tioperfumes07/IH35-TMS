@@ -25,8 +25,8 @@ const PAGE = 100;
 const keyOf = (r: PerfumeSortRow) => `${r.kind}:${r.id}`;
 const itemOf = (r: PerfumeSortRow) => ({ kind: r.kind, id: r.id });
 const fmt = (n: number | undefined) => (n ?? 0).toLocaleString("en-US");
-const input = "h-[38px] w-full rounded-md border border-[#C6D1DC] px-[10px] text-sm text-[#14314F]";
-const pill = (on: boolean) => `h-[44px] rounded-md px-[18px] text-sm ${on ? "border-2 border-[#1F4E8C] bg-[#EEF4FB] font-semibold" : "border border-[#C6D1DC] bg-white"} text-[#14314F]`;
+const input = "h-[38px] w-full rounded-md border border-[#C6D1DC] px-[10px] text-xs text-[#14314F]";
+const pill = (on: boolean) => `h-[44px] rounded-md px-[18px] text-xs ${on ? "border-2 border-[#1F4E8C] bg-[#EEF4FB] font-semibold" : "border border-[#C6D1DC] bg-white"} text-[#14314F]`;
 
 function suggestionLine(r: PerfumeSortRow): { text: string; cls: string } {
   const s = r.suggestion;
@@ -57,7 +57,7 @@ const SOURCE_LABEL: Record<string, { label: string; cls: string }> = {
 };
 function SourceBadges({ r }: { r: PerfumeSortRow }) {
   return <span className="flex shrink-0 flex-wrap justify-end gap-1">{r.sources.map((s) => { const m = SOURCE_LABEL[s.toLowerCase()] ?? { label: s, cls: "bg-[#EEF2F6] text-[#3D4F63]" };
-    return <span key={s} className={`rounded px-[6px] py-[1px] text-[11px] font-semibold ${m.cls}`}>{m.label}</span>; })}</span>;
+    return <span key={s} className={`rounded px-[6px] py-[1px] text-section-header font-semibold ${m.cls}`}>{m.label}</span>; })}</span>;
 }
 
 function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: Target) => void }) {
@@ -68,7 +68,7 @@ function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: T
   return (
     <div className="flex flex-col gap-1" data-testid="perfume-sort-target">
       {target ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#1F4E8C] bg-[#EEF4FB] px-3 py-2 text-sm font-semibold text-[#14314F]" data-testid="perfume-sort-target-picked">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#1F4E8C] bg-[#EEF4FB] px-3 py-2 text-xs font-semibold text-[#14314F]" data-testid="perfume-sort-target-picked">
           {target.id ? `Company: ${target.name}` : `New company: ${target.name}`}
           <button type="button" className="text-xs font-normal text-[#8A1F1F] underline" onClick={() => setTarget(null)} data-testid="perfume-sort-target-clear">change</button>
         </div>
@@ -76,7 +76,7 @@ function CompanySearch({ target, setTarget }: { target: Target; setTarget: (t: T
       <input type="search" className={input} placeholder="Type to search companies, or a new company name" value={text}
         onChange={(e) => setText(e.target.value)} aria-label="Search company" data-testid="perfume-sort-target-q" />
       {deb.length >= 2 ? (
-        <div className="max-h-[220px] overflow-auto rounded-md border border-[#D8E0E8] bg-white text-sm" data-testid="perfume-sort-target-results">
+        <div className="max-h-[220px] overflow-auto rounded-md border border-[#D8E0E8] bg-white text-xs" data-testid="perfume-sort-target-results">
           {companies.map((c) => (
             <button key={c.id} type="button" className="block w-full px-3 py-2 text-left hover:bg-[#EEF4FB]" data-testid={`perfume-sort-target-co-${c.id}`}
               onClick={() => { setTarget({ kind: "company", id: c.id, name: c.name }); setText(""); }}>
@@ -101,8 +101,8 @@ function CompanyInfo({ id }: { id: string }) {
   const str = (k: string) => (typeof co[k] === "string" && (co[k] as string).trim() ? (co[k] as string) : null);
   const address = [str("address"), str("city"), str("state"), str("zip"), str("country")].filter(Boolean).join(", ");
   const field = (label: string, v: string | null, href?: string | null) => (
-    <div><div className="text-[11px] font-semibold uppercase tracking-wide text-[#5B6B7E]">{label}</div>
-      <div className="text-sm">{v ? (href ? <a href={href} target="_blank" rel="noreferrer">{v}</a> : v) : <span className="text-[#8A4208]">not found yet</span>}</div></div>
+    <div><div className="text-section-header font-semibold uppercase tracking-wide text-[#5B6B7E]">{label}</div>
+      <div className="text-xs">{v ? (href ? <a href={href} target="_blank" rel="noreferrer">{v}</a> : v) : <span className="text-[#8A4208]">not found yet</span>}</div></div>
   );
   const web = str("website");
   return (
@@ -241,14 +241,14 @@ function PersonAsCompanySection() {
       {personPairs.length > 0 && (
         <div className="rounded-lg border border-[#D97706] bg-[#FFFBEB]">
           <div className="border-b border-[#FBBF24] px-4 py-[10px]">
-            <span className="text-[13px] font-bold text-[#92400E]">{`${personPairs.length} person${personPairs.length !== 1 ? "s" : ""} saved as a company — click Move to reassign`}</span>
+            <span className="text-xs font-bold text-[#92400E]">{`${personPairs.length} person${personPairs.length !== 1 ? "s" : ""} saved as a company — click Move to reassign`}</span>
           </div>
           {personPairs.map((p) => {
             const personSide = p.person_side === "a" ? p.a : p.b;
             const realSide   = p.person_side === "a" ? p.b : p.a;
             const key = `${p.a.id}:${p.b.id}`;
             return (
-              <div key={key} className="flex flex-wrap items-center gap-3 border-t border-[#FEF3C7] px-4 py-3 text-sm first:border-t-0" data-testid={`perfume-sort-pac-${p.a.id}`}>
+              <div key={key} className="flex flex-wrap items-center gap-3 border-t border-[#FEF3C7] px-4 py-3 text-xs first:border-t-0" data-testid={`perfume-sort-pac-${p.a.id}`}>
                 <span className="font-semibold text-[#92400E]">{personSide.name}</span>
                 <span className="text-[#5B6B7E]">→</span>
                 <span className="font-semibold text-[#14314F]">{realSide.name}</span>
@@ -270,13 +270,13 @@ function PersonAsCompanySection() {
       {relatedPairs.length > 0 && (
         <div className="rounded-lg border border-[#D8E0E8] bg-white">
           <div className="border-b border-[#E3E9EF] px-4 py-[10px]">
-            <span className="text-[13px] font-bold text-[#3D4F63]">{`${relatedPairs.length} related company pair${relatedPairs.length !== 1 ? "s" : ""} — same phone, different business`}</span>
-            <span className="ml-2 text-[11px] text-[#5B6B7E]">(sister companies — not merged automatically)</span>
+            <span className="text-xs font-bold text-[#3D4F63]">{`${relatedPairs.length} related company pair${relatedPairs.length !== 1 ? "s" : ""} — same phone, different business`}</span>
+            <span className="ml-2 text-xs text-[#5B6B7E]">(sister companies — not merged automatically)</span>
           </div>
           {relatedPairs.map((p) => {
             const key = `${p.a.id}:${p.b.id}`;
             return (
-              <div key={key} className="flex flex-wrap items-center gap-3 border-t border-[#F0F4F8] px-4 py-3 text-sm first:border-t-0" data-testid={`perfume-sort-related-${p.a.id}`}>
+              <div key={key} className="flex flex-wrap items-center gap-3 border-t border-[#F0F4F8] px-4 py-3 text-xs first:border-t-0" data-testid={`perfume-sort-related-${p.a.id}`}>
                 <span className="font-semibold">{p.a.name}</span>
                 <span className="text-[#5B6B7E]">↔</span>
                 <span className="font-semibold">{p.b.name}</span>
@@ -404,8 +404,8 @@ export function PerfumeSortContacts() {
   const reset = () => { setPage(0); setChecked(new Set()); setCurrentKey(null); };
   const box = (label: string, n: number | undefined, sub: string, strong = false) => (
     <div className={`flex flex-col gap-1 rounded-lg bg-white px-4 py-[14px] ${strong ? "border-2 border-[#1F4E8C]" : "border border-[#D8E0E8]"}`}>
-      <div className={`text-[13px] font-semibold ${strong ? "text-[#1F4E8C]" : "text-[#3D4F63]"}`}>{label}</div>
-      <div className="text-[26px] font-bold text-[#14314F]">{fmt(n)}</div>
+      <div className={`text-xs font-semibold ${strong ? "text-[#1F4E8C]" : "text-[#3D4F63]"}`}>{label}</div>
+      <div className="text-page-title text-[#14314F]">{fmt(n)}</div>
       <div className="text-xs text-[#5B6B7E]">{sub}</div>
     </div>
   );
@@ -414,8 +414,8 @@ export function PerfumeSortContacts() {
   return (
     <div className="flex flex-col gap-4 bg-[#F4F6F9] p-1 text-[#14314F]" data-testid="perfume-sort-contacts">
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-[28px] font-bold">Sort contacts</h2>
-        <div className="text-sm text-[#3D4F63]">One record at a time: who is it, which company, what role — then approve.</div>
+        <h2 className="m-0 text-page-title">Sort contacts</h2>
+        <div className="text-xs text-[#3D4F63]">One record at a time: who is it, which company, what role — then approve.</div>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {box("To sort", left.length, "not approved yet", true)}
@@ -466,14 +466,14 @@ export function PerfumeSortContacts() {
               {`Tick all ${fmt(shown.length)} on this page (to do many at once)`}
             </label>
           </div>
-          {q.isLoading ? <div className="p-4 text-sm text-[#5B6B7E]">Loading…</div> : (
+          {q.isLoading ? <div className="p-4 text-xs text-[#5B6B7E]">Loading…</div> : (
             <div className="flex flex-col" data-testid="perfume-sort-table">
               {shown.map((r) => { const k = keyOf(r); const on = current && keyOf(current) === k; const s = suggestionLine(r); return (
                 <div key={k} className={`flex items-start gap-2 border-t border-[#E3E9EF] px-[14px] py-3 ${on ? "border-l-4 border-l-[#1F4E8C] bg-[#EEF4FB]" : checked.has(k) ? "bg-[#F7F9FB]" : "bg-white"}`}
                   data-testid={`perfume-sort-row-${r.id}`}>
                   <input type="checkbox" className="mt-1" aria-label={`Tick ${r.name ?? r.email ?? "contact"}`} checked={checked.has(k)} onChange={() => toggle(k)} data-testid={`perfume-sort-tick-${r.id}`} />
                   <button type="button" className="flex min-w-0 flex-1 flex-col gap-[3px] text-left" onClick={() => { setChecked(new Set()); setCurrentKey(k); }} data-testid={`perfume-sort-open-${r.id}`}>
-                    <span className="flex justify-between gap-2"><span className="truncate text-sm font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
+                    <span className="flex justify-between gap-2"><span className="truncate text-xs font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
                       <SourceBadges r={r} /></span>
                     <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null, r.country].filter(Boolean).join(" · ")}</span>
                     <span className={`text-xs font-semibold ${s.cls}`}>{s.text}</span>
@@ -492,18 +492,18 @@ export function PerfumeSortContacts() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-[18px] rounded-lg border border-[#D8E0E8] bg-white p-5 lg:sticky lg:top-4 lg:self-start" data-testid="perfume-sort-panel">
-          {!working.length ? <div className="text-sm text-[#5B6B7E]">Nothing left to sort here.</div> : (<>
+          {!working.length ? <div className="text-xs text-[#5B6B7E]">Nothing left to sort here.</div> : (<>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="m-0 text-[22px] font-bold" data-testid="perfume-sort-current">{head}</h3>
+              <h3 className="m-0 text-page-title" data-testid="perfume-sort-current">{head}</h3>
               <div className="text-xs text-[#5B6B7E]">{working.length >= 2 ? "Bulk: the same choice for every ticked contact" : `Came from: ${(current?.sources ?? []).map((x) => SOURCE_LABEL[x.toLowerCase()]?.label ?? x).join(", ") || "—"}`}</div>
             </div>
-            {working.length === 1 && current ? <div className={`text-sm font-semibold ${suggestionLine(current).cls}`}>{`${suggestionLine(current).text} — ${current.suggestion.reason}`}</div> : null}
+            {working.length === 1 && current ? <div className={`text-xs font-semibold ${suggestionLine(current).cls}`}>{`${suggestionLine(current).text} — ${current.suggestion.reason}`}</div> : null}
             {working.length === 1 && current?.suggestion.kind === "company" && current.suggestion.possible_duplicate ? (
               <DuplicateMergeBar keep={current.suggestion.company_id!} dup={current.suggestion.possible_duplicate} onMerged={() => qc.invalidateQueries({ queryKey: ["perfume-sort-queue"] })} />
             ) : null}
 
             <div className="flex flex-col gap-2">
-              <div className="text-[13px] font-bold">1 · Who is this?</div>
+              <div className="text-xs font-bold">1 · Who is this?</div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={pill(who === "person")} onClick={() => setWho("person")} data-testid="perfume-sort-who-person">A person (no company)</button>
                 <button type="button" className={pill(who === "company")} onClick={() => setWho("company")} data-testid="perfume-sort-who-company">Works at a company</button>
@@ -512,7 +512,7 @@ export function PerfumeSortContacts() {
 
             {who === "company" ? (
               <div className="flex flex-col gap-2 rounded-md border border-dashed border-[#C6D1DC] bg-[#F7F9FB] p-3">
-                <div className="text-[13px] font-bold">2 · Company</div>
+                <div className="text-xs font-bold">2 · Company</div>
                 <CompanySearch target={target} setTarget={(t) => { setTarget(t); setContact({ mode: "none" }); }} />
                 {target?.id ? <CompanyInfo id={target.id} /> : null}
                 {target ? <ContactPerson companyId={target.id} value={contact} onChange={setContact}
@@ -522,7 +522,7 @@ export function PerfumeSortContacts() {
             ) : null}
 
             <div className="flex flex-col gap-2">
-              <div className="text-[13px] font-bold">{who === "company" ? "3 · Role" : "2 · Role"}</div>
+              <div className="text-xs font-bold">{who === "company" ? "3 · Role" : "2 · Role"}</div>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Role">
                 {(["customer", "vendor", "both"] as const).map((r) => (
                   <button key={r} type="button" className={`${pill(role === r)} capitalize`} onClick={() => setRole(r)} aria-pressed={role === r} data-testid={`perfume-sort-role-${r}`}>{r}</button>
@@ -532,9 +532,9 @@ export function PerfumeSortContacts() {
 
             {working.length === 1 && current && (current.matches ?? []).length ? (
               <div className="flex flex-col gap-2 rounded-md border border-[#1F6B3A] bg-[#F3FAF5] p-3" data-testid="perfume-sort-matches">
-                <div className="text-[13px] font-bold text-[#1F6B3A]">{current.kind === "person" ? "Same person in your phone contacts?" : "Same person already on file?"}</div>
+                <div className="text-xs font-bold text-[#1F6B3A]">{current.kind === "person" ? "Same person in your phone contacts?" : "Same person already on file?"}</div>
                 {(current.matches ?? []).filter((m) => !done.has(`${m.kind}:${m.id}`)).map((m) => (
-                  <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span><span className="font-semibold">{m.name ?? "—"}</span> <span className="text-xs text-[#3D4F63]">{m.detail}</span> <span className="text-xs text-[#5B6B7E]">({m.why})</span></span>
                     <button type="button" disabled={busy} data-testid={`perfume-sort-link-${m.id}`}
                       className="h-[36px] rounded-md border border-[#1F6B3A] bg-white px-3 text-xs font-semibold text-[#1F6B3A]"
@@ -545,7 +545,7 @@ export function PerfumeSortContacts() {
             ) : null}
 
             {working.length === 1 && current ? (
-              <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                 <div><div className="text-xs font-semibold text-[#3D4F63]">Email</div><div>{current.email ?? "—"}</div></div>
                 <div><div className="text-xs font-semibold text-[#3D4F63]">Phone</div><div>{(current.phones ?? []).join(", ") || "—"}</div></div>
               </div>
@@ -553,18 +553,18 @@ export function PerfumeSortContacts() {
 
             <div className="flex flex-wrap gap-2 border-t border-[#E3E9EF] pt-4">
               <button type="button" disabled={busy} onClick={approve} data-testid="perfume-sort-save"
-                className="h-[46px] rounded-md bg-[#1F4E8C] px-[22px] text-[15px] font-bold text-white disabled:opacity-50">
+                className="h-[46px] rounded-md bg-[#1F4E8C] px-[22px] text-xs font-bold text-white disabled:opacity-50">
                 {`Approve ${working.length >= 2 ? fmt(working.length) + " " : ""}as ${role}`}
               </button>
               {working.length >= 2 ? (
                 <button type="button" disabled={busy} onClick={acceptSuggestions} data-testid="perfume-sort-accept"
-                  className="h-[46px] rounded-md border border-[#1F6B3A] bg-white px-[18px] text-sm font-semibold text-[#1F6B3A]">Accept each one's suggestion</button>
+                  className="h-[46px] rounded-md border border-[#1F6B3A] bg-white px-[18px] text-xs font-semibold text-[#1F6B3A]">Accept each one's suggestion</button>
               ) : (
                 <button type="button" disabled={busy} onClick={skip} data-testid="perfume-sort-skip"
-                  className="h-[46px] rounded-md border border-[#C6D1DC] bg-white px-[18px] text-sm">Skip for now</button>
+                  className="h-[46px] rounded-md border border-[#C6D1DC] bg-white px-[18px] text-xs">Skip for now</button>
               )}
               <button type="button" disabled={busy} onClick={notRelevant} data-testid="perfume-sort-notrelevant"
-                className="h-[46px] rounded-md border border-[#E6C9C9] bg-white px-[18px] text-sm text-[#8A1F1F]">Not relevant</button>
+                className="h-[46px] rounded-md border border-[#E6C9C9] bg-white px-[18px] text-xs text-[#8A1F1F]">Not relevant</button>
             </div>
             <div className="text-xs text-[#5B6B7E]">Approve moves it to Customers / Vendors and opens the next one. Nothing is ever deleted: "Not relevant" can be put back.</div>
           </>)}

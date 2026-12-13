@@ -1279,7 +1279,7 @@ function GridPanel({ view, mine, matchDesk = false }: { view: PerfumeGridView; m
     {applyPending && (
       <div role="dialog" aria-modal="true" data-testid="perfume-apply-confirm" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
         <div className="rounded border border-[#E5E7EB] bg-white p-5 shadow-lg" style={{ minWidth: 320, maxWidth: 480 }}>
-          <div className="mb-3 text-sm font-semibold text-[#111827]">Apply engine prices to my list?</div>
+          <div className="mb-3 text-xs font-semibold text-[#111827]">Apply engine prices to my list?</div>
           <p className="mb-4 text-xs text-[#6B7280]">
             {applyPending.length} row{applyPending.length !== 1 ? "s" : ""} selected. The engine&apos;s suggested cash price will
             replace the current My offer price on each row that is on your list. Rows without a suggested price or not on your list
