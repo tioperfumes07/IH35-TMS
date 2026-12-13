@@ -161,7 +161,7 @@ export function emailNamesCompany<T extends { name: string }>(local: string, com
   return found;
 }
 
-export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "phones" | "company" | "company_id" | "role">, ctx: SortCtx): SortSuggestion {
+export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "phones" | "company" | "company_id" | "role"> & { sources?: string[] }, ctx: SortCtx): SortSuggestion {
   const text = [r.name, r.company, r.email].filter(Boolean).join(" ");
   const perfume = PERFUME_SIGN.test(text);
   if (IH_PREFIX.test(r.name ?? "") || IH_PREFIX.test(r.company ?? "")) return { kind: "not_relevant", reason: "IH / IH35 contact — trucking" };
