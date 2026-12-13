@@ -14,6 +14,7 @@
  * company it joins. History rows on both sides. Nothing is deleted.
  */
 import { NOT_A_SOURCE_HOWS } from "./how-started.js";
+import { HIDDEN_RESEARCH_SQL } from "./contacts.service.js";
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
@@ -71,7 +72,7 @@ export async function listContactsView(c: Pick<pg.PoolClient, "query">, only?: "
           WHERE e.action = 'person_moved_in'
           ORDER BY e.entity_id, e.created_at DESC
        ) undo_ev ON undo_ev.entity_id = p.id
-      ${only === "leaked" ? "WHERE EXISTS (SELECT 1 FROM perfume.contact_origins l WHERE l.company_id = co.id AND (l.person_id IS NULL OR l.person_id = p.id) AND l.source_kind = ANY($1::text[]))" : "WHERE p.archived_at IS NULL AND co.archived_at IS NULL"}
+      ${only === "leaked" ? "WHERE EXISTS (SELECT 1 FROM perfume.contact_origins l WHERE l.company_id = co.id AND (l.person_id IS NULL OR l.person_id = p.id) AND l.source_kind = ANY($1::text[]))" : `WHERE p.archived_at IS NULL AND co.archived_at IS NULL AND NOT ${HIDDEN_RESEARCH_SQL}`}
       GROUP BY p.id, co.id, undo_ev.id`, [LEAK_KINDS as unknown as string[]])).rows;
   const cards = only === "leaked" ? [] : (await c.query<ContactViewRow>(
     `SELECT 'phone_card' AS kind, pc.id::text, coalesce(nullif(pc.name, ''), pc.company_text) AS name, pc.emails[1] AS email, pc.phones,
