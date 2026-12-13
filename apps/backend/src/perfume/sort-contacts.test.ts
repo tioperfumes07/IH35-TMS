@@ -191,3 +191,16 @@ describe("L.179 Trader role on Sort contacts", () => {
     expect(sortApplySchema.safeParse({ action: "approve", items: [{ kind: "person", id }], role: "trader", individual: true }).success).toBe(false);
   });
 });
+
+describe("L.180 NJ / NY / FL / CA cel contacts are suggested as vendors (by area code, never by name)", () => {
+  it("reads the state from the saved number", async () => {
+    const { vendorStateOf } = await import("./sort-contacts.service.js");
+    expect(vendorStateOf(["(908) 561-2400"])).toBe("New Jersey");
+    expect(vendorStateOf(["+1 305 555 0100"])).toBe("Florida");
+    expect(vendorStateOf(["212-555-0100"])).toBe("New York");
+    expect(vendorStateOf(["+1 (626) 669-6399"])).toBe("California");
+    expect(vendorStateOf(["(956) 744-2853"])).toBeNull();      // Laredo
+    expect(vendorStateOf(["+52 55 1794 4757"])).toBeNull();    // Mexico
+    expect(vendorStateOf(["+599 9 694 6826", "811-777-1662"])).toBeNull();
+  });
+});

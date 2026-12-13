@@ -25,7 +25,7 @@ import { setCompanyRole } from "./vendor-company.service.js";
 type Q = pg.PoolClient;
 export type SortSuggestion =
   | { kind: "not_relevant"; reason: string }
-  | { kind: "individual"; reason: string; role: "customer" }
+  | { kind: "individual"; reason: string; role: "customer" | "vendor" }
   | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both"; possible_duplicate?: { company_id: string; company_name: string } };
 
 /** Words that make it obvious the contact is not a perfume customer or vendor (owner 14:11 CT list + the standing junk list). */
@@ -207,7 +207,27 @@ export function suggestFor(r: Pick<ContactViewRow, "kind" | "name" | "email" | "
   if (BUSINESS_NAME.test(split) && split.replace(BUSINESS_NAME, "").replace(/[^a-z]/gi, "").length >= 2) {
     return { kind: "company", reason: "business word in the email", company_id: null, company_name: companyTitle(split), role: "customer" };
   }
+  const st = (r.sources ?? []).includes("Phone") ? vendorStateOf(r.phones) : null;
+  if (st) return { kind: "individual", reason: `${st} number — usually a vendor (your rule)`, role: "vendor" };
   return { kind: "individual", reason: r.email ? "personal email, no company found" : "person's name, no company found", role: "customer" };
+}
+
+/** L.180 (owner 12-13 16:09 CT: "most contacts in my phone … from Jersey Florida California and ny … should be vendors"). The state comes
+ *  from the US area code of the number as saved — never from the person's name. */
+const VENDOR_STATE: Record<string, string> = {};
+for (const [st, codes] of Object.entries({
+  "New Jersey": "201 551 609 640 732 848 856 862 908 973",
+  "New York": "212 315 332 347 363 516 518 585 607 631 646 680 716 718 838 845 914 917 929 934",
+  "Florida": "239 305 321 324 352 386 407 448 561 645 656 689 727 728 754 772 786 813 850 863 904 941 954",
+  "California": "209 213 279 310 323 341 350 408 415 424 442 510 530 559 562 619 626 628 650 657 661 669 707 714 747 760 805 818 820 831 840 858 909 916 925 949 951",
+})) for (const c of codes.split(" ")) VENDOR_STATE[c] = st;
+export function vendorStateOf(phones: string[] | null | undefined): string | null {
+  for (const ph of phones ?? []) {
+    const raw = ph.trim(); const d = raw.replace(/\D/g, "");
+    const ten = d.length === 10 && !raw.startsWith("+") ? d : d.length === 11 && d.startsWith("1") ? d.slice(1) : null;
+    if (ten && VENDOR_STATE[ten.slice(0, 3)]) return VENDOR_STATE[ten.slice(0, 3)]!;
+  }
+  return null;
 }
 
 /** Country of a contact: its company's country, else the phone's country code (owner 14:32 CT: sort / filter by country). */

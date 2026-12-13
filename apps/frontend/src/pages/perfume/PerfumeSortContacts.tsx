@@ -35,7 +35,7 @@ const pill = (on: boolean) => `h-[44px] rounded-md px-[18px] text-xs ${on ? "bor
 function suggestionLine(r: PerfumeSortRow): { text: string; cls: string } {
   const s = r.suggestion;
   if (s.kind === "not_relevant") return { text: `Suggestion: not relevant — ${s.reason}`, cls: "text-[#8A1F1F]" };
-  if (s.kind === "individual") return { text: "Suggestion: individual customer", cls: "text-[#1F6B3A]" };
+  if (s.kind === "individual") return { text: `Suggestion: individual ${s.role}${s.role === "vendor" ? " — " + s.reason : ""}`, cls: "text-[#1F6B3A]" };
   const dup = s.possible_duplicate ? ` — possible duplicate: "${s.possible_duplicate.company_name}"` : "";
   return { text: `Suggestion: ${s.company_id ? "" : "new company "}"${s.company_name}" (${s.role})${dup}`, cls: "text-[#1F4E8C]" };
 }
@@ -43,12 +43,12 @@ function suggestionLine(r: PerfumeSortRow): { text: string; cls: string } {
 function preset(r: PerfumeSortRow): { who: Who; target: Target; role: Role } {
   const s = r.suggestion;
   if (s.kind === "company") return { who: "company", target: { kind: "company", id: s.company_id, name: s.company_name }, role: s.role };
-  return { who: "person", target: null, role: "customer" };
+  return { who: "person", target: null, role: s.kind === "individual" ? s.role : "customer" };
 }
 function acceptCall(rows: PerfumeSortRow[]): PerfumeSortApply {
   const s = rows[0]!.suggestion; const items = rows.map(itemOf);
   if (s.kind === "not_relevant") return { action: "not_relevant", items, reason: `Sort contacts: ${s.reason}` };
-  if (s.kind === "individual") return { action: "approve", items, role: "customer", individual: true };
+  if (s.kind === "individual") return { action: "approve", items, role: s.role, individual: true };
   return s.company_id ? { action: "approve", items, role: s.role, company_id: s.company_id } : { action: "approve", items, role: s.role, new_company: s.company_name };
 }
 const groupKey = (r: PerfumeSortRow) => { const s = r.suggestion; return s.kind === "company" ? `c:${s.company_id ?? s.company_name.toLowerCase()}:${s.role}` : s.kind; };
