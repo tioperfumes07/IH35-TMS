@@ -24,7 +24,11 @@ def read(path: str) -> str:
     p = os.path.expanduser(path)
     if not os.path.isabs(p):
         p = os.path.join(ROOT, p)
-    return open(p).read() if os.path.isfile(p) else ""
+    if not os.path.isfile(p):
+        return ""
+    # Only the page text counts: drop the "URL:" and "FETCHED:" header lines pagetext.py writes (a date is never a phone).
+    lines = open(p, errors="ignore").read().split("\n")
+    return "\n".join(lines[2:]) if lines and lines[0].startswith("URL:") else "\n".join(lines)
 
 
 def check(row: dict) -> tuple[dict, list[str]]:
@@ -43,7 +47,10 @@ def check(row: dict) -> tuple[dict, list[str]]:
     phones = []
     for p in row.get("phone") or []:
         ev = read(p.get("evidence_file", ""))
-        if ev and len(digits(p.get("value"))) >= 7 and digits(p["value"])[-10:] in digits(ev): phones.append(p)
+        v = str(p.get("value") or "")
+        looks_like_date = bool(re.fullmatch(r"\s*\d{4}-\d{2}-\d{2}(T.*)?\s*", v)) or bool(re.fullmatch(r"\s*\d{1,2}/\d{1,2}/\d{2,4}\s*", v))
+        if looks_like_date: fails.append(f"phone value '{v}' is a date, not a phone — not in evidence"); continue
+        if ev and len(digits(v)) >= 10 and digits(v)[-10:] in digits(ev) and v.strip() and re.sub(r"\s+", "", v)[-6:] in re.sub(r"\s+", "", ev): phones.append(p)
         else: fails.append(f"phone {p.get('value')} not found in {p.get('evidence_file') or 'NO EVIDENCE FILE'}")
     if phones: keep["phone"] = phones
     a = row.get("address") or None
@@ -80,7 +87,7 @@ def main() -> int:
         if f:
             report.append(f"{r.get('company_id')}: " + " | ".join(f))
             invented += sum(1 for x in f if "not found in" in x or "not in" in x or "no evidence" in x or "never opened" in x)
-        if len(k) > 2: good.append(k)
+        if any(f in k for f in ("phone", "address", "people", "website", "company_name_found", "none")): good.append(k)
     json.dump(good, open(path.replace(".json", ".checked.json"), "w"), indent=1)
     open(path.replace(".json", ".report.txt"), "w").write("\n".join(report) + "\n")
     print(f"rows={len(rows)} passed_rows={len(good)} rows_with_fails={len(report)} values_not_in_evidence={invented}")
