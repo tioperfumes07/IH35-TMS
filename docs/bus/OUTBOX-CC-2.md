@@ -1,3 +1,37 @@
+---
+## ROUND 126 box 126.2 — CC-2 — Apple Mail signature extraction (12-13-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/126-2.json` — 216 entries, 75 found, 141 none.
+
+**Method:** For each of 216 companies (box-126-2.json): queried Apple Mail SQLite envelope index for messages FROM their email address, read the most recent `.emlx` file, extracted signature block (name, title, phone, website). Also checked Apple Contacts by email. Lead applies.
+
+**Counts:**
+- Input (box-126-2.json): 216 companies
+- Messages found in Apple Mail: 130 of 195 emails with addresses
+- Found (extracted ≥1 of: phone, website, title): 75
+- None (no messages or nothing in signature): 141
+
+**Key finds (sample):**
+- `AB Diversified / Luis Leano` — abdiversified.com, +525564330414
+- `Ace Value Int / Pranay B.` — acevalueint.com, 8938 0038 HK, Senior Sales Manager
+- `Adopt / Julie MONPERE` — adopt.fr, +33 (0)6 07 54 98 02, Export and Business Development
+- `Arche / loic beroud` — arche.com, +33 (0)6 76 59 83 71, International Wholesale
+- `Bay Blue HK / 林晓玲` — bayblue.hk, +86 059528777000
+- `Capella Industries / Ashish Vyas` — capellaind.com, +91 9910522388
+- `Coquillete Paris / Maria Elena Iuliano` — coquilleteparis.it, +393928508618, Export&Training Manager
+- `Dego Global / (karry)` — degoglobal.com, +86 15859499406
+- `Desire Fragrances / Antonio Lemma` — desirefragrances.net, +1 646 8323051
+- `Dolphin Innovations / Emily Struck` — dolphin-innovations.de, +49 40 412 63 98 34, Assistant in Sales & Marketing
+- `Niche Brands Intl / Munira Tahir` — TheNicheBrands.com, 713-893-5786, Director of Sales & Operations
+- `Perfume Etc / Vikas Mahajan` — perfumesetc.ca, 905-850-8060
+- `PYD USA / Rafael Valbuena` — pyd.es, +1 786 834 7264, Supply Chain and Sales Advisor
+- `Sterling Parfums / Gautam Siyal` — sterling.ae, +971 55 5203389, Director
+- `Sunshadeseyewear / Sally Kunkler-Warren` — sunshadeseyewear.com.au, +61283037300
+- `The First / Tommaso Caputo` — thefirst.it, +39 (02) 661381, Sales Manager
+- `Veenak / Shan Hassam` — veenak.co.uk, +44 (0) 121 765 0214, Group Managing Director
+- `World Ohio / Maciej Prywałow` — worldohio.com, +48 534 460 914, Key Account Manager
+- `Zenith Parfums / Ghassen MAMI` — zenithparfums.com, 33 1 42 36 11 11
+
 
 ---
 ## ROUND 123 box 123.2 — CC-2 — redo none-rows web research (12-13-2026 CT)
