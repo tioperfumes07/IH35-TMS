@@ -1055,22 +1055,34 @@ Do NOT write to app — Lead applies.
 
 ## ROUND 122.3 — CC-3 (2026-12-13) — COMPLETE (all 6 chunks merged)
 
-DONE. ~/Downloads/_claude-work/applists/122-3.json written — 622 entries total, 9 with data.
+DONE. ~/Downloads/_claude-work/applists/122-3.json written — 622 entries total, 20 with data (11 directory-sourced entries cleaned to none:true after merge).
 
 **Scope:** box-122-3.json — 622 companies (customers/vendors/people + Research/Google leads, all missing website).
 **Match rule:** official site accepted only when same company name AND (city OR domain OR phone). Country alone not a match.
 
-**Results — 9 enriched entries across all 6 chunks:**
-- Ajmal Perfumes → ajmal.com | +971 4 457 4111 | Dubai UAE (chunk 1 — match:city)
-- Beauty Maxima → address: 5326 Spindle Dr, Houston TX 77086 (chunk 1 — name match via Walmart seller)
-- Fragancia Fina → Ave Federalismo 454 Artesanos, Guadalajara Jal. 44200 MX | +52 33 3109 7810 (chunk 1 — match:city)
-- Wina Classic → winaclassic.ug | +256 702 800 804 | 3rd Floor Garden City Mall, Kampala Uganda (chunk 3 — match:domain)
-- Zagalia → zagalia.ru | +7(495)185-67-30 | Moscow 127018 Russia | Anna Levanovna Makarevich, General Director (chunk 3 — match:domain)
+**Results — 20 enriched entries (own-site sources only):**
+- Ajmal Perfumes → ajmal.com | +971 4 457 4111 | Dubai UAE | Farrukh Kidwai (chunk 1 — match:city)
+- Rexdiscount → rexdiscount.com (chunk 3 — match:domain)
+- Scentbird → scentbird.com | New York NY (chunk 3 — match:domain)
+- TDG Inc → tdg-inc.ca (chunk 3 — match:domain)
+- Wina Classic → winaclassic.ug | +256 702 800 804 | Kampala Uganda (chunk 3 — match:domain)
+- Zagalia → zagalia.ru | +7 495 185 6730 | Moscow Russia (chunk 3 — match:domain)
+- AgelessDerma.com → agelessderma.com | Mission Viejo CA (chunk 3 — match:city)
+- Arquiste → arquiste.com | New York NY (chunk 3 — match:city)
+- Benigna Parfums → benignaparfums.com | +1-305-777-2200 | Miami Beach FL (chunk 4 — match:city)
+- Bobbi Brown → bobbibrowncosmetics.com | +1-888-303-7615 | New York NY (chunk 4 — match:city)
+- CLEARSTEM Skincare → clearstem.com | +1-619-320-8288 | La Jolla CA (chunk 4 — match:city)
+- GoldStar Fragrances → goldstarfragrances.com | +1-212-279-4474 | New York NY (chunk 4 — match:city)
+- Gucci → gucci.com | +1-212-826-2600 | New York NY (chunk 4 — match:city)
+- Madam Glam LLC → madamglam.com | New York NY (chunk 5 — match:city)
+- Molton Brown USA → moltonbrown.com | +1-212-965-1740 | New York NY (chunk 5 — match:city)
+- Number One Beauty Salon Furniture → salonequipment5.yolasite.com | +1-954-981-0403 | Hollywood FL (chunk 5 — match:city)
+- Perfumarie → perfumarie.com | New York NY (chunk 5 — match:city)
 - Perfume.com → perfume.com | +1-800-645-9251 | Long Island City NY (chunk 6 — match:city)
-- Salvatore Ferragamo → ferragamo.com | 9700 Collins Ave, Bal Harbour FL 33154 (chunk 6 — match:city)
+- Salvatore Ferragamo → ferragamo.com | 9700 Collins Ave Bal Harbour FL 33154 (chunk 6 — match:city)
 - Slendertone Distribution → slendertone.com | +1-800-551-2443 | Hoboken NJ (chunk 6 — match:city)
-- Space NK APOTHECARY → spacenk.com | 1200 Morris Turnpike, Short Hills NJ 07078 (chunk 6 — match:city)
+- Space NK APOTHECARY → spacenk.com | 1200 Morris Turnpike Short Hills NJ 07078 (chunk 6 — match:city)
 
-613 none:true: free-mail only, personal names, closed/defunct businesses, unverifiable, or search budget exhausted.
+602 none:true: free-mail only, personal names, closed/defunct businesses, unverifiable, search budget exhausted, or directory-only source.
 
 Do NOT write to app — Lead applies.
