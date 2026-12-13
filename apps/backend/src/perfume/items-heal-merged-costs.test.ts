@@ -111,4 +111,22 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("heal stranded merged cos
     await expect(splitMergedItem(pc, U, rfl)).rejects.toThrow(/not merged/);
     void linkItemTo;
   });
+
+  it("L.167 split into the twin: when the same product already lives as its own item, Unmerge sends the item, its lines, UPCs and HK stock there", async () => {
+    const reg = (await db.query<{ id: string }>(`INSERT INTO perfume.items (brand, name, size_ml, identity_key, loose_key, display_name) VALUES ('ZZT', 'MA VIE', 50, 'ZZT|MA VIE|50||', 'x', 'ZZT · MA VIE') RETURNING id::text`)).rows[0]!.id;
+    const wish = (await db.query<{ id: string }>(`INSERT INTO perfume.items (brand, name, size_ml, identity_key, loose_key, display_name) VALUES ('ZZT', 'MY WISH', 100, 'ZZT|MY WISH|100||', 'y', 'ZZT · MY WISH') RETURNING id::text`)).rows[0]!.id;
+    const v = (await db.query<{ id: string }>(`INSERT INTO perfume.vendors (name, kind) VALUES ('ZZT Vendor', 'buy') RETURNING id::text`)).rows[0]!.id;
+    const l = (await db.query<{ id: string }>(`INSERT INTO perfume.price_lists (vendor_id, list_date, label, is_current, file_name, source_kind, rows_read, rows_saved, rows_skipped, price_total_file_cents, price_total_saved_cents) VALUES ($1, current_date, 'zzt', true, 'zzt.xlsx', 'manual', 1, 1, 0, 1000, 1000) RETURNING id::text`, [v])).rows[0]!.id;
+    await db.query(`INSERT INTO perfume.price_list_rows (list_id, row_no, raw, brand, description, upc, price_cents, identity_key, loose_key, item_id, match_status)
+      VALUES ($1, 1, '{}', 'ZZT', 'MY WISH 100', '8431754999994', 1000, 'ZZT|MY WISH|100||', 'y', $2, 'matched')`, [l, reg]);
+    await db.query(`INSERT INTO perfume.item_upcs (item_id, upc) VALUES ($1, '8431754999994')`, [reg]);
+    await db.query(`UPDATE perfume.items SET merged_into_id = $2 WHERE id = $1`, [wish, reg]);
+    const twin = (await db.query<{ id: string }>(`INSERT INTO perfume.items (brand, name, size_ml, identity_key, loose_key, display_name) VALUES ('ZZT', 'MY WISH', 100, 'ZZT|MY WISH|100||', 'y', 'ZZT · MY WISH ·') RETURNING id::text`)).rows[0]!.id;
+    const out = await splitMergedItem(pc, U, wish);
+    expect(out).toMatchObject({ lines: 1, upcs: 1, into_twin_item_id: twin });
+    expect((await db.query(`SELECT merged_into_id::text m FROM perfume.items WHERE id = $1`, [wish])).rows[0].m).toBe(twin);
+    expect((await db.query(`SELECT item_id::text FROM perfume.price_list_rows WHERE list_id = $1`, [l])).rows[0].item_id).toBe(twin);
+    expect((await db.query(`SELECT item_id::text FROM perfume.item_upcs WHERE upc = '8431754999994'`)).rows[0].item_id).toBe(twin);
+    expect((await db.query(`SELECT count(*)::int n FROM perfume.items WHERE identity_key = 'ZZT|MY WISH|100||' AND merged_into_id IS NULL`)).rows[0].n).toBe(1);
+  });
 });
