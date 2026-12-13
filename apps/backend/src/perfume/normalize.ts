@@ -40,6 +40,10 @@ export type Identity = {
 
 /** Short forms vendors use for a brand. Extended at runtime by perfume.brand_aliases rows. */
 export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
+  // L.164 (owner 12-12 17:58 CT "any and all items that have issues"): measured 12-12, 1,075 items had no house; the vendors'
+  // short forms of known houses ("FC WOMEN - RED LOVE", "KENNETH C MANKIND", "BETSEY J", "S.DALI CRAZY RED") were the largest group.
+  "FC": "FRAGRANCE COUTURE", "KENNETH C": "KENNETH COLE", "KENNETH C.": "KENNETH COLE", "BETSEY J": "BETSEY JOHNSON",
+  "S.DALI": "SALVADOR DALI",
   // ESPERANZA short forms measured live 11-15 (each checked against the item master's own brand spelling).
   "MAISON A": "MAISON ALHAMBRA",
   "MAISON A.": "MAISON ALHAMBRA",
