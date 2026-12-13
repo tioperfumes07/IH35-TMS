@@ -1056,6 +1056,7 @@ Do NOT write to app — Lead applies.
 ## ROUND 122.3 — CC-3 (2026-12-13) — COMPLETE (all 6 chunks merged)
 
 DONE. ~/Downloads/_claude-work/applists/122-3.json written — 622 entries total, 20 with data (11 directory-sourced entries cleaned to none:true after merge).
+DONE. ~/Downloads/_claude-work/applists/122-3.json written — 622 entries total, 9 with data.
 
 **Scope:** box-122-3.json — 622 companies (customers/vendors/people + Research/Google leads, all missing website).
 **Match rule:** official site accepted only when same company name AND (city OR domain OR phone). Country alone not a match.
@@ -1084,5 +1085,39 @@ DONE. ~/Downloads/_claude-work/applists/122-3.json written — 622 entries total
 - Space NK APOTHECARY → spacenk.com | 1200 Morris Turnpike Short Hills NJ 07078 (chunk 6 — match:city)
 
 602 none:true: free-mail only, personal names, closed/defunct businesses, unverifiable, search budget exhausted, or directory-only source.
+**Results — 9 enriched entries across all 6 chunks:**
+- Ajmal Perfumes → ajmal.com | +971 4 457 4111 | Dubai UAE (chunk 1 — match:city)
+- Beauty Maxima → address: 5326 Spindle Dr, Houston TX 77086 (chunk 1 — name match via Walmart seller)
+- Fragancia Fina → Ave Federalismo 454 Artesanos, Guadalajara Jal. 44200 MX | +52 33 3109 7810 (chunk 1 — match:city)
+- Wina Classic → winaclassic.ug | +256 702 800 804 | 3rd Floor Garden City Mall, Kampala Uganda (chunk 3 — match:domain)
+- Zagalia → zagalia.ru | +7(495)185-67-30 | Moscow 127018 Russia | Anna Levanovna Makarevich, General Director (chunk 3 — match:domain)
+- Perfume.com → perfume.com | +1-800-645-9251 | Long Island City NY (chunk 6 — match:city)
+- Salvatore Ferragamo → ferragamo.com | 9700 Collins Ave Bal Harbour FL 33154 (chunk 6 — match:city)
+- Slendertone Distribution → slendertone.com | +1-800-551-2443 | Hoboken NJ (chunk 6 — match:city)
+- Space NK APOTHECARY → spacenk.com | 1200 Morris Turnpike Short Hills NJ 07078 (chunk 6 — match:city)
+
+602 none:true: free-mail only, personal names, closed/defunct businesses, unverifiable, search budget exhausted, or directory-only source.
+
+Do NOT write to app — Lead applies.
+
+## ROUND 123.3 — CC-3 (2026-12-13) — COMPLETE (redo of 122.3 none rows)
+
+DONE. ~/Downloads/_claude-work/applists/123-3.json written — 420 entries, 8 with data.
+
+**Scope:** box-123-3.json — 420 companies (the none:true rows from 122.3 with real company names, re-searched).
+**Match rule:** official site accepted only when same company name AND (city OR domain OR phone). Country alone not a match.
+**Constraint:** 6 parallel forks share the session-wide web search budget — forks run in parallel exhaust it quickly; each fork searched ~8-16 companies before hitting the limit. 36+ of chunk 1's entries were pure personal names / free-mail with no business site to find.
+
+**8 enriched entries:**
+- Style Fashion → stylefashion.com.mx (match:domain)
+- Thedfo → thedfo.co, Colombia (match:domain)
+- TRC Cay → trc-cayman.com (match:domain; Carlos Espinosa)
+- Vale Trading → valetrading.com.mt, Malta (match:domain; Julie Niemann)
+- Avolta (Dufry) · Duty Free Americas → dutyfreeamericas.com | Hollywood FL (match:domain)
+- Maison Francis Kurkdjian → mfkparfums.com | New York NY (match:city)
+- Molton Brown USA Limited → moltonbrown.com | +1-212-965-1740 | New York NY (match:city)
+- Peacekeeper Cause-Metics → iamapeacekeeper.com | New York NY (match:city)
+
+412 none:true: free-mail / personal names (36+ chunk 1), no own-site found in search, search budget exhausted before reaching.
 
 Do NOT write to app — Lead applies.
