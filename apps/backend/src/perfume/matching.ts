@@ -77,6 +77,17 @@ export type LineMatch = {
 };
 
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+/**
+ * L.169 (owner 12-13-2026 16:01 CT "make sure they are correctly matched with vendors … no mistakes"; measured 12-13): a vendor's
+ * "SKU" column is a product code only when it carries a digit. HAZ International's file puts its section code there — W, WT, M,
+ * MT, MGS, WGS, VIALS, ACC — the same code on hundreds of lines, so one confirmed line taught "HAZ|WT" = Chloe Signature tester
+ * and the next import filed Miss Dior Originale and three Parfums de Marly testers on that Chloe (18 HAZ lines on 9 wrong
+ * items). A code with no digit never links a line and is never saved as a product code.
+ */
+export function isProductCode(sku: string | null | undefined): boolean {
+  return /\d/.test(String(sku ?? "").trim());
+}
+
 export function emptyIndex(brandAliases: Record<string, string> = {}): MatchIndex {
   return { items: new Map(), byUpc: new Map(), byKey: new Map(), byCompact: new Map(), byBrand: new Map(), byLoose: new Map(), byName: new Map(), vendorSku: new Map(), vendorText: new Map(), vendorTextAuto: new Set(), brandAliases };
 }
@@ -573,7 +584,7 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
     const first: Suggestion = { item_id: upcIt.id, display_name: upcIt.displayName, score: 0.9, why: "upc_contradicts — confirm or pick another" };
     return { identity, upc, textKey, itemId: null, method: null, status: "review", suggestions: [first, ...suggest(ix, identity).filter((s) => s.item_id !== upcIt.id)].slice(0, 5) };
   }
-  const sku = (line.sku ?? "").trim();
+  const sku = isProductCode(line.sku) ? String(line.sku).trim() : "";
   // A SKU this vendor's earlier list linked links again — unless the line says it is another KIND of product than that
   // item (a TESTER line on a regular bottle): owner 2026-11-20 21:58 CT, HK "(MT)" testers had been linked to the
   // regular bottle and their $0 cost showed as its last cost. Same rule as the barcode above.

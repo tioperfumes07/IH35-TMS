@@ -4,7 +4,7 @@
  */
 import type { PoolClient } from "pg";
 import ExcelJS from "exceljs";
-import { addItem, compactKey, displayNameOf, distinctProductOf, emptyIndex, matchLine, productKind, similarity, suggest, type IndexItem, type LineIn, type MatchIndex } from "./matching.js";
+import { addItem, compactKey, displayNameOf, distinctProductOf, emptyIndex, isProductCode, matchLine, productKind, similarity, suggest, type IndexItem, type LineIn, type MatchIndex } from "./matching.js";
 import { productHouseIndex } from "./product-house.js";
 import { BUILTIN_BRAND_ALIASES, canonicalBrand, categoryOf, identify, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses, looseKey, normalizeUpc, vendorLineTail, type Identity } from "./normalize.js";
 import { readCodedName } from "./mail/readers.js";
@@ -339,7 +339,7 @@ export async function loadIndex(c: PoolClient): Promise<MatchIndex> {
   for (const u of (await c.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs`)).rows) ix.byUpc.set(u.upc, u.item_id);
   for (const a of (await c.query<{ vendor_id: string; sku: string | null; text_key: string | null; item_id: string; method: string }>(
     `SELECT vendor_id, sku, text_key, item_id, method FROM perfume.item_aliases`)).rows) {
-    if (a.sku) ix.vendorSku.set(`${a.vendor_id}|${a.sku}`, a.item_id);
+    if (a.sku && isProductCode(a.sku)) ix.vendorSku.set(`${a.vendor_id}|${a.sku}`, a.item_id);
     if (a.text_key) {
       ix.vendorText.set(`${a.vendor_id}|${a.text_key}`, a.item_id);
       if (a.method !== "confirmed") ix.vendorTextAuto.add(`${a.vendor_id}|${a.text_key}`);
@@ -631,7 +631,7 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
     if (strong && m.upc && !ix.byUpc.has(m.upc)) { ix.byUpc.set(m.upc, itemId!); newUpcs.set(m.upc, itemId!); }
     const sku = String(r.sku ?? "").trim();
     // A SKU re-linked to another item (a kind clash corrected it) moves its import alias too; a confirmed one never moves.
-    if (strong && sku && ix.vendorSku.get(`${vendor.id}|${sku}`) !== itemId) { ix.vendorSku.set(`${vendor.id}|${sku}`, itemId!); newSkus.set(sku, itemId!); }
+    if (strong && sku && isProductCode(sku) && ix.vendorSku.get(`${vendor.id}|${sku}`) !== itemId) { ix.vendorSku.set(`${vendor.id}|${sku}`, itemId!); newSkus.set(sku, itemId!); }
     out.push({
       sheet: r.sheet ?? null, row_no: r.row_no, raw: r.raw ?? {}, upc: normalizeUpc(r0.upc) || null, sku: sku || null, brand: r.brand ?? null,
       description: r.description, size_text: r.size_text ?? null, price_cents: r.price_cents, qty: intOrNull(r.qty), case_pack: intOrNull(r.case_pack),
@@ -1194,7 +1194,7 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
     `INSERT INTO perfume.item_aliases (item_id, vendor_id, text_key, method, confirmed_by, confirmed_at) VALUES ($1,$2,$3,'confirmed',$4,now())
      ON CONFLICT (vendor_id, text_key) WHERE text_key IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id, method = 'confirmed', confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now()`,
     [itemId, row.vendor_id, textKey, userId]);
-  if (row.sku) {
+  if (row.sku && isProductCode(row.sku)) {
     await c.query(
       `INSERT INTO perfume.item_aliases (item_id, vendor_id, sku, method, confirmed_by, confirmed_at) VALUES ($1,$2,$3,'confirmed',$4,now())
        ON CONFLICT (vendor_id, sku) WHERE sku IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id, method = 'confirmed', confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now()`,
@@ -1536,7 +1536,7 @@ export async function rematchReview(c: PoolClient, userId: string | null = null)
         identityKey: id.key, looseKey: looseKey(id), displayName: displayNameOf(id) });
       if (m.upc) ix.byUpc.set(m.upc, tmp);
       const sku = (r.sku ?? "").trim() || null;
-      if (sku) ix.vendorSku.set(`${r.vendor_id}|${sku}`, tmp);
+      if (sku && isProductCode(sku)) ix.vendorSku.set(`${r.vendor_id}|${sku}`, tmp);
       newCodes.push({ tmp, vendor_id: r.vendor_id, sku, upc: m.upc });
       upd.push({ id: r.id, item_id: tmp, method: "new_item", status: "matched", suggestions: [], identity_key: id.key, loose_key: looseKey(id) });
       out.items_created++;
@@ -1569,7 +1569,7 @@ export async function rematchReview(c: PoolClient, userId: string | null = null)
   for (const k of newCodes) {
     const item = resolve(k.tmp);
     if (k.upc) await c.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ($1, $2) ON CONFLICT (upc) DO NOTHING`, [k.upc, item]);
-    if (k.sku) await c.query(
+    if (k.sku && isProductCode(k.sku)) await c.query(
       `INSERT INTO perfume.item_aliases (item_id, vendor_id, sku, method) VALUES ($1, $2, $3, 'import')
        ON CONFLICT (vendor_id, sku) WHERE sku IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id WHERE perfume.item_aliases.method = 'import'`,
       [item, k.vendor_id, k.sku]);

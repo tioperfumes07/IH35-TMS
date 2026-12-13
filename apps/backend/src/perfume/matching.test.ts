@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addItem, displayNameOf, emptyIndex, matchLine, type MatchIndex } from "./matching.js";
+import { addItem, displayNameOf, emptyIndex, isProductCode, matchLine, type MatchIndex } from "./matching.js";
 import { identify, looseKey } from "./normalize.js";
 
 /** Builds an index the way an import does: a new item per brand+UPC line from a buy vendor. */
@@ -216,5 +216,25 @@ describe("L.122 one product, one item (owner 12-11 20:37 CT: items should not ex
   it("a number that is not a valid barcode stays where it is (vendor item numbers, sizes)", () => {
     const m = matchLine(emptyIndex(), "pp", { brand: "DIESEL", description: "DIESEL BRAVE 125ML EDT M 123456789013" }, { allowNewItem: false });
     expect(m.upc).toBe("");
+  });
+});
+
+describe("L.169 a vendor SKU with no digit is a section code, not a product", () => {
+  it("HAZ 'WT' linked once to a Chloe tester does not pull Miss Dior Originale onto it", () => {
+    const ix = seed(PCA);
+    ix.vendorSku.set("haz|WT", "item-0");
+    const m = matchLine(ix, "haz", { upc: "3348900142558", sku: "WT", brand: "", description: "DIOR MISS DIOR ORIGINALE 3.4OZ EDT WOMEN TESTER" }, { allowNewItem: true });
+    expect(m.method).not.toBe("sku");
+    expect(m.itemId).not.toBe("item-0");
+  });
+  it("a real product code (with digits) still links", () => {
+    const ix = seed(PCA);
+    ix.vendorSku.set("haz|I0087705", "item-2");
+    const m = matchLine(ix, "haz", { upc: "", sku: "I0087705", brand: "Perry Ellis", description: "360 (M) EDT SP 3.4oz" }, { allowNewItem: true });
+    expect(m.itemId).toBe("item-2");
+  });
+  it("isProductCode", () => {
+    expect([isProductCode("W"), isProductCode("WT"), isProductCode("VIALS"), isProductCode(""), isProductCode(null), isProductCode("I0087705"), isProductCode("101089")])
+      .toEqual([false, false, false, false, false, true, true]);
   });
 });
