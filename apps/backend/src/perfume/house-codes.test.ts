@@ -9,8 +9,9 @@ describe("L.165 vendor house codes", () => {
   });
   it("AAZ, G RECH, KOSMOS, MKORS, PERRIS, YDS", () => {
     expect(b("AAZ FOREVER SILVER 3.4 EDP L")).toBe("ARD AL ZAAFARAN");
-    expect(b("L-G RECH FRENCH STORY 3.4 SPR - 27943")).toBe("MORABITO");
-    expect(b("KOSMOS EROS 3.4 EDP (M)")).toBe("VIDA BEST");
+    expect(b("L-G RECH FRENCH STORY 3.4 SPR - 27943")).toBe("GEORGES RECH");
+    expect(b("KOSMOS EROS 3.4 EDP (M)")).toBe("KOSMOS");
+    expect(b("MARC JOSEPH TENDER MOOD 3.3 EDP L")).toBe("MARC JOSEPH");
     expect(b("MKORS Pour Homme EDP 50 ml vapo")).toBe("MICHAEL KORS");
     expect(b("M-PERRIS AMBER GRIS 3.4 EDP S - 29156")).toBe("PERRIS MONTE CARLO");
     expect(b("L-YDS MONDAINE 3.2 EDP SPR - 26761")).toBe("YVES DE SISTELLE");

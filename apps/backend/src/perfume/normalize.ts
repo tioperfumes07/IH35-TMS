@@ -45,7 +45,10 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "FC": "FRAGRANCE COUTURE", "KENNETH C": "KENNETH COLE", "KENNETH C.": "KENNETH COLE", "BETSEY J": "BETSEY JOHNSON",
   "S.DALI": "SALVADOR DALI",
   // L.165: vendor house codes measured on the items with no house (each confirmed by the item master's own barcode prefix).
-  "SECRET PLUS": "SECRET PLUS", "AAZ": "ARD AL ZAAFARAN", "G RECH": "MORABITO", "J.": "J-DOT", "KOSMOS": "VIDA BEST", "MARC JOSEPH": "DELROBA",
+  // Owner 12-13 13:04 Cancun: "the house does not matter … what is important is that we have the correct brand" —
+  // G RECH / KOSMOS / MARC JOSEPH are the BRAND on the bottle (retailers: Marc Joseph Tender Mood, ecosmetics / eBay),
+  // never folded into the distributor house (was MORABITO / VIDA BEST / DELROBA).
+  "SECRET PLUS": "SECRET PLUS", "AAZ": "ARD AL ZAAFARAN", "G RECH": "GEORGES RECH", "J.": "J-DOT", "KOSMOS": "KOSMOS", "MARC JOSEPH": "MARC JOSEPH",
   "PERRIS": "PERRIS MONTE CARLO", "MDM": "FRAGRANCE COUTURE", "MKORS": "MICHAEL KORS", "C.HERRERA": "CAROLINA HERRERA",
   "ROYAL COPEN": "ROYAL COPENHAGEN", "YDS": "YVES DE SISTELLE", "CAVALI": "ROBERTO CAVALLI", "OMAN LUXURY": "OMANLUXURY",
   // ESPERANZA short forms measured live 11-15 (each checked against the item master's own brand spelling).
