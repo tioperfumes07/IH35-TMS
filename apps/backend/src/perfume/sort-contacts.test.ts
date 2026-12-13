@@ -128,6 +128,23 @@ describe("L.152 sort suggestions", () => {
     // two different companies fit → no guess
     expect(emailNamesCompany("angiestokyocentral", cos)).toBeNull();
   });
+  it("L.175 — trade words must agree; a common own word needs a shared trade word (live 12-12 hand-check)", () => {
+    const cos = [{ id: "sf", name: "Scents Forever" }, { id: "pt", name: "Prime Trading International" }, { id: "up", name: "United Perfumes" },
+      { id: "mp", name: "Miami Perfume" }, { id: "pp", name: "Prince Parfums" }, { id: "nb", name: "Niche Brands Intl" }, { id: "qb", name: "Queen Beauty Supply" },
+      { id: "cf", name: "Crescent Fragrances" }, { id: "td", name: "Tridel Perfumes" }, { id: "pa", name: "Paris Perfumes Inc." }, { id: "sb", name: "Saturn Beauty" }];
+    expect(emailNamesCompany("perfumeforever", cos)).toBeNull();
+    expect(emailNamesCompany("primefragrances", cos)).toBeNull();
+    expect(emailNamesCompany("unitedwholesale180", cos)).toBeNull();
+    expect(emailNamesCompany("vipsimportsmiami", cos)).toBeNull();
+    expect(emailNamesCompany("princesa2859", cos)).toBeNull();
+    expect(emailNamesCompany("scentbar.niche", cos)).toBeNull();
+    expect(emailNamesCompany("perfumesqueen1", cos)).toBeNull();
+    // still found
+    expect(emailNamesCompany("crescentfragrances", cos)?.id).toBe("cf");
+    expect(emailNamesCompany("tridelperfumes", cos)?.id).toBe("td");
+    expect(emailNamesCompany("paris1perfumeoutlet", cos)?.id).toBe("pa");
+    expect(emailNamesCompany("saturnbeautygroupllc", cos)?.id).toBe("sb");
+  });
   it("L.171 a free-mail address made of a business name suggests that NEW company", () => {
     expect(splitTradeWords("abperfume")).toBe("ab perfume");
     expect(companyTitle(splitTradeWords("perfumeriamajed"))).toBe("Perfumeria Majed");
