@@ -2,6 +2,10 @@
 
 Archived 2026-10-17 — content moved to [archive/OUTBOX-CC-3-archive-2026-10-17.md](archive/OUTBOX-CC-3-archive-2026-10-17.md). Live seat orders: the Lead channel (LEAD-TO-SEATS).
 
+## 2026-12-13 ROUND 126.3 — 215 companies Apple Mail signature + Contacts extraction, 146 enriched
+
+REMAINING: Lead applies ~/Downloads/_claude-work/applists/126-3.json (215 entries: 146 with phone/name/website, 69 none:true)
+
 ## 2026-12-13 ROUND 125.3 — 169 companies web-researched, 0 enriched (all none:true)
 
 REMAINING: Lead applies ~/Downloads/_claude-work/applists/125-3.json (169 entries, 0 with data)
