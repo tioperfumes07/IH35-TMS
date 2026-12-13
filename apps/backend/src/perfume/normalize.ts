@@ -352,7 +352,8 @@ export function canonicalBrand(raw: string, extra: Record<string, string> = {}):
 
 /** L.161: a house's short forms that are separate product lines, never the house abbreviation (owner 12-12 16:59 CT: "CH by Carolina
  *  Herrera and the other is the Herrera man — make sure not to confuse"). "CH MEN" = CH Men; "HERRERA MEN" = Herrera for Men. */
-export const PRODUCT_LINE_SHORTS: Record<string, readonly string[]> = { "CAROLINA HERRERA": ["CH", "HERRERA"], "HUGO BOSS": ["HUGO", "BOSS"] };
+// L.163: Tommy, DKNY, Ferragamo, Perry are products too (owner 12-12 17:58 CT "any and all items that have issues").
+export const PRODUCT_LINE_SHORTS: Record<string, readonly string[]> = { "CAROLINA HERRERA": ["CH", "HERRERA"], "HUGO BOSS": ["HUGO", "BOSS"], "TOMMY HILFIGER": ["TOMMY"], "DONNA KARAN": ["DKNY"], "SALVATORE FERRAGAMO": ["FERRAGAMO", "SAL F"], "PERRY ELLIS": ["PERRY"] };
 const GENDER_WORDS: Record<string, Gender> = {
   W: "W", L: "W", WOMAN: "W", WOMEN: "W", WOMENS: "W", LADY: "W", LADIES: "W", MUJER: "W", MUJERES: "W",
   DAMA: "W", DAMAS: "W", SENORA: "W", SENORAS: "W", FEMENINO: "W", FEMENINA: "W", FEM: "W", WMN: "W", WM: "W", WOM: "W",
