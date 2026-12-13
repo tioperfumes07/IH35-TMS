@@ -1,6 +1,6 @@
 // L.152 (owner 12-12-2026 14:11 CT): the Sort contacts suggestions — every rule the owner named, pinned.
 import { describe, expect, it } from "vitest";
-import { companyOwnKey, companyTitle, emailNamesCompany, splitTradeWords, countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
+import { mergedRole, companyOwnKey, companyTitle, emailNamesCompany, splitTradeWords, countryOf, localArea, sameNameScore, sortApplySchema, suggestFor, type SortCtx } from "./sort-contacts.service.js";
 
 const ctx: SortCtx = { companies: [
   { id: "c-broadway", name: "Broadway Perfumes", domain: "broadwayperfumes.com", role: "vendor" },
@@ -166,5 +166,14 @@ describe("L.152 sort suggestions", () => {
     expect(suggestFor(row({ kind: "person", name: "Maria Lopez", email: "maria.lopez1985@gmail.com" }), ctx)).toMatchObject({ kind: "individual" });
     // a trade word alone is not a company
     expect(suggestFor(row({ kind: "person", name: "X Y", email: "perfumes2010@yahoo.com" }), ctx)).toMatchObject({ kind: "individual" });
+  });
+  it("L.176 — sorting a contact into an approved company never narrows its role", () => {
+    expect(mergedRole("both", true, "vendor")).toBe("both");
+    expect(mergedRole("customer", true, "vendor")).toBe("both");
+    expect(mergedRole("vendor", true, "customer")).toBe("both");
+    expect(mergedRole("vendor", true, "vendor")).toBe("vendor");
+    // a lead (not approved yet) takes the picked role
+    expect(mergedRole("customer", false, "vendor")).toBe("vendor");
+    expect(mergedRole(null, true, "customer")).toBe("customer");
   });
 });
