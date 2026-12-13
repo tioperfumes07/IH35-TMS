@@ -358,8 +358,21 @@ async function attachToPerson(c: Q, uid: string, targetId: string, people: strin
     if (on && on.company_id !== target.company_id) await assignPeopleToCompany(c, uid, [pid], target.company_id);
     await mergePeoplePair(c, uid, target.id, pid); attached += 1;
   }
-  await approveCompanies(c, uid, [target.company_id], role);
+  await approveCompanies(c, uid, [target.company_id], await keptRole(c, target.company_id, role));
   return { action: "approve", to: "person", person_id: target.id, company_id: target.company_id, attached };
+}
+
+/** L.176 (live 12-12: a vendor contact filed into Prestige Fragrances turned the "both" company into "vendor"): sorting a contact into an
+ *  APPROVED company never narrows its role — an approved customer that gets a vendor contact (or the reverse) becomes "both". */
+export function mergedRole(current: string | null | undefined, approved: boolean, picked: "customer" | "vendor" | "both"): "customer" | "vendor" | "both" {
+  if (!approved || !current) return picked;
+  if (current === "both" || (current !== picked && (current === "customer" || current === "vendor"))) return "both";
+  return picked;
+}
+async function keptRole(c: Q, companyId: string, picked: "customer" | "vendor" | "both") {
+  const r = (await c.query<{ role: string | null; approved: boolean }>(
+    `SELECT role, approved_at IS NOT NULL AS approved FROM perfume.contact_companies WHERE id = $1::uuid`, [companyId])).rows[0];
+  return mergedRole(r?.role, !!r?.approved, picked);
 }
 
 export async function applySort(c: Q, uid: string, b: SortApply) {
@@ -425,6 +438,6 @@ export async function applySort(c: Q, uid: string, b: SortApply) {
     return { ...(await attachToPerson(c, uid, np.person.id as string, people, cards, b.role)), created_person: b.person_name };
   }
   if (people.length || cards.length) await assignPeopleToCompany(c, uid, people, companyId, cards, as);
-  await approveCompanies(c, uid, [companyId], b.role);
+  await approveCompanies(c, uid, [companyId], await keptRole(c, companyId, b.role));
   return { action: "approve", to: "company", company_id: companyId, placed: people.length + cards.length };
 }
