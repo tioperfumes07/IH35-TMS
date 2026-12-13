@@ -171,3 +171,10 @@ Tests pass locally → `git add --sparse -A` → push `--no-verify` → open the
 3. **One person, one company — unless the evidence shows two.** A person goes on two companies only when they have a different email (or a printed title) at each. Same email = same company.
 4. **Report it in the row:** `"company_name_found"` = the business as printed; `"contact_on_file"` = the person/email already on the record; `"profile_action"` = `rename_company_to_business` | `keep` | `individual_no_business`. The lead applies renames; coders never write to the app.
 5. **Never merge or move people between companies on a name match alone** — needs the same email, the same domain, or the same printed phone.
+
+### Law 12 — A CAPPED SEARCH IS NOT A SEARCH (lead 12-13 15:45 CT, measured: the coders' web search is rate-capped for the whole account)
+- A WebSearch that returned "Did no searches" or a budget / rate-limit error is not a query: never logged in `queries`, never counted toward the 6.
+- A row whose ladder could not be run because of the cap is `{"ladder_incomplete": true, "ladder_missing": [...]}` — never `none`.
+- Search budget order: (1) skip companies whose `missing` list is empty in `applists/leaked-status-12-13.json`; (2) no-search sources first, opened directly with pagetext.py (the email-domain site and its contact/about/team/legal pages; UK Companies House search URL; Florida Sunbiz search URL; NY DOS); (3) WebSearch only when those give nothing; (4) never sleep idle waiting for budget — move to a row that needs no search.
+- Registry officer names are written "Given Surname" in proper case (e.g. "VADERA, Dylan" → "Dylan Vadera"); that is formatting, not composing.
+- Lead watchdog (`_claude-work/tools/watchdog.sh`) tells an idle seat to continue every 4 minutes.
