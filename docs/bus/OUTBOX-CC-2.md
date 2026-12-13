@@ -1,5 +1,23 @@
 
 ---
+## ROUND 112 box 112.2 — CC-2 — personal-email company evidence (12-12-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/112-2.json` — 97 entries out of 366 pending personal-email people (after 111-2 and 111-3 already-done IDs removed).
+
+**Counts by evidence kind:**
+- Email local part contains business keyword (fashion/beauty/frag/trade/import/boutique/store/etc.): 68 entries
+- Apple Mail display name contains business word (e.g. "MIAMI CASH AND CARRY", "Dollors store", "Prime Corner"): 4 entries
+- Mixed (local part + display name corroboration): 25 entries
+- New company proposed: 97 entries (all new_company)
+- Skipped (no business-word evidence): 269 — genuine personal names
+
+**Notable entries:**
+- Perfume/fragrance: laperfumania@aol.com → La Perfumania; dmrfrag@aol.com → DMR Fragrances; rkfrag@aol.com → RK Fragrances; snsfrag@aol.com → SNS Fragrances; eaudamour@outlook.com → Eau DAmour; lesparfumsbynt → Les Parfums By NT; parfumsdefrance@msn.com → Parfums De France; scentcityinc → Scent City Inc; scentexpo → Scent Expo; scentzofstyle → Scentz Of Style
+- Duty free / wholesale: dakotadutyfreeca@gmail.com → Dakota Duty Free CA; dutyfreebz@live.com → Duty Free BZ; sundutyfree@gmail.com → Sun Duty Free; amazingdollarplus@yahoo.com → Amazing Dollar Plus; ddealcentre@gmail.com → Deal Centre
+- Fashion/beauty: barbiefashion09@hotmail.com → Barbie Fashion; jclothing@aol.com → J Clothing; hermosabeautyboutique → Hermosa Beauty Boutique; tropicalbeauties@aol.com → Tropical Beauties; vanitychest@hotmail.com → Vanity Chest
+
+
+---
 ## ROUND 111 box 111.2 — CC-2 — personal-email company evidence (12-12-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/111-2.json` — 133 entries out of 505 pending personal-email people.
