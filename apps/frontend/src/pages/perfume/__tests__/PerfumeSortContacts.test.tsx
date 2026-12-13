@@ -53,6 +53,15 @@ describe("Sort contacts — the mockup: click a contact, decide on the right", (
     fireEvent.click(screen.getByTestId("perfume-sort-save"));
     await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "person", id: A }], role: "vendor", individual: true }));
   });
+  it("L.179: Trader — a person approved as a customer whose type is Trader", async () => {
+    mount();
+    await screen.findByTestId("perfume-sort-current");
+    fireEvent.click(screen.getByTestId("perfume-sort-who-person"));
+    fireEvent.click(screen.getByTestId("perfume-sort-role-trader"));
+    expect(screen.getByTestId("perfume-sort-save")).toHaveTextContent(/as trader/i);
+    fireEvent.click(screen.getByTestId("perfume-sort-save"));
+    await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "person", id: A }], role: "customer", customer_type: "Trader", individual: true }));
+  });
   it("tick all + Accept each one's suggestion sends one call per suggestion group", async () => {
     mount();
     await screen.findByTestId(`perfume-sort-row-${C}`);

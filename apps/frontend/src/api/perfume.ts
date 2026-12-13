@@ -1736,7 +1736,7 @@ export const getPerfumeSortQueue = () =>
 export type PerfumeSortApply =
   | { action: "not_relevant"; items: Array<{ kind: "person" | "phone_card"; id: string }>; reason?: string }
   | { action: "approve"; items: Array<{ kind: "person" | "phone_card"; id: string }>; role: "customer" | "vendor" | "both";
-      company_id?: string; new_company?: string; person_id?: string; individual?: boolean; title_id?: string | null };
+      company_id?: string; new_company?: string; person_id?: string; individual?: boolean; title_id?: string | null; person_name?: string; customer_type?: string };
 export const applyPerfumeSort = (b: PerfumeSortApply) =>
   apiRequest<Record<string, unknown>>("/api/v1/perfume/contacts/sort/apply", { method: "POST", body: b });
 // 106.3(b): merge the duplicate twin into the suggested company (keeps the suggested company).
