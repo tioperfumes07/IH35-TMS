@@ -15,7 +15,7 @@ export type ContactRole = "vendor" | "customer" | "both";
 
 /* ------------------------------------------------------------------ list / profile */
 
-export type ContactListQuery = { role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
+export type ContactListQuery = { include_research?: boolean; role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
   /** Owner 2026-11-26 15:56 CT: "the boxes are not drop down filter combobox so i can typ city etc." — each one any of several values. */
   countries?: string[]; states?: string[]; cities?: string[]; categories?: string[]; sources?: string[]; hows?: string[];
   /** Owner 2026-11-26 16:59 CT "get this all completely done" — the rest of the designed boxes: region, customer type (Duty
@@ -64,6 +64,11 @@ export const ORIGIN_SQL: Record<Exclude<LeadOrigin, "mine" | "research">, string
 /** Research = nothing of his own: not a phone contact, not his mail (an Email origin or a letterhead / signature read from it), not a
  *  leaked or shared list, not a trade show. */
 export const RESEARCH_SQL = `NOT (${MINE_SQL} OR ${ORIGIN_SQL.email})`;
+/** L.177 (owner 12-13-2026 11:46 CT: "The research leads can be blocked off for right now, remove from the app or hide. I want to focus
+ *  only on the leaked emails and my contacts and my cel contacts and emails"): a Research lead (not approved, nothing of his own) is
+ *  hidden from every list, view and the Sort queue — nothing is deleted; Leads › Research still shows them when opened on purpose,
+ *  and an approved customer / vendor is never hidden whatever its origin. */
+export const HIDDEN_RESEARCH_SQL = `(co.approved_at IS NULL AND ${RESEARCH_SQL})`;
 
 export async function contactCounts(c: pg.PoolClient) {
   const r = await c.query(
@@ -119,6 +124,7 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.stage === "approved") where.push("co.approved_at IS NOT NULL");
   if (q.origin === "mine") where.push(MINE_SQL);
   if (q.origin === "research") where.push(RESEARCH_SQL);
+  else if (q.stage !== "deleted" && !q.include_research) where.push(`NOT ${HIDDEN_RESEARCH_SQL}`);
   if (q.origin === "phone" || q.origin === "email" || q.origin === "leaked") where.push(ORIGIN_SQL[q.origin]);
   if (q.source) add("co.source = ?", q.source);
   if (q.country) add("co.country = ?", q.country);

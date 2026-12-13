@@ -85,7 +85,7 @@ export type Audience = {
 
 /** Who a campaign reaches with these filters right now — one row per email address, the opted-out and phone-only left out. */
 export async function audienceOf(c: pg.PoolClient, f: CampaignFilters, language: "auto" | "en" | "es" = "auto"): Promise<Audience> {
-  const { where, args } = contactWhere(toQuery(f));
+  const { where, args } = contactWhere({ ...toQuery(f), include_research: f.audience_section === "research" });
   if (f.roles?.length) {
     const named = f.roles.filter((r) => r !== "none");
     const parts = [named.length ? `co.role = ANY($${args.push(named)}::text[])` : null, f.roles.includes("none") ? "co.role IS NULL" : null].filter(Boolean);
