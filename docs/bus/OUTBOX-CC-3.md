@@ -1037,3 +1037,18 @@ GUARD (normalize.test.ts, L.160.3 — 5 tests):
 TESTS: 761/761 pass (165 files).
 
 RENAME f00b75ff: owner must PATCH /api/v1/perfume/item-file/f00b75ff {name: "PACO BY PACO"} in the signed-in app. After this fix, the rename will succeed (key = "PACO RABANNE|PACO|...") instead of colliding with POUR HOMME.
+
+## ROUND 121.3 — CC-3 (2026-12-13 ~04:00 CT)
+
+DONE. ~/Downloads/_claude-work/applists/121-3.json written — 20 entries from 724 I–Q targets (no website).
+
+**Scope:** companies-missing-live-12-13.json, names I–Q, no website, not in 116/118. 4 parallel web-search forks.
+**Match rule:** official site accepted only when same company name AND (city OR domain OR phone).
+
+**Results: 20 verified sites, 12 with phone, 1 named person:**
+- Laura Slatkin, Founder — Nest New York (nestnewyork.com)
+- Phones confirmed: NameBrandsPerfume/NYC, PerfumeLive/Secaucus, Perfumes4U/Miami Lakes, Motta Internacional/Panama, Minus417/Israel, LabelleP/Miami, LionSales/Edison, LuxuryScentBox/Santa Ana, MicroPerfumes/Van Nuys, MistralSoap/Carlsbad, PatMcGrath/NYC, KriglPalmBeach
+
+704 skipped: no matching site found, free-mail only, or unverifiable.
+
+Do NOT write to app — Lead applies.
