@@ -114,13 +114,17 @@ export function companyOwnKey(name: string): string {
 
 /** L.163: the one company whose own words appear whole in a free-mail local part (≥5 letters); none or several → null. */
 export function emailNamesCompany<T extends { name: string }>(local: string, companies: T[]): T | null {
-  // L.173: compare with the address's OWN words — trade words split out and removed first. "perfumehut21" → own "hut", so a company
-  // whose own key is "perfu" (Perfu Group) never matches a word that only starts like "perfume" (live 12-12: Atik Shah → Perfu Group).
-  const loc = splitTradeWords(local).split(" ").filter((w) => w && !GLUED_TRADE_WORD.test(w)).join("");
+  // L.174: the company's own words must BE the address's own words — the whole own part, or one of its separated pieces — never a piece
+  // inside a longer word (live 12-12: borismartinez → "Perfume Smart", blanca / corinne.blanche → "Blanc", royalfashions → "Royal Beauty").
+  // Allowed after it: a short place / legal tag only (angiesimportpr → "angies" + "pr").
+  const toks = splitTradeWords(local).split(" ").filter((w) => w && !GLUED_TRADE_WORD.test(w)).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
+  const cands = [...new Set([toks.join(""), ...toks])].filter(Boolean);
+  const TAIL = /^(|pr|us|usa|mx|ny|nj|fl|ca|tx|uk|ae|inc|llc|ltd|co|corp|sa|srl)$/;
+  const fits = (k: string) => cands.some((c) => c.startsWith(k) && TAIL.test(c.slice(k.length)));
   let found: T | null = null;
   for (const co of companies) {
     const k = companyOwnKey(co.name);
-    if (k.length < 5 || !loc.includes(k)) continue;
+    if (k.length < 5 || !fits(k)) continue;
     if (found && companyOwnKey(found.name) !== k) return null;
     found = found ?? co;
   }
