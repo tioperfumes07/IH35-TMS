@@ -112,6 +112,27 @@ export function companyOwnKey(name: string): string {
     .map((w) => w.replace(/^[0-9]+|[0-9]+$/g, "")).filter((w) => w && !GENERIC_TRADE.test(w)).join("");
 }
 
+/** L.175: trade-word families — the same business word in any spelling. */
+const FAMILY_OF: Array<[RegExp, string]> = [
+  [/^(perfumes?|perfumeria|perfumerias|parfums?|profumi|profumeria)$/, "perfume"],
+  [/^(fragrances?|fragancias?|fragranze)$/, "fragrance"],
+  [/^scents?$/, "scent"],
+  [/^(cosmetics?|cosmetica|cosmeticos)$/, "cosmetic"],
+  [/^beauty$/, "beauty"],
+  [/^(import|imports|importer|importers|importaciones|importadora)$/, "import"],
+  [/^wholesale$/, "wholesale"],
+  [/^(trading|traders?|trade)$/, "trading"],
+  [/^outlet$/, "outlet"],
+  [/^(distribution|distributors?|distribuidora)$/, "distribution"],
+];
+export function tradeFamilies(words: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const w of words) for (const [re, f] of FAMILY_OF) if (re.test(w)) out.add(f);
+  return out;
+}
+/** Own words too common to name one company on their own. */
+const COMMON_OWN = /^(imperial|prince|princess|queen|king|royal|prime|premier|united|niche|elite|luxury|gold|golden|star|stars|oasis|forever|unlimited|paris|miami|london|dubai|europa|america|american|euro|classic|crown|diamond|perfect|depot|express|plus|best|first|new|smart|top|vip|vips)$/;
+
 /** L.163: the one company whose own words appear whole in a free-mail local part (≥5 letters); none or several → null. */
 export function emailNamesCompany<T extends { name: string }>(local: string, companies: T[]): T | null {
   // L.174: the company's own words must BE the address's own words — the whole own part, or one of its separated pieces — never a piece
@@ -121,10 +142,18 @@ export function emailNamesCompany<T extends { name: string }>(local: string, com
   const cands = [...new Set([toks.join(""), ...toks])].filter(Boolean);
   const TAIL = /^(|pr|us|usa|mx|ny|nj|fl|ca|tx|uk|ae|inc|llc|ltd|co|corp|sa|srl)$/;
   const fits = (k: string) => cands.some((c) => c.startsWith(k) && TAIL.test(c.slice(k.length)));
+  // L.175 (live 12-12 hand-check, 25 samples): the trade words must agree too — perfumeforever ≠ "Scents Forever", primefragrances ≠
+  // "Prime Trading International", unitedwholesale ≠ "United Perfumes", vipsimportsmiami ≠ "Miami Perfume". And a company whose own
+  // word is a common word (Imperial, Prince, Niche, Queen…) needs a shared trade word — princesa2859 ≠ "Prince Parfums".
+  const mailFam = tradeFamilies(splitTradeWords(local).split(" "));
   let found: T | null = null;
   for (const co of companies) {
     const k = companyOwnKey(co.name);
     if (k.length < 5 || !fits(k)) continue;
+    const coFam = tradeFamilies(co.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z]+/));
+    const shared = [...mailFam].some((f) => coFam.has(f));
+    if (mailFam.size > 0 && !shared) continue;
+    if (COMMON_OWN.test(k) && !shared) continue;
     if (found && companyOwnKey(found.name) !== k) return null;
     found = found ?? co;
   }
