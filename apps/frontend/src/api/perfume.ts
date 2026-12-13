@@ -1725,7 +1725,7 @@ export const autoMergePhoneCards = () =>
 /** L.152 (owner 12-12-2026 14:11 CT): ONE Sort contacts screen — the queue with a suggestion per row, and one apply for many rows. */
 export type PerfumeSortSuggestion =
   | { kind: "not_relevant"; reason: string }
-  | { kind: "individual"; reason: string; role: "customer" }
+  | { kind: "individual"; reason: string; role: "customer" | "vendor" }
   | { kind: "company"; reason: string; company_id: string | null; company_name: string; role: "customer" | "vendor" | "both"; possible_duplicate?: { company_id: string; company_name: string } };
 export type PerfumeSortRow = { kind: "person" | "phone_card"; id: string; name: string | null; email: string | null; phones: string[]; company_id: string | null;
   company: string | null; role: string | null; sources: string[]; country?: string | null; suggestion: PerfumeSortSuggestion;
