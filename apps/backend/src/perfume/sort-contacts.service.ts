@@ -20,6 +20,7 @@ import { deleteContacts } from "./contact-delete.service.js";
 import { importRecords, emptyTally } from "./contacts.import.js";
 import { mergePeoplePair } from "./person-duplicates.service.js";
 import { logEvent } from "./leads.events.js";
+import { setCompanyRole } from "./vendor-company.service.js";
 
 type Q = pg.PoolClient;
 export type SortSuggestion =
@@ -319,6 +320,8 @@ export const sortApplySchema = z.discriminatedUnion("action", [
     title_id: z.string().uuid().nullable().optional(),
     // L.156 (owner 14:59 CT "assign to company and create a new contact person name"): with a company, the contact person by name.
     person_name: z.string().trim().min(1).max(200).optional(),
+    // L.179 (owner 12-13 13:35 CT "add one more role, trader … approve as customer"): the customer type set on every approved record.
+    customer_type: z.string().trim().min(1).max(200).optional(),
   }).refine((b) => [b.company_id, b.new_company, b.person_id, b.individual ? "x" : undefined].filter(Boolean).length === 1,
     { message: "pick one: a company, a new company, a person, or individual" })
     .refine((b) => !b.person_name || Boolean(b.company_id || b.new_company), { message: "a new contact person needs the company" }),
@@ -377,6 +380,17 @@ async function keptRole(c: Q, companyId: string, picked: "customer" | "vendor" |
 }
 
 export async function applySort(c: Q, uid: string, b: SortApply) {
+  const r = await applySortCore(c, uid, b);
+  if (b.action === "approve" && b.customer_type) {
+    const out = r as { company_id?: string; companies?: string[] };
+    const ids = [...new Set([...(out.companies ?? []), ...(out.company_id ? [out.company_id] : [])])];
+    for (const id of ids) await setCompanyRole(c, uid, id, { customer_type: b.customer_type });
+    return { ...r, customer_type: b.customer_type };
+  }
+  return r;
+}
+
+async function applySortCore(c: Q, uid: string, b: SortApply) {
   const people = b.items.filter((i) => i.kind === "person").map((i) => i.id);
   const cards = b.items.filter((i) => i.kind === "phone_card").map((i) => i.id);
   if (b.action === "not_relevant") {

@@ -180,3 +180,14 @@ describe("L.152 sort suggestions", () => {
     expect(mergedRole(null, true, "customer")).toBe("customer");
   });
 });
+
+describe("L.179 Trader role on Sort contacts", () => {
+  it("approve accepts a customer type (Trader) and keeps the role customer", async () => {
+    const { sortApplySchema } = await import("./sort-contacts.service.js");
+    const id = "00000000-0000-4000-8000-00000000000a";
+    const ok = sortApplySchema.safeParse({ action: "approve", items: [{ kind: "person", id }], role: "customer", customer_type: "Trader", individual: true });
+    expect(ok.success).toBe(true);
+    expect(ok.success && ok.data.action === "approve" ? ok.data.customer_type : null).toBe("Trader");
+    expect(sortApplySchema.safeParse({ action: "approve", items: [{ kind: "person", id }], role: "trader", individual: true }).success).toBe(false);
+  });
+});

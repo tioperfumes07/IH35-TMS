@@ -13,6 +13,10 @@ import { applyPerfumeSort, getCompanyDuplicates, getPerfumeContact, getPerfumeSo
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 
 type Role = "customer" | "vendor" | "both";
+/** L.179 (owner 12-13 13:35 CT "add one more role, trader … approve as customer"): Trader = a customer whose type is Trader. */
+type Choice = Role | "trader";
+const apiRole = (c: Choice): Role => (c === "trader" ? "customer" : c);
+const typeOf = (c: Choice) => (c === "trader" ? { customer_type: "Trader" } : {});
 type Who = "person" | "company";
 type Target = { kind: "company"; id: string | null; name: string } | null;
 /** L.156 (owner 14:59 CT): the contact person at that company is its own box — an existing person or a new name. */
@@ -316,7 +320,7 @@ export function PerfumeSortContacts() {
   const [who, setWho] = useState<Who>("person");
   const [target, setTarget] = useState<Target>(null);
   const [contact, setContact] = useState<Contact>({ mode: "none" });
-  const [role, setRole] = useState<Role>("customer");
+  const [role, setRole] = useState<Choice>("customer");
   const [as, setAs] = useState<AssignAs>({ title_id: null, division: null });
   const [busy, setBusy] = useState(false);
 
@@ -363,12 +367,13 @@ export function PerfumeSortContacts() {
     if (!working.length) return;
     const items = working.map(itemOf);
     let call: PerfumeSortApply | null = null;
-    if (who === "person") call = { action: "approve", items, role, individual: true };
-    else if (target && contact.mode === "existing") call = { action: "approve", items, role, person_id: contact.id, title_id: as.title_id };
+    const ro = { role: apiRole(role), ...typeOf(role) };
+    if (who === "person") call = { action: "approve", items, ...ro, individual: true };
+    else if (target && contact.mode === "existing") call = { action: "approve", items, ...ro, person_id: contact.id, title_id: as.title_id };
     else if (target) {
       const personName = contact.mode === "new" ? contact.name.trim() : "";
       if (contact.mode === "new" && !personName) { pushToast("Type the contact person's name", "error"); return; }
-      call = { action: "approve", items, role, ...(target.id ? { company_id: target.id } : { new_company: target.name }), title_id: as.title_id,
+      call = { action: "approve", items, ...ro, ...(target.id ? { company_id: target.id } : { new_company: target.name }), title_id: as.title_id,
         ...(personName ? { person_name: personName } : {}) };
     }
     if (!call) { pushToast("Pick the company (step 2) first", "error"); return; }
@@ -379,7 +384,7 @@ export function PerfumeSortContacts() {
     if (!current) return;
     const card = current.kind === "phone_card" ? current.id : m.id;
     const person = current.kind === "person" ? current.id : m.id;
-    const r: Role = current.role === "vendor" || current.role === "both" ? current.role : role;
+    const r: Role = current.role === "vendor" || current.role === "both" ? current.role : apiRole(role);
     setBusy(true);
     try {
       await applyPerfumeSort({ action: "approve", items: [{ kind: "phone_card", id: card }], role: r, person_id: person });
@@ -524,7 +529,7 @@ export function PerfumeSortContacts() {
             <div className="flex flex-col gap-2">
               <div className="text-xs font-bold">{who === "company" ? "3 · Role" : "2 · Role"}</div>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Role">
-                {(["customer", "vendor", "both"] as const).map((r) => (
+                {(["customer", "vendor", "both", "trader"] as const).map((r) => (
                   <button key={r} type="button" className={`${pill(role === r)} capitalize`} onClick={() => setRole(r)} aria-pressed={role === r} data-testid={`perfume-sort-role-${r}`}>{r}</button>
                 ))}
               </div>
