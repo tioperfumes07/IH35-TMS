@@ -104,7 +104,7 @@ function withDuplicate(s: Extract<SortSuggestion, { kind: "company" }>, companie
 }
 
 /** One suggestion per row — pure, so the guard can pin every rule. */
-const GENERIC_TRADE = /^(perfumes?|perfumeria|perfumerias|parfums?|fragrances?|fragancias?|cosmetics?|cosmeticos|beauty|import|imports|importadora|export|exports|trading|traders?|trade|wholesale|distribution|distributors?|distribuidora|distribuzione|international|intl|global|group|world|worldwide|fashion|store|stores|shop|outlet|inc|llc|ltd|corp|co|company|sa|de|cv|srl|the|and|y|of|scents?|brands?|supply|supplies|center|centre|farmacias?|pharma|duty|free|dutyfree|boutique|discount|descuentos|almacen|mx|usa|us)$/;
+const GENERIC_TRADE = /^(perfu|perfumes?|perfumeria|perfumerias|parfums?|fragrances?|fragancias?|cosmetics?|cosmeticos|beauty|import|imports|importadora|export|exports|trading|traders?|trade|wholesale|distribution|distributors?|distribuidora|distribuzione|international|intl|global|group|world|worldwide|fashion|store|stores|shop|outlet|inc|llc|ltd|corp|co|company|sa|de|cv|srl|the|and|y|of|scents?|brands?|supply|supplies|center|centre|farmacias?|pharma|duty|free|dutyfree|boutique|discount|descuentos|almacen|mx|usa|us)$/;
 
 /** The company's own words: its name without generic trade words, letters only. "1Angie's Import" → "angies"; "99Perfume" → "". */
 export function companyOwnKey(name: string): string {
