@@ -115,6 +115,14 @@ describe("L.152 sort suggestions", () => {
     expect(emailNamesCompany("beautymaximas", cos)).toBeNull();
     expect(emailNamesCompany("abroche44", cos)).toBeNull();
     expect(emailNamesCompany("angiesimportpr", cos)?.id).toBe("an");
+    // L.174 live 12-12: a company key inside a longer word never matches
+    const more = [...cos, { id: "ps", name: "Perfume Smart, Inc." }, { id: "bl", name: "Blanc" }, { id: "rb", name: "Royal Beauty Supply" }, { id: "az", name: "1Aziza Fragrance" }];
+    expect(emailNamesCompany("borismartinez71", more)).toBeNull();
+    expect(emailNamesCompany("smarty2953", more)).toBeNull();
+    expect(emailNamesCompany("blanca.perfumeria", more)).toBeNull();
+    expect(emailNamesCompany("corinne.blanche", more)).toBeNull();
+    expect(emailNamesCompany("royalfashions", more)).toBeNull();
+    expect(emailNamesCompany("azizafragrance", more)?.id).toBe("az");
     // L.173: own key "perfu" never matches inside "perfume"
     expect(emailNamesCompany("perfumehut21", [...cos, { id: "pg", name: "Perfu Group" }])).toBeNull();
     // two different companies fit → no guess
