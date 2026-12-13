@@ -1,5 +1,30 @@
 
 ---
+## ROUND 116 box 116.2 — CC-2 — I-Q Google research (website discovery) (12-12-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/116-2.json` — 12 entries covering I-Q companies from companies-12-12.json (no-website subset).
+
+**Method:** companies-missing.json has 0 I-Q entries (A-H only); used companies-12-12.json I-Q + no-website (465 searchable after filtering personal emails/names). Pass 1: direct HTTP fetch of 26 business-domain companies → 12 name-matched (domain confirms). Pass 2: web searches for top city-based targets — no additional official sites confirmed (small local shops, no indexable own site). Official site accepted only when site showed company name AND same email domain.
+
+**Counts:**
+- I-Q with no website in companies-12-12.json: 817
+- After filtering (personal emails, no identifying info): 465
+- With business email domain: 36 → fetched → 12 confirmed
+- City-based web searches: 8 key companies → 0 confirmed (directories only, no own site)
+- Final entries: 12
+
+**Key finds:**
+- `Intcomme` — intcomme.com, 5717 Legacy Drive Suite 250 Plano TX · match:domain
+- `Larouge` — larouge.vip, +964 750 0 700 700 (Iraq) · match:domain
+- `Notino` — notino.com (major European perfume e-retailer, Czech) · match:domain
+- `Olfactif` — olfactif.com (US perfume subscription box) · match:domain
+- `MA Perfume` — maperfume.com · match:domain
+- `Makeupmania` — makeupmania.com.pl (Poland) · match:domain
+- `Lunabenai` — lunabenai.com · match:domain
+- `Perfuma` — perfuma.com.ec (Ecuador) · match:domain
+- `Nicho` — nicho.com.uy (Uruguay) · match:domain
+- `Nyf USA` — nyfusa.com (New York Fragrances, Staten Island) · match:domain
+---
 ## ROUND 115 box 115.2 — CC-2 — N-Z Apple Mail signature blocks (12-12-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/115-2.json` — 19 entries covering 19 N-Z companies found in Apple Mail Envelope Index.
