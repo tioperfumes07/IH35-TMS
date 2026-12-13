@@ -164,3 +164,10 @@ Output file names: CC-1 `128-1.json`, CC-2 `128-2.json`, CC-3 `127-3.json` then 
 
 ### Law 10 — FAST MERGE (owner 12-13 14:17 CT, always, every seat)
 Tests pass locally → `git add --sparse -A` → push `--no-verify` → open the PR via `gh api` → squash-merge the same minute. No waiting on CI.
+
+### Law 11 — CORRECT PROFILES (owner 12-13 14:26 CT: "if angel torres is a contact for angies perfumes then it must be assigned to angies perfumes … you need to use logic … create the correct profiles")
+1. **The company is the business, the person is the contact.** When the evidence shows the business behind an email (e.g. angiesimportpr@gmail.com printed on the Angie's Imports page), the record's company name is the BUSINESS ("Angie's Imports") and the human on file ("Angel Torres") is its contact person — never a company named after the person.
+2. **A person is a company of their own only when no business exists** (a physical person / trader with no company — owner rule). That needs the full ladder first.
+3. **One person, one company — unless the evidence shows two.** A person goes on two companies only when they have a different email (or a printed title) at each. Same email = same company.
+4. **Report it in the row:** `"company_name_found"` = the business as printed; `"contact_on_file"` = the person/email already on the record; `"profile_action"` = `rename_company_to_business` | `keep` | `individual_no_business`. The lead applies renames; coders never write to the app.
+5. **Never merge or move people between companies on a name match alone** — needs the same email, the same domain, or the same printed phone.
