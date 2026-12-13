@@ -244,3 +244,37 @@ LIVE PROOF: Lead to verify — Leads list sorted Country ↑ then Company ↑ fi
 ---
 
 _Archive: docs/bus/archive/OUTBOX-CC-1-2026-12-11.md_
+
+---
+
+## 2026-12-12 ~07:30Z CC-1 ROUND 112.1 PROGRESS — A–H companies enriched (web + mail + contacts)
+
+**OUTPUT: ~/Downloads/_claude-work/applists/112-1.json — 622 rows**
+
+ROUND: 112.1 (CC-1 owns A–H of 1,069 companies-missing.json)
+SOURCES USED: Apple Mail envelope index · Contacts.app · website contact/about/team pages (web-fetch subagents)
+
+COUNTS:
+- Total entries: 622
+- city filled: 406
+- phone filled: 79
+- street address filled: 81
+- entries with ≥1 named person: 263
+
+STATUS: Web-fetch rounds 1–18 complete for A–H companies with real websites.
+~462 A-H companies still not in result (most have no website; web exhausted on those with websites).
+Next: continue web batches for remaining ~33 real-website companies; then finalize and hand off to Lead.
+
+RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (branch was pushed in prior session)
+
+10 HAND-CHECKED SAMPLES (city+phone confirmed):
+1. 028651df → Laredo, TX · 242-1736
+2. 660f5624 → Edison, NJ · 52*148968*2
+3. 3f02055a → Miami, FL · +1 305-213-9598
+4. eadb284c → Naucalpan, Estado de Mexico · 55 5408 9242
+5. 2b1c94e7 → Miami, FL · +39 345-550-6682
+6. 8e10a8b5 → Plantation, FL · 954-791-6050
+7. 9a556c2f → Greater Noida West, UP, IN · 908-307-4271
+8. 8b2b42ec → Hauppauge, NY · (718) 779-7070
+9. f854c586 (GBS Intl) → Heerhugowaard, NL · +31 72 531 6126
+10. b5f787a5 (H&B Supplies) → Cardiff, GB · +44 (0)2920 363693 · people: Alun Glasson, James Glasson
