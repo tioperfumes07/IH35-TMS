@@ -1,5 +1,33 @@
 
 ---
+## ROUND 120 box 120.2 — CC-2 — N-Z named-people from own site (12-13-2026 CT)
+
+DONE. Output: `~/Downloads/_claude-work/applists/120-2.json` — 12 entries, 20 people.
+
+**Method:** companies-missing-live-12-13.json N–Z + digits, with website, main_contact empty or generic mailbox → 247 targets. Automated HTML extraction (strict title+name patterns) confirmed very few — most Shopify stores return "Web Pixels Manager" noise. Used web-fetch agents to manually check ~100 companies. Own site About/Team/Contact/Imprint/Impressum/chi-siamo/kontakt/quienes-somos pages only; no directories.
+
+**Counts:**
+- N-Z + digits with website and no named person: 247 (after filtering 2 email-platform domains)
+- Companies with verified named person found: 12
+- People found: 20
+
+**Finds:**
+- `Naturalszone Inc` — Carlos Bauza, Founder (naturalszone.com/about)
+- `Tanner SA` — Ernst Tanner (Owner & COB/CEO) + Erika Tanner-Rey (COO) + Michelle Tanner (Mgt Board) (tanner-sa.ch/kontakt)
+- `Nouba` — Rosy Armanini, Founder (nouba.it/about)
+- `Shani` — Edda De Carli, Fondatrice (shani.it/la-fondatrice-2026/)
+- `Pure Beauty Bliss` — Sylvia Pico (Founder) + Stephanie Sikkink (Co-founder) (purebeautybliss.com/about)
+- `Travelmarketsinsider` — Lois Pasternak (Editor/Publisher) + Michael Pasternak (Executive Editor) + Lara Pasternak Robicheaux (Deputy Editor) (travelmarketsinsider.net/about)
+- `Truvicconsumer` — Palitha Thenuwara (MD) + Ravi De Coonghe (CEO) + Rasika Thenuwara (Director – HR) (truvicconsumer.com/about-truvic-consumer/)
+- `Olfactif` — Tara Swords, Founder (olfactif.com/pages/about-us)
+- `NANI Hawaiian Hair Care` — Andrew Beager, Creator (nanihawaiianhaircare.com/about)
+- `Paco Perfumerias` — Paco Prieto, Founder (pacoperfumerias.com/quienes-somos)
+- `Nineteen Sixtynine` — Johan Bergelin, Creative Director and Founder (nineteen-sixtynine.com/pages/about)
+- `Olfactory NYC` — JJ Vittoria, Founder & CEO (olfactorynyc.com/pages/about-us)
+
+**Notable non-finds:** Most Shopify stores serve "Web Pixels Manager" in HTML (Shopify pixel script), causing automated extraction to fail. European companies (Simex Trading CH, NLC International NL, ND Brands NL) list no named people. TLS/cert errors blocked: Slaparis, Roll y Brush, Perfumeria Internacional, Natural de Mexico. JS-rendered: Sahar USA, PM Trading Corp.
+
+---
 ## ROUND 117 box 117.2 — CC-2 — I-Q named-people from own site (12-13-2026 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/117-2.json` — 2 entries, 3 people.
