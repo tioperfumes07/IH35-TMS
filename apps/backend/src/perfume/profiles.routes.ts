@@ -23,7 +23,7 @@ import { catalogsHome } from "./catalogs-home.service.js";
 import { mailHome } from "./mail-home.service.js";
 import { addPerson, addPersonTitle, addPersonTitleSchema, archivePersonTitle, listPersonTitles, mergePersonTitle, renamePersonTitle, assignPhoneContacts, CompanyPeopleError, movePerson, movePersonSchema, personPatchSchema, personSchema, removePerson, removePersonSchema, setHowStarted, updatePerson } from "./company-people.service.js";
 import { howStartedBulkSchema } from "./how-started.js";
-import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema } from "./phone-contacts.service.js";
+import { archivePhoneContacts, mergeDuplicatePhoneContacts, contactPicker, idsSchema, importPhoneContacts, phoneImportSchema, pickerQuery, restorePhoneContacts, reviewPhoneContacts, reviewQuery, assignSchema, setPhonesSchema, setPhoneContactPhones } from "./phone-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -251,6 +251,12 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = unassignEmailSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     return withCurrentUser(uid, (c) => unassignEmailPlacements(c, uid, b.data.event_ids));
+  });
+  app.post("/api/v1/perfume/phone-contacts/:id/phones", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); if (!id.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = setPhonesSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => setPhoneContactPhones(c, uid, id.data, b.data.phones, b.data.reason));
   });
   app.post("/api/v1/perfume/phone-contacts/restore", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
