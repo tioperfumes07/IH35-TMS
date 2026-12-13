@@ -608,7 +608,11 @@ export async function bulkEditItems(c: pg.PoolClient, uid: string, x: z.infer<ty
  *  UPC row goes; the item's file keeps an 'edited' history row (field upc, from → null) (who, when, which UPC). Lines on lists keep their own UPC text. */
 export async function removeUpc(c: pg.PoolClient, uid: string, id: string, raw: string) {
   await liveItem(c, id);
-  const upc = normalizeUpc(raw);
+  // L.169c (measured 12-13): a UPC copied with a typo from a vendor file (wrong check digit — "3641273947763" for My Way Nectar's
+  // 3614273947763) is stored as typed; normalizeUpc refuses it, so it could never be taken off. Taking a code off accepts the
+  // digits exactly as stored.
+  const typed = String(raw ?? "").trim();
+  const upc = normalizeUpc(typed) || (/^\d{8,14}$/.test(typed) ? typed : "");
   if (!upc) throw new ItemInvalid("That is not a UPC (8 to 14 digits).");
   const gone = await c.query(`DELETE FROM perfume.item_upcs WHERE item_id = $1 AND upc = $2`, [id, upc]);
   if (!gone.rowCount) throw new ItemInvalid("That UPC is not on this item.");
