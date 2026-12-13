@@ -605,14 +605,15 @@ export async function bulkEditItems(c: pg.PoolClient, uid: string, x: z.infer<ty
 }
 
 /** L.168 (owner 12-13 "if fixes are needed create them"): take a wrong UPC off an item — a UPC typed onto the wrong product. The
- *  UPC row goes; the item's file keeps an 'upc_removed' history row (who, when, which UPC). Lines on lists keep their own UPC text. */
+ *  UPC row goes; the item's file keeps an 'edited' history row (field upc, from → null) (who, when, which UPC). Lines on lists keep their own UPC text. */
 export async function removeUpc(c: pg.PoolClient, uid: string, id: string, raw: string) {
   await liveItem(c, id);
   const upc = normalizeUpc(raw);
   if (!upc) throw new ItemInvalid("That is not a UPC (8 to 14 digits).");
   const gone = await c.query(`DELETE FROM perfume.item_upcs WHERE item_id = $1 AND upc = $2`, [id, upc]);
   if (!gone.rowCount) throw new ItemInvalid("That UPC is not on this item.");
-  await event(c, id, uid, "upc_removed", { upc });
+  // item_events_kind_check allows no new kind without a migration; a UPC taken off is an edit of the item's UPC field.
+  await event(c, id, uid, "edited", { field: "upc", from: upc, to: null, why: "UPC removed: it is not this product" });
   invalidateGridCache();
   return { upc, removed: true };
 }
