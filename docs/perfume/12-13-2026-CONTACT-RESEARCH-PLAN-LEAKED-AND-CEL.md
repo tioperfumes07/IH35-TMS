@@ -93,6 +93,13 @@ Every leaked contact falls in ONE of four types. The type decides the ladder. Me
 | **T3 Free mail, business-looking name** (azizafragrance@gmail, perfumeriaX@hotmail, or a company name already on the record) | gmail/yahoo/hotmail etc. + business word or real company on file | **271** (`box-129-free-bizname.json`) | M7 exact email in quotes → turn the name into a business name ("Aziza Fragrance") → M4 Maps `"<name>" perfume` + city → M6 Facebook/Instagram page with that email/phone → M3 DENUE (Mexico) → M2 registry by that name → M5 LinkedIn for the owner |
 | **T4 Free mail, personal-looking** (jdoe123@gmail) | no business word, no company | **389** (`box-129-free-personal.json`) | M8 Apple Contacts + Apple Mail FROM/TO that address → M7 exact email in quotes (Facebook, Instagram, marketplace, directories of their own store) → M5 LinkedIn by the name if a name is found → if a store is found, continue as T3 → else honest `none` |
 
+**Region (owner 12-13 13:32 CT): most leaked contacts are NOT Mexico — they are USA, Latin America, Europe and others.** Decide the country first (email domain ending .co.uk/.it/.es/.pa/.co/.cl…, language of the site, phone code printed, the leaking vendor's region), then use THAT country's official registry for M2:
+- USA → the state's Secretary of State (Florida Sunbiz, NY DOS, NJ, CA bizfile, TX SOSDirect…).
+- UK → Companies House (free; officers + registered address). EU and rest of world → OpenCorporates, which links to each national registry.
+- Latin America → the national registry where public (e.g. Panama Registro Público, Colombia RUES, Chile, Peru SUNAT RUC lookup); else OpenCorporates.
+- Mexico only → INEGI DENUE (M3).
+Never assume Mexico; never search a Mexico source for a non-Mexico contact.
+
 **Use the leak itself as a clue.** Every leaked contact carries `leaked_by` (the vendor whose mailing exposed it) and `first_leak_on`. Same vendor's list = same trade and usually the same region (e.g. a Panama vendor's list → LatAm buyers). Use it to pick the city/country words in searches and to judge a match. Never write it as the contact's company.
 
 **How far to go (no stopping early, no endless loop):** every record gets the full ladder for its type — at least 6 distinct queries/sources, each logged in `queries`/`urls_opened`. Only after the full ladder may it be `none`. A record that found a company name but no phone stays open and goes through M4/M6/M2 again with that name.
