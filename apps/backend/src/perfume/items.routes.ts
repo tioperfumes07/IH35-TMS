@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import {
-  addHkCode, addUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemDuplicates, applyUpcMajority, upcMajorityApplySchema, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
+  addHkCode, addUpc, removeUpc, fillCodesApply, fillCodesPreview, getItemFile, ItemInvalid, itemEditSchema, itemBulkSchema, bulkEditItems, itemCreateSchema, createItem, itemOptions, itemFileCounts, itemFileFacets, ItemNotFound, linkage, linkageQuery, linkItemTo, listItemDuplicates, applyUpcMajority, upcMajorityApplySchema, listItemMergeHistory, splitMergedItem, unmergeCandidates, listItemFile, listQuery,
   stockLinkQueue, stockQueueQuery, strictLinkApply, strictLinkPreview, updateItemFile,
 } from "./items.service.js";
 import { ProfileNotFound } from "./profiles.service.js";
@@ -155,6 +155,12 @@ export async function registerPerfumeItemFileRoutes(app: FastifyInstance) {
     const id = idOf(req); const p = z.object({ upc: z.string().trim().min(1).max(40) }).safeParse(req.body ?? {});
     if (!id.success || !p.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => addUpc(c, uid, id.data, p.data.upc)); } catch (e) { return fail(reply, e); }
+  });
+  app.post("/api/v1/perfume/item-file/:id/upcs/remove", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const id = idOf(req); const p = z.object({ upc: z.string().trim().min(1).max(40) }).safeParse(req.body ?? {});
+    if (!id.success || !p.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => removeUpc(c, uid, id.data, p.data.upc)); } catch (e) { return fail(reply, e); }
   });
   app.post("/api/v1/perfume/item-file/:id/hk-codes", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
