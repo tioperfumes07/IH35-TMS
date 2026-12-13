@@ -172,3 +172,19 @@ Points read: CH MEN (CH by Carolina Herrera) and HERRERA MEN (Herrera for Men) a
 - Data through the app: 290 items given their house + clean name (138 Fragrance Couture, Fariis 19, Bujairami 17, Mykonos 13, Cubano 13, Ariaz 13, Naseem 11, Auraa 11, Trojan 9, Paris Royale 9, Kenneth Cole 5, Surrati 5, Snoopy 5 …); 1 collided with an existing FC Empire item and was merged into it. Items with no house 1,075 → 854 (remaining: one-off clone houses / "J." "MCH" "MDM" codes not identifiable from the lines).
 - Same product written two ways (house name vs MAN / WOMEN / FEMME / L as the name, same size, type, kind and gender): 26 merged (Bvlgari Man, Jimmy Choo Man ×4, Coach Man, Usher ×2, Joop Femme ×2, Vince Camuto Femme ×2, Paris Hilton Men, Tous Man, Candies, Carolina Herrera, Ed Hardy, Bob Mackie, Boucheron, Lolita mini, Versace Woman, D&G, Paco Rabanne, French Connection). Left apart on purpose: Versace "L" (L'Homme) vs Versace Pour Homme, Lacoste "L" 50, Lomani "L".
 - Owner files refreshed again from the live app (same names, Desktop + Downloads).
+
+### 12-13 00:17 CT — OWNER MESSAGE (verbatim)
+> Find the brand for those item
+
+### 12-13 11:24 CT — OWNER MESSAGE (verbatim)
+> Get current read repo live and get back to work
+
+### 12-13 11:55 CT — houses found for the items with no house (measured, live)
+- Get current: main at ae5895cc; Render live dep-dcfam1h42hec738475dg. MY DEFECT: L.165 #30725 added "CAVALI" twice in one object (TS1117) → build_failed on dep-dcf6br942hec73fvc9t0 (09:31Z) until CC-3 removed the duplicate (#30730, 10:54Z). From now on I run `tsc` before every push, not only vitest.
+- Mac disconnected at ~00:40 CT mid-run: of 318 house writes 127 had saved; 184 "Failed to fetch". Rerun 11:30 CT: 178 ok + 4 collisions merged (Carolina Herrera tester, Jessica McClintock, Dynamite Edgy, Cigar new packing → Remy Latour Cigar).
+- Evidence used: Secret Plus barcode 819929 (upcitemdb: "SECRET PLUS CHARMING BLUE"); barcode company prefix owned by one house; misspelled / short house names; well-known products.
+- Secret Plus copies filed under real houses: 22 moved to SECRET PLUS (717 VIP → was Carolina Herrera, Catch → Cacharel, Lucky Bamboo → Gucci, Fantastic → Montale, Party Girl → Escada …); "MY WISH" split — Secret Plus line + barcode to new item SECRET PLUS · MY WISH 47af498b, Jesus del Pozo Halloween lines stay. Items holding an 819929 barcode under another house: 0.
+- Items with no house: 854 → 540 (440 with current lines).
+- New finding: 619 items carry a house that was guessed from the product name and is NOT shown in the name (filters use it). 84 of them print a different house on their own lines (Paris Royale / Paris Riviera roll-ons filed under Chanel, Dior, YSL, Armani, Carolina Herrera, MFK; Fariis under Givenchy/Afnan; Naseem under Anfar; Bujairami under Estee Lauder/Benetton …) → corrected; 206 print the same house → house now shown. 329 + 48 have no house printed anywhere — list for review (several guesses are wrong: Etat Libre d'Orange under YSL, Umbro under Trussardi, Versage (copy) under Versace, Kim Kardashian under Calvin Klein).
+- Result (live re-count 12:25 CT): 236 of 242 written; 6 were the same product as an existing item and were merged in (MFK Baccarat Rouge 540 70 ml — 26 vendor lines had been on a hidden duplicate; Kenneth Cole Reaction ×2, Black Bold, White, Mankind Legacy set). Items with a hidden guessed house 619 → 377. Items with no house 540.
+- Owner review file (Desktop + Downloads): 12-13-2026-TIO-ITEMS-HOUSE-TO-CONFIRM.csv — 917 items (540 no house + 377 guessed house), with barcodes, every vendor line, and an empty "house (fill in)" column.
