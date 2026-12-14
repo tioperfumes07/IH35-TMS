@@ -165,6 +165,43 @@ def batch_rows(companies: list[dict], state_dirs: list[str], evidence_root: str)
             row["notes"].append({"field": "other", "value": "none", "evidence_file": "",
                                  "why": "no own-site, own-social or registry page gave a value with an identity key" + (" · not run: " + " | ".join(blocked)[:300] if blocked else "")})
         rows.append(row)
+    return not_theirs(rows)
+
+
+YEAR_SENTENCE = re.compile(r"^(?:19|20)\d\d [a-zà-ÿ]")   # "2025 autorisant la mise en place": a sentence starting with a year, not a street
+SHARED_SEEN = "157-2-shared-values.json"
+
+
+def not_theirs(rows: list[dict], seen: dict | None = None) -> list[dict]:
+    """ROUND 157.2, seen live: a shop-platform's own address was read from the legal page of two different shops, and a
+    sentence starting with a year was read as a street. An address or phone that two different companies of the run
+    print is nobody's own (a platform, a host, a mall): refused for both. `seen` carries the values of earlier batches."""
+    seen = seen if seen is not None else {}
+    key = lambda kind, v: kind + ":" + re.sub(r"[^a-z0-9]", "", str(v).lower())[-40:] if kind == "address" else kind + ":" + re.sub(r"\D", "", str(v))[-10:]
+    owners: dict[str, set] = {k: set(v) for k, v in seen.items()}
+    for r in rows:
+        if r.get("address"):
+            owners.setdefault(key("address", r["address"]["street"]), set()).add(r["company_id"])
+        for p in r.get("phone", []):
+            owners.setdefault(key("phone", p["value"]), set()).add(r["company_id"])
+    for r in rows:
+        a = r.get("address")
+        if a and (len(owners[key("address", a["street"])]) > 1 or YEAR_SENTENCE.match(a["street"])):
+            why = "not a street: a sentence starting with a year" if YEAR_SENTENCE.match(a["street"]) else "printed for two different companies: a platform's or host's address, not their own"
+            r["notes"].append({"field": "address", "value": a["street"][:60], "evidence_file": a.get("evidence_file", ""), "why": why + ": refused"})
+            del r["address"]
+        keep = [p for p in r.get("phone", []) if len(owners[key("phone", p["value"])]) <= 1]
+        for p in r.get("phone", []):
+            if p not in keep:
+                r["notes"].append({"field": "phone", "value": p["value"], "evidence_file": p.get("evidence_file", ""), "why": "printed for two different companies: not their own: refused"})
+        if "phone" in r:
+            r["phone"] = keep
+            if not keep:
+                del r["phone"]
+        if r.get("status") == "data" and not any(k in r for k in ("phone", "address", "website")):
+            r["status"] = "none"
+    seen.clear()
+    seen.update({k: sorted(v) for k, v in owners.items()})
     return rows
 
 
