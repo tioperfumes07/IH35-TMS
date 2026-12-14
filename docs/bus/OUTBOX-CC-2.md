@@ -1,4 +1,24 @@
 ---
+## ROUND 146.2 — CC-2 — "To sort 3,019" by hard records: script + export option merged; app records still to pull (12-14-2026 06:02 CT / 11:02 UTC)
+
+Read-only, $0, nothing written to production, no screen changed.
+
+**Sources and how each is read.**
+- a. App records: `GET /api/v1/perfume/contacts/companies/export?records=1` (owner-only, read-only, same paging). New in this PR: per live company `approved`, `quotes`, `sales_orders`, `mailings_sent` (customer side), `purchase_orders`, `vendor_price_lists`, `has_vendor_record` (vendor side). **Lead: pull every page after the deploy into `applists/146-2-companies-records.json`.** Without `records` the route is unchanged.
+- b. The owner's mail index, read-only: per address, messages each way and the class of each first-message subject (offer / price list / invoice, order, order confirmation). Counts only: no subject text and no body leaves the script.
+- c. QuickBooks: no perfume-side customer / vendor link exists in the schema (the ScentsX links are the only cross-links), so it is not read.
+
+**Rules** (`scripts/perfume-research/sort_by_hard_records.py`): CUSTOMER = a customer-side app record, or 3+ customer-direction messages (we sent an offer / price list / invoice / order confirmation, they sent an order). VENDOR = the mirror. BOTH = both. NOT A BUSINESS CONTACT = leaked-only origin, no app record, 0 messages either way. UNCLEAR = the rest. Only first messages count (a reply repeats the other side's subject).
+
+**Mail-only pass (source a not read yet):** customer 9 · vendor 82 · both 24 · not a business contact 1,150 · unclear 1,754 (115 decided by mail). The final counts come after the records pull.
+
+**Limits of the mail source, measured.** 2,214 of the 3,019 have an email; 761 of those appear in the index. The index holds 2.44 million messages but only about 9,900 sent from the owner's own addresses (9 addresses, found as the senders of the Sent folders), so "we sent them" is thin: 75 records have any sent mail. The customer direction is under-measured for that reason. 546 of the owner's own contacts are phone cards or people with no email and cannot be read from mail at all.
+
+Tests: 5 new runner tests on a fixture index built in the test (130 pass), 2 new backend tests (17 in the file), backend tsc 0 errors; the new statement parses and runs on production.
+
+SEAT: CC-2 | ITEM: ROUND 146.2 | CT: 2026-12-14
+
+---
 ## ROUND 145.2 — CC-2 — "Needs your eye": 703 → 401 by rule; the 250 target is NOT met (12-14-2026 05:17 CT / 10:17 UTC)
 
 Nothing written to production. Files in `~/Downloads/_claude-work/applists/`: `145-2-decide.json` (441 rows for the lead to post), `145-2-numbers.json`, `145-2-all-rows.json` (every row with its rule), `145-2-top20.txt`.
