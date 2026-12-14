@@ -53,10 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     ctx = Context(fetcher=PagetextFetcher(), search=run_engine.ExaSearch(key) if key else None, rules=rules, max_usd=a.max_usd)
     api = None
     if a.post:
-        cookie = os.environ.get("PERFUME_API_COOKIE")
-        if not a.api_base or not cookie:
-            ap.error("--post needs --api-base (or PERFUME_API_BASE) and PERFUME_API_COOKIE in the environment")
-        api = run_engine.Api(a.api_base, cookie)
+        token = os.environ.get("SERVICE_TOKEN_SECRET")
+        if not a.api_base or not token:
+            ap.error("--post needs --api-base (or PERFUME_API_BASE) and the service token (SERVICE_TOKEN_SECRET) in the environment")
+        api = run_engine.Api(a.api_base, token)
     s = run_engine.run(todo, ctx, state, api=api, apply=a.apply, log=lambda *_: None)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     line = f"{stamp} nightly{'' if a.post else ' DRY RUN'} companies={s['companies']} of {len(todo)} not finished · {run_engine.summary_line(s)}"

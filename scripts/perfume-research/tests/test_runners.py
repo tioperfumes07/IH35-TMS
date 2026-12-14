@@ -201,7 +201,7 @@ class EngineBehaviour(EngineCase):
                 calls.append((method, path, body))
                 return {}
 
-        self.engine([AVADO], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=FakeApi("https://app.invalid", "session=x"), apply=True)
+        self.engine([AVADO], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=FakeApi("https://app.invalid", "test-service-token"), apply=True)
         patches = [(p, b) for m, p, b in calls if m == "PATCH"]
         self.assertEqual({k for _, b in patches for k in b}, {"address", "city", "state", "website"})
         self.assertTrue(all(p == "/api/v1/perfume/companies/avado/details" for p, _ in patches))
@@ -210,6 +210,39 @@ class EngineBehaviour(EngineCase):
         self.assertEqual(set(posted[0]), {"company_id", "method", "query", "result_count", "at"})
         cand = next(c for m, p, b in calls if p.endswith("/research/candidates") for c in b["candidates"])
         self.assertTrue(cand["evidence_file"] and cand["decision"] in ("applied", "queued", "rejected"))
+
+    def test_engine_rows_carry_found_by_engine(self):
+        """engine rows carry found_by=engine — and decided_by=engine, and the job never sends a person's session."""
+        calls: list[tuple] = []
+
+        class FakeApi(run_engine.Api):
+            def call(self, method, path, body):
+                calls.append((method, path, body))
+                return {}
+
+        api = FakeApi("https://app.invalid", "test-service-token")
+        cands = self.engine([AVADO, PERFUME_HUT], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=api)
+        self.assertTrue(cands)
+        self.assertEqual({(c["found_by"], c["decided_by"]) for c in cands}, {("engine", "engine")})
+        self.assertTrue(all(c["decided_at"] for c in cands))
+        posted = [c for m, p, b in calls if p.endswith("/research/candidates") for c in b["candidates"]]
+        self.assertEqual({(c["found_by"], c["decided_by"]) for c in posted}, {("engine", "engine")})
+        self.assertTrue(all(a["found_by"] == "engine" for rows in self.state.attempts.values() for a in rows))
+        self.assertEqual(api.headers(), {"Content-Type": "application/json", "Authorization": "Bearer test-service-token"})
+        self.assertNotIn("Cookie", api.headers())
+        with self.assertRaises(ValueError):
+            run_engine.Api("https://app.invalid", "")  # no service token: the engine does not fall back to a session
+
+    def test_saved_pages_are_read_before_any_fetch_or_paid_search(self):
+        d = os.path.join(self.tmp, "evidence", "perfume-hut")
+        os.makedirs(d)
+        shutil.copy(os.path.join(FIX, "perfume-hut-sandusky-mall.txt"), os.path.join(d, "01-www.sanduskymall.com.txt"))
+        search = FakeSearch()
+        cands = self.engine([PERFUME_HUT], {}, search)
+        phone = next(c for c in cands if c["kind"] == "phone")
+        self.assertEqual((phone["value"], phone["decision"], phone["source_type"]), ("(419) 555-0120", "applied", "tenant_page"))
+        self.assertNotIn('"perfumehut12@gmail.com"', search.calls)  # the saved page printed the email: no paid search for it
+        self.assertEqual(self.fetcher.calls, [])
 
     def test_dry_run_is_the_default_and_apply_needs_post(self):
         with self.assertRaises(SystemExit):
