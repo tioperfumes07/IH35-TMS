@@ -111,7 +111,7 @@ def follow_links(company: dict, ctx, host: str, words: list[str], name: str, tex
     """ROUND 140.2: read the home page, then the pages the home page links to. At most MAX_FETCHES pages. A site that is dead,
     parked, blocked or behind a login gets an attempt row that says so, and nothing else is tried."""
     cid, out, read = company["company_id"], [], []
-    home, state, fetched = None, "dead", 0
+    home, state, fetched, first_dead = None, "dead", 0, False
     saved = {p.url.rstrip("/"): p for p in ctx.saved_pages(cid)}
     homes = (f"https://{host}", f"https://www.{host}", f"http://{host}")  # http last: a site with a broken certificate may still answer there
     home = next((saved[u] for u in homes if u in saved and page_state(saved[u]) == "ok"), None)  # a home page saved earlier is read again for free
@@ -119,6 +119,7 @@ def follow_links(company: dict, ctx, host: str, words: list[str], name: str, tex
         page = ctx.fetch(cid, url)
         fetched += 1
         state = page_state(page)
+        first_dead = first_dead or (url == homes[0] and state == "dead")
         if state == "ok":
             home = page
             break
@@ -129,8 +130,12 @@ def follow_links(company: dict, ctx, host: str, words: list[str], name: str, tex
             state = "blocked"
             break  # refused: recorded, never retried
     came_from = ""
-    if home is None and state == "dead":
+    other_try = home is not None and home.url.rstrip("/") != homes[0]  # the page came from the www / plain-http try, or from one saved earlier
+    if (home is None and state == "dead") or first_dead or other_try:
         # ROUND 148.2: an empty home page may be a redirect the reader could not follow. Ask the server once where it sends us.
+        # ROUND 149.2: also when a later try (www, plain http) did return a page. On 12-14 the plain-http try of a redirecting
+        # domain came back with the target's landing page under the company's URL; its links are on the other host and were
+        # never followed, so the contact pages were not read. The redirect target is read whenever the server names one.
         target = getattr(ctx.fetcher, "redirect_of", lambda u: None)(f"https://{host}")
         kind = redirect_kind(target) if target else None
         page = ctx.fetch(cid, target) if kind else None

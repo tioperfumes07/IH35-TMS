@@ -158,6 +158,8 @@ export const SOURCE_WEIGHT: Readonly<Record<SourceType, number>> = {
 const NOT_EVIDENCE: ReadonlySet<SourceType> = new Set<SourceType>(["search_summary", "directory", "people_search", "press"]);
 export const KEY_WEIGHT = { email_on_page: 60, company_domain: 55, phone_equal: 50, handle_or_host: 45, name_and_place: 35 } as const;
 export const THRESHOLD = { apply: 80, queue: 50 } as const;
+/** A page that prints mailboxes at this many different domains is a list of companies (a directory, an exhibitor index). */
+export const MANY_COMPANIES_DOMAINS = 3;
 const LINKEDIN_ROLE = /\b(sales|ventas|vendite|ventes|vertrieb|director|directora|direttore|directeur|president|presidente|owner|propietari[oa]|dueñ[oa]|founder|fundador|fundadora|manager|gerente|purchasing|compras|buyer|comprador|compradora|export|import|business development|ceo|managing)\b/i;
 const FORMER = /\b(ex|former|formerly|previously|past|antes|anterior)\b|\b(19|20)\d{2}\s*[-–]\s*(19|20)\d{2}\b/i;
 
@@ -170,6 +172,9 @@ export type Candidate = {
    *  ("dutyfreegroup.es" -> "wearedfgroup.com"). Set by the reader only after it has refused parking, sale, hosting-default,
    *  marketplace and social-home targets. It makes the page the company's own: key company_domain. */
   redirectedFrom?: string | null;
+  /** LEAD RULING 12-14-2026 (ROUND 149.2): true when the printed line that holds a mailbox at the company's own domain also
+   *  prints the company's name. Needed only on a page that lists many companies (3 or more different email domains). */
+  mailboxRowNamesCompany?: boolean | null;
   /** What the saved page prints. */
   pageEmails?: ReadonlyArray<string>; pagePhones?: ReadonlyArray<string>; pageName?: string | null; pageHandle?: string | null;
   place?: Location | null;
@@ -206,10 +211,18 @@ export function scoreCandidate(record: CompanyRecord, cand: Candidate): Score {
   const from = cand.redirectedFrom ? hostOf(cand.redirectedFrom) : null;
   const redirectFrom = from && host && from !== host && companyDomains.includes(from) && !isProviderDomain(host) ? from : null;
 
+  // LEAD RULING 12-14-2026 (ROUND 149.2): a mailbox at the company's own email domain printed on the page is an identity key
+  // (weight company_domain). The domain is one of the record's email domains and never a free-mail / provider domain. A page that
+  // lists many companies (3 or more different email domains) qualifies only when the row with that mailbox also prints the name.
+  const pageDomains = new Set(pageEmails.map(domainOfEmail).filter((d): d is string => !!d));
+  const ownMailboxDomain = companyDomains.find((d) => pageDomains.has(d)) ?? null;
+  const mailboxKey = ownMailboxDomain !== null && (pageDomains.size < MANY_COMPANIES_DOMAINS || cand.mailboxRowNamesCompany === true);
+
   let key: Score["key"] = "none";
   if (recEmails.some((e) => pageEmails.includes(e))) key = "email_on_page";
   else if (host && companyDomains.includes(host)) key = "company_domain";
   else if (host && redirectFrom) key = "company_domain";
+  else if (mailboxKey) key = "company_domain";
   else if ((cand.pagePhones ?? []).some((p) => recPhones.has(phone10(p)))) key = "phone_equal";
   else if ((host && handles.has(host)) || (cand.pageHandle && handles.has(strip(cand.pageHandle)))) key = "handle_or_host";
 
@@ -228,6 +241,7 @@ export function scoreCandidate(record: CompanyRecord, cand: Candidate): Score {
   let score = (key === "none" ? 0 : KEY_WEIGHT[key as keyof typeof KEY_WEIGHT]) + SOURCE_WEIGHT[cand.sourceType];
   const notes: string[] = [key === "none" ? "no identity key" : key.replace(/_/g, " "), cand.sourceType.replace(/_/g, " ")];
   if (redirectFrom && key === "company_domain" && !companyDomains.includes(host!)) notes.push(`${redirectFrom} redirects to ${host}`);
+  else if (mailboxKey && key === "company_domain" && !(host && companyDomains.includes(host))) notes.push(`the page prints a mailbox at ${ownMailboxDomain}`);
 
   const strongKey = key === "email_on_page" || key === "company_domain";
   if (agreement === "disagree" && !strongKey) {
