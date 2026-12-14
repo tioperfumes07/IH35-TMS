@@ -1,6 +1,6 @@
 /** ROUND 141.1 — bulk company export, the completeness count, contacts/view paging. No database: a stand-in applies the same predicates the SQL names. */
 import { describe, expect, it } from "vitest";
-import { exportArchivedCompanies, SET_ASIDE_COMPANY_SQL } from "./contacts-export.service.js";
+import { BUSINESS_RECORDS_SQL, exportArchivedCompanies, SET_ASIDE_COMPANY_SQL } from "./contacts-export.service.js";
 import { blankSql, completenessQuery, contactsCompleteness, exportCompanies, exportQuery, EXPORT_PAGE_MAX, LIVE_COMPANY_SQL, NAMED_PERSON_SQL, pageView,
   viewPageQuery, VIEW_PAGE_MAX } from "./contacts-export.service.js";
 
@@ -153,5 +153,27 @@ describe("ROUND 144.2 — archived=1 exports the set-aside companies", () => {
     expect(first.next_cursor).toBe(id(2));
     const last = await exportArchivedCompanies(capture([{ id: id(3) }]).db, exportQuery.parse({ archived: "1", limit: 2, cursor: id(2) }));
     expect(last.next_cursor).toBeNull();
+  });
+});
+
+describe("ROUND 146.2 — records=1 adds the hard business records of each live company", () => {
+  it("the query accepts only records=1, and without it the statement is the one it was", async () => {
+    expect(exportQuery.parse({ records: "1" }).records).toBe("1");
+    expect(exportQuery.safeParse({ records: "yes" }).success).toBe(false);
+    const { db, calls } = fakeDb([co(1)]);
+    await exportCompanies(db, exportQuery.parse({}));
+    expect(calls[0]!.sql).not.toContain("AS quotes");
+  });
+  it("with records=1 the same live rows come back and the statement counts both sides of the business, reading only", async () => {
+    const { db, calls } = fakeDb([co(1), co(2, { archived_at: "2026-12-01T00:00:00.000Z" })]);
+    const r = await exportCompanies(db, exportQuery.parse({ records: "1" }));
+    expect(r.rows.map((x) => x.id)).toEqual([id(1)]);
+    const sql = calls[0]!.sql;
+    expect(sql).toContain(LIVE_COMPANY_SQL);
+    for (const col of ["approved", "quotes", "sales_orders", "mailings_sent", "purchase_orders", "vendor_price_lists", "has_vendor_record"]) expect(sql).toContain(`AS ${col}`);
+    expect(BUSINESS_RECORDS_SQL).toContain("perfume.quotes q WHERE q.company_id = co.id");
+    expect(BUSINESS_RECORDS_SQL).toContain("perfume.purchase_orders po ON po.vendor_id = v.id");
+    expect(BUSINESS_RECORDS_SQL).toContain("perfume.price_lists pl ON pl.vendor_id = v.id");
+    expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE)\b/);
   });
 });
