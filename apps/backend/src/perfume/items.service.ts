@@ -918,6 +918,14 @@ export async function mergeItemInto(c: pg.PoolClient, fromId: string, toId: stri
     [fromId, toId]);
   await c.query(`UPDATE perfume.item_aliases SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
   await c.query(`UPDATE perfume.price_list_rows SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
+  // L.158: remember which HK numbers' stock and sales move with the merge, so Unmerge can give them back (measured 12-14:
+  // 10 items split after a bad heal left 192 HK stock lines on the item they had been merged into — T2 = 10).
+  const hk = (await c.query<{ n: string }>(
+    `SELECT item_number AS n FROM perfume.inventory_snapshot_lines WHERE item_id = $1 AND item_number IS NOT NULL
+     UNION SELECT item_number FROM perfume.item_sales_periods WHERE item_id = $1 AND item_number IS NOT NULL
+     UNION SELECT item_number FROM perfume.hk_sales_lines WHERE item_id = $1 AND item_number IS NOT NULL`, [fromId])).rows.map((r) => r.n);
+  if (hk.length) await c.query(`INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1, 'line_linked', $2::jsonb, NULL)`,
+    [fromId, JSON.stringify({ merged_into_item_id: toId, hk_item_numbers: hk })]);
   // L.128: HK stock, sales periods and invoiced sales follow the item too — otherwise a merged item's on-hand, cost and
   // sold-at vanish from the exports and suggested pricing (they read live items only).
   await c.query(`UPDATE perfume.inventory_snapshot_lines SET item_id = $2 WHERE item_id = $1`, [fromId, toId]);
@@ -1001,6 +1009,14 @@ export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: st
     [it.identity_key, splitId, to.id])).rows[0];
   const dest = twin?.id ?? splitId;
   await c.query(`UPDATE perfume.items SET merged_into_id = $2::uuid, updated_at = now() WHERE id = $1::uuid`, [splitId, twin?.id ?? null]);
+  // L.158: the HK numbers the merge carried over (stock, sales periods, invoiced sales) come back to the split item.
+  const hkBack = (await c.query<{ n: string[] | null }>(
+    `SELECT (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'hk_item_numbers') x) AS n FROM perfume.item_events
+      WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail ? 'hk_item_numbers' AND detail->>'merged_into_item_id' = $2 ORDER BY created_at DESC LIMIT 1`, [splitId, to.id])).rows[0]?.n ?? [];
+  if (hkBack.length) {
+    for (const t of ["inventory_snapshot_lines", "item_sales_periods", "hk_sales_lines"])
+      await c.query(`UPDATE perfume.${t} SET item_id = $3::uuid WHERE item_id = $1::uuid AND item_number = ANY($2::text[])`, [to.id, hkBack, twin?.id ?? splitId]);
+  }
   if (twin) {
     // Stock, sales and invoiced sales the merge carried onto the wrong item, recorded under the split item, follow to the twin.
     await c.query(`UPDATE perfume.inventory_snapshot_lines SET item_id = $2::uuid WHERE item_id = $1::uuid`, [splitId, twin.id]);
@@ -1014,7 +1030,7 @@ export async function splitMergedItem(c: pg.PoolClient, uid: string, splitId: st
   const recorded = (await c.query<{ row_ids: string[] | null; upcs: string[] | null }>(
     `SELECT (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'row_ids') x) AS row_ids,
             (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'upcs') x) AS upcs
-       FROM perfume.item_events WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail->>'merged_into_item_id' = $2
+       FROM perfume.item_events WHERE item_id = $1::uuid AND kind = 'line_linked' AND NOT detail ? 'hk_item_numbers' AND detail->>'merged_into_item_id' = $2
       ORDER BY created_at DESC LIMIT 1`, [splitId, to.id])).rows[0];
   const pick = opts.rowIds?.length ? opts.rowIds : recorded?.row_ids?.length ? recorded.row_ids : null;
   const lines = (await c.query<{ id: string; vendor_id: string; brand: string | null; description: string; size_text: string | null; upc: string | null }>(
@@ -1065,7 +1081,7 @@ export async function unmergeCandidates(c: pg.PoolClient, splitId: string) {
   const to = await liveItem(c, it.merged_into_id);
   const rec = (await c.query<{ row_ids: string[] | null }>(
     `SELECT (SELECT array_agg(x) FROM jsonb_array_elements_text(detail->'row_ids') x) AS row_ids FROM perfume.item_events
-      WHERE item_id = $1::uuid AND kind = 'line_linked' AND detail->>'merged_into_item_id' = $2 ORDER BY created_at DESC LIMIT 1`, [splitId, to.id])).rows[0];
+      WHERE item_id = $1::uuid AND kind = 'line_linked' AND NOT detail ? 'hk_item_numbers' AND detail->>'merged_into_item_id' = $2 ORDER BY created_at DESC LIMIT 1`, [splitId, to.id])).rows[0];
   const lines = (await c.query<{ id: string; vendor: string; description: string; upc: string | null; price_cents: number | null; match_method: string | null; suggested: boolean }>(
     `SELECT r.id::text, v.name AS vendor, r.description, r.upc, r.price_cents::int AS price_cents, r.match_method,
             (r.id = ANY($3::uuid[]) OR (cardinality($3::uuid[]) = 0 AND r.identity_key = $2)) AS suggested
@@ -1136,7 +1152,7 @@ export async function listItemMergeHistory(c: Pick<pg.PoolClient, "query">): Pro
       (CASE WHEN e.kind = 'line_linked' THEN e.detail->>'merged_into_item_id'
             ELSE e.detail->>'split_from_item_id' END)::uuid
     LEFT JOIN identity.users u ON u.id = e.created_by
-    WHERE (e.kind = 'line_linked' AND e.detail ? 'merged_into_item_id')
+    WHERE (e.kind = 'line_linked' AND e.detail ? 'merged_into_item_id' AND NOT e.detail ? 'hk_item_numbers')
        OR (e.kind = 'split' AND e.detail ? 'split_from_item_id')
     UNION ALL
     -- L.89: items the engine merged before merges were written to history (Rematch heal / split, brand clean-up).
