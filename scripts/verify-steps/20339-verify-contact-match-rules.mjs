@@ -1,0 +1,1 @@
+export default { name: "verify:verify-contact-match-rules", run(ctx) { ctx.run("node", ["scripts/verify-contact-match-rules.mjs", "--selftest"]); ctx.run("node", ["scripts/verify-contact-match-rules.mjs"]); } };
