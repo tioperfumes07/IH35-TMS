@@ -5,21 +5,8 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { ListErrorState } from "../../components/ListErrorState";
+import { ParityTable } from "../../components/parity/ParityTable";
 import { getPerfumeItemDuplicates, type ItemDupGroup, type ItemDupMember } from "../../api/perfume";
-
-function MemberRow({ m }: { m: ItemDupMember }) {
-  return (
-    <tr className="border-b border-[#E5E7EB] text-xs">
-      <td className="px-2 py-1 font-medium">{m.display_name}</td>
-      <td className="px-2 py-1 font-mono text-section-header text-gray-500">{m.upcs.length > 0 ? m.upcs.join(", ") : <span className="italic text-gray-400">no UPC</span>}</td>
-      <td className="px-2 py-1 text-gray-600">
-        {m.majority_desc
-          ? <>{m.majority_desc}<span className="ml-1 text-xs text-gray-400">({m.majority_vendor_count}v)</span></>
-          : <span className="italic text-gray-400">—</span>}
-      </td>
-    </tr>
-  );
-}
 
 function DupGroup({ g }: { g: ItemDupGroup }) {
   const autoMerge = g.kind === "same_key_no_upc_conflict";
@@ -30,18 +17,19 @@ function DupGroup({ g }: { g: ItemDupGroup }) {
         {autoMerge ? "Auto-merge eligible" : "UPC conflict — owner decides"}
         <span className="ml-auto font-normal normal-case text-gray-500 font-mono text-xs">{g.identity_key}</span>
       </div>
-      <table className="w-full">
-        <thead>
-          <tr className="bg-[#F7F8FA] text-section-header font-semibold uppercase text-[#4B5563]">
-            <th className="px-2 py-1 text-left">Item</th>
-            <th className="px-2 py-1 text-left">UPCs</th>
-            <th className="px-2 py-1 text-left">Majority description (vendor count)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {g.members.map((m) => <MemberRow key={m.id} m={m} />)}
-        </tbody>
-      </table>
+      <ParityTable<ItemDupMember>
+        rows={g.members} rowKey={(m) => m.id} storageKey="perfume-item-duplicates-v1" density="compact" suppressToolbar
+        columns={[
+          { key: "display_name", label: "Item", allowWrap: true, className: "text-left", cellClass: "text-left font-medium" },
+          { key: "upcs", label: "UPCs", allowWrap: true, className: "text-left", cellClass: "text-left font-mono text-gray-500",
+            sortValue: (m) => m.upcs.join(", "), exportValue: (m) => m.upcs.join(", "),
+            render: (m) => (m.upcs.length > 0 ? m.upcs.join(", ") : <span className="italic text-gray-400">no UPC</span>) },
+          { key: "majority_desc", label: "Majority description (vendor count)", allowWrap: true, className: "text-left", cellClass: "text-left text-gray-600",
+            render: (m) => (m.majority_desc
+              ? <>{m.majority_desc}<span className="ml-1 text-xs text-gray-400">({m.majority_vendor_count}v)</span></>
+              : <span className="italic text-gray-400">—</span>) },
+        ]}
+      />
     </div>
   );
 }
