@@ -1,4 +1,35 @@
 ---
+## ROUND 144.2 — CC-2 — what is inside "Not relevant 1,786": code trace, SQL for the lead, review-list script (12-14-2026 02:35 CT / 08:35 UTC)
+
+Read-only. Nothing written to production. The counts by source / day / setter are **handed to the lead as SQL**: my production role sees 0 perfume rows under RLS, so the review list is **not built yet** (rows=0 until Q5 is run).
+
+**1. What "Not relevant" is (code).** There is no "not relevant" column. The box (`PerfumeSortContacts.tsx:429`) shows `contactCounts().deleted` = `perfume.contact_companies WHERE archived_at IS NOT NULL AND merged_into_id IS NULL` (`contacts.service.ts:89`). So it is every archived company, whatever archived it, since the first day. `contact_companies` has no archived-by or reason column; who and why is only in `perfume.lead_events`.
+Writers that put a company in that number:
+- `deleteContacts` (`contact-delete.service.ts:35`, UPDATE at :55) — from `POST /api/v1/perfume/contacts/delete` (`contacts.routes.ts:199`) and from Sort contacts "Not relevant" (`sort-contacts.service.ts:428`, route `POST /contacts/sort/apply` at `contacts.routes.ts:242`, up to 500 rows a call). Both write the same audit text, so the audit cannot tell the two apart. It keeps any company with a quote, order, purchase order, price list, account or ScentsX link (`ON_FILE`, :20).
+- `deleteNoCompanyNameEntries` (`contact-delete.service.ts:84`, UPDATE at :104) — `POST /contacts/no-company-name/delete` (`contacts.routes.ts:293`). No business-on-file check.
+- `applyPlan` (`leads.service.ts:883`, UPDATEs at :915 and :923) — an Excel upload applied (`POST /contacts/uploads/:id/apply`, `leads.routes.ts:178`). **Bulk, no person chooses each row**: a company missing from the uploaded sheet, or with its check removed, is archived (`archived_in_excel`, `archived_removed_check`). No business-on-file check.
+- Without a person choosing each row: the Excel apply above; and in Sort contacts the engine suggests "not relevant" by rule (`sort-contacts.service.ts:167-181`: IH prefix, a non-perfume word, family, a local area code with nothing saying perfume) and one click accepts the suggestion for the rows shown (`PerfumeSortContacts.tsx:50`).
+- Not in the number: merged companies (`company-merge.service.ts:190`), archived phone contacts (`phone-contacts.service.ts:153`, they do carry `archived_by` + `archive_reason`), removed people on live companies. No script and no migration archives a company.
+
+**2. Numbers.** `scripts/perfume-research/sql/144-2-not-relevant.sql` — six SELECTs for an owner session: Q1 the number and what it leaves out; Q2 by source_kind; Q3 by day, audit action, upload or not, and user; Q3b minutes with 10 or more archived (bulk vs one by one); Q4 has phone / email / quote / order / purchase order / mailing sent / ScentsX / was approved; Q5 the row export. There is no QuickBooks customer or vendor link in the perfume schema. The export route (`exportCompanies`) returns live companies only, so it cannot serve this; the lead needs Q5 as written, saved as `applists/144-2-archived-companies.json`. All six parse and run on production.
+
+**3. Review list.** `scripts/perfume-research/set_aside_review.py --archived <Q5 json> --out-dir <applists>` writes `144-2-set-aside-to-review.json` + `.csv` (company, people, emails, phone, why it looks real) with reasons a (sale / quote / purchase / mailing sent), b (owner's phone contact, or 3+ messages either way in the mail index — opened read-only, counts only), c (research value applied in the last 36 h), d (leaked list + an email on its own domain). 4 new tests on a fixture built in the test; 107 runner tests pass.
+
+**4. To sort.** From the contacts-view export on file (`audit-view.json`, 3,019 rows; the screen said 3,050 at 07:55 UTC): leaked-only **1,162** · owner's own (phone or TIO email) **1,342**, of which 576 phone cards · leaked + research 24 · research only 121 · no origin on file 370.
+Proposal so the owner is not asked 3,050 questions:
+1. Group by company, not by person: one question per company answers all its people.
+2. Leaked-only (1,162): no question. Hold them as leads until research finds an own-site value, then ask.
+3. Owner's own: order by mail count from the index, most first; 3+ messages = suggest approve.
+4. Batch the certain suggestions (IH prefix, family, local number) into one screen per rule with a count and a sample, one decision per rule.
+5. Never suggest "not relevant" for a record with business on file, mail traffic, or an applied research value; show why.
+6. Store who and why on the company when it is set aside (as phone contacts already do), so this report is one query next time.
+7. Show "Not relevant" split by day and route on the screen, with Put back per batch.
+
+**FINDING (security, for the lead to route):** while validating the six SELECTs through the Neon connector as `ih35_app` with no owner session, three calls returned 0 rows and one call, sent at the same moment, returned the real rows (total 1,786; 100 shown). Most likely one pooled server connection carries a left-over session-level `app.bypass_rls` (the known pooler leak). I did not retry to use it and built nothing from those rows. It confirms the number 1,786 and that Q5 runs.
+
+SEAT: CC-2 | ITEM: ROUND 144.2 | CT: 2026-12-14
+
+---
 ## ROUND 142.2 — CC-2 — display names from the owner's mail index, read-only (12-14-2026 01:49 CT / 07:49 UTC)
 
 The Apple Mail index was opened read-only (`mode=ro` plus `query_only`); nothing was written under `~/Library/Mail`, no message body was read, nothing left this Mac, $0.00. Files in `~/Downloads/_claude-work/applists/`: `142-2-names.json`, `142-2-numbers.json`. No mail data is in the repo; the tests build their own small database.

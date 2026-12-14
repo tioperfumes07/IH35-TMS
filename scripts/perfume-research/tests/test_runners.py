@@ -20,6 +20,7 @@ import recover_people_splits as rps  # noqa: E402
 import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
 import mail_display_names as mdn  # noqa: E402
+import set_aside_review as sar  # noqa: E402
 import site_no_contact  # noqa: E402
 import verify_dead_sites as vds  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
@@ -882,6 +883,77 @@ class EngineBehaviour(EngineCase):
         line = run_engine.summary_line(self.summary)
         for word in ("searched=", "applied=", "queued=", "rejected=", "blocked=", "cost=$"):
             self.assertIn(word, line)
+
+
+class SetAsideReview(unittest.TestCase):
+    """ROUND 144.2: which "not relevant" companies look real. Fixture rows and a fixture mail index built here; no owner data."""
+
+    def setUp(self):
+        import sqlite3
+        self.tmp = tempfile.mkdtemp(prefix="set-aside-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.db = os.path.join(self.tmp, "Envelope Index")
+        con = sqlite3.connect(self.db)
+        con.executescript("CREATE TABLE addresses (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT COLLATE NOCASE NOT NULL, comment TEXT NOT NULL);"
+                          "CREATE TABLE messages (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER, date_sent INTEGER);"
+                          "CREATE TABLE recipients (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, message INTEGER, address INTEGER);")
+        con.executemany("INSERT INTO addresses (address, comment) VALUES (?, ?)", [("Buyer@Rex-Trading.com", "A"), ("buyer@rex-trading.com", "B"), ("once@quiet.com", ""), ("me@owner.com", "")])
+        con.executemany("INSERT INTO messages (sender, date_sent) VALUES (?, 1700000000)", [(1,), (2,), (4,), (3,)])
+        con.executemany("INSERT INTO recipients (message, address) VALUES (?, ?)", [(3, 1), (3, 3)])
+        con.commit()
+        con.close()
+        self.rows = [
+            {"company_id": "c1", "name": "Rex Trading", "emails": ["buyer@rex-trading.com"], "people": ["Ana"], "phone": "+1 305 555 0100", "source_kind": "Leaked email",
+             "archived_at": "2026-12-13T20:00:00Z", "in_leaked_list": True, "has_quote": True},
+            {"company_id": "c2", "name": "quiet", "emails": ["once@quiet.com"], "people": [], "phone": None, "source_kind": None, "archived_at": "2026-12-12T20:00:00Z"},
+            {"company_id": "c3", "name": "someone@gmail.com", "emails": ["someone@gmail.com"], "people": [], "phone": "Not verified", "source_kind": "Leaked email",
+             "archived_at": "2026-12-13T21:00:00Z", "in_leaked_list": True},
+            {"company_id": "c4", "name": "Card Co", "emails": [], "people": ["Bo"], "phone": "956 555 0101", "source_kind": "Phone", "archived_at": "2026-12-13T21:00:00Z",
+             "from_owner_phone_contact": True, "research_applied_last_36h": True}]
+
+    def mail(self):
+        con = mdn.open_read_only(self.db)
+        self.addCleanup(con.close)
+        return sar.mail_counts(con, {"buyer@rex-trading.com", "once@quiet.com", "someone@gmail.com"})
+
+    def test_mail_counts_add_both_ways_across_address_rows_and_letter_case(self):
+        m = self.mail()
+        self.assertEqual(m["buyer@rex-trading.com"], {"from": 2, "to": 1})
+        self.assertEqual(m["once@quiet.com"], {"from": 1, "to": 1})
+        self.assertNotIn("someone@gmail.com", m)
+
+    def test_each_reason_is_given_only_where_the_row_shows_it(self):
+        got = {r["company_id"]: r for r in sar.review_rows(self.rows, self.mail())}
+        self.assertEqual(got["c1"]["reasons"], ["a", "b", "d"])      # quote; 3 messages; leaked + own-domain email
+        self.assertEqual(got["c4"]["reasons"], ["b", "c"])           # owner's phone contact; research applied
+        self.assertNotIn("c2", got)                                  # 2 messages is under the bar, nothing else
+        self.assertNotIn("c3", got)                                  # leaked, but only a free-mail address
+        self.assertEqual(list(got)[0], "c1")                         # most reasons first
+
+    def test_numbers_count_what_the_rows_say(self):
+        review = sar.review_rows(self.rows, self.mail())
+        n = sar.archived_numbers(self.rows, review)
+        self.assertEqual((n["companies"], n["has_phone"], n["has_email"], n["has_orders_or_quotes"]), (4, 2, 3, 1))
+        self.assertEqual(n["by_source_kind"], {"Leaked email": 2, "(none)": 1, "Phone": 1})
+        self.assertEqual(n["by_day"], {"2026-12-13": 3, "2026-12-12": 1})
+        self.assertEqual((n["review_rows"], n["review_a"], n["review_b"], n["review_c"], n["review_d"]), (2, 1, 2, 1, 1))
+
+    def test_to_sort_split_and_the_files(self):
+        view = [{"status": "pending", "kind": "person", "sources": ["Leaked"]}, {"status": "lead", "kind": "person", "sources": ["Leaked", "TIO email"]},
+                {"status": "pending", "kind": "phone_card", "sources": ["Phone"]}, {"status": "lead", "kind": "person", "sources": ["Leaked", "Research"]},
+                {"status": "lead", "kind": "person", "sources": []}, {"status": "approved", "kind": "person", "sources": ["Leaked"]}]
+        self.assertEqual(sar.to_sort_split(view), {"to_sort": 5, "leaked_only": 1, "owner": 2, "leaked_and_research": 1, "research_only": 0, "no_origin_on_file": 1,
+                                                    "owner_phone_cards": 1})
+        a, v = os.path.join(self.tmp, "a.json"), os.path.join(self.tmp, "v.json")
+        json.dump(self.rows, open(a, "w")); json.dump(view, open(v, "w"))
+        before = os.path.getmtime(self.db)
+        self.assertEqual(sar.main(["--archived", a, "--view", v, "--mail-index", self.db, "--out-dir", self.tmp]), 0)
+        self.assertEqual(os.path.getmtime(self.db), before)          # the index is not written
+        out = json.load(open(os.path.join(self.tmp, "144-2-set-aside-to-review.json")))
+        self.assertEqual([r["company_id"] for r in out], ["c1", "c4"])
+        lines = open(os.path.join(self.tmp, "144-2-set-aside-to-review.csv"), encoding="utf-8").read().splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertIn("Rex Trading", lines[1])
 
 
 if __name__ == "__main__":
