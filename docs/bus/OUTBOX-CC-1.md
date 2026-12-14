@@ -439,3 +439,16 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Name + municipality counts only in activity classes that can sell perfume or cosmetics and never for a common-word name. The legal name is a company_name candidate (7), never a rename; no person was made a contact.
 - Download: INEGI served every file, no robot check. The State of México is two files (denue_15_1, denue_15_2); the single name answers "page not found". Files are in ~/Downloads/_claude-work/registry-data/denue/ (about 400 MB), not in the repo.
 - Files: `applists/149-1.json` (59 rows: 45 data, 14 ambiguous), `applists/149-1-numbers.json`, `applists/149-1-payload/` (50 candidates, 396 attempts, method registry). Nothing posted by this seat.
+
+## ROUND 150.1 — done 2026-12-14 16:52Z
+
+150.1 PR #30835 merged 4c29918f0f · DENUE 32 states indexed 2,303,910 phones · MX cards tried 364 · one match 4 · several 1 · none 359 · company-people phone matches 0 addresses 0 · judge values_not_in_evidence=0
+
+- DENUE: 32 states, 33 files (State of México is two), 6,148,247 records, no robot check. The 17 new files are in ~/Downloads/_claude-work/registry-data/denue/.
+- **The yield is 5 of 364.** DENUE prints business lines; these cards are most likely personal mobiles. The same key matched 23 company phones in 149.1, so the match itself works.
+- The 5: Tracto Partes Martinez → TRACTO PARTES MARTINEZ DEL NORTE SA DE CV, Monterrey (wholesale parts; the only card whose name agrees with the record) · Sra Elvia Puebla → an unnamed perfume / novelties shop, Puebla · Español-Jose → DESERT TILE NATURAL STONE, Saltillo · Sr Kaliman → a parking lot, Ciudad de México · Octavio Ballesteros Jr → 6 toy-warehouse records on one number, "several — lead decides", no pick.
+- 4 of the 5 rest on the number alone (row field card_name_shares_a_word = false); a number can be passed on.
+- By state: Ciudad de México 2, Coahuila 1, Puebla 1, Nuevo León 1. By activity: perfume / cosmetics 1, wholesale 1, other retail 1, manufacturing 1, other services 1.
+- 364 tried, not the 310 the order counted: the job also tries 36 cards whose number is a bare 10 digits starting with a Mexican area code (flagged no_country_code — 818 and the like are also US). None of those 36 matched. 378 numbers in all.
+- Item 4: 72 Mexican companies have a blank address; only 5 have a person with a phone on file; 0 matched. applists/150-1.json is therefore empty and the judge line (rows=0) proves only that nothing was proposed. The payload folder holds an empty candidates file.
+- Files: `applists/150-1-cards.json` (378 rows, one per card and number), `applists/150-1.json`, `applists/150-1-numbers.json`. Nothing posted or assigned by this seat.
