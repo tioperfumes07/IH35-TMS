@@ -1392,5 +1392,14 @@
     "added": "2026-12-14",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/contacts.routes.ts"
+  },
+  {
+    "id": "R152-3-ENGINE-IDENTITY-BLANK-ONLY",
+    "title": "The perfume research engine's own login (role ResearchEngine) reaches five tables, never DELETEs, fills only a blank company field (NULL, empty or 'Not verified') among ten named fields, adds a person only by name and title, has no bypass arm, and its session is confined to its research routes",
+    "guard": "tools/guards/engine-identity-blank-only.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "db/migrations/202617840900_perfume_research_engine_identity.sql"
   }
 ]

@@ -498,6 +498,7 @@ import { registerPerfumeDeskRoutes, registerTesterRoutes, registerIntegritySnaps
 import { registerPerfumeMailRoutes } from "./perfume/mail/mail.routes.js";
 import { registerPerfumeContactsRoutes } from "./perfume/contacts.routes.js";
 import { registerPerfumeResearchLedgerRoutes } from "./perfume/research-ledger.routes.js";
+import { registerPerfumeResearchEngineRoutes } from "./perfume/research-engine.routes.js";
 import { registerPerfumeTradeShowRoutes } from "./perfume/trade-shows.routes.js";
 import { registerPerfumeQuoteRoutes } from "./perfume/quotes.routes.js";
 import { registerPerfumeOrderRoutes } from "./perfume/orders.routes.js";
@@ -1504,6 +1505,7 @@ async function main() {
   await registerPerfumeMailRoutes(app);
   await registerPerfumeContactsRoutes(app);
   await registerPerfumeResearchLedgerRoutes(app);
+  await registerPerfumeResearchEngineRoutes(app);
   await registerPerfumeTradeShowRoutes(app);
   await registerPerfumeQuoteRoutes(app);
   await registerPerfumeOrderRoutes(app);

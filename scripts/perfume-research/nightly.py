@@ -7,8 +7,13 @@ and writes a one-line summary (searched, applied, queued, rejected, blocked, cos
   npm run perfume:research:nightly -- --companies <companies export> --ledger-export <status export> --queue-export <queue export> --emit <new folder>
   (without --emit the night is a dry run: one summary line, no files)
 
-The night never sends anything and holds no login. --emit writes request files and a manifest with a sha256 per file; a sender
-posts them later under the rules in sender.md (checksum, stale-decide refusal, stop on the first non-200, resume).
+Two ways to save what the night found:
+  --emit <new folder>  writes request files and a manifest with a sha256 per file; a sender posts them later under the rules in
+                       sender.md (checksum, stale-decide refusal, stop on the first non-200, resume). No login is used.
+  --post [--apply]     ROUND 152.3 (owner decision 12-14-2026): the engine logs in as ITSELF (engine_session.py, role
+                       ResearchEngine) and sends its rows; with --apply a value scored 80 or more fills a BLANK field or adds a
+                       missing person through the engine's own routes. The database holds it to blank-only; the owner's switch
+                       turns it off. This file itself opens no connection and holds no secret.
 
 It runs on the owner's Mac (the page reader is real Chrome there). Scheduling it is the owner's / lead's step.
 """
@@ -114,18 +119,25 @@ def emit(out_dir: str, new_candidates: list[dict], new_attempts: list[dict], dec
     return manifest
 
 
-def main(argv: list[str] | None = None, runner=None, context=None) -> int:
+def main(argv: list[str] | None = None, runner=None, context=None, engine_api=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--companies", required=True, help="the companies export (the lead's records file, or the engine's own company list)")
     ap.add_argument("--ledger-export", help="rows of GET /research/status saved by the lead: only its not_finished companies are run")
     ap.add_argument("--queue-export", help="rows of GET /research/candidates?decision=queued saved by the lead: needed for a decide file")
     ap.add_argument("--emit", metavar="DIR", help="write the night's request files and manifest.json into this new folder")
+    ap.add_argument("--post", action="store_true", help="send the night's rows on the engine's own login")
+    ap.add_argument("--apply", action="store_true", help="with --post: fill blank fields / add missing people at score >= 80")
+    ap.add_argument("--api-base", default=os.environ.get("PERFUME_API_BASE", ""))
     ap.add_argument("--state-dir", default=os.path.expanduser("~/Downloads/_claude-work/research-engine"))
     ap.add_argument("--max-usd", type=float, default=NIGHTLY_MAX_USD)
     ap.add_argument("--limit", type=int, default=0, help="at most N companies (0 = all)")
     a = ap.parse_args(argv)
     if a.max_usd > NIGHTLY_MAX_USD:
         ap.error(f"the nightly limit is ${NIGHTLY_MAX_USD:.0f}; run run_engine.py by hand for a larger pass")
+    if a.apply and not a.post:
+        ap.error("--apply needs --post")
+    if a.post and a.emit:
+        ap.error("--post sends the rows itself; --emit writes them for a sender. Choose one.")
     rules, state = Rules(), run_engine.State(a.state_dir)
     rows, meta = read_export(a.companies)
     inputs = [{"input": "companies", **meta}]
@@ -140,9 +152,10 @@ def main(argv: list[str] | None = None, runner=None, context=None) -> int:
     key = os.environ.get("EXA_API_KEY")
     ctx = context or Context(fetcher=PagetextFetcher(), search=run_engine.ExaSearch(key) if key else None, rules=rules, max_usd=a.max_usd)
     before_c, before_a = len(run_engine.State._read(state.candidates_path)), len(run_engine.State._read(state.attempts_path))
-    s = (runner or run_engine.run)(todo, ctx, state, api=None, apply=False, log=lambda *_: None)   # the night never sends: api is always None
+    api = (engine_api or run_engine.engine_api)(a.api_base, ap.error) if a.post else None   # without --post nothing is sent: api is None
+    s = (runner or run_engine.run)(todo, ctx, state, api=api, apply=bool(a.post and a.apply), log=lambda *_: None)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
-    line = f"{stamp} nightly {'EMIT' if a.emit else 'DRY RUN'} companies={s['companies']} of {len(todo)} not finished · {run_engine.summary_line(s)}"
+    line = f"{stamp} nightly {'EMIT' if a.emit else 'POST' + (' APPLY' if a.apply else '') if a.post else 'DRY RUN'} companies={s['companies']} of {len(todo)} not finished · {run_engine.summary_line(s)}"
     if a.emit:
         new_c, new_a = run_engine.State._read(state.candidates_path)[before_c:], run_engine.State._read(state.attempts_path)[before_a:]
         m = emit(os.path.expanduser(a.emit), new_c, new_a, decisions_changed(queue or [], new_c), queue_read_at, inputs)

@@ -1026,45 +1026,156 @@ class EngineBehaviour(EngineCase):
         self.assertTrue(set(again).isdisjoint(done_first))
 
     def test_post_sends_done_attempts_only_and_fills_blank_fields_only_on_apply(self):
+        """ROUND 152.3: values the engine means to apply are sent QUEUED; only its fill-blank route marks one applied."""
         calls: list[tuple] = []
 
         class FakeApi(run_engine.Api):
-            def call(self, method, path, body):
+            def __init__(self):
+                self.posted: list[dict] = []
+
+            def call(self, method, path, body=None):
                 calls.append((method, path, body))
+                if path.endswith("/research/candidates"):
+                    self.posted += body["candidates"]
+                if "/engine/queued" in path:  # the app answers with the engine's own queued rows and their ids
+                    return {"rows": [{"id": f"id-{i}", "kind": c["kind"], "value": c["value"], "source_url": c["source_url"], "score": c["score"]}
+                                     for i, c in enumerate(self.posted) if c["decision"] == "queued"]}
+                if path.endswith("/engine/fill-blank"):
+                    c = self.posted[int(body["candidate_id"].split("-")[1])]
+                    return {"wrote": True, "decision": "applied", "field": c["kind"]}
                 return {}
 
-        self.engine([AVADO], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=FakeApi("https://app.invalid", "test-service-token"), apply=True)
-        patches = [(p, b) for m, p, b in calls if m == "PATCH"]
-        self.assertEqual({k for _, b in patches for k in b}, {"address", "city", "state", "website"})
-        self.assertTrue(all(p == "/api/v1/perfume/companies/avado/details" for p, _ in patches))
+        self.engine([AVADO], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=FakeApi(), apply=True)
+        self.assertFalse([c for c in calls if c[0] == "PATCH"])  # the engine never calls the owner's details route
+        fills = [b for m, p, b in calls if p.endswith("/research/engine/fill-blank")]
+        self.assertTrue(fills and all(set(b) == {"candidate_id"} for b in fills))
         posted = [a for m, p, b in calls if p.endswith("/research/attempts") for a in b["attempts"]]
         self.assertNotIn("linkedin", [a["method"] for a in posted])  # blocked: stays owed, is not an attempt row
         self.assertEqual(set(posted[0]), {"company_id", "method", "query", "result_count", "at"})
-        cand = next(c for m, p, b in calls if p.endswith("/research/candidates") for c in b["candidates"])
-        self.assertTrue(cand["evidence_file"] and cand["decision"] in ("applied", "queued", "rejected"))
+        sent = [c for m, p, b in calls if p.endswith("/research/candidates") for c in b["candidates"]]
+        self.assertTrue(all(c["evidence_file"] and c["decision"] in ("queued", "rejected") for c in sent))  # never "applied" at insert
+
+    def test_apply_writes_only_what_the_engine_decided_and_keeps_a_refusal_queued(self):
+        class FakeApi(run_engine.Api):
+            def __init__(self):
+                self.writes: list[tuple] = []
+
+            def queued(self, company_id):
+                return [{"id": "c1", "kind": "phone", "value": "+1 305 555 0100", "source_url": "https://a.example/"},
+                        {"id": "c2", "kind": "address", "value": "1 Main St", "source_url": "https://a.example/"},
+                        {"id": "c3", "kind": "person_name", "value": "Luis Mora", "source_url": "https://a.example/"},
+                        {"id": "c4", "kind": "website", "value": "https://held.example", "source_url": "https://a.example/"}]
+
+            def write(self, route, candidate_id):
+                self.writes.append((route, candidate_id))
+                return {"c1": {"wrote": True, "decision": "applied", "field": "phone"}, "c2": {"wrote": False, "decision": "queued", "reason": "the field already has a value"},
+                        "c3": {"wrote": True, "decision": "applied"}}[candidate_id]
+
+        api = FakeApi()
+        fresh = [{"kind": "phone", "value": "+1 305 555 0100", "source_url": "https://a.example/", "decision": "applied"},
+                 {"kind": "address", "value": "1 Main St", "source_url": "https://a.example/", "decision": "applied"},
+                 {"kind": "person_name", "value": "Luis Mora", "source_url": "https://a.example/", "decision": "applied"},
+                 {"kind": "website", "value": "https://held.example", "source_url": "https://a.example/", "decision": "queued"}]  # a hold: never sent to a write route
+        out = run_engine.apply_fresh(api, "co", fresh)
+        self.assertEqual(api.writes, [("fill-blank", "c1"), ("fill-blank", "c2"), ("add-person", "c3")])
+        self.assertEqual(out, {"filled": {"phone": 1}, "people": 1, "confirmed": 0, "left_queued": 1})
+        self.assertEqual((fresh[1]["decision"], fresh[1]["reason"]), ("queued", "the field already has a value"))
 
     def test_engine_rows_carry_found_by_engine(self):
-        """engine rows carry found_by=engine — and decided_by=engine, and the job never sends a person's session."""
+        """engine rows carry found_by=engine — and decided_by=engine; what it posts is its own rows."""
         calls: list[tuple] = []
 
         class FakeApi(run_engine.Api):
-            def call(self, method, path, body):
+            def __init__(self):
+                pass
+
+            def call(self, method, path, body=None):
                 calls.append((method, path, body))
                 return {}
 
-        api = FakeApi("https://app.invalid", "test-service-token")
-        cands = self.engine([AVADO, PERFUME_HUT], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=api)
+        cands = self.engine([AVADO, PERFUME_HUT], {"https://avado.com": "avado-home.txt"}, FakeSearch(), api=FakeApi())
         self.assertTrue(cands)
         self.assertEqual({(c["found_by"], c["decided_by"]) for c in cands}, {("engine", "engine")})
         self.assertTrue(all(c["decided_at"] for c in cands))
         posted = [c for m, p, b in calls if p.endswith("/research/candidates") for c in b["candidates"]]
-        self.assertEqual({(c["found_by"], c["decided_by"]) for c in posted}, {("engine", "engine")})
+        self.assertEqual({c["found_by"] for c in posted}, {"engine"})
+        self.assertTrue(all("decided_by" not in c for c in posted))  # the app writes decided_by itself: "engine"
         self.assertTrue(all(a["found_by"] == "engine" for rows in self.state.attempts.values() for a in rows))
-        self.assertEqual(api.headers(), {"Content-Type": "application/json", "Authorization": "Bearer test-service-token"})
-        self.assertNotIn("Cookie", api.headers())
-        with self.assertRaises(ValueError):
-            run_engine.Api("https://app.invalid", "")  # no service token: the engine does not fall back to a session
 
+
+class EngineLogin(unittest.TestCase):
+    """ROUND 152.3 — the engine logs in as itself, with a password that lives on the job host."""
+
+    class Answer:
+        def __init__(self, body=b"{}", cookies=()):
+            self._body, self.headers = body, self
+            self._cookies = list(cookies)
+
+        def get_all(self, name):
+            return self._cookies if name == "Set-Cookie" else []
+
+        def read(self):
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def session(self, answers, **kw):
+        import engine_session
+        seen: list = []
+
+        def opener(req, timeout):
+            seen.append(req)
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+
+        return engine_session.EngineSession("https://api.invalid", "pw-on-host", origin="https://app.invalid", opener=opener, sleep=lambda s: None, **kw), seen
+
+    def test_logs_in_with_its_own_password_and_sends_its_own_session(self):
+        s, seen = self.session([self.Answer(cookies=["ih35_session=abc123; Path=/; HttpOnly; Secure"]), self.Answer(b'{"role": "ResearchEngine", "enabled": true}')])
+        self.assertEqual(s.whoami(), {"role": "ResearchEngine", "enabled": True})
+        login, call = seen
+        self.assertEqual((login.get_method(), login.full_url), ("POST", "https://api.invalid/api/v1/auth/office/email-login"))
+        self.assertEqual(json.loads(login.data), {"email": "research-engine@perfume-desk.invalid", "password": "pw-on-host"})
+        self.assertIsNone(login.get_header("Cookie"))
+        self.assertEqual(call.get_header("Cookie"), "ih35_session=abc123")
+        self.assertEqual(call.get_header("Origin"), "https://app.invalid")
+
+    def test_a_refused_login_stops_the_run_without_showing_the_password(self):
+        import engine_session
+        import urllib.error
+        s, _ = self.session([urllib.error.HTTPError("u", 401, "no", None, None)])
+        with self.assertRaises(engine_session.EngineLoginError) as e:
+            s.whoami()
+        self.assertNotIn("pw-on-host", str(e.exception))
+
+    def test_a_session_that_ended_logs_in_once_more(self):
+        import urllib.error
+        s, seen = self.session([self.Answer(cookies=["ih35_session=one"]), urllib.error.HTTPError("u", 401, "no", None, None),
+                                self.Answer(cookies=["ih35_session=two"]), self.Answer(b'{"ok": 1}')])
+        self.assertEqual(s.call("GET", "/api/v1/perfume/research/engine/whoami"), {"ok": 1})
+        self.assertEqual(seen[-1].get_header("Cookie"), "ih35_session=two")
+
+    def test_the_password_comes_from_the_host_and_a_host_without_one_is_refused(self):
+        import engine_session
+        self.assertEqual(engine_session.password_from_host({"PERFUME_ENGINE_PASSWORD": "from-env"}), "from-env")
+
+        class R:
+            returncode, stdout = 0, "from-keychain\n"
+        self.assertEqual(engine_session.password_from_host({}, run=lambda *a, **k: R), "from-keychain")
+        R.returncode = 44
+        with self.assertRaises(engine_session.EngineLoginError):
+            engine_session.password_from_host({}, run=lambda *a, **k: R)
+        src = open(os.path.join(os.path.dirname(engine_session.__file__), "engine_session.py")).read()
+        self.assertNotIn("print(", src)  # the module prints nothing: neither the password nor the session
+
+
+class EngineBehaviourMore(EngineCase):
     def test_saved_pages_are_read_before_any_fetch_or_paid_search(self):
         d = os.path.join(self.tmp, "evidence", "perfume-hut")
         os.makedirs(d)

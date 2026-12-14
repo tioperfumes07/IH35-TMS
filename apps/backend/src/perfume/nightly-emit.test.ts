@@ -16,13 +16,14 @@ describe.skipIf(!hasPython)("nightly.py --emit and sender.py", () => {
   });
 });
 
-describe("the nightly job holds no login", () => {
-  // No path in nightly.py or sender.py reads a browser session, a service secret, or sets a row-level-security bypass.
-  const banned = [/cookie/i, /service_token/i, /authorization/i, /bearer/i, /bypass/i, /urllib\.request/, /http\.client/, /--post/, /--apply/, /database_url/i];
+describe("the nightly job and the sender hold no secret", () => {
+  // ROUND 152.3: nightly.py may send on the engine's OWN login (--post), through engine_session.py only. Neither file reads a browser
+  // session, holds a service secret or a password, sets a row-level-security bypass, or opens a connection itself.
+  const banned = [/cookie/i, /service_token/i, /authorization/i, /bearer/i, /bypass/i, /urllib\.request/, /http\.client/, /database_url/i, /password/i];
   for (const file of ["nightly.py", "sender.py"]) {
-    it(`${file} has no login, secret, bypass or connection`, () => {
+    it(`${file} has no secret, bypass or connection`, () => {
       const src = readFileSync(path.join(root, "scripts/perfume-research", file), "utf8");
-      for (const re of banned) expect(src, `${file} matches ${re}`).not.toMatch(re);
+      for (const re of [...banned, ...(file === "sender.py" ? [/--post/, /--apply/, /engine_session/] : [])]) expect(src, `${file} matches ${re}`).not.toMatch(re);
     });
   }
 });

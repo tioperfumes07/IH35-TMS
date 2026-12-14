@@ -146,12 +146,44 @@ class NightlyEmit(unittest.TestCase):
         self.assertEqual([i["input"] for i in m["inputs"]], ["companies", "ledger", "queue"])
         self.assertEqual(m["send_in_this_order"][2]["queue_read_at"], "2026-12-14T07:32:00Z")
 
-    def test_the_night_and_the_sender_hold_no_login_and_open_no_connection(self):
+    def test_the_night_and_the_sender_hold_no_secret_and_open_no_connection(self):
+        """ROUND 152.3: nightly.py may send on the engine's own login (--post), but only through engine_session.py — the file itself
+        still holds no secret, opens no connection and names no person's session. sender.py has no sending path at all."""
         for name in ("nightly.py", "sender.py"):
             src = open(os.path.join(os.path.dirname(HERE), name)).read()
-            for word in ("Coo" + "kie", "SERVICE_" + "TOKEN", "Authori" + "zation", "Bea" + "rer", "by" + "pass", "urllib.re" + "quest", "http.cl" + "ient", "import re" + "quests", "--po" + "st", "--app" + "ly", "psy" + "copg", "DATABASE_" + "URL"):
+            words = ["Coo" + "kie", "SERVICE_" + "TOKEN", "Authori" + "zation", "Bea" + "rer", "by" + "pass", "urllib.re" + "quest", "http.cl" + "ient", "import re" + "quests", "psy" + "copg", "DATABASE_" + "URL", "pass" + "word"]
+            if name == "sender.py":
+                words += ["--po" + "st", "--app" + "ly", "engine_" + "session"]
+            for word in words:
                 self.assertNotIn(word.lower(), src.lower(), f"{name} must not contain {word}")
-        self.assertRegex(open(os.path.join(os.path.dirname(HERE), "nightly.py")).read(), r"api=None, apply=False")
+
+    def test_without_post_nothing_is_sent_and_apply_needs_post(self):
+        asked = []
+        main_args = ["--companies", self.companies_file(), "--state-dir", os.path.join(self.tmp, "state")]
+        nightly.main(main_args, runner=self.fake_engine(asked), context=object(), engine_api=lambda *a: self.fail("no login without --post"))
+        self.assertEqual(asked, [(None, False)])
+        with self.assertRaises(SystemExit):
+            nightly.main(main_args + ["--apply"], runner=self.fake_engine(asked), context=object())
+        with self.assertRaises(SystemExit):
+            nightly.main(main_args + ["--post", "--emit", os.path.join(self.tmp, "out")], runner=self.fake_engine(asked), context=object(), engine_api=lambda *a: "API")
+
+    def test_post_and_apply_run_on_the_engines_own_login(self):
+        asked = []
+        main_args = ["--companies", self.companies_file(), "--state-dir", os.path.join(self.tmp, "state2"), "--post"]
+        nightly.main(main_args, runner=self.fake_engine(asked), context=object(), engine_api=lambda base, refuse: "ENGINE-API")
+        nightly.main(main_args + ["--apply"], runner=self.fake_engine(asked), context=object(), engine_api=lambda base, refuse: "ENGINE-API")
+        self.assertEqual(asked, [("ENGINE-API", False), ("ENGINE-API", True)])
+
+    def companies_file(self):
+        p = os.path.join(self.tmp, "companies-post.json")
+        json.dump([{"id": "c1", "name": "One", "missing": ["phone"]}], open(p, "w"))
+        return p
+
+    def fake_engine(self, asked):
+        def run(todo, ctx, state, api=None, apply=False, log=None):
+            asked.append((api, apply))
+            return {"companies": len(todo), "searched": 0, "applied": 0, "queued": 0, "rejected": 0, "blocked": 0, "cost": 0.0, "stopped": None}
+        return run
 
 
 if __name__ == "__main__":

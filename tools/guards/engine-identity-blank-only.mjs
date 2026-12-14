@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+/**
+ * engine-identity-blank-only (ROUND 152.3) — run by apps/backend/src/perfume/research-engine.test.ts; registered in docs/law/LAW.json.
+ *
+ * The perfume research engine has a login of its own (owner decision 12-14-2026, Option 1). This guard fails if a later change
+ * widens what that login can do. It reads the migration, the routes and the engine's client; it opens no connection.
+ *   1. perfume.is_research_engine() and is_engine_session() have no bypass arm.
+ *   2. Every policy made for the engine is on one of five tables, and none is FOR DELETE or FOR ALL.
+ *   3. The blank-only trigger names exactly the ten fields and the three blank values.
+ *   4. No later migration adds an engine policy, or changes the engine's functions, outside this guard's sight.
+ *   5. The engine's routes ask engineOnly(); the engine's service sends no DELETE and no statement to another perfume table.
+ *   6. A research-engine session is confined by session-middleware.ts.
+ *   7. The engine's client (engine_session.py) logs in with its own password and reads no browser cookie store, no service
+ *      secret, and sets no bypass; nightly.py and run_engine.py hold no service-token path.
+ * --self-test proves each check fails on a widened input.
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const LABEL = "engine-identity-blank-only";
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const MIGRATION = "202617840900_perfume_research_engine_identity.sql";
+const ENGINE_TABLES = ["research_candidates", "research_attempts", "contact_companies", "contact_people", "lead_events"];
+const FIELDS = ["phone", "other_phones", "address", "city", "state", "zip", "country", "website", "facebook", "instagram"];
+const stripSqlComments = (s) => s.replace(/--[^\n]*/g, "");
+
+export function checkMigration(sqlRaw) {
+  const sql = stripSqlComments(sqlRaw); const bad = [];
+  for (const fn of ["is_research_engine", "is_engine_session"]) {
+    const body = sql.match(new RegExp(`FUNCTION perfume\\.${fn}\\(\\)[\\s\\S]*?\\$\\$([\\s\\S]*?)\\$\\$`))?.[1];
+    if (!body) bad.push(`perfume.${fn}() is not defined`);
+    else if (/bypass/i.test(body)) bad.push(`perfume.${fn}() has a bypass arm`);
+  }
+  const policies = [...sql.matchAll(/CREATE POLICY (\w+) ON perfume\.(\w+)\s+FOR (\w+)([\s\S]*?);/g)].map((m) => ({ name: m[1], table: m[2], cmd: m[3].toUpperCase(), body: m[4] }));
+  const engine = policies.filter((p) => /is_research_engine/.test(p.body));
+  if (engine.length < 8) bad.push(`expected the engine's 8+ policies, found ${engine.length}`);
+  for (const p of engine) {
+    if (!ENGINE_TABLES.includes(p.table)) bad.push(`engine policy ${p.name} is on perfume.${p.table}, a table the engine must not reach`);
+    if (p.cmd === "DELETE" || p.cmd === "ALL") bad.push(`engine policy ${p.name} is FOR ${p.cmd}`);
+  }
+  if (engine.some((p) => p.table === "contact_people" && p.cmd === "UPDATE")) bad.push("the engine may not update a person");
+  if (engine.some((p) => p.table === "lead_events" && p.cmd !== "INSERT")) bad.push("the engine may only insert history");
+  if (engine.some((p) => p.table === "research_attempts" && p.cmd !== "INSERT")) bad.push("the engine may only insert attempts");
+  const ins = engine.find((p) => p.table === "research_candidates" && p.cmd === "INSERT");
+  if (!ins || !/found_by = 'engine'/.test(ins.body)) bad.push("the candidate insert policy must require found_by = 'engine'");
+  const upd = engine.find((p) => p.table === "research_candidates" && p.cmd === "UPDATE");
+  if (!upd || !/decision = 'queued'/.test(upd.body) || !/decided_by = 'engine'/.test(upd.body)) bad.push("the candidate decide policy must be own queued rows, decided_by = 'engine'");
+  const trig = sql.match(/FUNCTION perfume\.engine_company_blank_only\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/)?.[1] ?? "";
+  const list = trig.match(/k NOT IN \(([^)]*)\)/)?.[1]?.split(",").map((s) => s.trim().replace(/'/g, "")) ?? [];
+  if (list.slice().sort().join() !== FIELDS.slice().sort().join()) bad.push(`the blank-only trigger must name exactly ${FIELDS.join(", ")} (found: ${list.join(", ") || "none"})`);
+  if (!/'not verified'/.test(trig) || !/btrim\(ov #>> '\{\}'\) = ''/.test(trig) || !/jsonb_typeof\(ov\) = 'null'/.test(trig)) bad.push("the blank-only trigger must accept only NULL, empty or 'Not verified' as the old value");
+  if (!/IF NOT perfume\.is_engine_session\(\) THEN RETURN NEW/.test(trig)) bad.push("the blank-only trigger must hold every engine session");
+  if (!/CREATE TRIGGER zz_engine_company_blank_only BEFORE UPDATE ON perfume\.contact_companies/.test(sql)) bad.push("the blank-only trigger is not attached to perfume.contact_companies");
+  if (!/CREATE TRIGGER zz_engine_person_add_only BEFORE INSERT OR UPDATE ON perfume\.contact_people/.test(sql)) bad.push("the person add-only trigger is not attached");
+  if (/GRANT[^;]*\bDELETE\b/i.test(sql)) bad.push("the migration grants DELETE");
+  return bad;
+}
+
+/** A later migration may not add an engine policy or redefine the engine's functions: such a change belongs in this guard first. */
+export function checkOtherMigration(name, sqlRaw) {
+  const sql = stripSqlComments(sqlRaw); const bad = [];
+  if (/CREATE POLICY[\s\S]*?is_research_engine[\s\S]*?;/.test(sql) && /CREATE POLICY[^;]*is_research_engine/.test(sql)) bad.push(`${name} adds a policy for the research engine`);
+  if (/FUNCTION perfume\.(is_research_engine|is_engine_session|engine_company_blank_only|engine_person_add_only)\(/.test(sql)) bad.push(`${name} redefines one of the engine's functions`);
+  if (/DROP TRIGGER[^;]*zz_engine_/.test(sql)) bad.push(`${name} drops one of the engine's triggers`);
+  return bad;
+}
+
+export function checkBackend({ routes, service, ledgerRoutes, middleware, scope }) {
+  const bad = [];
+  for (const p of ["fill-blank", "add-person", "queued"]) {
+    const block = routes.match(new RegExp(`research/engine/${p}"[\\s\\S]*?\\n  \\}\\);`))?.[0] ?? "";
+    if (!/await engineOnly\(req, reply\)/.test(block)) bad.push(`route engine/${p} does not ask engineOnly()`);
+  }
+  for (const p of ["switch\", RL_OWNER", "credential"]) {
+    const block = routes.match(new RegExp(`research/engine/${p}[\\s\\S]*?\\n  \\}\\);`))?.[0] ?? "";
+    if (!/await ownerOnly\(req, reply\)/.test(block)) bad.push(`route engine/${p.split('"')[0]} is not owner-only`);
+  }
+  for (const [name, src] of [["research-engine.routes.ts", routes], ["research-engine.service.ts", service]]) {
+    if (/withLuciaBypass|bypass_rls|requireServiceToken|SERVICE_TOKEN/.test(src)) bad.push(`${name} uses a bypass or a service secret`);
+  }
+  const statements = [...service.matchAll(/`([^`]*)`/g)].map((m) => m[1]).filter((s) => /\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(s));
+  for (const s of statements) {
+    if (/\bDELETE\b/.test(s)) bad.push("research-engine.service.ts sends a DELETE");
+    for (const t of s.match(/perfume\.[a-z_]+/g) ?? []) {
+      if (![...ENGINE_TABLES, "engine_switch"].includes(t.slice(8))) bad.push(`research-engine.service.ts reaches ${t}`);
+    }
+  }
+  if (!/lower\(btrim\(\$\{field\}\)\) = 'not verified'/.test(service)) bad.push("the fill-blank UPDATE must repeat the blank rule in its WHERE");
+  if (!/action: "engine_filled_blank"/.test(service) || !/action: "engine_added_person"/.test(service)) bad.push("every engine write must leave a history row");
+  if (!/found_by !== ENGINE_ACTOR \|\| r\.decision === "applied"/.test(ledgerRoutes)) bad.push("the ledger insert route must hold the engine to its own, not-applied rows");
+  if (!/req\.user\?\.role === RESEARCH_ENGINE_ROLE && !engineSessionMayCall\(url\)/.test(middleware)) bad.push("session-middleware.ts does not confine a research-engine session");
+  if (/perfume\/(?!research)/.test(scope.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, ""))) bad.push("engine-session-scope.ts allows a perfume path outside research");
+  return bad;
+}
+
+export function checkClient({ session, nightly, runEngine }) {
+  const bad = [];
+  if (!/\/api\/v1\/auth\/office\/email-login/.test(session)) bad.push("engine_session.py must log in through the office password login");
+  for (const [name, src] of [["engine_session.py", session], ["nightly.py", nightly], ["run_engine.py", runEngine]]) {
+    if (/SERVICE_TOKEN|service_token|Bearer /.test(src)) bad.push(`${name} holds a service-secret path`);
+    if (/bypass/i.test(src.replace(/no bypass|never a bypass|without a bypass/gi, ""))) bad.push(`${name} mentions a bypass`);
+    if (/browser_cookie|cookies\.sqlite|Cookies\b.*Chrome|chrome.*Cookies|keychain.*Chrome Safe/i.test(src)) bad.push(`${name} reads a browser cookie store`);
+  }
+  return bad;
+}
+
+function selfTest() {
+  const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+  const mig = read(`db/migrations/${MIGRATION}`);
+  const cases = [
+    ["a bypass arm", checkMigration(mig.replace("SELECT perfume.is_engine_session()\n       AND", "SELECT identity.is_lucia_bypass() OR perfume.is_engine_session()\n       AND"))],
+    ["an eleventh field", checkMigration(mig.replace("'website', 'facebook', 'instagram') THEN", "'website', 'facebook', 'instagram', 'name') THEN"))],
+    ["a DELETE policy", checkMigration(mig.replace("research_attempts FOR INSERT\n  WITH CHECK ((SELECT perfume.is_research_engine()));", "research_attempts FOR DELETE\n  USING ((SELECT perfume.is_research_engine()));"))],
+    ["a policy on another table", checkMigration(mig + "\nCREATE POLICY x ON perfume.mail_sends FOR SELECT USING ((SELECT perfume.is_research_engine()));")],
+    ["a later migration's policy", checkOtherMigration("later.sql", "CREATE POLICY y ON perfume.items FOR SELECT USING (perfume.is_research_engine());")],
+    ["a service DELETE", checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts") + "\nconst q = `DELETE FROM perfume.contact_people WHERE id = $1`;",
+      ledgerRoutes: read("apps/backend/src/perfume/research-ledger.routes.ts"), middleware: read("apps/backend/src/auth/session-middleware.ts"), scope: read("apps/backend/src/auth/engine-session-scope.ts") })],
+    ["a service token in the client", checkClient({ session: read("scripts/perfume-research/engine_session.py") + "\nSERVICE_TOKEN_SECRET", nightly: "", runEngine: "" })],
+  ];
+  const missed = cases.filter(([, bad]) => bad.length === 0).map(([n]) => n);
+  if (missed.length) { console.error(`${LABEL} SELF-TEST FAILED — not caught: ${missed.join("; ")}`); process.exit(1); }
+  console.log(`${LABEL} self-test OK — ${cases.length} widened inputs each refused`);
+}
+
+function main() {
+  const read = (p) => readFileSync(path.join(ROOT, p), "utf8");
+  if (process.argv.includes("--self-test")) return selfTest();
+  const bad = [...checkMigration(read(`db/migrations/${MIGRATION}`))];
+  for (const f of readdirSync(path.join(ROOT, "db/migrations")).filter((f) => f.endsWith(".sql") && f !== MIGRATION)) {
+    const sql = read(`db/migrations/${f}`);
+    if (/engine/.test(sql)) bad.push(...checkOtherMigration(f, sql));
+  }
+  bad.push(...checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts"),
+    ledgerRoutes: read("apps/backend/src/perfume/research-ledger.routes.ts"), middleware: read("apps/backend/src/auth/session-middleware.ts"), scope: read("apps/backend/src/auth/engine-session-scope.ts") }));
+  bad.push(...checkClient({ session: read("scripts/perfume-research/engine_session.py"), nightly: read("scripts/perfume-research/nightly.py"), runEngine: read("scripts/perfume-research/run_engine.py") }));
+  if (bad.length) { console.error(`${LABEL} FAILED — ${bad.length} problem(s):\n` + bad.map((b) => `  - ${b}`).join("\n")); process.exit(1); }
+  console.log(`${LABEL} OK — the engine's login: 5 tables, no DELETE, blank-only trigger on ${FIELDS.length} fields, no bypass, session confined`);
+}
+main();

@@ -9,14 +9,14 @@ Every rule is the one in apps/backend/src/perfume/contact-match.rules.ts (called
   python3 scripts/perfume-research/run_engine.py --companies companies.json --max-usd 2 --post --apply
 
 - DRY RUN IS THE DEFAULT. Nothing is sent to the app without --post; no profile field is written without --apply.
-- A field is written ONLY at decision=apply, fill-blank only, through PATCH /api/v1/perfume/companies/:id/details.
+- A field is written ONLY at decision=apply (score >= 80), into a BLANK field, through the engine's own route
+  POST /api/v1/perfume/research/engine/fill-blank; a missing person through /engine/add-person. 50-79 is queued, < 50 rejected.
 - Resumable: every finished method is a row in <state-dir>/attempts.jsonl keyed by jobKey(company, method); a second
   run skips it. A refused search (rate limit, robot check) or a run stopped by the spend limit is never "done".
 - --max-usd is a hard stop: spendGuard() refuses the search that would pass it and the run ends there.
 - The search key is read from the environment (EXA_API_KEY) and nowhere else.
-- The job never uses a person's browser session. With --post it authenticates as a service, the way the backend's
-  service-to-service endpoints do (apps/backend/src/auth/service-token.middleware.ts): "Authorization: Bearer <secret>",
-  secret from the environment (SERVICE_TOKEN_SECRET). Every row it writes carries found_by / decided_by = "engine".
+- The job never uses a person's session. With --post it logs in as ITSELF (engine_session.py): the app user with role
+  ResearchEngine, whose password lives on the job host. Every row it writes carries found_by / decided_by = "engine".
 """
 from __future__ import annotations
 
@@ -100,44 +100,74 @@ class State:
 
 
 class Api:
-    """The app's research ledger (PR-A routes) and the existing company details route.
+    """The app's research ledger and the engine's own two write routes, called on the ENGINE'S OWN session (engine_session.py).
 
-    Service credential, never a person's session: the same shared-secret bearer token the backend checks in
-    apps/backend/src/auth/service-token.middleware.ts (requireServiceToken). The secret comes from the environment.
+    ROUND 152.3 (owner decision 12-14-2026): the engine is a user of the app with role ResearchEngine. It is never a person's
+    session and there is no shared secret that acts as the owner. What it may write is held by the database: ledger rows marked
+    "engine", a BLANK company field, a missing person (migration 202617840900).
     """
 
-    def __init__(self, base: str, service_token: str, sleep=time.sleep):
-        if not service_token:
-            raise ValueError("the engine needs a service token; it never runs on a person's session")
-        self.base, self.service_token, self.sleep = base.rstrip("/"), service_token, sleep
+    def __init__(self, session):
+        self.session = session
 
-    def headers(self) -> dict:
-        return {"Content-Type": "application/json", "Authorization": f"Bearer {self.service_token}"}
-
-    def call(self, method: str, path: str, body: dict) -> dict:
-        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method=method, headers=self.headers())
-        for wait in (*BACKOFF_SECONDS, None):
-            try:
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    return json.loads(r.read().decode() or "{}")
-            except urllib.error.HTTPError as e:
-                if e.code == 429 and wait is not None:
-                    self.sleep(wait)
-                    continue
-                raise
-        return {}
+    def call(self, method: str, path: str, body: dict | None = None) -> dict:
+        return self.session.call(method, path, body)
 
     def post_candidates(self, rows: list[dict]) -> None:
         for i in range(0, len(rows), 500):
-            self.call("POST", "/api/v1/perfume/research/candidates", {"candidates": [ledger_candidate(r) for r in rows[i:i + 500]]})
+            self.call("POST", "/api/v1/perfume/research/candidates", {"candidates": [posted_candidate(r) for r in rows[i:i + 500]]})
 
     def post_attempts(self, rows: list[dict]) -> None:
         done = [ledger_attempt(r) for r in rows if r["outcome"] == "done"]  # a blocked attempt is not an attempt row
         for i in range(0, len(done), 500):
             self.call("POST", "/api/v1/perfume/research/attempts", {"attempts": done[i:i + 500]})
 
-    def fill_blank(self, company_id: str, field: str, value: str) -> None:
-        self.call("PATCH", f"/api/v1/perfume/companies/{company_id}/details", {field: value})
+    def queued(self, company_id: str) -> list[dict]:
+        """The engine's own queued values for a company, with the ids the two write routes take."""
+        return self.call("GET", f"/api/v1/perfume/research/engine/queued?company_id={company_id}").get("rows", [])
+
+    def write(self, route: str, candidate_id: str) -> dict:
+        """route: 'fill-blank' or 'add-person'. A refusal (409: not blank any more, already decided) is an answer, not a crash."""
+        try:
+            return self.call("POST", f"/api/v1/perfume/research/engine/{route}", {"candidate_id": candidate_id})
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404, 409):
+                return {"wrote": False, "decision": "queued", "refused": e.code}
+            raise
+
+
+def posted_candidate(c: dict) -> dict:
+    """What the engine sends to the ledger. A value it means to apply is sent QUEUED: only the fill-blank / add-person route marks
+    a value applied, after the database let the write through. A confirmation of the value on file is sent queued too and the same
+    route marks it (nothing is written)."""
+    row = {k: c.get(k) for k in ("company_id", "kind", "value", "source_type", "source_url", "evidence_file", "found_at", "found_by", "score", "decision", "reason")}
+    if row["decision"] == "applied":
+        row["decision"] = "queued"
+    return row
+
+
+def apply_fresh(api: "Api", company_id: str, fresh: list[dict]) -> dict:
+    """Score >= 80 and no hold -> fill the blank field / add the person, through the engine's routes. Returns counts by what happened."""
+    out = {"filled": {}, "people": 0, "confirmed": 0, "left_queued": 0}
+    want = {(c["kind"], c["value"].strip(), c.get("source_url") or ""): c for c in fresh
+            if c["decision"] == "applied" and (c["kind"] in FIELD_OF_KIND or c["kind"] == "person_name")}
+    if not want:
+        return out
+    for q in api.queued(company_id):
+        c = want.get((q["kind"], q["value"].strip(), q.get("source_url") or ""))
+        if not c:
+            continue
+        res = api.write("add-person" if q["kind"] == "person_name" else "fill-blank", q["id"])
+        if res.get("wrote") and q["kind"] == "person_name":
+            out["people"] += 1
+        elif res.get("wrote"):
+            out["filled"][res.get("field") or q["kind"]] = out["filled"].get(res.get("field") or q["kind"], 0) + 1
+        elif res.get("decision") == "applied":
+            out["confirmed"] += 1
+        else:
+            out["left_queued"] += 1
+            c["decision"], c["reason"] = "queued", res.get("reason") or f"not written (answer {res.get('refused', 'queued')})"
+    return out
 
 
 def ledger_candidate(c: dict) -> dict:
@@ -256,12 +286,13 @@ def run(companies: list[dict], ctx: Context, state: State, api: Api | None = Non
                 api.post_candidates(fresh)
                 api.post_attempts([att])
                 if apply:
-                    done_fields: set[str] = set()
-                    for c in fresh:
+                    done = apply_fresh(api, cid, fresh)
+                    for field, n in done["filled"].items():
+                        s.setdefault("filled", {})[field] = s.get("filled", {}).get(field, 0) + n
+                    s["people"] = s.get("people", 0) + done["people"]
+                    for c in fresh:  # a field the engine just filled is on file for the rest of this company's run
                         field = FIELD_OF_KIND.get(c["kind"])
-                        if c["decision"] == "applied" and not c.get("confirms") and field and field not in done_fields:
-                            api.fill_blank(cid, field, c["value"])
-                            done_fields.add(field)
+                        if c["decision"] == "applied" and field and not company.get(field):
                             company[field] = c["value"]
             if method == "own_site" and cid in ctx.site_dead:
                 first = [m for m in rules.one("nextSourcesAfter", "site_dead") if m in pending]
@@ -275,7 +306,24 @@ def run(companies: list[dict], ctx: Context, state: State, api: Api | None = Non
 
 def summary_line(s: dict) -> str:
     line = f"searched={s['searched']} applied={s['applied']} queued={s['queued']} rejected={s['rejected']} blocked={s['blocked']} cost=${s['cost']:.3f}"
+    if "filled" in s or "people" in s:  # --apply: what the app let the engine write
+        line += " written: " + (" ".join(f"{k}={v}" for k, v in sorted(s.get("filled", {}).items())) or "fields=0") + f" people={s.get('people', 0)}"
     return line + (f" STOPPED: {s['stopped']}" if s["stopped"] else "")
+
+
+def engine_api(api_base: str, refuse) -> "Api":
+    """The Api on the engine's own login. `refuse(message)` ends the run (argparse's error): no login, or the owner switched it off."""
+    import engine_session  # the password comes from this host: environment or login keychain
+    try:
+        session = engine_session.from_host(api_base)
+        who = session.whoami()
+    except engine_session.EngineLoginError as e:
+        refuse(f"--post: {e}")
+        raise
+    if not who.get("enabled"):
+        refuse("--post: the owner has switched the research engine off; nothing was sent")
+        raise SystemExit(2)
+    return Api(session)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -284,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-usd", type=float, required=True, help="hard spend limit for this run")
     ap.add_argument("--state-dir", default=os.path.expanduser("~/Downloads/_claude-work/research-engine"))
     ap.add_argument("--limit", type=int, default=0, help="stop after N companies (0 = all)")
-    ap.add_argument("--post", action="store_true", help="send candidates and attempts to the app's research ledger (default: dry run)")
+    ap.add_argument("--post", action="store_true", help="send candidates and attempts to the app's research ledger on the engine's own login (default: dry run)")
     ap.add_argument("--apply", action="store_true", help="with --post: write applied values to blank profile fields")
     ap.add_argument("--api-base", default=os.environ.get("PERFUME_API_BASE", ""))
     a = ap.parse_args(argv)
@@ -296,12 +344,7 @@ def main(argv: list[str] | None = None) -> int:
         companies = companies[:a.limit]
     key = os.environ.get("EXA_API_KEY")
     ctx = Context(fetcher=PagetextFetcher(), search=ExaSearch(key) if key else None, rules=Rules(), max_usd=a.max_usd)
-    api = None
-    if a.post:
-        token = os.environ.get("SERVICE_TOKEN_SECRET")
-        if not a.api_base or not token:
-            ap.error("--post needs --api-base (or PERFUME_API_BASE) and the service token (SERVICE_TOKEN_SECRET) in the environment")
-        api = Api(a.api_base, token)
+    api = engine_api(a.api_base, ap.error) if a.post else None
     s = run(companies, ctx, State(a.state_dir), api=api, apply=a.apply)
     print(("DRY RUN " if not a.post else "") + summary_line(s))
     return 0
