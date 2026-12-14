@@ -111,6 +111,14 @@ class EngineSession:
                     self.login()
                     continue
                 raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                # ROUND 165.3: a TLS handshake that timed out killed two runs at 22:4x UTC. A network failure is waited out like a
+                # 429 (the same back-off); a repeated write is safe: fill-blank / add-person answer "already decided", the ledger
+                # stores a fact once.
+                if wait is None:
+                    raise
+                self.sleep(wait)
+                continue
         return {}
 
     def whoami(self) -> dict:

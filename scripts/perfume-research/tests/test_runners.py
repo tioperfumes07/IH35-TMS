@@ -1161,6 +1161,16 @@ class EngineLogin(unittest.TestCase):
         self.assertEqual(s.call("GET", "/api/v1/perfume/research/engine/whoami"), {"ok": 1})
         self.assertEqual(seen[-1].get_header("Cookie"), "ih35_session=two")
 
+    def test_a_network_failure_is_waited_out_then_raised(self):
+        import urllib.error
+        s, seen = self.session([self.Answer(cookies=["ih35_session=one"]), urllib.error.URLError(TimeoutError("handshake timed out")),
+                                TimeoutError("read timed out"), self.Answer(b'{"ok": 1}')])
+        self.assertEqual(s.call("POST", "/api/v1/perfume/research/engine/fill-blank", {"candidate_id": "x"}), {"ok": 1})
+        self.assertEqual(len(seen), 4)  # login + two failures + the answer: one login, never a second
+        s2, _ = self.session([self.Answer(cookies=["ih35_session=one"])] + [urllib.error.URLError("down")] * 4)
+        with self.assertRaises(urllib.error.URLError):
+            s2.call("GET", "/api/v1/perfume/research/engine/whoami")
+
     def test_the_password_comes_from_the_host_and_a_host_without_one_is_refused(self):
         import engine_session
         self.assertEqual(engine_session.password_from_host({"PERFUME_ENGINE_PASSWORD": "from-env"}), "from-env")
