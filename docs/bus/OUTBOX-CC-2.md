@@ -1,19 +1,19 @@
 ---
-## ROUND 131.2 — CC-2 — leaked T3 (gmail/yahoo-type) contact research — STATUS BEFORE DEADLINE (12-13-2026 20:31 CT / 12-14 02:31 UTC)
+## ROUND 131.2 — CC-2 — leaked T3 (gmail/yahoo-type) contact research — STATUS BEFORE DEADLINE (updated 12-13-2026 20:40 CT / 12-14 02:40 UTC)
 
-NOT FINISHED. Output: `~/Downloads/_claude-work/applists/131-2.json` — all 219 companies (224 contacts) of `box-131-t3-rest.json` have a row; 67 are closed, 152 are `ladder_incomplete` for the Lead to take.
+NOT FINISHED. Output: `~/Downloads/_claude-work/applists/131-2.json` — all 219 companies (224 contacts) of `box-131-t3-rest.json` have a row; 76 are closed, 143 are `ladder_incomplete` for the Lead to take. Counts below are as of 02:40 UTC; the file is authoritative (rows closed after this time only move from `ladder_incomplete` to another state).
 
 **Judge (`check_evidence.py`), pasted exactly:**
-`rows=219 passed_rows=50 rows_with_fails=0 values_not_in_evidence=0`
+`rows=219 passed_rows=59 rows_with_fails=0 values_not_in_evidence=0`
 
-**Counts:** found 42 (with_phone 30 · with_address 23 · with_website 22 · with_person 1) · none 8 (each with 6 real logged searches) · not_perfume 2 · nothing_missing 15 · ladder_incomplete 152 (125 with 0 searches, 21 with 1, 5 with 2, 1 with 4).
-profile_action: keep 194 · rename_company_to_business 20 · individual_no_business 5.
+**Counts:** found 42 (with_phone 30 · with_address 23 · with_website 22 · with_person 1) · none 17 (each with 6 real logged searches and at least one page opened) · not_perfume 2 · nothing_missing 15 · ladder_incomplete 143 (125 with 0 searches, 13 with 1, 5 with 2).
+profile_action: keep 190 · rename_company_to_business 20 · individual_no_business 9.
 
 **Why not finished:** started 01:37 UTC; the list needs about 1,200 searches against the shared cap of about 100 per hour. Refused / rate-limited searches are not logged (LAW 12).
 
 **How the 42 were found (zero searches):** each row uses a page already saved under `evidence/<company_id>/` that prints the exact on-file email (or on-file phone) on the business's OWN site, Facebook or Instagram page. Phones are copied as printed (Facebook prints "+1"; nothing added).
 
-**What did not work:** 85 searches are logged in the file; the 24 exact-email searches returned no page printing the email, and the name / social / registry searches found no own page either. 30 guessed own domains and 18 contact pages of name-matching sites were opened with `pagetext.py`; none prints the on-file email.
+**What did not work:** 127 searches are logged in the file; none of the exact-email searches returned a page printing the email, and the name / social / registry searches found no own page either. 30 guessed own domains and 18 contact pages of name-matching sites were opened with `pagetext.py`; none prints the on-file email.
 
 **Near-matches NOT accepted (site name equals the email name, but the page prints a different email, so the 131 rule fails) — Lead to rule:**
 - `parisconnectionperfumes@gmail.com` -> parisconnectionperfumes.com: "Paris Connection Perfumes, LLC", 6409 Jimmy Carter Blvd, Suite #100, Norcross, GA 30071, (770) 446-3929 (page prints perfumespc1@gmail.com).
