@@ -44,6 +44,7 @@ from verify_dead_sites import FREE_MAIL  # noqa: E402
 MAC_EPOCH = 978307200  # Apple Mail stores some dates from 2001-01-01; the index used here stores Unix seconds
 PER_SENDER = 3
 LOOK_AT = 10           # newest messages tried to find PER_SENDER with a readable body
+LIST_PER_SENDER, LIST_LOOK_AT = 8, 40   # a sender of the lead's list is read deeper: more messages can only make "printed in 2 messages" truer
 MAX_SIG_LINES = 14
 BULK_LOCAL = re.compile(r"^(?:no[._-]?reply|do[._-]?not[._-]?reply|donotreply|newsletter|news|notifications?|notify|mailer(?:-daemon)?|bounces?|alerts?|updates?|"
                         r"promo(?:s|ciones)?|marketing|postmaster|billing|invoices?|receipts?|statements?|automated|system|robot|digest|subscriptions?)(?:[+._-].*)?$", re.I)
@@ -127,17 +128,27 @@ def own_lines(text: str) -> list[str]:
     return out
 
 
-def signature(text: str) -> list[str]:
+def signature(text: str, sender_name: str = "") -> list[str]:
     """The signature block: the lines after the LAST closing line of the sender's own text, up to the legal footer.
     No closing line = no signature (a message is not searched for loose phone numbers)."""
     lines = own_lines(text)
     if any(NEWSLETTER.search(x) for x in lines):
         return []   # a mailing, not a letter: its footer is not a person's signature
-    at = next((i for i in range(len(lines) - 1, -1, -1) if CLOSING.match(lines[i]) or DASHES.match(lines[i])), None)
-    if at is None:
+    # The last closing line that has something under it ("Atentamente, <block> PD. ... GRACIAS." ends with a closing word and nothing after).
+    at = next((i for i in range(len(lines) - 2, -1, -1) if (CLOSING.match(lines[i]) or DASHES.match(lines[i])) and not (CLOSING.match(lines[i + 1]) or DASHES.match(lines[i + 1]) or FOOTER.search(lines[i + 1]))), None)
+    start = None if at is None else at + 1
+    tokens = [t for t in re.split(r"\s+", fold(sender_name)) if len(t) > 1]
+    if start is None and len(tokens) >= 2:
+        # No closing word: the block may still open with the sender's own full name on a line of its own, near the end.
+        for i in range(len(lines) - 1, max(len(lines) - MAX_SIG_LINES, 0) - 1, -1):
+            bare = re.sub(r"[|,;].*$", "", lines[i]).strip()
+            if PERSON.match(bare) and len(bare.split()) <= len(tokens) + 2 and all(t in fold(bare).split() for t in tokens):
+                start = i
+                break
+    if start is None:
         return []
     out = []
-    for line in lines[at + 1:]:
+    for line in lines[start:]:
         if FOOTER.search(line) or len(line) > 160:
             break
         if DASHES.match(line) or CLOSING.match(line):
@@ -294,7 +305,7 @@ def senders(con) -> list[dict]:
                 written_to.add(addr[rid][0])
     out = []
     for s in by.values():
-        if s["messages"] < 2 or BULK_LOCAL.match(s["email"].split("@")[0]):
+        if BULK_LOCAL.match(s["email"].split("@")[0]):
             continue
         s["mostly_bulk"] = s["bulk"] * 2 > s["messages"]
         s["name"] = s["names"].most_common(1)[0][0] if s["names"] else ""
@@ -304,21 +315,21 @@ def senders(con) -> list[dict]:
     return out
 
 
-def blocks_of(con, store: Store, s: dict) -> list[dict]:
+def blocks_of(con, store: Store, s: dict, per_sender: int = PER_SENDER, look_at: int = LOOK_AT) -> list[dict]:
     """The signature blocks of the sender's newest messages (newest first): at most PER_SENDER, from the LOOK_AT newest."""
     marks = ",".join("?" * len(s["ids"]))
     rows = con.execute(f"SELECT m.ROWID, m.date_sent, b.url FROM messages m JOIN mailboxes b ON b.ROWID = m.mailbox WHERE m.sender IN ({marks}) AND b.url NOT LIKE '%Sent%' "
                        f"AND COALESCE(m.list_id_hash, 0) = 0 AND COALESCE(m.unsubscribe_type, 0) = 0 "   # a message sent through a mailing list is never read
-                       f"ORDER BY m.date_sent DESC LIMIT {LOOK_AT}", s["ids"]).fetchall()
+                       f"ORDER BY m.date_sent DESC LIMIT {int(look_at)}", s["ids"]).fetchall()
     out = []
     for rowid, sent, url in rows:
-        if len(out) >= PER_SENDER:
+        if len(out) >= per_sender:
             break
         raw = store.read(rowid, url)
         if not raw:
             continue
         try:
-            sig = signature(body_text(raw))
+            sig = signature(body_text(raw), s["name"])
         except Exception:
             continue
         s["bodies_read"] = s.get("bodies_read", 0) + 1
@@ -388,7 +399,8 @@ def run(con, store: Store, records: list[dict], in_app: set[str], first: list[st
             company_of.setdefault(e.lower(), company_of_id)
     listed = senders(con)
     # The lead's list is already checked as real correspondents, so the index's bulk flags do not remove its senders.
-    todo = [s for s in listed if s["email"] in place or (not s["mostly_bulk"] and (s["email"] in company_of or (s["email"] not in in_app and s["owner_wrote_to_them"])))]
+    # Its single-message senders are read too: one message can still pass the value rule (name and email in the block).
+    todo = [s for s in listed if s["email"] in place or (s["messages"] >= 2 and not s["mostly_bulk"] and (s["email"] in company_of or (s["email"] not in in_app and s["owner_wrote_to_them"])))]
     incomplete = lambda r: not has(r.get("phone")) or not has(r.get("address")) or not (r.get("named_people_count") or 0)
     order = {e.lower(): i for i, e in enumerate(first)}
     far = len(place) + len(order) + 1
@@ -405,7 +417,7 @@ def run(con, store: Store, records: list[dict], in_app: set[str], first: list[st
             batch = (at if at is not None else len(priority)) // BATCH
             n["priority_companies_done"] = min(batch * BATCH, len(priority))
             deliver(*snapshot())
-        blocks = blocks_of(con, store, s)
+        blocks = blocks_of(con, store, s, LIST_PER_SENDER, LIST_LOOK_AT) if at is not None else blocks_of(con, store, s)
         n["senders_read"] += 1
         n["messages_read"] += s.get("bodies_read", 0)
         if not blocks:
@@ -471,7 +483,8 @@ def main(argv=None) -> int:
     ap.add_argument("--records", default=os.path.join(home, "146-2-companies-records.json"))
     ap.add_argument("--view", default=os.path.join(home, "audit-view.json"))
     ap.add_argument("--archived", default=os.path.join(home, "144-2-archived-companies.json"))
-    ap.add_argument("--priority", default=os.path.join(home, "real-incomplete.json"), help="the lead's list of companies to read first, in its order ({id, emails}), if the file exists")
+    ap.add_argument("--priority", nargs="*", default=[os.path.join(home, "trade-incomplete.json"), os.path.join(home, "real-incomplete.json")],
+                    help="the lead's lists of companies to read first, in this order ({id, emails}); a missing file is skipped")
     ap.add_argument("--first", default=os.path.join(home, "151-1-senders.json"), help="senders to read next (CC-1 round 151.1), if the file exists")
     ap.add_argument("--mail-index", default=None)
     ap.add_argument("--evidence-root", default=os.path.join(home, "evidence"))
@@ -489,7 +502,12 @@ def main(argv=None) -> int:
     if not index:
         print("no mail index found", file=sys.stderr)
         return 2
-    priority = load_rows(a.priority) if os.path.isfile(a.priority) else []
+    priority, seen = [], set()
+    for path in a.priority:
+        for c in (load_rows(path) if os.path.isfile(path) else []):
+            if c["id"] not in seen:
+                seen.add(c["id"])
+                priority.append(c)
 
     def deliver(rows, new, numbers, final=False):
         numbers = {**numbers, "first_list_used": len(first), "run_finished": final, "written_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}

@@ -48,6 +48,17 @@ class Signature(unittest.TestCase):
     def test_a_message_with_no_closing_has_no_signature(self):
         self.assertEqual(ms.signature("Call me at +1 305 555 0142 tomorrow.\nAna"), [])   # the body is not searched for loose numbers
 
+    def test_150_2b_no_closing_word_the_block_may_open_with_the_senders_own_full_name(self):
+        text = "Attached is the offer for this week.\nAna Example\nExample Trading LLC\nTel: +1 (305) 555-0142\nana@example-trading.com\n"
+        self.assertEqual(ms.signature(text), [])                                                    # without the sender's name nothing is read
+        self.assertEqual(ms.signature(text, "Ana Example")[0], "Ana Example")
+        self.assertEqual(ms.signature("Ana Example will call you at +1 (305) 555-0142 tomorrow.", "Ana Example"), [])   # a sentence is not a name line
+        self.assertEqual(ms.signature(text, "Ana"), [])                                             # one word is not a full name
+
+    def test_150_2b_a_closing_word_with_nothing_under_it_does_not_hide_the_block_above(self):
+        text = "Quedo en espera.\nAtentamente,\nAna Example\nCel. 55 5555 0199\nPD. confirmo mañana\nGRACIAS."
+        self.assertEqual(ms.signature(text)[:2], ["Ana Example", "Cel. 55 5555 0199"])
+
     def test_html_quote_is_cut_before_text_is_made(self):
         doc = ("<html><body><div>Thanks,</div><div>Ana Example</div><div>Tel: +1 (305) 555-0142</div>"
                "<blockquote><div>Saludos,</div><div>Otra Persona</div><div>Tel 81 5555 0177</div></blockquote></body></html>")
