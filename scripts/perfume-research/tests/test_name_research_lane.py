@@ -61,6 +61,16 @@ class BatchRows(unittest.TestCase):
                                                                  + json.dumps({"company_id": "c1", "method": "linkedin", "outcome": "blocked", "note": "blocked: needs the owner's signed-in browser"}) + "\n")
         return lane.batch_rows([{"company_id": "c1", "name": "Example Trading", "missing": list(missing)}], [state], self.ev)
 
+    def test_157_2_a_value_two_companies_print_and_a_year_sentence_are_refused(self):
+        mk = lambda cid, street, phone: {"company_id": cid, "status": "data", "notes": [], "address": {"street": street, "evidence_file": "e"}, "phone": [{"value": phone, "evidence_file": "e"}]}
+        seen = {}
+        first = lane.not_theirs([mk("a", "151 Example Street", "305 555 0142"), mk("b", "2025 autorisant la mise en place", "305 555 0143")], seen)
+        self.assertIn("address", first[0])
+        self.assertNotIn("address", first[1])
+        later = lane.not_theirs([mk("c", "151 EXAMPLE STREET", "(305) 555-0142"), mk("d", "9 Other Rd", "305 555 0199")], seen)   # a later batch: both values belong to "a" too
+        self.assertEqual((later[0].get("address"), later[0].get("phone"), later[0]["status"]), (None, None, "none"))
+        self.assertEqual((later[1]["address"]["street"], later[1]["status"]), ("9 Other Rd", "data"))
+
     def test_157_2_a_website_that_is_not_a_host_name_is_refused(self):
         row = self.rows([self.cand("website", "applemail:somebody <x@example.com> fri, 19 jun 2020 re: an order")])[0]
         self.assertNotIn("website", row)
