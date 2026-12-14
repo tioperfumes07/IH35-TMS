@@ -475,3 +475,21 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - 876 more leaked emails are only co-recipients on someone else's mail: not counted. 962 leaked companies have no direct mail here.
 - Files: `applists/153-1-leaked-mail.json`, `153-1-numbers.json`.
 - Also in this PR: the lead's doc `claude/12-14-2026-LEAD-TIO-PROFILES-OWNER-REQUESTS-72H-STATUS.md`, committed as received (read in full; no key or password in it).
+
+## ROUND 154.1 + 157.1 + 158.1 — done 2026-12-14 21:50Z
+
+PR #30850 merged 920d9e69b8 (named staff are own staff; judge accepts a street name printed before its house number)
+
+154.1 · companies 445 of 445 · phones 16 · addresses 26 · websites 4 · people 6 · none 401 · Exa calls 277 · judge values_not_in_evidence=0 · batches 10
+157.1 (a) · leaked list 201 of 201 · phones 10 · addresses 42 · websites 5 · people 9 · Exa calls 337 of 1,100 in all · whole lane 545 companies: phones 22 · addresses 79 · websites 8 · people 11 · none 446
+157.1 (b) · 684 distinct (124 + 682, 122 in both) · BUSINESS 441 (own domain 334, name/handle on free mail 107) · INDIVIDUAL 129 · UNDETERMINED 110 · OWN STAFF 4
+158.1 (a) · live 3,175 (export of 09:00Z, before the day's applies) · businesses 2,321 (complete 413) · individuals 449 (name+email+phone 32) · undetermined 400 · own staff 5
+158.1 (b) · 247 trade companies · agree 91 · app both / mail one side 78 · mail both / app one 28 · unclear 24 · no app role 16 · opposite 10 (1-7 messages each); no role changed
+158.1 (c) · re-read of saved own-site pages: 417 businesses had such pages, 19 mechanical candidates, 10 kept after reading each in context (7 phones, 4 addresses)
+
+- Yield is low for stated reasons: a third of the rows are person- or email-named on free mail (never searched: no person's name in a query), many own sites are dead / parked / behind a robot check (not worked around), staff names are rarely printed.
+- Judge: 52 own-site address notes were refused for shape only; 45 now pass and are in batches (154-1-b11, -b14 = 157-1-b04, -b05) with the whole printed address in `street`, unsplit. The tools copy ~/Downloads/_claude-work/tools/check_evidence.py still has the old rule: copy scripts/perfume-research/check_evidence.py over it.
+- Owner 21:10Z: esantillana724@gmail.com is staff. Taken out of 151-1b-create.json (8 -> 7); the staff list is applists/own-staff.json, outside the repo.
+- ANOTHER LANE'S DEFECT: scripts/verify-research-runners-evidence-only.mjs is red on main (run_engine.py must send "Authorization: Bearer"; the file changed in a2686e3576). The guard the 154.1 order names, scripts/verify-research-evidence-only.mjs, does not exist.
+- 158.1 (c) limits: saved pages are text only (no tel: or wa.me links survive); 773 businesses missing phone or address have no own host on file, 191 have no saved own-site page.
+- Files: applists/154-1-b01..b14.json, 154-1-progress.txt, 154-1-refused.json, 157-1-b01..b05.json, 157-1-classes.json, 157-1-numbers.json, 158-1-completeness-by-type.json, 158-1-summary.txt, 158-1-role-mismatch.json. Nothing written to production.
