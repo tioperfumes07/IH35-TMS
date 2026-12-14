@@ -376,3 +376,17 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Judged by hand: which of the 48 pages that came back really show a tenant list (27 do). "Tenants" is a count of short page lines, menus included.
 - Files: `applists/145-1.json` (426 rows, key on every row), `applists/145-1-numbers.json` (every directory with its outcome), `applists/145-1-payload/` (manifest, 416 attempts as tenant_pages, 10 candidates with decision rejected). Nothing posted by this seat.
 - A blocked or failed directory is not written as an attempt, so the 153 companies in cities with no directory read still have 0 tenant_pages attempts.
+
+## ROUND 146.1 — done 2026-12-14 11:28Z
+
+146.1 PR #30819 merged 4c64de818e · AZ on file 86 → real AZ 86 (cause: none — 82 are the BBB (US) research import with Arizona street addresses; the state is right) · states run 12 (AZ CT CO PA WA MD VA PR MA GA NM DE) tried 108 matched 4 blocked 102 (not found 2) · addresses 4 (residential-flagged 1) people 0 inactive 0 · judge values_not_in_evidence=0
+
+- **Arizona was not looked up.** The Arizona Business Center search is a form a plain page read cannot submit: one request, blocked, state stopped. All 86 carry a registry_blocked attempt, which counts for no method.
+- Arizona check: source_kind "Research · BBB (US)" is set in db/migrations/202616780100_perfume_leads_catalogs_excel.sql:26. Cities: Mesa 16, Tucson 16, Tempe 11, Phoenix 9, Gilbert 8, Chandler 7. Only 9 of the 84 BBB Arizona names carry a perfume word; the rest are hair, beauty-supply and skin businesses. That is a question about whether they belong on the list, not about the state.
+- Matched 4: Connecticut 3 (Village Coiffures, Cranial Mantra Health & Beauty, Luxury Desires) and Colorado 1 (MOD Consulting), all on exact legal name + city, read from data.ct.gov and data.colorado.gov. Not found 2 (My Gift Stop, Color Wow Hair).
+- Only 1 new address candidate in the payload (MOD Consulting, 1227 E 30th Ave, Denver): the three Connecticut addresses are already the address on file.
+- Residential flag: 1 (3 Klarides Village Dr, Seymour). It is a rule of thumb (no suite or unit, residential street type); this one may be a shopping village.
+- Blocked after one request each: PA, GA (security verification), MA (Incapsula), NM (403), WA, MD, PR, DE (form), VA (empty page).
+- The 62 with no state were not run: 58 have no phone. `applists/146-1-state-fix.json` proposes a state for 23 of them from the address or city text on file (AZ 8, CA 5, TX 4, FL 4, CT 1, NY 1); 39 have nothing to go on.
+- Files: `applists/146-1.json` (4 rows), `applists/146-1-numbers.json`, `applists/146-1-state-fix.json`, `applists/146-1-payload/` (108 attempts, 1 candidate). Nothing posted by this seat.
+- 145.1 attempts were already emitted: `applists/145-1-payload/`.
