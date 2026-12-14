@@ -1928,5 +1928,10 @@
     "claimed_at": "2026-12-14",
     "claimed_by": "cc-3",
     "purpose": "ROUND 152.3 perfume research engine identity: its identity.users row, perfume.engine_switch, perfume.is_research_engine(), the engine's policies on research_candidates / research_attempts / contact_companies / contact_people / lead_events, the blank-only and add-only triggers; CC-3 band HH=09"
+  },
+  "202617850900": {
+    "claimed_at": "2026-12-14",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 162.3 perfume research: Google business listing as a ledger source (source_type google_place; kinds zip, google_place_id, maps_uri) and the engine's blank-only trigger extended to google_place_id, maps_uri, google_business_status, google_fetched_at; CC-3 band HH=09"
   }
 }
