@@ -14,6 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import nightly  # noqa: E402
+import recover_people_splits as rps  # noqa: E402
 import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
@@ -88,7 +89,7 @@ class RunnerFixtures(EngineCase):
         address = next(c for c in cands if c["kind"] == "address")
         self.assertEqual(address["value"], "4314 Milan Road")
         self.assertEqual(address["decision"], "queued")  # NY address is on file: fill-blank only, never overwritten
-        self.assertIn("fill-blank", address["reason"])
+        self.assertIn("different from the value on file: found '4314 Milan Road', on file '1 Broadway'", address["reason"])
 
     def test_avado_blank_country_is_not_a_refusal(self):
         cands = self.engine([AVADO], {"https://avado.com": "avado-home.txt"})
@@ -343,12 +344,73 @@ class RecoveryRun(EngineCase):
         self.assertEqual(row["address"]["street"], "Calle Pedro Antonio Bobea Edificio curvo No. 487 Bella vista Santo Domingo")
         self.assertEqual(row["website"], "https://kasamasaryk.com")
 
+    def test_equal_value_on_file_is_a_confirmation_and_a_different_one_is_a_question(self):
+        root = self.folder(self.REX, {"02-rexdiscount.celeritech.biz.txt": "real-rexdiscount-portal-contact.txt"})
+        records = {self.REX: {"company_id": self.REX, "name": "Rexdiscount", "phone": "+1 305.633.6650", "address": "3691 NW 62nd Street", "website": "https://rexdiscount.com",
+                              "people": [{"email": "sales@rexdiscount.com"}], "_on_file_known": True}}
+        res = recover_saved.recover(root, records, RULES, workers=1, log=lambda *_: None)
+        by = {c["field"]: c for c in res["candidates"]}
+        self.assertEqual((by["phone"]["decision"], by["phone"]["confirms"]), ("applied", True))
+        self.assertIn("confirms the value on file", by["phone"]["reason"])
+        self.assertEqual(res["rows"], [])  # a confirmation fills nothing
+        self.assertEqual([q["field"] for q in res["queue"]], ["address", "website"])  # the owner is asked about different values only
+        self.assertIn("found '3690 NW 62nd St Miami', on file '3691 NW 62nd Street'", res["queue"][0]["reason"])
+        self.assertNotIn("phone", [q["field"] for q in res["queue"]])
+
     def test_recovery_never_applies_when_what_is_on_file_is_not_known(self):
         root = self.folder(self.REX, {"02-rexdiscount.celeritech.biz.txt": "real-rexdiscount-portal-contact.txt"})
         records = {self.REX: {"company_id": self.REX, "name": "Rexdiscount", "people": [{"email": "sales@rexdiscount.com"}], "_on_file_known": False}}
         res = recover_saved.recover(root, records, RULES, workers=1, log=lambda *_: None)
         self.assertEqual(res["rows"], [])
         self.assertTrue(all("not known" in q["reason"] for q in res["queue"]))
+
+
+class NamedPeopleAndSplits(unittest.TestCase):
+    """ROUND 138.2: people and split proposals from saved pages only."""
+
+    def page(self, url, text):
+        return Page(url=url, evidence_file=os.path.join(FIX, "avado-home.txt"), text=text)
+
+    def people(self, co, url, text, source="own_site"):
+        return [(p["name"], p["title"], p["rule"][0]) for p in rps.people_in(self.page(url, text), co, source, FIX)]
+
+    def test_name_with_a_wanted_role_on_the_company_domain(self):
+        co = company("Trbusiness", "editor@trbusiness.com")
+        text = "About us\nJanice Hook, Co-Owner & Joint Chief Executive Officer\nCEO: Hiep Tran\nShibu Philip\nCHIEF EXECUTIVE OFFICER\n"
+        self.assertEqual(self.people(co, "https://www.trbusiness.com/about-us", text),
+                         [("Janice Hook", "Co-Owner & Joint Chief Executive Officer", "B"), ("Hiep Tran", "CEO", "B"), ("Shibu Philip", "CHIEF EXECUTIVE OFFICER", "B")])
+
+    def test_name_next_to_an_email_on_file(self):
+        co = company("Smartcom", "beat.neuhaus@smartcom.ch")
+        self.assertEqual(self.people(co, "https://www.facebook.com/smartcom", "© 2026 SmartCom · Beat Neuhaus\nbeat.neuhaus@smartcom.ch", "own_social"), [("Beat Neuhaus", None, "A")])
+
+    def test_a_name_is_never_taken_from_the_email_alone(self):
+        co = company("Smartcom", "beat.neuhaus@smartcom.ch")
+        self.assertEqual(self.people(co, "https://www.smartcom.ch/", "Write to beat.neuhaus@smartcom.ch for prices"), [])
+
+    def test_products_slogans_other_roles_and_other_firms_are_not_people(self):
+        co = company("Trbusiness", "editor@trbusiness.com")
+        text = ("Oversized Scrunchie\nAffiliate Marketing Manager\nOne Team, One Vision\nCHIEF EXECUTIVE OFFICER\nSantal Volcanique\nArt Director\n"
+                "Faye Bartle, Editorial Director\nNitesh Gandhi, Senior Manager at Avectris\nPrivacy Policy\nManager\n")
+        self.assertEqual(self.people(co, "https://www.trbusiness.com/about-us", text), [])
+
+    def test_a_role_on_another_site_is_not_enough(self):
+        co = company("Trbusiness", "editor@trbusiness.com")
+        self.assertEqual(self.people(co, "https://www.facebook.com/trbusiness", "Janice Hook, Co-Owner", "own_social"), [])  # rule B needs the company's own domain
+
+    def card(self, domain, text, pages=1, phones=(), streets=()):
+        return {"domain": domain, "pages_saved": pages, "says": {"country": None}, "_phones": list(phones), "_streets": list(streets), "_text": text}
+
+    def test_split_proposals(self):
+        keep = rps.propose([self.card("pacoperfumerias.com", "escribe a info@pacoperfumeria.es"), self.card("pacoperfumeria.es", "")], RULES)
+        self.assertEqual(keep[0], "keep together")
+        phone = rps.propose([self.card("a-firm.com", "", phones=["3055550100"]), self.card("b-firm.net", "", phones=["3055550100"])], RULES)
+        self.assertEqual((phone[0], "same phone" in phone[1]), ("keep together", True))
+        self.assertEqual(rps.propose([self.card("monarchsales.com", "", pages=0), self.card("monarch-sales.com", "")], RULES)[0], "unclear")
+        self.assertEqual(rps.propose([self.card("alphaperfumes.com", "alpha"), self.card("zetatrading.net", "zeta")], RULES)[0], "split")
+        # "pydusa.com" on a page is not a mention of "usa.com"; and a mail-service domain is not a second company
+        self.assertEqual(rps.propose([self.card("bsfragrances.com", "visit pydusa.com"), self.card("usa.com", "", pages=0)], RULES)[0], "keep together")
+        self.assertIn("mail service", rps.propose([self.card("paris-fr.com", ""), self.card("paris-fr.ccsend.com", "", pages=0)], RULES)[1])
 
 
 class EvidenceOnly(EngineCase):

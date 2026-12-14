@@ -12,7 +12,7 @@ type Op = { fn: string; args: unknown[] };
 const ALLOWED = new Set([
   "placeOfPhone", "placeOfRecord", "placeOfLocation", "placesAgree", "isProviderDomain", "isProviderName", "isCommonWordName", "scoreCandidate",
   "personBelongs", "proposeSplit", "valueInEvidence", "pendingMethods", "researchStatus", "nextSourcesAfter", "jobKey", "spendGuard", "mailboxOf",
-  "classifyBusiness", "nameKey", "hostOf", "domainOfEmail", "CONTACT_PAGE_WORDS",
+  "classifyBusiness", "nameKey", "hostOf", "domainOfEmail", "CONTACT_PAGE_WORDS", "sameFieldValue",
 ]);
 
 const ops = JSON.parse(readFileSync(0, "utf8")) as Op[];

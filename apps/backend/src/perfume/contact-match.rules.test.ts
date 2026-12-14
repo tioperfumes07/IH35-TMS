@@ -5,7 +5,7 @@
  * scripts/verify-contact-match-rules.mjs fails if any of these names is removed.
  */
 import { describe, expect, it } from "vitest";
-import {
+import { sameFieldValue,
   CONTACT_PAGE_WORDS, METHODS, SOURCE_WEIGHT, THRESHOLD, adjustSourceWeight, assignPhoneCard, attachToLocation, classifyBusiness, isCommonWordName,
   isProviderDomain, isProviderName, isWeakName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
   placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
@@ -377,3 +377,60 @@ describe("contact match rules — lead review fixes (ROUND 134.2)", () => {
     expect(r).toMatchObject({ decision: "apply", key: "phone_equal" });
   });
 });
+
+describe("sameFieldValue — an equal value is a confirmation, never a question for the owner (ROUND 138.2)", () => {
+  it("same phone on the last 10 digits", () => {
+    expect(sameFieldValue("phone", "+1 (305) 633-6650", "305.633.6650")).toBe(true);
+    expect(sameFieldValue("phone", "0981 701701", "(+595) 981 701 701")).toBe(false); // 10 digits differ: a real question
+    expect(sameFieldValue("phone", "633-6650", "633-6650")).toBe(false); // under 10 digits is not a phone
+  });
+  it("same text without case, accents, spaces and punctuation", () => {
+    expect(sameFieldValue("city", "Ciudad de México", "CIUDAD  DE MEXICO.")).toBe(true);
+    expect(sameFieldValue("city", "Miami", "Doral")).toBe(false);
+  });
+  it("St. equals Street — the Rebaamericas case", () => {
+    expect(sameFieldValue("address", "6990 NW 25th St.", "6990 NW 25th St.")).toBe(true);
+    expect(sameFieldValue("address", "6990 NW 25th St.", "6990 nw 25th Street")).toBe(true);
+    expect(sameFieldValue("address", "6990 NW 25th St", "6991 NW 25th St")).toBe(false);
+  });
+  it("Ste equals Suite", () => {
+    expect(sameFieldValue("address", "8000 Harwin Dr Ste 240", "8000 Harwin Drive, Suite 240")).toBe(true);
+    expect(sameFieldValue("address", "8000 Harwin Dr Ste 240", "8000 Harwin Dr Ste 275")).toBe(false);
+  });
+  it("# is ignored", () => {
+    expect(sameFieldValue("address", "255 NE 3rd Avenue #312", "255 NE 3rd Ave 312")).toBe(true);
+  });
+  it("website on host", () => {
+    expect(sameFieldValue("website", "notino.com", "https://www.notino.com/contact/")).toBe(true);
+    expect(sameFieldValue("website", "iledebeaute.net", "https://iledebeaute.ru")).toBe(false);
+  });
+  it("street found on the page equals the full line on file that holds it", () => {
+    expect(sameFieldValue("address", "Av. Luis Maria Argaña", "Av. Luis Maria Argaña, Cd. del Este 100135, Paraguay")).toBe(false); // no house number in the shared part
+    expect(sameFieldValue("address", "3690 NW 62nd St", "3690 NW 62nd St Miami, FL 33147")).toBe(true);
+    expect(sameFieldValue("address", "3690 NW 62nd St Miami", "3690 NW 62 Street")).toBe(true); // the page line also holds the city
+    expect(sameFieldValue("address", "89 Manor Farm Rd", "Unit 4, Innovation Park, 89 Manor Farm Rd, Wembley HA0 1BA, UK")).toBe(true);
+    expect(sameFieldValue("address", "3690", "3690 NW 62nd St")).toBe(false); // one token is not an address
+    expect(sameFieldValue("address", "1428 S Grove Ave #C", "1240 Quarry St")).toBe(false);
+  });
+  it("20 ST equals 20th St", () => {
+    expect(sameFieldValue("address", "2319 NW 20 ST", "2319 NW 20th St, Miami, FL 33142, USA")).toBe(true);
+  });
+  it("a unit on one side only is the same building; two different units are not", () => {
+    expect(sameFieldValue("address", "320 Roebling St. #111", "320 Roebling St, Brooklyn, NY 11211, USA")).toBe(true);
+    expect(sameFieldValue("address", "11250 Harry Hines Blvd, Ste 114", "11250 Harry Hines Blvd Ste 120")).toBe(false);
+  });
+  it("USA equals United States", () => {
+    expect(sameFieldValue("country", "USA", "United States")).toBe(true);
+    expect(sameFieldValue("country", "México", "MX")).toBe(true);
+    expect(sameFieldValue("country", "Mexico", "United States")).toBe(false);
+  });
+  it("social page on host and path", () => {
+    expect(sameFieldValue("facebook", "https://www.facebook.com/joesperfumes/", "facebook.com/JoesPerfumes")).toBe(true);
+    expect(sameFieldValue("facebook", "https://www.facebook.com/joesperfumes", "https://www.facebook.com/joes")).toBe(false);
+  });
+  it("a blank value is never the same as anything", () => {
+    expect(sameFieldValue("phone", null, "305-633-6650")).toBe(false);
+    expect(sameFieldValue("address", "", "")).toBe(false);
+  });
+});
+
