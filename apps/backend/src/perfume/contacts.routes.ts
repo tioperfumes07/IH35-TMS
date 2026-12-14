@@ -108,7 +108,8 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = listSchema.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "invalid_query", details: q.error.flatten() });
-    const query = contactQueryFrom(q.data);
+    // ROUND 144.3: a text search finds every company that exists; each row carries record_state.
+    const query = { ...contactQueryFrom(q.data), any_state: true };
     // Owner 2026-11-28 19:49 CT "I need more speed": the four reads run side by side (each its own read-only connection) instead of one after another.
     const [counts, in_view, facets, list] = await Promise.all([
       withCurrentUser(uid, (c) => contactCounts(c)), withCurrentUser(uid, (c) => roleCountsInView(c, query)),

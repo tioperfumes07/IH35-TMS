@@ -176,7 +176,12 @@ def prepare(company: dict, rules: Rules) -> dict:
     res = rules.many(ops)
     c["_place"], c["_split"], c["_provider_name"] = res[0], res[1], res[2]
     provider = dict(zip(domains, res[3:3 + len(domains)]))
-    c["_own_hosts"] = [d for d in domains if d and not provider[d]]
+    # ROUND 144.3: a website marked dead or parked on the company record (website_status) is not the company's own site while it
+    # is so marked — not read, and no page on that host counts as own-site evidence. The website value itself stays on file.
+    marked = (c.get("website_status") or "").strip().lower()
+    c["_site_marked"] = marked if marked in ("dead", "parked") and c.get("website") else ""
+    gone = host_of(c["website"]) if c["_site_marked"] else None
+    c["_own_hosts"] = [d for d in domains if d and not provider[d] and d != gone]
     c["_mailbox"] = dict(zip(c["_emails"], res[3 + len(domains):]))
     return c
 
@@ -275,7 +280,7 @@ def summary_line(s: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--companies", required=True, help="JSON list: company_id, name, phone, address, city, state, country, website, people[{email}], missing[]")
+    ap.add_argument("--companies", required=True, help="JSON list: company_id, name, phone, address, city, state, country, website, website_status, people[{email}], missing[]")
     ap.add_argument("--max-usd", type=float, required=True, help="hard spend limit for this run")
     ap.add_argument("--state-dir", default=os.path.expanduser("~/Downloads/_claude-work/research-engine"))
     ap.add_argument("--limit", type=int, default=0, help="stop after N companies (0 = all)")
