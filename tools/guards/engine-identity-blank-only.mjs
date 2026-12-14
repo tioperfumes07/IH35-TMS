@@ -28,6 +28,8 @@ const stripSqlComments = (s) => s.replace(/--[^\n]*/g, "");
 const GOOGLE_PLACE_MIGRATION = "202617850900_perfume_research_ledger_google_place.sql";
 const GOOGLE_FIELDS = ["google_place_id", "maps_uri", "google_business_status", "google_fetched_at"];
 const HISTORY_ACTIONS = ["engine_filled_blank", "engine_added_person", "engine_google_place_closed"];
+/** ROUND 168.3: company relations — the engine reads and PROPOSES only (status 'proposed', proposed_by 'engine'); it never links. */
+const RELATIONS_MIGRATION = "202617860900_perfume_company_relations.sql";
 
 export function checkMigration(sqlRaw) {
   const sql = stripSqlComments(sqlRaw); const bad = [];
@@ -95,6 +97,22 @@ export function checkGooglePlaceMigration(sqlRaw) {
   return bad;
 }
 
+export function checkRelationsMigration(sqlRaw) {
+  const sql = stripSqlComments(sqlRaw); const bad = [];
+  if (/bypass/i.test(sql)) bad.push(`${RELATIONS_MIGRATION} mentions a bypass`);
+  if (/GRANT[^;]*\bDELETE\b/i.test(sql)) bad.push(`${RELATIONS_MIGRATION} grants DELETE`);
+  if (/FUNCTION perfume\.(is_research_engine|is_engine_session|engine_company_blank_only|engine_person_add_only)\(/.test(sql)) bad.push(`${RELATIONS_MIGRATION} redefines an engine function`);
+  const policies = [...sql.matchAll(/CREATE POLICY (\w+) ON perfume\.(\w+)\s+FOR (\w+)([\s\S]*?);/g)].map((m) => ({ name: m[1], table: m[2], cmd: m[3].toUpperCase(), body: m[4] }));
+  for (const p of policies.filter((x) => /is_research_engine/.test(x.body))) {
+    if (p.table !== "company_relations") { bad.push(`${RELATIONS_MIGRATION} adds engine policy ${p.name} on perfume.${p.table}`); continue; }
+    if (p.cmd === "SELECT") continue;
+    if (p.cmd !== "INSERT") { bad.push(`${RELATIONS_MIGRATION}: engine policy ${p.name} is FOR ${p.cmd} (the engine only proposes)`); continue; }
+    if (!/status = 'proposed'/.test(p.body) || !/proposed_by = 'engine'/.test(p.body) || !/decided_by IS NULL/.test(p.body) || !/voided_at IS NULL/.test(p.body))
+      bad.push(`${RELATIONS_MIGRATION}: the engine's insert must be a bare proposal (status 'proposed', proposed_by 'engine', undecided, not voided)`);
+  }
+  return bad;
+}
+
 export function checkBackend({ routes, service, ledgerRoutes, middleware, scope }) {
   const bad = [];
   for (const p of ["fill-blank", "add-person", "queued"]) {
@@ -144,6 +162,8 @@ function selfTest() {
     ["a policy on another table", checkMigration(mig + "\nCREATE POLICY x ON perfume.mail_sends FOR SELECT USING ((SELECT perfume.is_research_engine()));")],
     ["162.3 migration: a field beyond the Google four", checkGooglePlaceMigration(read(`db/migrations/${GOOGLE_PLACE_MIGRATION}`).replace("'google_fetched_at') THEN", "'google_fetched_at', 'name') THEN"))],
     ["162.3 migration: a history action beyond the note", checkGooglePlaceMigration(read(`db/migrations/${GOOGLE_PLACE_MIGRATION}`).replace("'engine_google_place_closed')", "'engine_google_place_closed', 'company_archived')"))],
+    ["168.3 migration: the engine links instead of proposing", checkRelationsMigration(read(`db/migrations/${RELATIONS_MIGRATION}`).replace("AND status = 'proposed' AND proposed_by = 'engine'", "AND proposed_by = 'engine'"))],
+    ["168.3 migration: an engine UPDATE on relations", checkRelationsMigration(read(`db/migrations/${RELATIONS_MIGRATION}`) + "\nCREATE POLICY x ON perfume.company_relations FOR UPDATE USING ((SELECT perfume.is_research_engine()));")],
     ["a later migration's policy", checkOtherMigration("later.sql", "CREATE POLICY y ON perfume.items FOR SELECT USING (perfume.is_research_engine());")],
     ["a service DELETE", checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts") + "\nconst q = `DELETE FROM perfume.contact_people WHERE id = $1`;",
       ledgerRoutes: read("apps/backend/src/perfume/research-ledger.routes.ts"), middleware: read("apps/backend/src/auth/session-middleware.ts"), scope: read("apps/backend/src/auth/engine-session-scope.ts") })],
@@ -161,6 +181,7 @@ function main() {
   for (const f of readdirSync(path.join(ROOT, "db/migrations")).filter((f) => f.endsWith(".sql") && f !== MIGRATION)) {
     const sql = read(`db/migrations/${f}`);
     if (f === GOOGLE_PLACE_MIGRATION) bad.push(...checkGooglePlaceMigration(sql));
+    else if (f === RELATIONS_MIGRATION) bad.push(...checkRelationsMigration(sql));
     else if (/engine/.test(sql)) bad.push(...checkOtherMigration(f, sql));
   }
   bad.push(...checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts"),

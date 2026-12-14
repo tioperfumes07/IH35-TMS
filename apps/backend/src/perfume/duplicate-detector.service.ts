@@ -16,6 +16,7 @@
  * other becomes its location); dismissDuplicate() records "not a duplicate". The engine runs after every contacts import / Excel update /
  * merge and when the queue is opened.
  */
+import { firstAction } from "./company-relations.service.js";
 import { FREE_MAIL_LIST, isFreeMail } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
@@ -79,6 +80,9 @@ export async function scanDuplicates(c: Q) {
     await c.query(
       `INSERT INTO perfume.duplicate_candidates (entity, a_id, b_id, reasons, score)
        SELECT 'company', x.a::uuid, x.b::uuid, x.reasons, x.score FROM jsonb_to_recordset($1::jsonb) AS x(a text, b text, reasons text[], score numeric)
+        -- ROUND 168.3: companies the owner linked (sister / same owner / same group…) are never suggested as duplicates again.
+        WHERE NOT EXISTS (SELECT 1 FROM perfume.company_relations r WHERE r.company_id = least(x.a::uuid, x.b::uuid)
+                            AND r.related_company_id = greatest(x.a::uuid, x.b::uuid) AND r.voided_at IS NULL AND r.status = 'linked')
        ON CONFLICT (entity, a_id, b_id) DO UPDATE SET reasons = EXCLUDED.reasons, score = EXCLUDED.score, last_seen_at = now()
          WHERE perfume.duplicate_candidates.status = 'open'`,
       [JSON.stringify(part.map((r) => ({ a: r.a, b: r.b, reasons: r.reasons, score: Number(r.score) })))]);
@@ -195,7 +199,9 @@ async function extraPairs(c: Q): Promise<Extra[]> {
 }
 
 export type Recommendation = { id: string; reasons: string[]; score: number; first_seen_at: string;
-  a: CompanyCard; b: CompanyCard; keep: "a" | "b" };
+  a: CompanyCard; b: CompanyCard; keep: "a" | "b";
+  /** ROUND 168.3: different legal names or different own mail domains → "Link as sister companies" is offered first, never Merge. */
+  first_action: "merge" | "sister" };
 type CompanyCard = { id: string; name: string; role: string | null; city: string | null; state: string | null; phone: string | null; domain: string | null;
   address: string | null; people: number; docs: number; created_at: string };
 
@@ -212,6 +218,8 @@ export async function listRecommendations(c: Q, f: { limit?: number } = {}): Pro
     `SELECT d.id::text, d.reasons, d.score::text, d.first_seen_at::text, ${CARD("a")} AS a, ${CARD("b")} AS b
        FROM perfume.duplicate_candidates d JOIN perfume.contact_companies a ON a.id = d.a_id JOIN perfume.contact_companies b ON b.id = d.b_id
       WHERE d.status = 'open' AND a.archived_at IS NULL AND b.archived_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM perfume.company_relations r WHERE r.company_id = least(a.id, b.id) AND r.related_company_id = greatest(a.id, b.id)
+                          AND r.voided_at IS NULL AND r.status = 'linked')
       ORDER BY d.score DESC, a.name LIMIT $1`, [Math.min(f.limit ?? 10000, 10000)])).rows;
   const open = (await c.query<{ n: number }>(`SELECT count(*)::int n FROM perfume.duplicate_candidates WHERE status = 'open'`)).rows[0]!.n;
   return {
@@ -219,7 +227,7 @@ export async function listRecommendations(c: Q, f: { limit?: number } = {}): Pro
     rows: rows.map((r) => {
       const wa = Number(r.a.docs) * 10 + Number(r.a.people), wb = Number(r.b.docs) * 10 + Number(r.b.people);
       const keep: "a" | "b" = wa > wb ? "a" : wb > wa ? "b" : r.a.created_at <= r.b.created_at ? "a" : "b";
-      return { id: r.id, reasons: r.reasons, score: Number(r.score), first_seen_at: r.first_seen_at, a: r.a, b: r.b, keep };
+      return { id: r.id, reasons: r.reasons, score: Number(r.score), first_seen_at: r.first_seen_at, a: r.a, b: r.b, keep, first_action: firstAction(r.a, r.b) };
     }),
   };
 }

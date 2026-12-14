@@ -1429,7 +1429,24 @@ export const importPerfumePurchaseHistory = (rows: PerfumeHistoryRow[]) =>
 /** Owner 17:17 CT: automatic duplicate detector — recommendations the owner confirms (merge) or dismisses (not a duplicate). */
 export type PerfumeDupCard = { id: string; name: string; role: string | null; city: string | null; state: string | null; phone: string | null; domain: string | null;
   address: string | null; people: number; docs: number; created_at: string };
-export type PerfumeDupRec = { id: string; reasons: string[]; score: number; first_seen_at: string; a: PerfumeDupCard; b: PerfumeDupCard; keep: "a" | "b" };
+export type PerfumeDupRec = { id: string; reasons: string[]; score: number; first_seen_at: string; a: PerfumeDupCard; b: PerfumeDupCard; keep: "a" | "b";
+  /** ROUND 168.3: different names or own domains → "Link as sister companies" first, never Merge first. */
+  first_action?: "merge" | "sister" };
+export const linkPerfumeDuplicatesAsSisters = (ids: string[]) =>
+  apiRequest<{ linked: number; skipped: number }>("/api/v1/perfume/contacts/duplicate-recommendations/sister", { method: "POST", body: { ids } });
+/** ROUND 168.3 — sister companies are never merged: they are linked. */
+export type PerfumeRelationKind = "sister" | "same_owner" | "same_group" | "parent" | "subsidiary";
+export type PerfumeRelation = { id: string; other_id: string; other_name: string; other_city: string | null; other_country: string | null; kind: PerfumeRelationKind;
+  status: "linked" | "proposed" | "declined"; note: string | null; evidence: string | null; proposed_by: string; created_at: string };
+export const getPerfumeCompanyRelations = (id: string) => apiRequest<{ rows: PerfumeRelation[] }>(`/api/v1/perfume/companies/${encodeURIComponent(id)}/relations`);
+export const linkPerfumeCompanies = (id: string, related_company_id: string, kind: PerfumeRelationKind, note?: string) =>
+  apiRequest<{ id: string; linked: boolean }>(`/api/v1/perfume/companies/${encodeURIComponent(id)}/relations`, { method: "POST", body: note ? { related_company_id, kind, note } : { related_company_id, kind } });
+export const decidePerfumeRelation = (id: string, decision: "link" | "decline") =>
+  apiRequest<{ id: string; linked: boolean }>(`/api/v1/perfume/companies/relations/${encodeURIComponent(id)}/decide`, { method: "POST", body: { decision } });
+export const voidPerfumeRelation = (id: string) => apiRequest<{ id: string; voided: boolean }>(`/api/v1/perfume/companies/relations/${encodeURIComponent(id)}`, { method: "DELETE", body: {} });
+export type PerfumeMergeRow = { event_id: string; merged_at: string; merged_id: string; merged_name: string; merged_city: string | null; into_id: string; into_name: string | null;
+  people: number; reason: string | null; by: string | null; can_put_back: boolean };
+export const getPerfumeMergesOfDay = (day?: string) => apiRequest<{ day: string; rows: PerfumeMergeRow[] }>(`/api/v1/perfume/contacts/merges${day ? `?day=${day}` : ""}`);
 export const getPerfumeDupRecommendations = () => apiRequest<{ open: number; found: number | null; scanned: boolean; rows: PerfumeDupRec[] }>("/api/v1/perfume/contacts/duplicate-recommendations");
 export const confirmPerfumeDuplicates = (ids: string[], keep: Record<string, "a" | "b">) =>
   apiRequest<{ merged: number }>("/api/v1/perfume/contacts/duplicate-recommendations/confirm", { method: "POST", body: { ids, keep } });

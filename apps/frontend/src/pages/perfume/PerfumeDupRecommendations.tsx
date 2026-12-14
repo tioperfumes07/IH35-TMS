@@ -11,7 +11,8 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { confirmPerfumeDuplicates, dismissPerfumeDuplicates, getPerfumeDupRecommendations, type PerfumeDupCard, type PerfumeDupRec } from "../../api/perfume";
+import { confirmPerfumeDuplicates, dismissPerfumeDuplicates, getPerfumeDupRecommendations, linkPerfumeDuplicatesAsSisters, type PerfumeDupCard, type PerfumeDupRec } from "../../api/perfume";
+import { PerfumeMergesToday } from "./PerfumeCompanyRelations";
 import { tr } from "./perfumeI18n";
 import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { ctl, DocLink, usDate } from "./perfumeDocParts";
@@ -47,10 +48,11 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
   const whyOpts = Object.entries(all.reduce<Record<string, number>>((m, r) => { for (const x of r.reasons) m[x] = (m[x] ?? 0) + 1; return m; }, {}))
     .map(([k, n]) => ({ value: k, label: `${REASON[k] ?? k} (${n.toLocaleString("en-US")})` }));
   const ids = useMemo(() => rows.filter((r) => picked.has(r.id)).map((r) => r.id), [rows, picked]);
-  const act = async (kind: "confirm" | "dismiss") => {
+  const act = async (kind: "confirm" | "dismiss" | "sister") => {
     setBusy(true);
     try {
-      if (kind === "confirm") { const r = await confirmPerfumeDuplicates(ids, keep); pushToast(`${r.merged} merged — one company each, the other kept as its location`, "success"); }
+      if (kind === "sister") { const r = await linkPerfumeDuplicatesAsSisters(ids); pushToast(`${r.linked} linked as sister companies — both stay, never suggested as duplicates again`, "success"); }
+      else if (kind === "confirm") { const r = await confirmPerfumeDuplicates(ids, keep); pushToast(`${r.merged} merged — one company each, the other kept as its location`, "success"); }
       else { const r = await dismissPerfumeDuplicates(ids); pushToast(`${r.dismissed} marked "not a duplicate" — never suggested again`, "success"); }
       setPicked(new Set()); await q.refetch(); onDone();
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
@@ -60,11 +62,12 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const queue = rows.filter((r) => !skipped.has(r.id));
   const cur = queue[0] ?? null;
-  const decideOne = async (kind: "confirm" | "dismiss") => {
+  const decideOne = async (kind: "confirm" | "dismiss" | "sister") => {
     if (!cur) return;
     setBusy(true);
     try {
-      if (kind === "confirm") { await confirmPerfumeDuplicates([cur.id], { [cur.id]: keep[cur.id] ?? cur.keep }); pushToast(`Merged — ${(keep[cur.id] ?? cur.keep) === "a" ? cur.a.name : cur.b.name} stays, all data kept`, "success"); }
+      if (kind === "sister") { await linkPerfumeDuplicatesAsSisters([cur.id]); pushToast(`${cur.a.name} / ${cur.b.name}: linked as sister companies — both stay`, "success"); }
+      else if (kind === "confirm") { await confirmPerfumeDuplicates([cur.id], { [cur.id]: keep[cur.id] ?? cur.keep }); pushToast(`Merged — ${(keep[cur.id] ?? cur.keep) === "a" ? cur.a.name : cur.b.name} stays, all data kept`, "success"); }
       else { await dismissPerfumeDuplicates([cur.id]); pushToast(`${cur.a.name} / ${cur.b.name}: not the same — never suggested again`, "success"); }
       await q.refetch(); onDone();
     } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
@@ -92,14 +95,18 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOneByOne(false)} data-testid="perfume-duprec-show-list">Show all as a list</Button>
           </div>
         </div>
+        <PerfumeMergesToday />
         {q.isLoading ? <div className="text-xs text-[#64748B]">Loading…</div> : !cur ? (
           <div className="text-xs text-[#14532D]" data-testid="perfume-duprec-done">{skipped.size ? "Only skipped pairs are left — reload to see them again." : "Nothing left to review — every company is one record."}</div>
         ) : (
           <div className="space-y-2" data-testid="perfume-duprec-one">
             <div className="text-xs text-[#475569]">{`Why: ${cur.reasons.map((x) => REASON[x] ?? x).join(" · ")} · match ${Math.round(cur.score * 100)}%. Pick the one that stays — merging keeps every person, phone, email, note and history.`}</div>
             <div className="grid gap-3 md:grid-cols-2"><Card c={cur.a} side="a" /><Card c={cur.b} side="b" /></div>
+            {cur.first_action === "sister" ? <div className="text-xs text-[#92400E]" data-testid="perfume-duprec-one-sister-hint">Different names or different own e-mail domains: these look like sister companies (same owner or group), not one company recorded twice. Sister companies are never merged.</div> : null}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("confirm")} data-testid="perfume-duprec-one-merge">Merge</Button>
+              {cur.first_action === "sister" ? <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("sister")} data-testid="perfume-duprec-one-sister">They are sister companies — link, do not merge</Button> : null}
+              <Button type="button" variant={cur.first_action === "sister" ? "secondary" : undefined} className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("confirm")} data-testid="perfume-duprec-one-merge">Merge</Button>
+              {cur.first_action !== "sister" ? <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("sister")} data-testid="perfume-duprec-one-sister">They are sister companies — link, do not merge</Button> : null}
               <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => void decideOne("dismiss")} data-testid="perfume-duprec-one-not">Not the same</Button>
               <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy} onClick={() => setSkipped(new Set([...skipped, cur.id]))} data-testid="perfume-duprec-one-skip">Skip</Button>
               <span className="self-center text-xs text-[#64748B]">{`${queue.length.toLocaleString("en-US")} left`}</span>
@@ -115,7 +122,8 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
         <div className="text-card-title">{`${tr("perfume.duprec.title", "Duplicate recommendations")}${q.data ? ` · ${q.data.open.toLocaleString("en-US")} ${tr("perfume.duprec.open", "to review")}` : ""}`}</div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOneByOne(true)} data-testid="perfume-duprec-show-one">Review one at a time</Button>
-          <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !ids.length} onClick={() => void act("confirm")} data-testid="perfume-duprec-confirm">{`${tr("perfume.duprec.confirm", "Confirm — merge")} (${ids.length})`}</Button>
+          <Button type="button" className="h-[34px] px-3 text-xs" disabled={busy || !ids.length} onClick={() => void act("sister")} data-testid="perfume-duprec-sister">{`Link as sister companies (${ids.length})`}</Button>
+          <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy || !ids.length} onClick={() => void act("confirm")} data-testid="perfume-duprec-confirm">{`${tr("perfume.duprec.confirm", "Confirm — merge")} (${ids.length})`}</Button>
           <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={busy || !ids.length} onClick={() => void act("dismiss")} data-testid="perfume-duprec-dismiss">{`${tr("perfume.duprec.dismiss", "Not a duplicate")} (${ids.length})`}</Button>
         </div>
       </div>
@@ -131,6 +139,7 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
           columns={[
             { className: "text-left", cellClass: "text-left", key: "a", label: "Company A", render: (r) => <Side c={r.a} stays={(keep[r.id] ?? r.keep) === "a"} />, exportValue: (r) => r.a.name },
             { className: "text-left", cellClass: "text-left", key: "b", label: "Company B", render: (r) => <Side c={r.b} stays={(keep[r.id] ?? r.keep) === "b"} />, exportValue: (r) => r.b.name },
+            { key: "first_action", label: "Looks like", sortable: true, render: (r) => (r.first_action === "sister" ? "Sister companies" : "Same company"), exportValue: (r) => r.first_action ?? "" },
             { className: "text-left", cellClass: "text-left", key: "reasons", sortable: true, label: "Why", render: (r) => r.reasons.map((x) => REASON[x] ?? x).join(" · "), exportValue: (r) => r.reasons.join(", ") },
             { key: "score", label: "Match", kind: "number", sortable: true, cellClass: "text-right tabular-nums", render: (r) => `${Math.round(r.score * 100)}%`, exportValue: (r) => r.score },
             { key: "keep", label: "Stays", render: (r) => (

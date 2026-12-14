@@ -1410,5 +1410,14 @@
     "added": "2026-12-14",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/contact-match.rules.ts"
+  },
+  {
+    "id": "R168-3-SISTER-NOT-MERGE",
+    "title": "Sister companies (same owner, same group, shared address or phone) are linked in perfume.company_relations, never merged; a link is voided, never deleted; the duplicate finder offers 'Link as sister companies' first when names or own domains differ and never suggests a linked pair again; the research engine only proposes",
+    "guard": "scripts/verify-sister-not-merge.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/company-relations.service.ts"
   }
 ]

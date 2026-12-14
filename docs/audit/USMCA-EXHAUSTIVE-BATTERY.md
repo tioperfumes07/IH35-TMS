@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 470 | `POST /api/v1/mdata/customers` — creates a top-level record |
-| **nested create** (child POST) | 358 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
+| **create** (collection POST) | 472 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **nested create** (child POST) | 360 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 332 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1233 | |
+| **TOTAL POST endpoints** | 1237 | |
 | UI files with `+ Create`/`+ Book` | 202 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 132 create-surface(s)
+### perfume — 136 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -69,10 +69,12 @@ after creation; a GL/posting failure goes to CC-1.
 | nested | `/api/v1/perfume/companies/:id/docs` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/companies/:id/name-ok` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/companies/:id/people` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
+| nested | `/api/v1/perfume/companies/:id/relations` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/companies/:id/tasks` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/companies/:id/website-status` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/companies/bulk-set-type` | `apps/backend/src/perfume/leads.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/companies/integrity` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
+| nested | `/api/v1/perfume/companies/relations/:id/decide` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/contacts/:id/account/hold` | `apps/backend/src/perfume/accounts.routes.ts` | — | — | — |
 | nested | `/api/v1/perfume/contacts/:id/credit-applications` | `apps/backend/src/perfume/accounts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/assigned/undo-email` | `apps/backend/src/perfume/profiles.routes.ts` | — | — | — |
@@ -82,6 +84,7 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/perfume/contacts/delete` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/duplicate-recommendations/confirm` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/duplicate-recommendations/dismiss` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/contacts/duplicate-recommendations/sister` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/duplicates/merge-one` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/fill-from-mail` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/contacts/find-contact-info` | `apps/backend/src/perfume/contacts.routes.ts` | — | — | — |
@@ -172,6 +175,7 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/perfume/research/engine/credential` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/engine/fill-blank` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/engine/google-place` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/research/engine/relation-proposal` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/engine/switch` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/redecide` | `apps/backend/src/perfume/research-ledger.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/review/match-audit` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
