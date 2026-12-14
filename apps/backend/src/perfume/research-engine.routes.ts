@@ -10,6 +10,8 @@ import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import { ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineCandidateBody, engineCredentialBody, engineFillBlank, engineExport, engineExportQuery, engineQueued, engineQueuedQuery,
   engineSwitchBody, engineSwitchState, setEngineCredential, setEngineSwitch } from "./research-engine.service.js";
+import { engineGooglePlace, engineGooglePlaceBody, GooglePlaceError } from "./research-engine-google-place.service.js";
+import { GoogleProspectsNotConfigured } from "./google-prospects.js";
 
 /** True when this user is the engine AND its switch is on, asked of the database as that user. */
 export async function engineAllowed(uid: string): Promise<boolean> {
@@ -60,6 +62,21 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
     const q = engineQueuedQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => engineQueued(c, q.data.company_id));
+  });
+  // ROUND 162.3: one Google business listing for one company, judged by the accept rule and stored in the ledger here.
+  // Paid per call (Text Search Enterprise): the same 60-a-minute ceiling as the writes, and 1,000 a day (GOOGLE_PLACE_DAILY_CAP).
+  app.post("/api/v1/perfume/research/engine/google-place", RL_ENGINE_WRITE, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const b = engineGooglePlaceBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try {
+      return await engineGooglePlace((fn) => withCurrentUser(uid, fn), uid, b.data);
+    } catch (e) {
+      if (e instanceof GooglePlaceError) return reply.code(e.code === "not_found" ? 404 : e.code === "cap_reached" ? 429 : 400).send({ error: e.code, message: e.message });
+      if (e instanceof GoogleProspectsNotConfigured) return reply.code(503).send({ error: "google_places_key_missing", message: "GOOGLE_PLACES_API_KEY is not set on the API." });
+      if (/^google_places_http_/.test(String((e as Error).message))) return reply.code(502).send({ error: "google_places_error", message: String((e as Error).message).slice(0, 400) });
+      return refuse(reply, e);
+    }
   });
   // What is on file now (read only, paged): the engine decides against this, not against an old file.
   app.get("/api/v1/perfume/research/engine/export", RL_READ, async (req, reply) => {

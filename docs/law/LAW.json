@@ -1401,5 +1401,14 @@
     "added": "2026-12-14",
     "type": "enforced",
     "source_file": "db/migrations/202617840900_perfume_research_engine_identity.sql"
+  },
+  {
+    "id": "R162-3-GOOGLE-PLACE-ACCEPT-RULE",
+    "title": "A Google business listing is written to a company only when googlePlaceVerdict accepts it (same website domain, same phone last 8 digits, or same name + same city with no contradicting site); a listing with a different site and no phone match is never applied; only the engine's google-place route stores google_place rows, blank fields only",
+    "guard": "scripts/verify-google-place-accept-rule.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/contact-match.rules.ts"
   }
 ]

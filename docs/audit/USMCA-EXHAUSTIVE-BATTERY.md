@@ -10,11 +10,11 @@
 
 | bucket | n | meaning |
 |---|---:|---|
-| **create** (collection POST) | 469 | `POST /api/v1/mdata/customers` — creates a top-level record |
+| **create** (collection POST) | 470 | `POST /api/v1/mdata/customers` — creates a top-level record |
 | **nested create** (child POST) | 358 | `POST /…/loads/:id/stops` — needs its parent to exist first, so it is ordered after it |
 | action (NOT a create) | 332 | `/:id/approve`, `/scan` — operates on an existing row |
 | infra (NOT a surface) | 73 | auth, webhooks, feature flags, integrations plumbing |
-| **TOTAL POST endpoints** | 1232 | |
+| **TOTAL POST endpoints** | 1233 | |
 | UI files with `+ Create`/`+ Book` | 202 | product vocabulary is locked to those two labels, which is what makes the UI side greppable |
 
 Counting the 200 actions as create-surfaces would inflate the denominator and make the coverage
@@ -54,7 +54,7 @@ blocking the wire — per the owner's standing instruction.
 expected downstream effect (balanced JE, both-way link) — that is CC-3's verification, handed over
 after creation; a GL/posting failure goes to CC-1.
 
-### perfume — 131 create-surface(s)
+### perfume — 132 create-surface(s)
 
 | kind | endpoint | route file | created | registered | gap |
 |---|---|---|---|---|---|
@@ -171,6 +171,7 @@ after creation; a GL/posting failure goes to CC-1.
 | create | `/api/v1/perfume/research/engine/add-person` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/engine/credential` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/engine/fill-blank` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
+| create | `/api/v1/perfume/research/engine/google-place` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/engine/switch` | `apps/backend/src/perfume/research-engine.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/research/redecide` | `apps/backend/src/perfume/research-ledger.routes.ts` | — | — | — |
 | create | `/api/v1/perfume/review/match-audit` | `apps/backend/src/perfume/desk.routes.ts` | — | — | — |
