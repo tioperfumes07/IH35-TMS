@@ -4,6 +4,7 @@
  */
 import { howStartedKindSql, howStartedSql, NOT_A_SOURCE_HOWS, personHowStartedSql } from "./how-started.js";
 import type pg from "pg";
+import { researchStatusIdsSql } from "./research-status.sql.js";
 import { withCurrentUser } from "../auth/db.js";
 import { ContactMatcher, nameKeys } from "./contacts.matcher.js";
 import {
@@ -21,6 +22,8 @@ export type ContactListQuery = { include_research?: boolean; role?: ContactRole 
   /** Owner 2026-11-26 16:59 CT "get this all completely done" — the rest of the designed boxes: region, customer type (Duty
    *  free is one), vendor type, business type, status, trade show, and how to reach them (email / phone only / neither). */
   regions?: string[]; ctypes?: string[]; vtypes?: string[]; segments?: string[]; statuses?: string[]; shows?: string[]; reach?: string[];
+  /** ROUND 143.3: research status — found / not_public / not_finished (research-status.sql.ts, the same SQL as GET /research/status). */
+  research?: string[];
   /** Owner 2026-11-26 17:38 CT: leads "categorized … from research or the source" — any of the lead source kinds (email, leaked email, phone, research …). */
   kinds?: string[];
   /** Owner 2026-11-27 16:54 CT "not mix" (migration 202617200100): relationship (main_category), industry (categories[]), review tags. */
@@ -145,6 +148,7 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.shows?.length) add(`EXISTS (SELECT 1 FROM perfume.trade_show_contacts x JOIN perfume.trade_shows s ON s.id = x.show_id
       WHERE x.company_id = co.id AND x.archived_at IS NULL AND s.archived_at IS NULL AND s.name = ANY(?::text[]))`, q.shows);
   if (q.reach?.length) add(`(${REACH_SQL}) = ANY(?::text[])`, q.reach);
+  if (q.research?.length) { args.push(q.research); where.push(`co.id IN ${researchStatusIdsSql(`$${args.length}`)}`); }
   if (q.title_ids?.length) add("EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id AND p.title_id = ANY(?::uuid[]) AND p.archived_at IS NULL)", q.title_ids);
   if (q.divisions?.length) add("EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id AND p.division = ANY(?::text[]) AND p.archived_at IS NULL)", q.divisions);
   if (q.kinds?.length) add(`(co.source_kind = ANY(?::text[]) OR EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.source_kind = ANY($${args.length + 1}::text[])))`, q.kinds);

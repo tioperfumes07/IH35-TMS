@@ -71,6 +71,9 @@ const CONTACT_FILTERS: Array<{ facet: PerfumeContactFacet; pick: keyof PerfumeCo
   { facet: "kind", pick: "kinds", label: "Source kind", all: "Every source kind" },
 ];
 
+/** ROUND 143.3: research status of a company — the values GET /api/v1/perfume/research/status answers with. */
+const RESEARCH_FILTER: Array<["found" | "not_public" | "not_finished", string]> = [["not_finished", "Research: not finished"], ["not_public", "Research: not public"], ["found", "Research: found"]];
+
 function RoleBadge({ role }: { role: PerfumeContactRole | null }) {
   if (!role) return <span className="text-gray-400">{DASH}</span>;
   return <span className={`text-section-header inline-block rounded-sm px-1.5 text-white ${ROLE_CLASS[role]}`}>{ROLE_TEXT[role]}</span>;
@@ -121,7 +124,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   // L.59 reverse-route: pre-seed filter picks from URL params (e.g., ?ctypes[]=Retailer from catalog drill-through).
   const [picks, setPicks] = useState<PerfumeContactPicks>(() => {
     const p: PerfumeContactPicks = {};
-    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources", "title_ids", "divisions", "reach"];
+    const pickKeys: Array<keyof PerfumeContactPicks> = ["ctypes", "vtypes", "segments", "categories", "tags", "hows", "shows", "sources", "title_ids", "divisions", "reach", "research"];
     for (const k of pickKeys) { const vals = urlParams.getAll(`${k}[]`); if (vals.length) p[k] = vals; }
     return p;
   });
@@ -140,6 +143,8 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   // Owner 2026-11-28 17:17 / 17:24 CT: every review lives in Leads, one tab each, with its real count (no 500 cap).
   const phoneCounts = useQuery({ queryKey: ["perfume", "phone-review", "counts"], queryFn: () => getPerfumePhoneReview({ status: "unassigned", limit: 1 }), enabled: isLeads });
   const research = useQuery({ queryKey: ["perfume", "research-summary"], queryFn: getPerfumeResearchSummary, enabled: isLeads && (!sections || sections.includes("needseye")) });
+  // ROUND 143.3: the three company numbers (GET /research/summary, the same rule as GET /research/status) label the Research filter.
+  const researchCounts = useQuery({ queryKey: ["perfume", "research-summary"], queryFn: getPerfumeResearchSummary, staleTime: 60_000 });
   const similar = useQuery({ queryKey: ["perfume", "dup-recs", "count"], queryFn: async () => (await getPerfumeDupRecommendations()).open, enabled: isLeads });
   // Owner 2026-11-28 19:49 CT "the back buttons take forever": going back / switching a tab shows the last list at once while it refreshes.
   const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }), placeholderData: keepPreviousData });
@@ -373,6 +378,14 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
               onChange={(next) => { if (f.facet === "source") setSource(""); setPicks((p) => ({ ...p, [f.pick]: next })); }}
             />
           ))}
+          <MultiSelectDropdown
+            label="Research"
+            allLabel="Any research status"
+            data-testid="perfume-contacts-filter-research"
+            options={RESEARCH_FILTER.map(([value, label]) => { const k = researchCounts.data?.companies?.[value]; return { value, label: k == null ? label : `${label} (${k.toLocaleString()})` }; })}
+            selected={picks.research ?? []}
+            onChange={(next) => setPicks((p) => ({ ...p, research: next }))}
+          />
           {anyPick || source ? (
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" data-testid="perfume-contacts-clear"
               onClick={() => { setPicks({}); setSource(""); }}>{tr("perfume.contacts.clear", "Clear filters")}</Button>

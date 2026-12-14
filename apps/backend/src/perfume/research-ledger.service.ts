@@ -13,7 +13,8 @@
 import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
-import { METHODS, sameFieldValue } from "./contact-match.rules.js";
+import { sameFieldValue } from "./contact-match.rules.js";
+import { researchStatusCounts } from "./research-status.service.js";
 
 type Db = Pick<pg.PoolClient, "query">;
 
@@ -170,30 +171,9 @@ export async function ledgerSummary(c: Db): Promise<{
     `SELECT (SELECT count(DISTINCT company_id) FROM perfume.research_candidates)::text AS cc,
             (SELECT count(DISTINCT company_id) FROM perfume.research_attempts)::text AS ca`)).rows[0];
   const sum = (o: Record<string, number>): number => Object.values(o).reduce((s, n) => s + n, 0);
-  const companies = await companyStatusCounts(c);
+  const companies = await researchStatusCounts(c);
   return { candidates: sum(by_decision), by_decision, by_found_by, by_kind, attempts: sum(by_method), by_method,
     companies_with_candidates: Number(tot?.cc ?? 0), companies_with_attempts: Number(tot?.ca ?? 0), companies };
-}
-
-/**
- * Companies in the ledger by research status (contact-match.rules researchStatus, design §3): "found" has at least one applied
- * value; "not_public" has none and every method has an attempt row; "not_finished" has none and a method still owed.
- */
-export async function companyStatusCounts(c: Db): Promise<{ found: number; not_public: number; not_finished: number }> {
-  const r = (await c.query<{ found: string; not_public: string; not_finished: string }>(
-    `WITH co AS (
-       SELECT company_id FROM perfume.research_candidates WHERE company_id IS NOT NULL
-       UNION SELECT company_id FROM perfume.research_attempts),
-     st AS (
-       SELECT co.company_id,
-              EXISTS (SELECT 1 FROM perfume.research_candidates rc WHERE rc.company_id = co.company_id AND rc.decision = 'applied') AS found,
-              (SELECT count(DISTINCT ra.method) FROM perfume.research_attempts ra WHERE ra.company_id = co.company_id AND ra.method = ANY($1::text[])) AS methods_done
-         FROM co)
-     SELECT count(*) FILTER (WHERE found)::text AS found,
-            count(*) FILTER (WHERE NOT found AND methods_done >= $2)::text AS not_public,
-            count(*) FILTER (WHERE NOT found AND methods_done < $2)::text AS not_finished
-       FROM st`, [[...METHODS], METHODS.length])).rows[0];
-  return { found: Number(r?.found ?? 0), not_public: Number(r?.not_public ?? 0), not_finished: Number(r?.not_finished ?? 0) };
 }
 
 // ------------------------------------------------------------------------------------------------ the review queue (PR-D)

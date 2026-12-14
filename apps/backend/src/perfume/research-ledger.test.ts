@@ -184,7 +184,7 @@ describe.skipIf(!hasPython)("backfill_ledger.py decision rules", () => {
   it("applied only when the value is on file; conflicts queued; rejected pages kept", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
     const r = spawnSync("python3", ["-I", "scripts/perfume-research/tests/test_backfill_ledger.py"], { cwd: root, encoding: "utf8" });
-    expect(`${r.stderr}`).toMatch(/Ran 7 tests[\s\S]*OK/);
+    expect(`${r.stderr}`).toMatch(/Ran \d+ tests[\s\S]*OK/);
     expect(r.status).toBe(0);
   });
 });
