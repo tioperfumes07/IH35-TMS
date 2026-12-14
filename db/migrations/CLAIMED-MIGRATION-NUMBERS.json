@@ -1836,7 +1836,8 @@
     "202617750300",
     "202617780100",
     "202617790100",
-    "202617800900"
+    "202617800900",
+    "202617810900"
   ],
   "202617710900": {
     "claimed_at": "2026-12-10",
@@ -1907,5 +1908,10 @@
     "claimed_at": "2026-12-13",
     "claimed_by": "cc-3",
     "purpose": "ROUND 133.3 perfume.research_candidates + perfume.research_attempts (contact match engine ledger, append-only)"
+  },
+  "202617810900": {
+    "claimed_at": "2026-12-13",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 133.3 follow-up: perfume.research_candidates source_type CHECK gains owner_ruling, people_search, press, import (13 values, same as contact-match.rules.ts SourceType); CC-3 band HH=09"
   }
 }
