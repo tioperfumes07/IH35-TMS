@@ -10,12 +10,14 @@ from .base import Lead, Page, candidate, host_of
 PHONE = re.compile(r"(?<![\w+])(\(?\+?\(?\d[\d \t\u00a0().\-]{5,24}\d)(?!\w)")
 PHONE_LABEL = re.compile(r"(tel[eé]?fono|t[eé]l[eé]phone|telefon|\btel\b|\bt[eé]l\b|phone|whatsapp|m[oó]vil|mobile|celular|\bcel\b|llama|\bcall\b|hotline|тел|전화)", re.I)
 FAX = re.compile(r"fax\W{0,4}$", re.I)
+NOT_A_PHONE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")  # an IP address
+PLACEHOLDER = re.compile(r"12345678|(\d)\1{7}")  # 912 345 678, 0000000000: a sample number, not a phone
 DATE = re.compile(r"^\(?(?:\d{1,2}[.\-]\d{1,2}[.\-](?:19|20)\d\d|(?:19|20)\d\d[.\-]\d{1,2}[.\-]\d{1,2})")
 EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]*[A-Za-z]")
 STREET_WORD = r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Parkway|Pkwy|Highway|Hwy|Way|Lane|Ln|Court|Ct|Place|Pl|Plaza|Terrace|Trail)"
 # House number first (US / UK form). Spaces only: a street line never runs over a line break.
 STREET = re.compile(
-    r"\b(\d{1,6}[A-Za-z]?[ \t]+(?:[A-Za-z0-9.'#-]+[ \t]+){0,5}?" + STREET_WORD + r"\b\.?"
+    r"\b(\d{1,6}[A-Za-z]?[ \t]+(?:(?!bis\b|ter\b)[A-Za-z0-9.'#-]+[ \t]+){1,5}?" + STREET_WORD + r"\b\.?"
     r"(?:[ ,]+(?:Suite|Ste|Unit|#)\.?[ \t]*[A-Za-z0-9-]+)?)", re.I)
 # Street word first (Spanish, Italian, French, Portuguese form): "Av. Insurgentes Nte. 259", "Calle Pedro Antonio Bobea ... No. 487".
 STREET_FIRST = re.compile(r"^(?:Calle|C/|Av\.|Avda\.?|Avenida|Blvd\.?|Boulevard|Carrera|Cra\.?|Paseo|Calzada|Carretera|Camino|Via|Viale|Piazza|Corso|Rue|Rua|Chemin)[ \t]+\S.*\d", re.I)
@@ -52,8 +54,10 @@ def phones_in(text: str) -> list[str]:
                 raw = raw[1:]
             n, plus = len(re.sub(r"\D", "", raw)), "+" in raw[:3]
             groups = len(re.findall(r"\d+", raw))
-            if n < 10 or n > 15 or DATE.match(raw) or FAX.search(line[:m.start()]):
+            if n < 10 or n > 15 or DATE.match(raw) or FAX.search(line[:m.start()]) or NOT_A_PHONE.search(raw) or PLACEHOLDER.search(re.sub(r"\D", "", raw)):
                 continue
+            if groups == 1 and not plus and n > 11:
+                continue  # a bare 12-digit run is a code even after a "Tel" label
             if not plus and not has_label and (groups < 3 or n > 12):
                 continue  # a bare digit run with no "+" and no "Tel" label is an order number, a code, a barcode
             (labelled if has_label else plain).append(raw)
@@ -211,6 +215,12 @@ def facts(company: dict, page: Page, source_type: str, want: list[str], page_nam
         host = host_of(page.url)
         if host:
             out.append(candidate(cid, "website", host, source_type, page, place=place, page_name=page_name))
+    # A social page that is the business's own: its address is the candidate (the rule still needs an identity key to apply it).
+    if source_type == "own_social":
+        kind = "facebook" if "facebook." in host_of(page.url) else "instagram" if "instagram." in host_of(page.url) else None
+        path = page.url.split("?")[0].rstrip("/")
+        if kind and kind in want and not re.search(r"/(login|sharer|share|posts|photos|videos|reel|p|events|groups|watch|story\.php|permalink\.php)(/|$|\.)", path) and path.count("/") >= 3:
+            out.append(candidate(cid, kind, path, source_type, page, place=place, page_name=page_name))
     return out
 
 

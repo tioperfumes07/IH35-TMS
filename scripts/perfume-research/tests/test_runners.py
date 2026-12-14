@@ -14,6 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import nightly  # noqa: E402
+import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
 from runners.extract import address_in, classify, classify_page, facts, phones_in  # noqa: E402
@@ -192,6 +193,9 @@ class RealPagePhones(unittest.TestCase):
     def test_numbers_that_are_not_phones_are_left_alone(self):
         text = "VAT: 801609872\nReg. Number: 160081703000\nOrder 2026-12-14 10:30\nEAN 8411061974667\nFax: +34 961 101 996\nOpen 09:30 - 17:30"
         self.assertEqual(phones_in(text), [])
+        # found in the 137.2 recovery run: an IP address, a sample number, a 12-digit code after a "Tel" label
+        self.assertEqual(phones_in("Server 189.156.115.109\nTel: +34 912 345 678\nTel 999904220148"), [])
+        self.assertIsNone(address_in("Turn at 33 rd and go on\n39 bis avenue"))
 
 
 class RealPageAddresses(unittest.TestCase):
@@ -302,6 +306,49 @@ class RealPagesNeverRead(EngineCase):
         self.assertEqual(ru[:2], ["", "/контакты"])
         self.assertEqual(set(es), {""} | {"/" + w.replace(" ", "-") for w in words})  # every word of the list becomes a path
         self.assertTrue(own_site.is_contact_page("https://4akozmetik.com/kontakt", words))
+
+
+class RecoveryRun(EngineCase):
+    """ROUND 137.2: re-read saved pages only. One value per field goes to the apply file; the rest go to the owner's queue."""
+    REX = "3ad8217f-aae8-43ee-b9ef-9464117481f4"
+    KASA = "0d443b67-5661-4475-a598-ef69283f88eb"
+
+    def folder(self, cid, files):
+        d = os.path.join(self.tmp, "evidence", cid)
+        os.makedirs(d)
+        for name, fixture in files.items():
+            shutil.copy(os.path.join(FIX, fixture), os.path.join(d, name))
+        return os.path.join(self.tmp, "evidence")
+
+    def test_recovery_reads_saved_pages_only_and_writes_judge_format_rows(self):
+        root = self.folder(self.REX, {"02-rexdiscount.celeritech.biz.txt": "real-rexdiscount-portal-contact.txt"})
+        records = {self.REX: {"company_id": self.REX, "name": "Rexdiscount", "phone": None, "address": None, "website": "https://rexdiscount.com",
+                              "people": [{"email": "sales@rexdiscount.com"}], "_on_file_known": True}}
+        res = recover_saved.recover(root, records, RULES, workers=1, log=lambda *_: None)
+        self.assertEqual((res["folders"], res["pages"], len(res["rows"])), (1, 1, 1))
+        row = res["rows"][0]
+        self.assertEqual(row["phone"], [{"value": "(305) 633-6650", "evidence_file": f"{self.REX}/02-rexdiscount.celeritech.biz.txt"}])
+        self.assertEqual((row["address"]["street"], row["address"]["state"], row["zip"]), ("3690 NW 62nd St Miami", "FL", "33147"))
+        self.assertNotIn("website", row)  # a website is on file: fill-blank only
+        self.assertEqual((row["status"], row["found_by"]), ("data", "engine"))
+
+    def test_recovery_sends_a_second_value_and_an_unjudgeable_street_to_the_queue(self):
+        root = self.folder(self.KASA, {"02-kasamasaryk.com.txt": "real-kasamasaryk-contact.txt"})
+        records = {self.KASA: {"company_id": self.KASA, "name": "Kasamasaryk", "people": [{"email": "ariw@kasamasaryk.com"}], "_on_file_known": True}}
+        res = recover_saved.recover(root, records, RULES, workers=1, log=lambda *_: None)
+        row = res["rows"][0]
+        self.assertEqual(len(row["phone"]), 1)  # two phones are printed; one is applied
+        reasons = {q["field"]: q["reason"] for q in res["queue"]}
+        self.assertIn("more than one phone found", reasons["phone"])
+        self.assertEqual(row["address"]["street"], "Calle Pedro Antonio Bobea Edificio curvo No. 487 Bella vista Santo Domingo")
+        self.assertEqual(row["website"], "https://kasamasaryk.com")
+
+    def test_recovery_never_applies_when_what_is_on_file_is_not_known(self):
+        root = self.folder(self.REX, {"02-rexdiscount.celeritech.biz.txt": "real-rexdiscount-portal-contact.txt"})
+        records = {self.REX: {"company_id": self.REX, "name": "Rexdiscount", "people": [{"email": "sales@rexdiscount.com"}], "_on_file_known": False}}
+        res = recover_saved.recover(root, records, RULES, workers=1, log=lambda *_: None)
+        self.assertEqual(res["rows"], [])
+        self.assertTrue(all("not known" in q["reason"] for q in res["queue"]))
 
 
 class EvidenceOnly(EngineCase):

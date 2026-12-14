@@ -196,7 +196,7 @@ def finish(candidates: list[dict], rules: Rules) -> list[dict]:
     """Keep a candidate only if the value is literally in its saved page text (valueInEvidence in the rules module)."""
     pages = {c["evidence_file"]: read_page(c["evidence_file"]) for c in candidates}
     # A website is the host that served the page: its evidence is the "URL:" line the saved file opens with, plus the text.
-    text_for = lambda c: (f"URL: {pages[c['evidence_file']].url}\n" if c["kind"] == "website" else "") + pages[c["evidence_file"]].text
+    text_for = lambda c: (f"URL: {pages[c['evidence_file']].url}\n" if c["kind"] in ("website", "facebook", "instagram") else "") + pages[c["evidence_file"]].text
     verdicts = rules.many([{"fn": "valueInEvidence", "args": [c["kind"], c["value"], text_for(c)]} for c in candidates])
     kept, seen = [], set()
     for c, ok in zip(candidates, verdicts):

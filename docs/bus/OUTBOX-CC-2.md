@@ -1,4 +1,38 @@
 ---
+## ROUND 137.2 — CC-2 — recovery run: every saved evidence page re-read with the engine, $0 (12-13-2026 23:14 CT / 12-14 05:14 UTC)
+
+No page fetched, no search, nothing sent ($0.00). Files in `~/Downloads/_claude-work/applists/`: `137-2.json` (apply rows), `137-2-queue.json`, `137-2-candidates.json` (every candidate with decision and reason), `137-2-numbers.json`. Judge on `137-2.json`: `rows=123 passed_rows=114 rows_with_fails=0 values_not_in_evidence=0` (the 9 rows not counted hold only a Facebook address, which the judge does not check).
+
+**Company records:** `leaked-status-final.json` was not complete (67 rows at the start, 150 at the end, 1,229 needed), so I used it where it had the company (8 of the apply rows) and `leaked-status-12-13.json` for the rest (115). `audit-view.json` does not hold the company's own fields, so a company found only there is never applied — it goes to the queue. **"Blank on file" therefore means blank as of the 12-13 status file, before tonight's hand fills.**
+
+**The 8 numbers:**
+1. Company folders read: **1,004** (1 more has no record; 37 `card-*` and 21 `_spotcheck_` / test folders skipped).
+2. Pages read: **3,464**.
+3. Companies with at least 1 new apply value: **123**.
+4. Apply values by field: phone **90** · address **49** · website **32** · facebook **38** · instagram **1** — total **210**. One value per field; city / state / zip / country ride with the address.
+5. Queue values: **1,283** — 1,098 are "a value is already on file", 77 "record must be split first", 71 "more than one value found, the owner picks", 8 a street form the judge does not accept, 29 scored 50-79.
+6. **Lost: 43 companies** where a coder row said "none" and the saved pages hold an apply value.
+7. By seat: cc1 **16** · cc2 **20** · cc3 **18** · lead **0** (sums to 54: a company can be "none" in more than one seat's file; no lead file matches `13x-*.json`).
+8. Run time: **34 seconds**.
+
+**What the 210 are, so the count is not over-read:** 136 of the 210 values are also in a coder's data row tonight (the engine agrees with the hand work); **74 values in 63 companies are in no coder row at all.** 60 of the 123 companies are fully covered by a coder row.
+
+**Item 1 — the 11 values of 136.2, one line each. None is fixable without loosening a rule or composing a value, so none was changed:**
+- Île de Beauté phone — d (held, score 90: record must be split first) — not fixable in a runner; needs the split.
+- Île de Beauté website — d (same hold) — same.
+- Paco Perfumerias website — d (same hold) — same.
+- Bhpcworld phone — c (no identity key: page prints pt@ at the company domain, not the record's email) — needs the lead's ruling on the rule.
+- Fragrantica phone — c (Facebook prints news@ at the company domain) — same ruling.
+- Olfactif address — c (Facebook prints support@ at the company domain) — same ruling.
+- Duty Free Group phone — a (wearedfgroup.com: nothing in the host ties it to the company) — reading it means trusting any site that prints a company mailbox; not fixable safely.
+- Kasamasaryk city — b (city inside the street line, no comma or postcode) — not fixable without a list of cities.
+- Scent Bird country, Deussenglobal country, Mundoleparfum country — d (not printed on the page) — the engine copies, never composes.
+
+**Found and fixed while checking the first recovery output by eye (each with a test):** an IP address read as a phone (189.156.115.109, 3 rows), a sample number (+34 912 345 678), a bare 12-digit code after a "Tel" label, "33 rd" and "39 bis avenue" read as streets, and saved Apple Mail notes read as web pages. **Still for the lead's eye in `137-2.json`:** phones "22 424 761 419", "28 27.188 15 27", "3025388386", "02.48952305" and street "04 Dupont St" are printed that way on the page but look odd. I did not open the 123 rows one by one.
+
+**Guard:** `verify-research-runners-evidence-only` is still red on main from CC-3's `backfill_ledger.py` (Cookie header), as reported in 136.2. Not from this PR.
+
+---
 ## ROUND 136.2 — CC-2 — research engine: the 33 missed + 3 different values (12-13-2026 23:59 CT / 12-14 04:59 UTC)
 
 **TARGET NOT MET: same+apply is 80 of 91 (88%), target was 82.** Was 53. Dry run only (no `--post`, no `--apply`, $0.00, no search key in this seat's environment). Files in `~/Downloads/_claude-work/applists/`: `136-2-engine-vs-hand.json`, `136-2-missed-causes.json`, `136-2-hand-errors.json`.

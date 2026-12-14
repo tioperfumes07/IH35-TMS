@@ -181,6 +181,21 @@ def prepare(company: dict, rules: Rules) -> dict:
     return c
 
 
+def decide(company: dict, kept: list[dict], rules: Rules, at: str) -> list[dict]:
+    """Scores each kept candidate with scoreCandidate() and applies the engine's two holds: split first, fill-blank only."""
+    rec = rule_record(company)
+    scores = rules.many([{"fn": "scoreCandidate", "args": [rec, rule_candidate(c, company)]} for c in kept])
+    for c, sc in zip(kept, scores):
+        c["score"], c["decision"], c["reason"] = sc["score"], DECISION[sc["decision"]], sc["reason"]
+        c["found_by"], c["decided_by"], c["decided_at"] = ACTOR, ACTOR, at  # told apart from the owner and from a coder
+        field = FIELD_OF_KIND.get(c["kind"])
+        if c["decision"] == "applied" and company["_split"]["split"]:
+            c["decision"], c["reason"] = "queued", f"record must be split first: {company['_split']['reason']}"
+        elif c["decision"] == "applied" and (not field or company.get(field)):
+            c["decision"], c["reason"] = "queued", "fill-blank only: a value is already on file" if field else "no profile field for this kind"
+    return kept
+
+
 def run(companies: list[dict], ctx: Context, state: State, api: Api | None = None, apply: bool = False, sleep=time.sleep, log=print) -> dict:
     """Runs every owed method for every company. Returns the one-line summary numbers."""
     s = {"companies": 0, "searched": 0, "applied": 0, "queued": 0, "rejected": 0, "blocked": 0, "cost": 0.0, "stopped": None}
@@ -215,16 +230,7 @@ def run(companies: list[dict], ctx: Context, state: State, api: Api | None = Non
             att["job_key"], att["found_by"] = key, ACTOR
             kept = finish(cands, rules) if cands else []
             att["result_count"] = len(kept)
-            rec = rule_record(company)
-            scores = rules.many([{"fn": "scoreCandidate", "args": [rec, rule_candidate(c, company)]} for c in kept])
-            for c, sc in zip(kept, scores):
-                c["score"], c["decision"], c["reason"] = sc["score"], DECISION[sc["decision"]], sc["reason"]
-                c["found_by"], c["decided_by"], c["decided_at"] = ACTOR, ACTOR, att["at"]  # told apart from the owner and from a coder
-                field = FIELD_OF_KIND.get(c["kind"])
-                if c["decision"] == "applied" and company["_split"]["split"]:
-                    c["decision"], c["reason"] = "queued", f"record must be split first: {company['_split']['reason']}"
-                elif c["decision"] == "applied" and (not field or company.get(field)):
-                    c["decision"], c["reason"] = "queued", "fill-blank only: a value is already on file" if field else "no profile field for this kind"
+            decide(company, kept, rules, att["at"])
             fresh = state.add_candidates(kept)
             state.add_attempt(att)
             ran.append(method)
