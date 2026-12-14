@@ -692,6 +692,7 @@ export const ALL_REPORT_TABS: ReadonlyArray<readonly [string, string]> = [
   ["accessories", "Accessories & other"], ["novdec", "Nov vs Dec 008 Laredo"], ["novdecsum", "Nov vs Dec summary"],
   ["invstatus", "Inventory status"], ["pricebook", "Price book"], ["tiers", "Vendor tiers"], ["families", "Families"],
   ["salesitem", "Sales by item"], ["salesmonth", "Sales by month"], ["saleswarehouse", "Sales by warehouse"],
+  ["mylist", "My list"], ["onhandchange", "On hand change"], ["aging90", "Aging over 90 Nov vs now"],
 ];
 export type AllReportsConditions = { tabs?: string[]; category?: string[]; gender?: string[]; brand?: string[]; size?: string[]; q?: string;
   mine?: "offer" | "inventory" | "need" | null; comps?: string[]; target_pct?: number | null };
