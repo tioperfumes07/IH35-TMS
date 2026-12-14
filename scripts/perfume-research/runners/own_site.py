@@ -19,11 +19,15 @@ def run(company: dict, ctx) -> tuple[list[dict], dict]:
         ctx.opened.setdefault(cid, set()).add(page.url)
         live += 1
         out += facts(company, page, "own_site", wanted(company), page_name=name_printed(page.text, company.get("name") or ""))
+    failed = 0
     for path in PATHS:
-        if live >= 3:
-            break
+        if live >= 3 or failed >= 2:
+            break  # enough pages read, or the site is not answering: do not wait on every path
         page = ctx.fetch(cid, f"https://{host}{path}")
         if not page or page.dead:
+            failed += 1
+            if path == "" and live == 0:
+                break  # the home page itself gave nothing: the site is dead
             continue
         live += 1
         out += facts(company, page, "own_site", wanted(company), page_name=name_printed(page.text, company.get("name") or ""))
