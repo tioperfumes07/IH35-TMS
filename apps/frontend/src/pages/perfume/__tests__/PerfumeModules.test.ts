@@ -55,3 +55,20 @@ describe("perfume modules — Compliance is its own module", () => {
     expect(PERFUME_MODULES.find((m) => m.id === "books")?.tabs).not.toContain("compliance");
   });
 });
+
+// ROUND 144.1: PR #30785 linked the research review lists to tab=contacts&sub=needseye / rejectedfinds, but the All contacts panel was
+// mounted without those sections, so the links opened "All contacts A–Z" and the two lists were on no screen.
+describe("research review lists are reachable (ROUND 144.1)", () => {
+  it("every /perfume?tab=contacts&sub= link of the research strip is a section the All contacts panel mounts and a Leads menu entry", async () => {
+    const { readFileSync } = await import("node:fs");
+    const dir = `${process.cwd().replace(/\/apps\/frontend$/, "")}/apps/frontend/src/pages/perfume`;
+    const strip = readFileSync(`${dir}/PerfumeResearchQueue.tsx`, "utf8");
+    const subs = [...strip.matchAll(/to="\/perfume\?tab=contacts&sub=(\w+)"/g)].map((m) => m[1]);
+    expect(subs.sort()).toEqual(["needseye", "rejectedfinds"]);
+    const desk = readFileSync(`${dir}/PerfumeDeskPage.tsx`, "utf8");
+    const mounted = /<PerfumeContactsPanel key="all" sections=\{\[([^\]]+)\]\}/.exec(desk)?.[1] ?? "";
+    const menu = (PERFUME_MODULES.find((m) => m.id === "leads")?.subtabs?.contacts ?? []).map(([k]) => k);
+    for (const s of subs) { expect(mounted).toContain(`"${s}"`); expect(menu).toContain(s); }
+    expect(readFileSync(`${dir}/PerfumeSortContacts.tsx`, "utf8")).toContain("<ResearchStrip />");
+  });
+});
