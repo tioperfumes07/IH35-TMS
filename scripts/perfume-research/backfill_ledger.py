@@ -12,7 +12,7 @@ Reads, from the research folder (default ~/Downloads/_claude-work/applists):
 THE DECISION ON EVERY CANDIDATE (ROUND 137.3 — the ledger must tell the truth):
   1. applied   ONLY when the found value equals the value on file now. Phones are compared on their last 10 digits,
                websites on the host, text without case, accents, punctuation or spaces
-               (an address also counts when the on-file line starts with the found street). Being in an apply log is NOT
+               (an address also counts when one of the two lines starts with the other). Being in an apply log is NOT
                enough: the applier only fills blanks, so a found value that met a different value was never written.
   2. queued    found value differs from the value on file      -> reason "found <value>; on file <value>"
   3. queued    field blank on file                             -> reason "found, not yet written"
@@ -58,7 +58,24 @@ COUNTRY = {"us": "US", "usa": "US", "unitedstates": "US", "unitedstatesofamerica
            "saudiarabia": "SA", "kuwait": "KW", "qatar": "QA", "singapore": "SG", "australia": "AU", "switzerland": "CH",
            "austria": "AT", "greece": "GR", "sweden": "SE", "norway": "NO", "denmark": "DK", "finland": "FI",
            "ireland": "IE", "sanmarino": "SM", "mongolia": "MN", "kosovo": "XK", "georgia": "GE", "latvia": "LV",
-           "lithuania": "LT", "estonia": "EE", "romania": "RO", "bulgaria": "BG", "hungary": "HU", "slovakia": "SK"}
+           "lithuania": "LT", "estonia": "EE", "romania": "RO", "bulgaria": "BG", "hungary": "HU", "slovakia": "SK",
+           "monaco": "MC", "malta": "MT", "cyprus": "CY", "lebanon": "LB", "egypt": "EG", "morocco": "MA", "southafrica": "ZA",
+           "nigeria": "NG", "pakistan": "PK", "bangladesh": "BD", "thailand": "TH", "malaysia": "MY", "indonesia": "ID",
+           "philippines": "PH", "vietnam": "VN", "southkorea": "KR", "korea": "KR", "taiwan": "TW", "newzealand": "NZ",
+           "bolivia": "BO", "cuba": "CU", "jamaica": "JM", "bahamas": "BS", "trinidadandtobago": "TT", "haiti": "HT",
+           "belize": "BZ", "luxembourg": "LU", "slovenia": "SI", "croatia": "HR", "serbia": "RS", "bahrain": "BH", "oman": "OM",
+           "jordan": "JO", "iraq": "IQ", "iran": "IR", "kazakhstan": "KZ", "belarus": "BY", "armenia": "AM", "azerbaijan": "AZ"}
+US_STATE = {squash_: ab for squash_, ab in (
+    ("alabama", "AL"), ("alaska", "AK"), ("arizona", "AZ"), ("arkansas", "AR"), ("california", "CA"), ("colorado", "CO"),
+    ("connecticut", "CT"), ("delaware", "DE"), ("florida", "FL"), ("georgia", "GA"), ("hawaii", "HI"), ("idaho", "ID"),
+    ("illinois", "IL"), ("indiana", "IN"), ("iowa", "IA"), ("kansas", "KS"), ("kentucky", "KY"), ("louisiana", "LA"),
+    ("maine", "ME"), ("maryland", "MD"), ("massachusetts", "MA"), ("michigan", "MI"), ("minnesota", "MN"),
+    ("mississippi", "MS"), ("missouri", "MO"), ("montana", "MT"), ("nebraska", "NE"), ("nevada", "NV"),
+    ("newhampshire", "NH"), ("newjersey", "NJ"), ("newmexico", "NM"), ("newyork", "NY"), ("northcarolina", "NC"),
+    ("northdakota", "ND"), ("ohio", "OH"), ("oklahoma", "OK"), ("oregon", "OR"), ("pennsylvania", "PA"),
+    ("rhodeisland", "RI"), ("southcarolina", "SC"), ("southdakota", "SD"), ("tennessee", "TN"), ("texas", "TX"),
+    ("utah", "UT"), ("vermont", "VT"), ("virginia", "VA"), ("washington", "WA"), ("westvirginia", "WV"),
+    ("wisconsin", "WI"), ("wyoming", "WY"), ("districtofcolumbia", "DC"), ("puertorico", "PR"))}
 
 
 # ── comparison ("equal to the value on file") ──────────────────────────────────────────────────────────────────
@@ -74,12 +91,17 @@ def last10(s) -> str:
 
 
 def host_of(url: str) -> str:
-    return re.sub(r"^https?://(www\.)?", "", (url or "").strip().lower()).split("/")[0].split("?")[0]
+    return re.sub(r"^(https?://)?(www\.)?", "", (url or "").strip().lower()).split("/")[0].split("?")[0]
 
 
 def country_code(s) -> str:
     q = squash(s)
     return COUNTRY.get(q, q.upper() if len(q) == 2 else q)
+
+
+def state_code(s) -> str:
+    q = squash(s)
+    return US_STATE.get(q, q.upper() if len(q) == 2 else q)
 
 
 def on_file_equal(kind: str, found: str, on_file) -> bool:
@@ -100,9 +122,13 @@ def on_file_equal(kind: str, found: str, on_file) -> bool:
         elif kind == "country":
             if country_code(found) and country_code(found) == country_code(v):
                 return True
+        elif kind == "state":     # "New York" and "NY" are the same state
+            if state_code(found) and state_code(found) == state_code(v):
+                return True
         elif kind == "address":   # the on-file address is one full line: the found street must be that line or its street part
             f, o = squash(found), squash(v)
-            if f and (f == o or (len(f) >= 10 and re.search(r"\d", f) and o.startswith(f))):
+            short, long = sorted((f, o), key=len)      # either may carry the city after the street
+            if f and (f == o or (len(short) >= 10 and re.search(r"\d", short) and long.startswith(short))):
                 return True
         elif squash(found) and squash(found) == squash(v):
             return True
@@ -114,7 +140,7 @@ def decision_for(kind: str, found: str, on_file, compare: str = "") -> tuple[str
     values = [v for v in (on_file if isinstance(on_file, list) else [on_file]) if v]
     if on_file_equal(kind, found, on_file) or (bool(compare) and on_file_equal(kind, compare, on_file)):
         return "applied", None
-    if not values:
+    if not values or kind == "person_name":      # another person on file is not a conflict: this person is not written yet
         return "queued", "found, not yet written"
     return "queued", f"found {found}; on file {'; '.join(str(v) for v in values[:3])}"[:1900]
 
@@ -180,8 +206,10 @@ def source_type_for(url: str, evidence_file: str, method: str = "") -> str:
     return "own_site"
 
 
-def rejected_source_type(url: str) -> str:
-    """Source type of a page that was opened and rejected: directory / press / people_search / search_summary / own_site."""
+def rejected_source_type(url: str, rec: dict | None = None) -> str:
+    """Source type of a page that was opened and rejected: directory / press / people_search / search_summary / own_site.
+    Same rule as runners.extract.classify: an unknown host is the business's own site only when the host carries the
+    company name, its website host, or the name / domain of one of its emails; anything else is a directory."""
     h = host_of(url)
     if SEARCH_HOSTS.search(h):
         return "search_summary"
@@ -195,7 +223,14 @@ def rejected_source_type(url: str) -> str:
         return "directory"
     if PRESS.search(h):
         return "press"
-    return "own_site"
+    rec = rec or {}
+    label = squash(h.rsplit(".", 1)[0])
+    keys = [squash(rec.get("name")), squash(host_of(str(rec.get("website") or "")).rsplit(".", 1)[0])]
+    for e in rec.get("emails") or []:
+        local, _, dom = str(e).partition("@")
+        keys += [re.sub(r"[^a-z]", "", local.lower()), squash(dom.rsplit(".", 1)[0])]
+    own = len(label) >= 5 and any(len(k) >= 5 and (k in label or label in k) for k in keys)
+    return "own_site" if own else "directory"
 
 
 def evidence_header(root: str, evidence_file: str) -> tuple[str, str | None]:
@@ -252,8 +287,10 @@ def raw_reasons(checked_file: str) -> dict[str, str]:
         return out
     for r in rows if isinstance(rows, list) else []:
         why = r.get("why") or r.get("note") or r.get("notes")
-        if isinstance(why, list):
-            why = "; ".join(str(x) for x in why)
+        if isinstance(why, list):      # notes may be a list of {field, value, why}: the reason is the "why" of each
+            why = "; ".join(dict.fromkeys(str(x.get("why") or "") if isinstance(x, dict) else str(x) for x in why))
+        elif isinstance(why, dict):
+            why = why.get("why") or ""
         if why and r.get("company_id"):
             out[str(r["company_id"]).lower()] = re.sub(r"\s+", " ", str(why)).strip()
     return out
@@ -355,7 +392,7 @@ def build(root: str) -> tuple[list[dict], list[dict], dict]:
                     if not re.match(r"^https?://", u, re.I):
                         skipped.append({"file": base, "row": i, "company_id": cid, "reason": f"opened item is not a web page, no rejected-page candidate written: {u[:80]}"})
                         continue
-                    put({"company_id": cid, "kind": "website", "value": u[:2000], "source_type": rejected_source_type(u), "source_url": u[:2000],
+                    put({"company_id": cid, "kind": "website", "value": u[:2000], "source_type": rejected_source_type(u, recs.get(cid)), "source_url": u[:2000],
                          "evidence_file": None, "found_by": who, "decision": "rejected", "reason": why[:1900]})
 
     for f in sorted(glob.glob(os.path.join(root, "exa-hits.json")) + glob.glob(os.path.join(root, "t3-hits-*.json"))):
