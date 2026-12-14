@@ -544,6 +544,18 @@ export function ambiguousUpcs(rows: Array<{ upc?: unknown; description: string; 
   return new Set([...keys].filter(([, k]) => k.size > 1).map(([u]) => u));
 }
 
+/** HK item number → the live item the current HK on-hand report links it to (numbers that reach one item only). */
+export async function currentHkItems(c: PoolClient): Promise<Map<string, string>> {
+  const r = await c.query<{ n: string; id: string }>(
+    `WITH RECURSIVE ch(id, live, d) AS (SELECT id, id, 0 FROM perfume.items WHERE merged_into_id IS NULL
+       UNION ALL SELECT i.id, ch.live, ch.d + 1 FROM perfume.items i JOIN ch ON i.merged_into_id = ch.id WHERE ch.d < 20)
+     SELECT x.item_number AS n, min(ch.live::text) AS id
+       FROM perfume.inventory_snapshot_lines x
+       JOIN perfume.inventory_snapshots s ON s.id = x.snapshot_id AND s.is_current AND s.voided_at IS NULL
+       JOIN ch ON ch.id = x.item_id
+      GROUP BY 1 HAVING count(DISTINCT ch.live) = 1`);
+  return new Map(r.rows.map((x) => [x.n, x.id]));
+}
 export async function importList(c: PoolClient, userId: string, body: ImportIn): Promise<{ list_id: string; check: ImportCheck }> {
   const vendor = await vendorById(c, body.vendor_id);
   const { saved, total } = prepare(body, vendor.kind === "offer" || vendor.kind === "inventory");
@@ -612,10 +624,15 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   // degraded by the Lux import). The UPC still links the bottle whatever each vendor calls it (owner 2026-11-12:
   // "a upc might have confusing descriptions depending on the vendor").
   const foreignItems = await itemsCreatedByOtherVendors(c, vendor.id, listId);
+  // L.158 (measured 12-14-2026: my list import made 45 new items and left 98 lines off their HK item): on my own lists the
+  // HK item number is the item the current HK on-hand report links it to. It decides every line the barcode does not.
+  const hkItem = own ? await currentHkItems(c) : new Map<string, string>();
   for (const r0 of saved) {
     const shared = sharedUpcs.has(normalizeUpc(r0.upc));
     const r = shared ? { ...r0, upc: null } : r0;
-    const m = matchLine(ix, vendor.id, r, { allowNewItem: vendor.kind !== "sell", ownList: own });
+    let m = matchLine(ix, vendor.id, r, { allowNewItem: vendor.kind !== "sell", ownList: own });
+    const hk = own && m.method !== "upc" ? hkItem.get(String(r.sku ?? "").trim()) : undefined;
+    if (hk && ix.items.has(hk)) m = { ...m, itemId: hk, method: "sku", status: "matched" };
     let itemId = m.itemId;
     if (m.method === "new_item") {
       const id = m.identity;
@@ -650,7 +667,9 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
     `SELECT item_id AS id FROM perfume.item_aliases WHERE method = 'confirmed'
      UNION SELECT id FROM perfume.items WHERE internal_code IS NOT NULL AND merged_into_id IS NULL`)).rows.map((r) => r.id));
   const heals = new Map<string, Identity>();
-  for (const l of lineIds) {
+  // L.158: my own lists (offer / inventory) LINK to items by HK number and barcode; they never rename the item master —
+  // HK's report names are abbreviations ("GIFT TR BB WIN SS11 A40"), not identities.
+  for (const l of own ? [] : lineIds) {
     if (!l.itemId || l.itemId.startsWith("tmp:") || (l.method !== "upc" && l.method !== "sku")) continue;
     if (protectedIds.has(l.itemId) || heals.has(l.itemId) || foreignItems.has(l.itemId)) continue;
     const cur = ix.items.get(l.itemId);
@@ -1383,9 +1402,21 @@ export async function recordEngineMerge(c: PoolClient, fromId: string, toId: str
     [toId, JSON.stringify({ merged_from_item_id: fromId, from: names.get(fromId)?.display_name ?? null, tio_code: names.get(fromId)?.internal_code ?? null, ...detail })]);
 }
 
-export async function healItems(c: PoolClient, heals: Map<string, Identity>): Promise<{ renamed: number; merged: number; mergedTo: Map<string, string> }> {
+/** Items whose identity a person set by hand: an edit in the item file (brand, name, size, type, gender, flags), a split,
+ *  or a TIO internal code. A list's heal never renames or merges them (L.158, measured 12-14-2026: importing my list
+ *  renamed 398 items and merged 10 — 336 of them hand-corrected on 12-13 — to HK's abbreviated report names). */
+export async function handSetItems(c: PoolClient, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  return new Set((await c.query<{ id: string }>(
+    `SELECT DISTINCT item_id::text AS id FROM perfume.item_events WHERE item_id = ANY($1::uuid[]) AND kind IN ('edited', 'split')
+     UNION SELECT id::text FROM perfume.items WHERE id = ANY($1::uuid[]) AND internal_code IS NOT NULL`, [ids])).rows.map((r) => r.id));
+}
+
+export async function healItems(c: PoolClient, heals0: Map<string, Identity>): Promise<{ renamed: number; merged: number; mergedTo: Map<string, string> }> {
   const mergedTo = new Map<string, string>();
   let renamed = 0, merged = 0;
+  const hand = await handSetItems(c, [...heals0.keys()]);
+  const heals = new Map([...heals0].filter(([itemId]) => !hand.has(itemId)));
   for (const [itemId, id] of heals) {
     const holder = (await c.query<{ id: string }>(
       `SELECT id FROM perfume.items WHERE identity_key = $1 AND merged_into_id IS NULL AND id <> $2 LIMIT 1`, [id.key, itemId])).rows[0]?.id;
