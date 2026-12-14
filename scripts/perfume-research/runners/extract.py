@@ -9,7 +9,10 @@ from .base import Lead, Page, candidate, host_of
 # "(305) 633-6650", "+90 212 278 37 38", "(+39) 02.900.77.11", "+31 (0) 649990979", "02-6905-8905", "+442082538605".
 PHONE = re.compile(r"(?<![\w+])(\(?\+?\(?\d[\d \t\u00a0().\-]{5,24}\d)(?!\w)")
 PHONE_LABEL = re.compile(r"(tel[eé]?fono|t[eé]l[eé]phone|telefon|\btel\b|\bt[eé]l\b|phone|whatsapp|m[oó]vil|mobile|celular|\bcel\b|llama|\bcall\b|hotline|тел|전화)", re.I)
-FAX = re.compile(r"fax\W{0,4}$", re.I)
+FAX = re.compile(r"(?:fax|telefax|(?<![\w])f)\W{0,4}$", re.I)
+# A number printed after a registration / tax label is a company number, not a phone.
+ID_LABEL = re.compile(r"(?:reg(?:istration|istro|\.)?(?: ?(?:no|number|#))?|vat|tax(?: ?id)?|n\.?i\.?f|c\.?i\.?f|n\.?i\.?t|r\.?f\.?c|cnpj|e\.?i\.?n|iban|siret|siren|p\.? ?iva|kvk|"
+                      r"company (?:no|number)|license|licen[cs]ia|사업자등록번호|등록번호)\W{0,6}$", re.I)
 NOT_A_PHONE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")  # an IP address
 PLACEHOLDER = re.compile(r"12345678|(\d)\1{7}")  # 912 345 678, 0000000000: a sample number, not a phone
 DATE = re.compile(r"^\(?(?:\d{1,2}[.\-]\d{1,2}[.\-](?:19|20)\d\d|(?:19|20)\d\d[.\-]\d{1,2}[.\-]\d{1,2})")
@@ -54,7 +57,7 @@ def phones_in(text: str) -> list[str]:
                 raw = raw[1:]
             n, plus = len(re.sub(r"\D", "", raw)), "+" in raw[:3]
             groups = len(re.findall(r"\d+", raw))
-            if n < 10 or n > 15 or DATE.match(raw) or FAX.search(line[:m.start()]) or NOT_A_PHONE.search(raw) or PLACEHOLDER.search(re.sub(r"\D", "", raw)):
+            if n < 10 or n > 15 or DATE.match(raw) or FAX.search(line[:m.start()]) or ID_LABEL.search(line[:m.start()]) or NOT_A_PHONE.search(raw) or PLACEHOLDER.search(re.sub(r"\D", "", raw)):
                 continue
             if groups == 1 and not plus and n > 11:
                 continue  # a bare 12-digit run is a code even after a "Tel" label

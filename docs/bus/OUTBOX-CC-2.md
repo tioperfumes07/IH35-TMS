@@ -1,4 +1,29 @@
 ---
+## ROUND 139.2 — CC-2 — the 354 different values classified, other phones, final splits, wider people read (12-14-2026 00:16 CT / 06:16 UTC)
+
+Saved pages, plus 31 free page reads with `pagetext.py` for the split domains; no paid search ($0.00); no record changed. Files in `~/Downloads/_claude-work/applists/`: `139-2-different.json`, `139-2.json`, `139-2-judge-view.json`, `139-2-splits.json`, `139-2-people.json`. On-file source for every number: `leaked-status-final.json` (1,229 rows). The 354 rows are the "different" rows of `138-2-queue.json`.
+
+1. **Different 354 → A 32 · B 184 · C 105 · D 33.**
+
+| class | phone | address | website | country | city | state | total |
+|---|---|---|---|---|---|---|---|
+| A same after all | 29 | 0 | 3 | 0 | 0 | 0 | 32 |
+| B additional | 150 | 13 | 11 | 5 | 4 | 1 | 184 |
+| C real question | 52 | 28 | 4 | 11 | 7 | 3 | 105 |
+| D other business / branch / broken read | 24 | 6 | 0 | 0 | 3 | 0 | 33 |
+
+   - **A:** `sameFieldValue()` now takes the same phone with and without its country code, trunk "(0)", leading "00" or an extension ("+31 (0) 649990979" = "+31649990979", "+34 938 939 609" = "938 93 96 09"), and a sub-domain as the same website. Named tests added. This reverses my 138.2 note on "0113 418 686" vs "+94 113 418 686": it is now equal. Guard against a false equal: the short form needs 8 digits (7 with no "+"), and the long form may add only a "+" country code of 1-3 digits, so "633-6650" is not "+1 305 633 6650".
+   - **B:** the value on file is printed on a saved own page. 145 phones are proposed for other_phones; 5 are fax lines, labelled fax and not proposed. Labels of the 150: unlabelled 81, phone 37, WhatsApp 14, toll free 7, fax 5, customer service 3, sales 2, store 1. "Unlabelled" means the page prints the number with no word beside it; I did not invent one.
+   - **C:** the value on file is on no saved own page (or is the placeholder "Not verified"). 97 of 105 have the key "email on page" or "company domain"; the file is sorted with those first, highest score first.
+   - **D:** multi-branch page (3 or more different street addresses), mall / tenant page, web-agency line, or a broken read (14 multi-branch, 3 mall, 16 broken reads, 0 agency lines). Two extractor bugs found here and fixed with a test: a company registration number read as a phone, and an "F." fax line read as a phone.
+   - **Limit:** class B says "both are printed on own pages", not "both are current". An old phone still printed on an old saved page lands in B.
+2. **Other phones.** `139-2.json`: **64 rows, 103 values** under `other_phones` with label, printed label and printed line. `check_evidence.py` reads only the `phone` key, so on that file it prints `rows=64 passed_rows=0 rows_with_fails=0 values_not_in_evidence=0` — zero fails because it checked nothing. `139-2-judge-view.json` holds the same 103 values under `phone` so the judge does check them: `rows=64 passed_rows=64 rows_with_fails=0 values_not_in_evidence=0`. **The view is for the judge only; do not apply it** (it would write these as main phones).
+3. **Splits, final** (`139-2-splits.json`, all 30): **split 1 · keep together 12 · unclear 17.** 31 domains with no saved page were read (home + contact); 8 answered. All 17 unclear are "domain dead": at least one domain gave no real page (no answer, an error page, a robot check or a parked domain), and none was guessed. The one split is Beauty Base: ndiscovered.com (a font maker's page) and beautybase.com share no phone, address or mention. Bay Blue is carried as keep together: the record on file now has one company domain.
+4. **Named people, wider net:** **+1 in 1 company** (Ideacos, CEO), `139-2-people.json`, judge `rows=1 passed_rows=1 rows_with_fails=0 values_not_in_evidence=0`. Added: imprint label lines in German, Spanish, French, Italian and Dutch, a label line above the name, signature blocks "Name — Title — email", and the Facebook page owner line. 1,309 own pages of 473 companies were read. The saved pages hold almost no imprint or team pages; more people need those pages fetched, which is a new order.
+
+**Guard:** `verify-research-runners-evidence-only` is still red on main from CC-3's `backfill_ledger.py`. Not from this PR.
+
+---
 ## ROUND 138.2 — CC-2 — recovery part 2: queue cleaned, split proposals, named people (12-13-2026 23:46 CT / 12-14 05:46 UTC)
 
 Saved pages only; nothing fetched, searched or sent ($0.00); no record changed. Files in `~/Downloads/_claude-work/applists/`: `138-2-queue.json`, `138-2-splits.json`, `138-2.json` (people), plus the re-run's `138-2-recovery.json`, `-candidates.json`, `-numbers.json`.

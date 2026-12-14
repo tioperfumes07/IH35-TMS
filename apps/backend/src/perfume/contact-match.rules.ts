@@ -451,10 +451,33 @@ function addressParts(tokens: string[]): { street: string[]; unit: string | null
 }
 const containsRun = (long: string[], short: string[]): boolean =>
   short.length > 0 && long.some((_, i) => i + short.length <= long.length && short.every((t, k) => long[i + k] === t));
+/**
+ * Two printed phones are the same number when the last 10 digits agree, or when one is the other written without its
+ * country code: "+31 (0) 649990979" = "+31649990979", "+34 938 939 609" = "938 93 96 09", "+595 61 501 108" = "(061) 501 108",
+ * "305-633-6650 ext. 12" = "(305) 633-6650". An extension, a trunk "(0)", a leading "00" / "+" and leading zeros are not
+ * part of the number. The short form must keep 8 digits (7 when the long form only adds a "+" country code of 1-3 digits).
+ */
+function samePhone(a: unknown, b: unknown): boolean {
+  const core = (v: unknown) => {
+    const raw = String(v ?? "").replace(/\b(?:ext\.?|extension|x)\s*\d{1,6}\s*$/i, "").replace(/\(0\)/g, "");
+    return { plus: /^\s*\(?\s*(\+|00)/.test(raw), d: digits(raw).replace(/^0+/, "") };
+  };
+  const x = core(a), y = core(b);
+  if (x.d.length >= 10 && y.d.length >= 10 && x.d.slice(-10) === y.d.slice(-10)) return true;
+  const [short, long] = x.d.length <= y.d.length ? [x, y] : [y, x];
+  if (short.d.length < 7 || !long.d.endsWith(short.d)) return false;
+  const added = long.d.length - short.d.length;
+  if (added === 0) return true;
+  return long.plus && added <= 3 && (short.d.length >= 8 || !short.plus);
+}
 export function sameFieldValue(kind: Candidate["kind"], a: unknown, b: unknown): boolean {
   if (a == null || b == null || !strip(a) || !strip(b)) return false;
-  if (kind === "phone") { const x = phone10(a); return x !== null && x === phone10(b); }
-  if (kind === "website") return hostOf(a) !== null && hostOf(a) === hostOf(b);
+  if (kind === "phone") return samePhone(a, b);
+  if (kind === "website") {
+    const x = hostOf(a), y = hostOf(b);
+    // megastore.perfumeland.com is the same site as perfumeland.com: one host is a sub-domain of the other.
+    return x !== null && y !== null && (x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`));
+  }
   if (kind === "facebook" || kind === "instagram" || kind === "linkedin") {
     const path = (v: unknown) => strip(v).replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
     return path(a) === path(b);

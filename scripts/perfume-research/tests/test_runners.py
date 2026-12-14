@@ -14,6 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import nightly  # noqa: E402
+import classify_different as cd  # noqa: E402
 import recover_people_splits as rps  # noqa: E402
 import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
@@ -197,6 +198,8 @@ class RealPagePhones(unittest.TestCase):
         # found in the 137.2 recovery run: an IP address, a sample number, a 12-digit code after a "Tel" label
         self.assertEqual(phones_in("Server 189.156.115.109\nTel: +34 912 345 678\nTel 999904220148"), [])
         self.assertIsNone(address_in("Turn at 33 rd and go on\n39 bis avenue"))
+        # found in the 139.2 classification: a company registration number and an "F." fax line
+        self.assertEqual(phones_in("IDEACOS CO., LTD. · 사업자등록번호 211-88-71383\nT. +377 97 98 14 40 F. +377 97 98 14 39\nVAT 801-609-8720"), ["+377 97 98 14 40"])
 
 
 class RealPageAddresses(unittest.TestCase):
@@ -394,6 +397,17 @@ class NamedPeopleAndSplits(unittest.TestCase):
                 "Faye Bartle, Editorial Director\nNitesh Gandhi, Senior Manager at Avectris\nPrivacy Policy\nManager\n")
         self.assertEqual(self.people(co, "https://www.trbusiness.com/about-us", text), [])
 
+    def test_imprint_label_line_above_the_name(self):
+        co = company("H1 International", "info@h1-international.com")
+        text = "Impressum\nGeschäftsführer:\nHiep Tran\nRepresentante legal: María José Fernández\nGérant : Jean Dupont\n"
+        self.assertEqual(self.people(co, "https://h1-international.com/impressum", "Presidente dell’Associazione Nori Makers"), [])  # an organisation, not a person
+        self.assertEqual(self.people(co, "https://h1-international.com/impressum", text),
+                         [("Hiep Tran", "Geschäftsführer", "B"), ("María José Fernández", "Representante legal", "B"), ("Jean Dupont", "Gérant", "B")])
+
+    def test_signature_block_name_title_email(self):
+        co = company("Rex", "ana.lopez@rex.com")
+        self.assertEqual(self.people(co, "https://rex.com/contact", "Ana Lopez — Export Coordinator — ana.lopez@rex.com"), [("Ana Lopez", "Export Coordinator", "A")])
+
     def test_a_role_on_another_site_is_not_enough(self):
         co = company("Trbusiness", "editor@trbusiness.com")
         self.assertEqual(self.people(co, "https://www.facebook.com/trbusiness", "Janice Hook, Co-Owner", "own_social"), [])  # rule B needs the company's own domain
@@ -410,7 +424,65 @@ class NamedPeopleAndSplits(unittest.TestCase):
         self.assertEqual(rps.propose([self.card("alphaperfumes.com", "alpha"), self.card("zetatrading.net", "zeta")], RULES)[0], "split")
         # "pydusa.com" on a page is not a mention of "usa.com"; and a mail-service domain is not a second company
         self.assertEqual(rps.propose([self.card("bsfragrances.com", "visit pydusa.com"), self.card("usa.com", "", pages=0)], RULES)[0], "keep together")
+        self.assertTrue(rps.not_a_real_page(Page(url="https://mbfrag.net", evidence_file="x", text="mbfrag.net | 522: Connection timed out\n" + "x" * 300), "mbfrag.net"))
+        self.assertTrue(rps.not_a_real_page(Page(url="https://punyc.com", evidence_file="x", text="punyc.com\n" + "x" * 300), "punyc.com"))
+        self.assertFalse(rps.not_a_real_page(Page(url="https://monarch-sales.com", evidence_file="x", text="Home - Monarch Sales\n" + "x" * 300), "monarch-sales.com"))
+        self.assertIn("domain dead", rps.propose([self.card("live-firm.com", "live"), self.card("gone-firm.net", "", pages=0)], RULES)[1])
+        same = [dict(self.card("stylesigma.com", "a"), says={"name": "Style Sigma Pte Ltd", "country": None}), dict(self.card("stylesigma.com.sg", "b"), says={"name": "Style Sigma Pte Ltd", "country": None})]
+        self.assertEqual(rps.propose(same, RULES)[0], "keep together")
         self.assertIn("mail service", rps.propose([self.card("paris-fr.com", ""), self.card("paris-fr.ccsend.com", "", pages=0)], RULES)[1])
+
+
+class DifferentValues(unittest.TestCase):
+    """ROUND 139.2: every "different from the value on file" row gets exactly one class, A / B / C / D."""
+    TEXT = ("Contact\nOffice\n(305) 633-6260\nWhatsApp Orders: +1 786-838-3479\nFax: 305-633-6261\n3690 NW 62nd St, Miami, FL 33147\n"
+            "Website designed by Acme Web Studio — call 212-555-0199\n" + "x" * 200)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="different-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        os.makedirs(os.path.join(self.tmp, "co"))
+        self.file = os.path.join(self.tmp, "co", "01-rex.com.txt")
+        with open(self.file, "w") as fh:
+            fh.write("URL: https://rex.com/contact\nFETCHED: 2026-12-14T00:00:00Z\n" + self.TEXT)
+        self.page = read_page(self.file)
+        self.co = run_engine.prepare({"company_id": "co", "name": "Rex", "people": [{"email": "sales@rex.com"}]}, RULES)
+
+    def cls(self, field, found, on_file, source="own_site", text=None):
+        page = self.page
+        if text is not None:
+            with open(self.file, "w") as fh:
+                fh.write("URL: https://rex.com/contact\nFETCHED: 2026-12-14T00:00:00Z\n" + text + "\n" + "x" * 200)
+            page = read_page(self.file)
+        row = {"company_id": "co", "name": "Rex", "field": field, "value": found, "value_on_file": on_file, "source_url": page.url, "source_type": source,
+               "evidence_file": "co/01-rex.com.txt", "score": 85, "reason": f"different from the value on file: found {found!r}, on file {on_file!r} (company domain + own site)"}
+        return cd.classify(row, self.co, [page], [page], RULES, self.tmp)
+
+    def test_class_a_same_after_all(self):
+        self.assertEqual(self.cls("phone", "+1 786-838-3479", "786 838 3479 ext 4")["class"], "A")
+
+    def test_class_b_second_phone_goes_to_other_phones_with_its_printed_label(self):
+        r = self.cls("phone", "+1 786-838-3479", "305-633-6260")
+        self.assertEqual((r["class"], r["label"], r["label_as_printed"], r["propose"]), ("B", "whatsapp", "WhatsApp Orders", "other_phones"))
+        rows = cd.other_phone_rows([r])
+        self.assertEqual(rows[0]["other_phones"][0]["value"], "+1 786-838-3479")
+        self.assertNotIn("phone", rows[0])  # never proposed as the main phone
+
+    def test_class_b_fax_is_labelled_fax_and_never_proposed(self):
+        r = self.cls("phone", "305-633-6261", "305-633-6260", text="Tel (305) 633-6260\nOur fax line 305-633-6261")
+        self.assertEqual((r["class"], r["label"]), ("B", "fax"))
+        self.assertEqual(cd.other_phone_rows([r]), [])
+
+    def test_class_c_value_on_file_is_on_no_own_page(self):
+        r = self.cls("phone", "+1 786-838-3479", "(954) 866-5944")
+        self.assertEqual((r["class"], r["strong_key"]), ("C", True))
+
+    def test_class_d_agency_footer_tenant_page_multi_branch_and_broken_read(self):
+        self.assertIn("web-agency", self.cls("phone", "212-555-0199", "305-633-6260")["why"])
+        self.assertIn("mall / tenant", self.cls("address", "3690 NW 62nd St", "1 Broadway", source="tenant_page")["why"])
+        branches = "Stores\n100 Main St, Miami\n200 Ocean Dr, Tampa\n300 Park Ave, Orlando\nTel (305) 633-6260"
+        self.assertIn("multi-branch", self.cls("address", "200 Ocean Dr", "1 Broadway", text=branches)["why"])
+        self.assertIn("broken read", self.cls("address", "Line 2 (Optional)", "55 Water St", text="Address\nLine 2 (Optional)")["why"])
 
 
 class EvidenceOnly(EngineCase):

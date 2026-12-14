@@ -41,7 +41,10 @@ ROLE = re.compile(
     r"(?:sales|export|purchasing|commercial|operations|store)[ \t]+(?:manager|director)|director(?:a)?[ \t]+(?:general|comercial|de ventas|de compras|of sales|of purchasing)|"
     r"director(?:a)?|manager|buyer|head of (?:sales|purchasing|export)|"
     r"propietari[oa]|dueñ[oa]|presidente|gerente(?:[ \t]+(?:general|comercial|de ventas|de compras))?|fundador(?:a)?|comprador(?:a)?|"
-    r"titolare|direttore[ \t]+(?:generale|commerciale)|g[ée]rant|directeur[ \t]+(?:g[ée]n[ée]ral|commercial)|gesch[aä]ftsf[uü]hrer|inhaber)\b", re.I)
+    r"titolare|direttore[ \t]+(?:generale|commerciale)|g[ée]rant(?:e)?|directeur[ \t]+(?:g[ée]n[ée]ral|commercial)|gesch[aä]ftsf[uü]hrer(?:in)?|inhaber(?:in)?|"
+    r"representante legal|legal representative|administrador(?:a)?(?:[ \t]+[uú]nic[oa])?|amministratore(?:[ \t]+(?:unico|delegato))?|legale rappresentante|"
+    r"vertreten durch|vertretungsberechtigt\w*|directeur de (?:la )?publication|responsable l[ée]gal|contact person|persona de contacto|ansprechpartner(?:in)?|"
+    r"dirigeant|pr[ée]sident(?:e)?|eigenaar|bestuurder|zaakvoerder)\b", re.I)
 # A "manager" or "director" of something else is not a wanted role (marketing, art, editorial, brand, content, ...).
 OTHER_ROLE = re.compile(r"\b(marketing|affiliate|art|editorial|brand|content|social|creative|account|product|project|transition|transformation|it|hr|finance|"
                         r"communications?|pr|digital|design|quality|logistics|warehouse|community|responsabile|testata)\b", re.I)
@@ -54,7 +57,7 @@ email executive export facebook fragrance fragrances free friday gift group head
 april may june july august september october november december learn legal limited llc location log login los ltd mail manager marketing men menu message monday more my
 new news north office officer online open order orders our owner page parfum perfume perfumes phone policy president privacy product products purchasing quick read reserved
 returns rights road sale sales san santa santo saturday search sellers service services sets shipping shop sign skin south states store street suite sunday support team terms
-the thursday toilette trading one vision mission values story senior junior extrait oud rose noir intense edition power registro stampa tuesday united us view vice wednesday welcome west wholesale women world york your dear thank thanks best regards sincerely hello""".split())
+the thursday toilette trading one vision mission values story associazione association asociación asociacion fundación fundacion foundation club society makers senior junior extrait oud rose noir intense edition power registro stampa tuesday united us view vice wednesday welcome west wholesale women world york your dear thank thanks best regards sincerely hello""".split())
 
 
 def is_name(text: str, company: dict) -> bool:
@@ -93,9 +96,15 @@ def role_beside(lines: list[str], i: int, name: str) -> str | None:
     before = m2.group(1) if m2 else ""
     for chunk in (after, before):
         r = ROLE.search(chunk)
-        if r and not OTHER_ROLE.search(chunk) and not ELSEWHERE.search(chunk):
+        of_something = re.search(r"\b(?:of|de|del|della|dell|du|des|der|van)\W{0,2}$", chunk.strip(), re.I)  # "President of the X Association": X is not a person
+        if r and not OTHER_ROLE.search(chunk) and not ELSEWHERE.search(chunk) and not (chunk is before and of_something):
             return chunk.strip(" \t:,–—-")[:60]
     if re.fullmatch(rf"{TITLE}{n}", line):
+        # An imprint block: the label line ends with ":" and the name is the line under it ("Geschäftsführer:" / "Representante legal:").
+        if i > 0:
+            above = lines[i - 1].strip()
+            if 0 < len(above) <= 50 and above.endswith(":") and ROLE.search(above) and not OTHER_ROLE.search(above):
+                return above.rstrip(": ")
         for j in (i + 1,):  # the role line FOLLOWS the name; a role line above belongs to the name above it
             if 0 <= j < len(lines):
                 other = lines[j].strip()
@@ -119,11 +128,19 @@ def people_in(page: Page, company: dict, source: str, root: str) -> list[dict]:
             role = role_beside(lines, i, name)
             near = [e for j in (i, i + 1, i - 1) if 0 <= j < len(lines) for e in emails_in(lines[j]) if e in on_file]
             email = next((e for e in near if near_email(name, e)), None)
+            if not role and near and name in line:
+                sig = re.search(re.escape(name) + r"[ \t]*[—–|·,-][ \t]*([^—–|·@\n]{3,50}?)[ \t]*[—–|·,-][ \t]*\S+@", line)
+                if sig and not OTHER_ROLE.search(sig.group(1)) and not ELSEWHERE.search(sig.group(1)) and not is_name(sig.group(1).strip(), company) and re.search(r"[a-zà-ÿ]{3}", sig.group(1)):
+                    role = sig.group(1).strip()  # a signature block: Name — Title — email
+            if not role and source == "own_social" and re.search(r"\bPage\b.{0,60}\bowner\b", " ".join(lines[max(0, i - 2):i + 3]), re.I):
+                role = "owner (Facebook page)"
             rule = None
             if email or (near and role):
                 rule, email = "A: name printed next to an email on file", email or near[0]
             elif own_domain and role:
                 rule = "B: name and role on the company's own-domain page"
+            elif source == "own_social" and role == "owner (Facebook page)" and set(emails_in(page.text)) & on_file:
+                rule = "A: Facebook page that prints an email on file names its owner"
             if not rule:
                 continue
             out.append({"name": name, "title": role, "email": email, "company": company.get("name"), "url": page.url, "source_type": source,
@@ -136,9 +153,19 @@ def read_pages(folder: str) -> list[Page]:
     return [p for p in pages if p.url.lower().startswith(("http://", "https://")) and not p.dead]
 
 
+NOT_A_PAGE = re.compile(r"\b5\d\d\b[: ]|connection timed out|just a moment|attention required|access denied|reconnect your domain|domain (?:is )?for sale|buy this domain|"
+                        r"parked|this site can.t be reached|page not found|\b404\b|account suspended|coming soon|default web site page|amazon\.com", re.I)
+
+
+def not_a_real_page(page: Page, domain: str) -> bool:
+    """An error page, a robot check, a parked domain or a redirect to a marketplace says nothing about the business."""
+    title = next((l.strip() for l in page.text.split("\n") if l.strip()), "")
+    return bool(NOT_A_PAGE.search(title)) or title.lower().strip("/ ") in (domain, "www." + domain)
+
+
 def domain_card(domain: str, company: dict, pages: list[Page], root: str) -> dict:
     """What the domain's own saved pages say the business is."""
-    mine = [p for p in pages if host_of(p.url) == domain or host_of(p.url).endswith("." + domain)]
+    mine = [p for p in pages if (host_of(p.url) == domain or host_of(p.url).endswith("." + domain)) and not not_a_real_page(p, domain)]
     card: dict = {"domain": domain, "emails": [e for e in company["_emails"] if e.endswith("@" + domain)], "pages_saved": len(mine), "says": None}
     phones, streets = [], []
     for p in mine:
@@ -163,6 +190,9 @@ def domain_card(domain: str, company: dict, pages: list[Page], root: str) -> dic
 MAIL_SERVICE = re.compile(r"(^|\.)(ccsend\.com|foxmail\.com|usa\.com|hinet\.net|singnet\.com(\.sg)?|adinet\.com(\.uy)?|webnames\.ca)$", re.I)
 
 
+DEAD: set = set()  # domains whose home page was requested and returned nothing (filled from --fetched)
+
+
 def propose(cards: list[dict], rules: Rules) -> tuple[str, str]:
     services = [c["domain"] for c in cards if MAIL_SERVICE.search(c["domain"])]
     if services and len(cards) - len(services) <= 1:
@@ -182,7 +212,13 @@ def propose(cards: list[dict], rules: Rules) -> tuple[str, str]:
                 return "keep together", f"the pages of {a['domain']} and {b['domain']} print the same street address"
     if len(live) < len(cards):
         missing = [c["domain"] for c in cards if not c["pages_saved"]]
-        return "unclear", f"no saved page for {', '.join(missing)}: nothing to compare"
+        return "unclear", f"domain dead: {', '.join(missing)} gave no real page (no answer, an error page, a robot check or a parked domain) — never guessed"
+    texts = {c["_text"][:4000] for c in cards}
+    if len(texts) == 1 and len(cards) > 1:
+        return "keep together", "the domains serve the same page text"
+    names = {re.sub(r"[^a-z0-9]", "", ((c["says"] or {}).get("name") or "").lower()) for c in cards}
+    if len(names) == 1 and len(next(iter(names))) >= 6:
+        return "keep together", f"each domain's page opens with the same business name ({(cards[0]['says'] or {}).get('name')!r})"
     countries = {(c["says"] or {}).get("country") for c in cards} - {None}
     endings = {c["domain"].rsplit(".", 1)[-1] for c in cards}
     stems = {c["domain"].split(".")[0] for c in cards}
@@ -201,7 +237,14 @@ def main(argv=None) -> int:
     ap.add_argument("--status-old", default=os.path.join(home, "leaked-status-12-13.json"))
     ap.add_argument("--audit-view", default=os.path.join(home, "audit-view.json"))
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--prefix", default="138-2")
+    ap.add_argument("--fetched", help="JSON list of {domain, pages:[{chars}]}: domains that were requested with pagetext.py; one with no page of 200+ characters is dead")
+    ap.add_argument("--earlier-splits", help="an earlier splits file; a company in it that no longer has two domains on file is carried over, so the list stays whole")
+    ap.add_argument("--known-people", help="an earlier people file; people already in it are left out of this one")
     a = ap.parse_args(argv)
+    if a.fetched:
+        DEAD.update(f["domain"] for f in json.load(open(a.fetched)) if not any(p["chars"] >= 200 for p in f["pages"]))
+    known = {(r["company_id"], p["name"].lower()) for r in json.load(open(a.known_people)) for p in r["people"]} if a.known_people else set()
     rules = Rules()
     records, _ = load_records(a.status_final, a.status_old, a.audit_view)
     folders = sorted(d for d in os.listdir(a.evidence) if UUID.match(d) and d in records)
@@ -225,12 +268,18 @@ def main(argv=None) -> int:
                     key = p["name"].lower()
                     if key not in people or (p["title"] and not people[key]["title"]):
                         people[key] = p
+            people = {k: p for k, p in people.items() if (cid, k) not in known}
             if people:
                 rows.append({"company_id": cid, "name": records[cid].get("name"), "status": "data", "found_by": "engine", "status_file": records[cid]["_status_file"],
                              "people": sorted(people.values(), key=lambda p: p["name"]), "queries": sorted({f"saved page: {p['url']}" for p in people.values()}),
                              "urls_opened": sorted({p["url"] for p in people.values()}), "notes": "ROUND 138.2: read from pages already saved; no new page opened, no search made."})
     os.makedirs(a.out_dir, exist_ok=True)
-    for name, data in (("138-2-splits.json", splits), ("138-2.json", rows)):
+    if a.earlier_splits:
+        have = {x["company_id"] for x in splits}
+        for x in json.load(open(a.earlier_splits)):
+            if x["company_id"] not in have:
+                splits.append({**x, "proposal": "keep together", "why": "the record on file now has one company domain, so there is nothing left to split (earlier: " + x["why"] + ")"})
+    for name, data in ((f"{a.prefix}-splits.json", splits), (f"{a.prefix}-people.json" if a.known_people else f"{a.prefix}.json", rows)):
         with open(os.path.join(a.out_dir, name), "w") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=1)
     numbers = {"splits_companies": len(splits), "splits_by_proposal": dict(collections.Counter(s["proposal"] for s in splits)),
