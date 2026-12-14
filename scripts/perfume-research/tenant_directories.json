@@ -1,0 +1,570 @@
+{
+ "round": "145.1",
+ "note": "Official tenant directories of malls, outlet centers and markets (the centre's own site). No business directories.",
+ "directories": [
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Queens Center",
+   "url": "https://www.shopqueenscenter.com/Directory"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Kings Plaza",
+   "url": "https://www.kingsplazaonline.com/Directory"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Bay Plaza",
+   "url": "https://www.mallatbayplaza.com/directory/"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "The Shops at Columbus Circle",
+   "url": "https://www.theshopsatcolumbuscircle.com/directory/"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Brookfield Place New York",
+   "url": "https://bfplny.com/directory"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Westfield World Trade Center",
+   "url": "https://www.westfield.com/united-states/westfieldworldtradecenter/stores"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Atlantic Terminal Mall",
+   "url": "https://www.atlanticterminal.com/directory"
+  },
+  {
+   "city": "New York",
+   "country": "US",
+   "name": "Empire Outlets",
+   "url": "https://empireoutlets.nyc/stores/"
+  },
+  {
+   "city": "Staten Island",
+   "country": "US",
+   "name": "Staten Island Mall",
+   "url": "https://www.statenisland-mall.com/en/directory.html"
+  },
+  {
+   "city": "Staten Island",
+   "country": "US",
+   "name": "Empire Outlets",
+   "url": "https://empireoutlets.nyc/directory/"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Dolphin Mall",
+   "url": "https://www.shopdolphinmall.com/stores"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Miami International Mall",
+   "url": "https://www.simon.com/mall/miami-international-mall/stores"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Dadeland Mall",
+   "url": "https://www.simon.com/mall/dadeland-mall/stores"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Bayside Marketplace",
+   "url": "https://www.baysidemarketplace.com/directory"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Mall of the Americas / Midway Crossings",
+   "url": "https://www.midwaycrossings.com/directory"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "The Falls",
+   "url": "https://www.simon.com/mall/the-falls/stores"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Brickell City Centre",
+   "url": "https://www.brickellcitycentre.com/en/directory"
+  },
+  {
+   "city": "Miami",
+   "country": "US",
+   "name": "Miami Wholesale Market",
+   "url": "https://miamiwholesalemarket.com/"
+  },
+  {
+   "city": "Doral",
+   "country": "US",
+   "name": "CityPlace Doral",
+   "url": "https://www.cityplacedoral.com/directory/"
+  },
+  {
+   "city": "Miami Beach",
+   "country": "US",
+   "name": "Lincoln Road",
+   "url": "https://lincolnroad.com/shop/"
+  },
+  {
+   "city": "Hollywood",
+   "country": "US",
+   "name": "Oakwood Plaza / Hollywood",
+   "url": "https://www.shopatdiplomat.com/stores"
+  },
+  {
+   "city": "Fort Lauderdale",
+   "country": "US",
+   "name": "The Galleria at Fort Lauderdale",
+   "url": "https://www.galleriamall-fl.com/directory"
+  },
+  {
+   "city": "Fort Lauderdale",
+   "country": "US",
+   "name": "Sawgrass Mills",
+   "url": "https://www.simon.com/mall/sawgrass-mills/stores"
+  },
+  {
+   "city": "Pompano Beach",
+   "country": "US",
+   "name": "Festival Marketplace",
+   "url": "https://www.festival.com/vendors/"
+  },
+  {
+   "city": "Pompano Beach",
+   "country": "US",
+   "name": "Pompano Citi Centre",
+   "url": "https://www.pompanociticentre.com/directory/"
+  },
+  {
+   "city": "Coconut Creek",
+   "country": "US",
+   "name": "Promenade at Coconut Creek",
+   "url": "https://www.promenadeatcoconutcreek.com/directory/"
+  },
+  {
+   "city": "Davie",
+   "country": "US",
+   "name": "Tower Shops",
+   "url": "https://www.towershops.com/directory"
+  },
+  {
+   "city": "North Miami",
+   "country": "US",
+   "name": "Mall at 163rd Street",
+   "url": "https://www.mallat163rd.com/directory"
+  },
+  {
+   "city": "San Diego",
+   "country": "US",
+   "name": "Las Americas Premium Outlets",
+   "url": "https://www.premiumoutlets.com/outlet/las-americas/stores"
+  },
+  {
+   "city": "San Diego",
+   "country": "US",
+   "name": "Fashion Valley",
+   "url": "https://www.simon.com/mall/fashion-valley/stores"
+  },
+  {
+   "city": "San Diego",
+   "country": "US",
+   "name": "Westfield Mission Valley",
+   "url": "https://www.westfield.com/united-states/missionvalley/stores"
+  },
+  {
+   "city": "San Diego",
+   "country": "US",
+   "name": "Westfield UTC",
+   "url": "https://www.westfield.com/united-states/utc/stores"
+  },
+  {
+   "city": "San Diego",
+   "country": "US",
+   "name": "Horton Plaza / Seaport Village",
+   "url": "https://www.seaportvillage.com/shop"
+  },
+  {
+   "city": "Chula Vista",
+   "country": "US",
+   "name": "Chula Vista Center",
+   "url": "https://www.chulavistacenter.com/directory/"
+  },
+  {
+   "city": "Chula Vista",
+   "country": "US",
+   "name": "Otay Ranch Town Center",
+   "url": "https://www.otayranchtowncenter.com/en/directory.html"
+  },
+  {
+   "city": "Escondido",
+   "country": "US",
+   "name": "North County Mall",
+   "url": "https://www.northcountymall.com/directory"
+  },
+  {
+   "city": "Lemon Grove",
+   "country": "US",
+   "name": "Grossmont Center (La Mesa)",
+   "url": "https://www.grossmontcenter.com/directory/"
+  },
+  {
+   "city": "Calexico",
+   "country": "US",
+   "name": "Gran Plaza Outlets",
+   "url": "https://www.granplazaoutlets.com/stores/"
+  },
+  {
+   "city": "El Paso",
+   "country": "US",
+   "name": "Cielo Vista Mall",
+   "url": "https://www.simon.com/mall/cielo-vista-mall/stores"
+  },
+  {
+   "city": "El Paso",
+   "country": "US",
+   "name": "The Outlet Shoppes at El Paso",
+   "url": "https://www.theoutletshoppesatelpaso.com/stores"
+  },
+  {
+   "city": "El Paso",
+   "country": "US",
+   "name": "Sunland Park Mall",
+   "url": "https://www.sunlandparkmall.com/directory"
+  },
+  {
+   "city": "El Paso",
+   "country": "US",
+   "name": "Bassett Place",
+   "url": "https://www.bassettplacemall.com/directory/"
+  },
+  {
+   "city": "El Paso",
+   "country": "US",
+   "name": "The Fountains at Farah",
+   "url": "https://www.fountainsatfarah.com/directory/"
+  },
+  {
+   "city": "San Antonio",
+   "country": "US",
+   "name": "North Star Mall",
+   "url": "https://www.northstarmall.com/en/directory.html"
+  },
+  {
+   "city": "San Antonio",
+   "country": "US",
+   "name": "Ingram Park Mall",
+   "url": "https://www.simon.com/mall/ingram-park-mall/stores"
+  },
+  {
+   "city": "San Antonio",
+   "country": "US",
+   "name": "The Shops at La Cantera",
+   "url": "https://www.theshopsatlacantera.com/en/directory.html"
+  },
+  {
+   "city": "San Antonio",
+   "country": "US",
+   "name": "South Park Mall",
+   "url": "https://www.southparkmall.com/directory/"
+  },
+  {
+   "city": "San Antonio",
+   "country": "US",
+   "name": "Shops at Rivercenter",
+   "url": "https://www.shoprivercenter.com/directory/"
+  },
+  {
+   "city": "San Antonio",
+   "country": "US",
+   "name": "San Antonio Market Square",
+   "url": "https://www.marketsquaresa.com/shops"
+  },
+  {
+   "city": "Laredo",
+   "country": "US",
+   "name": "Mall del Norte",
+   "url": "https://www.malldelnorte.com/directory"
+  },
+  {
+   "city": "Laredo",
+   "country": "US",
+   "name": "The Outlet Shoppes at Laredo",
+   "url": "https://www.theoutletshoppesatlaredo.com/stores"
+  },
+  {
+   "city": "Corpus Christi",
+   "country": "US",
+   "name": "La Palmera",
+   "url": "https://www.lapalmera.com/directory"
+  },
+  {
+   "city": "Tucson",
+   "country": "US",
+   "name": "Tucson Mall",
+   "url": "https://www.tucsonmall.com/en/directory.html"
+  },
+  {
+   "city": "Tucson",
+   "country": "US",
+   "name": "Park Place",
+   "url": "https://www.parkplacemall.com/en/directory.html"
+  },
+  {
+   "city": "Tucson",
+   "country": "US",
+   "name": "Tucson Premium Outlets",
+   "url": "https://www.premiumoutlets.com/outlet/tucson/stores"
+  },
+  {
+   "city": "Tucson",
+   "country": "US",
+   "name": "Tucson Spectrum",
+   "url": "https://www.tucsonspectrum.com/directory/"
+  },
+  {
+   "city": "Mesa",
+   "country": "US",
+   "name": "Superstition Springs Center",
+   "url": "https://www.superstitionsprings.com/Directory"
+  },
+  {
+   "city": "Mesa",
+   "country": "US",
+   "name": "Mesa Riverview",
+   "url": "https://www.mesariverview.com/directory/"
+  },
+  {
+   "city": "Tempe",
+   "country": "US",
+   "name": "Arizona Mills",
+   "url": "https://www.simon.com/mall/arizona-mills/stores"
+  },
+  {
+   "city": "Tempe",
+   "country": "US",
+   "name": "Tempe Marketplace",
+   "url": "https://www.tempemarketplace.com/directory/"
+  },
+  {
+   "city": "Phoenix",
+   "country": "US",
+   "name": "Desert Sky Mall",
+   "url": "https://www.desertskymall.com/Directory"
+  },
+  {
+   "city": "Phoenix",
+   "country": "US",
+   "name": "Arrowhead / Biltmore Fashion Park",
+   "url": "https://www.shopbiltmore.com/Directory"
+  },
+  {
+   "city": "Phoenix",
+   "country": "US",
+   "name": "Phoenix Premium Outlets",
+   "url": "https://www.premiumoutlets.com/outlet/phoenix/stores"
+  },
+  {
+   "city": "Gilbert",
+   "country": "US",
+   "name": "SanTan Village",
+   "url": "https://www.shopsantanvillage.com/Directory"
+  },
+  {
+   "city": "Chandler",
+   "country": "US",
+   "name": "Chandler Fashion Center",
+   "url": "https://www.shopchandlerfashioncenter.com/Directory"
+  },
+  {
+   "city": "Scottsdale",
+   "country": "US",
+   "name": "Scottsdale Fashion Square",
+   "url": "https://www.fashionsquare.com/Directory"
+  },
+  {
+   "city": "Scottsdale",
+   "country": "US",
+   "name": "Kierland Commons",
+   "url": "https://www.kierlandcommons.com/Directory"
+  },
+  {
+   "city": "Yuma",
+   "country": "US",
+   "name": "Yuma Palms",
+   "url": "https://www.yumapalms.com/directory/"
+  },
+  {
+   "city": "Nogales",
+   "country": "US",
+   "name": "Nogales Mariposa",
+   "url": "https://www.mariposashoppingcenter.com/"
+  },
+  {
+   "city": "Elizabeth",
+   "country": "US",
+   "name": "The Mills at Jersey Gardens",
+   "url": "https://www.simon.com/mall/the-mills-at-jersey-gardens/stores"
+  },
+  {
+   "city": "Jersey City",
+   "country": "US",
+   "name": "Newport Centre",
+   "url": "https://www.simon.com/mall/newport-centre/stores"
+  },
+  {
+   "city": "Jersey City",
+   "country": "US",
+   "name": "Hudson Mall",
+   "url": "https://www.hudsonmallnj.com/directory/"
+  },
+  {
+   "city": "Newark",
+   "country": "US",
+   "name": "Newark / Ironbound",
+   "url": "https://www.goironbound.com/shopping/"
+  },
+  {
+   "city": "Passaic",
+   "country": "US",
+   "name": "Passaic",
+   "url": "https://www.downtownpassaic.com/directory/"
+  },
+  {
+   "city": "Nuevo Laredo",
+   "country": "MX",
+   "name": "Paseo Reforma",
+   "url": "https://www.paseoreforma.com.mx/directorio"
+  },
+  {
+   "city": "Nuevo Laredo",
+   "country": "MX",
+   "name": "Paseo Reforma (tiendas)",
+   "url": "https://paseoreforma.mx/tiendas/"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "Plaza del Sol",
+   "url": "https://www.plazadelsol.com/directorio"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "La Gran Plaza Fashion Mall",
+   "url": "https://www.lagranplaza.com.mx/tiendas"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "Galerías Guadalajara",
+   "url": "https://www.galerias.com/galerias-guadalajara/tiendas"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "Andares",
+   "url": "https://www.andares.com/directorio"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "Centro Magno",
+   "url": "https://www.centromagno.com.mx/directorio/"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "Forum Tlaquepaque",
+   "url": "https://forumtlaquepaque.com/tiendas/"
+  },
+  {
+   "city": "Guadalajara",
+   "country": "MX",
+   "name": "Plaza Patria",
+   "url": "https://www.plazapatria.com.mx/directorio"
+  },
+  {
+   "city": "Mexicali",
+   "country": "MX",
+   "name": "Plaza La Cachanilla",
+   "url": "https://www.plazalacachanilla.com.mx/directorio"
+  },
+  {
+   "city": "Mexicali",
+   "country": "MX",
+   "name": "Plaza La Cachanilla (tiendas)",
+   "url": "https://plazacachanilla.com.mx/tiendas/"
+  },
+  {
+   "city": "Mexicali",
+   "country": "MX",
+   "name": "Plaza San Pedro",
+   "url": "https://plazasanpedro.mx/tiendas/"
+  },
+  {
+   "city": "Tijuana",
+   "country": "MX",
+   "name": "Plaza Río Tijuana",
+   "url": "https://www.plazariotijuana.com.mx/directorio"
+  },
+  {
+   "city": "Tijuana",
+   "country": "MX",
+   "name": "Macroplaza Insurgentes",
+   "url": "https://www.macroplazainsurgentes.com/directorio"
+  },
+  {
+   "city": "Tijuana",
+   "country": "MX",
+   "name": "Galerías Hipódromo",
+   "url": "https://galeriashipodromo.com/tiendas/"
+  },
+  {
+   "city": "Tijuana",
+   "country": "MX",
+   "name": "Plaza Península",
+   "url": "https://peninsulatijuana.com/directorio/"
+  },
+  {
+   "city": "Ciudad De México",
+   "country": "MX",
+   "name": "Perisur",
+   "url": "https://www.perisur.com.mx/tiendas"
+  },
+  {
+   "city": "Ciudad De México",
+   "country": "MX",
+   "name": "Centro Santa Fe",
+   "url": "https://centrosantafe.com.mx/tiendas"
+  },
+  {
+   "city": "Nogales",
+   "country": "MX",
+   "name": "Nogales Mall",
+   "url": "https://nogalesmall.mx/tiendas/"
+  },
+  {
+   "city": "San Luis Río Colorado",
+   "country": "MX",
+   "name": "Plaza SLRC",
+   "url": "https://www.plazasendero.com.mx/plazas/san-luis-rio-colorado"
+  }
+ ]
+}
