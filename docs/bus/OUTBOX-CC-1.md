@@ -362,3 +362,17 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Worldwide Perfumes LLC ↔ Miami Trading Zone LLC: the rule says merge (same domain and phone) but the names are two businesses — look before merging.
 - Perfume Americana is three records (three pairs). Liberty Perfumes Inc. ↔ RS Trading is "related" by the owner ruling.
 - Nothing written to production by this seat.
+
+## ROUND 145.1 — done 2026-12-14 10:42Z
+
+145.1 PR #30816 merged 35282033e1 · cities 40 · directories 27 read with a tenant list (93 listed: 21 read with no tenant list, 14 blocked, 31 failed) · tenants 5,767 page lines (not verified tenants) · matched email 0 phone 0 name+city 0 · rejected 10 · judge values_not_in_evidence=0 · paid searches 0 (log lines 1,067)
+
+- **No company got a phone or address.** 569 live companies with no phone sit in the 40 cities; 416 of them are in the 20 cities where at least one directory was read.
+- Why 0: the list is mostly BBB home and online businesses, wholesalers, and Mexican individuals and pharmacies — not mall tenants. Phone match is 0 by construction (the list is the companies with no phone on file).
+- Rejected (name equals, city differs): ALT Fragrances LLC (Pompano Beach) = "ALT. Fragrances" at Kings Plaza, Queens Center and North Star Mall; Lionesse (Escondido) at Plaza Península Tijuana; Bluemercury, Bulgari (New York) and Dolce&Gabbana at Scottsdale / La Cantera; Perfumes Plus (New York) = "Perfume Plus" at The Galleria Fort Lauderdale; G K = "G&K" at Plaza del Sol.
+- One near miss kept as a note, not a match: "Miniso Paseo Reforma Laredo" (Nuevo Laredo) and the tenant "Miniso" on Plaza Paseo Reforma's own directory. The directory prints no phone or unit.
+- Blocked: Simon and Premium Outlets ask for a robot check (14 pages). Not worked around.
+- Failed: 31, mostly Mexican plaza addresses I listed from memory that do not exist. Without a search I could not find their real sites. Nuevo Laredo, Mexicali, Nogales and San Luis Río Colorado have at most one directory read.
+- Judged by hand: which of the 48 pages that came back really show a tenant list (27 do). "Tenants" is a count of short page lines, menus included.
+- Files: `applists/145-1.json` (426 rows, key on every row), `applists/145-1-numbers.json` (every directory with its outcome), `applists/145-1-payload/` (manifest, 416 attempts as tenant_pages, 10 candidates with decision rejected). Nothing posted by this seat.
+- A blocked or failed directory is not written as an attempt, so the 153 companies in cities with no directory read still have 0 tenant_pages attempts.
