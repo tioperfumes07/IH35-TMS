@@ -11632,6 +11632,12 @@
       "score",
       "status"
     ],
+    "perfume.engine_switch": [
+      "enabled",
+      "updated_at",
+      "updated_by",
+      "user_id"
+    ],
     "perfume.google_search_runs": [
       "by_city",
       "error",

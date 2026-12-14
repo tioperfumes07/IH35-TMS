@@ -8,7 +8,8 @@ Rules: `apps/backend/src/perfume/contact-match.rules.ts` — the runners call th
 | `runners/base.py` | `candidate()` refuses a fact with no saved evidence file or from a source that is never evidence. `finish()` keeps a value only if `valueInEvidence()` is true. `Context` holds the page reader and the paid search behind `spendGuard()`. |
 | `runners/owner_data.py` … `linkedin.py` | One runner per source, in the order of design section 5. `linkedin.py` is an interface only: it records "blocked: needs the owner's signed-in browser". |
 | `run_engine.py` | Per company: `pendingMethods()` → runner → `scoreCandidate()` → ledger. **Dry run unless `--post`.** It writes a blank profile field only with `--post --apply` and decision `applied`. |
-| `nightly.py` | The one nightly entry: companies the ledger export calls `not_finished`, at most $2. **It never sends and holds no login.** `--emit <new folder>` writes request files and `manifest.json` (sha256 per file). |
+| `nightly.py` | The one nightly entry: companies the ledger export calls `not_finished`, at most $2. `--emit <new folder>` writes request files and `manifest.json` (sha256 per file); `--post [--apply]` sends on the engine's own login. |
+| `engine_session.py`, `engine-credential.mjs` | The engine's own login (role `ResearchEngine`) and the one-time creation of its password on the job host. |
 | `sender.py`, `sender.md` | The checks every sender of a night's folder makes: checksum, stale-decide refusal, stop on the first non-200, result file, resume. No connection of its own. |
 | `tests/` | `python3 -m unittest discover -s scripts/perfume-research/tests` — saved page fixtures, no network, no paid search. |
 
@@ -91,9 +92,18 @@ All in `~/Downloads/_claude-work/applists/`. None of them is committed: they hol
 5. If it stops, read `results.json`, fix the cause, and run the same loop again: it starts at the first file without a result and sends nothing twice.
 6. Compare `GET /research/summary` with `expected_summary_delta` in the manifest. A second send of a finished folder must answer `inserted 0`.
 
-### What the nightly job cannot do yet, and why
+### The engine's login (ROUND 152.3 — owner decision 12-14-2026: "let it login")
 
-- **It cannot write.** Every perfume route needs a signed-in Owner session and the tables' policies need `perfume.is_owner()`. The job has no login and never uses a service secret; it writes files, and a sender posts them (procedure above). Whether it gets a login of its own is the owner's decision (`docs/perfume/12-14-2026-ENGINE-NIGHT-IDENTITY-OPTIONS.md`).
+The engine is a user of the app: one row in `identity.users`, role `ResearchEngine`. It logs in the way a person does (password, `POST /api/v1/auth/office/email-login`) and gets a session of its own. No person's session is used and nothing goes around the tables' protection.
+
+- **What it can do.** Insert ledger rows marked `engine`; fill a company field that is NULL, empty or "Not verified" (phone, other phones, address, city, state, zip, country, website, facebook, instagram); add a person (name and title) the company does not have. Score 80 or more is written, 50–79 waits in "Needs your eye", under 50 is rejected and kept.
+- **What it cannot do.** Change or remove anything on file; read mailings, prices, quotes or any other perfume table; call any route outside `/api/v1/perfume/research/` (`auth/engine-session-scope.ts`). The database holds this itself: policies and two triggers in `db/migrations/202617840900_perfume_research_engine_identity.sql`, guarded by `tools/guards/engine-identity-blank-only.mjs`, proved by `tests/engine_identity_db_proof.sql`.
+- **Told apart.** `found_by` / `decided_by` = `engine` on the ledger row, and one history row per write (`engine_filled_blank`, `engine_added_person`).
+- **Off.** `POST /api/v1/perfume/research/engine/switch {"enabled": false}` from the owner's tab. The engine's next statement is refused. `GET` the same path shows the switch and whether a password is stored.
+- **The password — created once, on the job host.** `node scripts/perfume-research/engine-credential.mjs` makes a random password, stores it in the Mac's login keychain (service `ih35-perfume-research-engine`) and prints only its argon2id hash. **The one human step:** from the owner's signed-in tab, `POST /api/v1/perfume/research/engine/credential {"password_hash": "<that hash>"}`. The password is never typed, shown, or written to a file; a host without a keychain sets `PERFUME_ENGINE_PASSWORD` in the job's environment instead.
+- **Run.** `PERFUME_API_BASE=<api address> PERFUME_APP_ORIGIN=<app address> npm run perfume:research:nightly -- --companies <export> --post --apply` (or `run_engine.py … --post --apply`). Without `--post` nothing is sent.
+
+### What the nightly job cannot do yet, and why
 - **It cannot search** without `EXA_API_KEY` in the environment: `exact_email_search` and `name_place_search` are recorded "blocked", so `tenant_pages` and `registry` have no leads either.
 - **It cannot read LinkedIn**: that needs the owner's signed-in browser, which the job never uses.
 - **It is not scheduled.** Nothing starts it; that is the owner's or the lead's step.

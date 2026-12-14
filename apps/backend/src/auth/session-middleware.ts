@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { validateSession, createSessionCookie } from "./session-provider.js";
 import { clearSessionCookieOptions, setLuciaSessionCookie } from "./session-cookie-policy.js";
+import { RESEARCH_ENGINE_ROLE, engineSessionMayCall } from "./engine-session-scope.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -75,6 +76,11 @@ export async function registerSessionMiddleware(app: FastifyInstance) {
       };
     }
     req.session = { id: result.session.id };
+    // ROUND 152.3: the perfume research engine has a login of its own (role ResearchEngine). That session is good for its own
+    // research routes and for the auth routes, and for nothing else in the app — refused here, before any route runs.
+    if (req.user?.role === RESEARCH_ENGINE_ROLE && !engineSessionMayCall(url)) {
+      return reply.code(403).send({ error: "engine_session_research_routes_only" });
+    }
   });
 }
 

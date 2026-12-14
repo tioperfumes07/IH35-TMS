@@ -9,6 +9,8 @@ import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
+import { engineAllowed } from "./research-engine.routes.js";
+import { ENGINE_ACTOR, ENGINE_ROLE } from "./research-engine.service.js";
 import { listResearchStatus, statusQuery } from "./research-status.service.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
   QueueDecideError, redecideBody, redecideQueue } from "./research-ledger.service.js";
@@ -21,6 +23,18 @@ async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<stri
   return uid;
 }
 
+/**
+ * ROUND 152.3: the two insert routes also accept the research engine's own login (role ResearchEngine, switch on). For the engine
+ * every row must say found_by "engine"; the table's policy holds the same. No other route in this file accepts it.
+ */
+async function ownerOrEngine(req: FastifyRequest, reply: FastifyReply): Promise<{ uid: string; engine: boolean } | null> {
+  if (String(req.user?.role ?? "") !== ENGINE_ROLE) { const uid = await ownerOnly(req, reply); return uid ? { uid, engine: false } : null; }
+  if (!requireAuth(req, reply)) return null;
+  const uid = req.user!.uuid;
+  if (!(await engineAllowed(uid))) { void reply.code(403).send({ error: "engine_switched_off" }); return null; }
+  return { uid, engine: true };
+}
+
 const RL_READ = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } } as const;
 const RL_WRITE = { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } } as const;
 const RL_BULK = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } }, bodyLimit: 4 * 1024 * 1024 } as const;
@@ -29,17 +43,19 @@ const companyParams = z.object({ id: z.string().uuid() });
 export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance): Promise<void> {
   // Found facts, up to 500 per call. The same fact from the same page is stored once (counted back as a duplicate).
   app.post("/api/v1/perfume/research/candidates", RL_BULK, async (req, reply) => {
-    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const who = await ownerOrEngine(req, reply); if (!who) return;
     const b = candidatesBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", issues: b.error.issues.slice(0, 20) });
-    return withCurrentUser(uid, (c) => insertCandidates(c, b.data.candidates, uid));
+    if (who.engine && b.data.candidates.some((r) => r.found_by !== ENGINE_ACTOR || r.decision === "applied"))
+      return reply.code(400).send({ error: "engine_rows_only", message: 'The engine sends its own rows (found_by "engine"), queued or rejected; a value is applied only through fill-blank.' });
+    return withCurrentUser(who.uid, (c) => insertCandidates(c, b.data.candidates, who.engine ? ENGINE_ACTOR : who.uid));
   });
   // Search and page-read attempts, up to 500 per call.
   app.post("/api/v1/perfume/research/attempts", RL_BULK, async (req, reply) => {
-    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const who = await ownerOrEngine(req, reply); if (!who) return;
     const b = attemptsBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", issues: b.error.issues.slice(0, 20) });
-    return withCurrentUser(uid, (c) => insertAttempts(c, b.data.attempts));
+    return withCurrentUser(who.uid, (c) => insertAttempts(c, b.data.attempts));
   });
   // Everything on file for one company: candidates with their decisions, and every attempt made.
   app.get("/api/v1/perfume/research/company/:id", RL_READ, async (req, reply) => {

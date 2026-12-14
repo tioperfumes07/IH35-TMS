@@ -1,0 +1,153 @@
+/**
+ * The research engine's own writes (ROUND 152.3; owner decision 12-14-2026, Option 1 of
+ * docs/perfume/12-14-2026-ENGINE-NIGHT-IDENTITY-OPTIONS.md). Every function here runs inside withCurrentUser(<engine user>):
+ * the statements go out as ih35_app under the engine's policies (migration 202617840900) — there is no bypass and no owner
+ * session. The rules are held twice: here (so a refusal has a plain reason) and in the database (so code cannot skip them):
+ *   - fill-blank: only the engine's own queued candidate, score >= 80, into a field that is NULL, empty or "Not verified";
+ *   - add-person: only a person_name candidate, score >= 80, whose name the company does not have; name and title only;
+ *   - every write is marked: decided_by = 'engine' on the ledger row and one perfume.lead_events row.
+ * Nothing is deleted, nothing on file is changed.
+ */
+import type pg from "pg";
+import { z } from "zod";
+import { companyDetailsSchema } from "./company-details.service.js";
+import { logEvent } from "./leads.events.js";
+
+export const ENGINE_ROLE = "ResearchEngine";
+export const ENGINE_ACTOR = "engine";
+/** Score bands (ROUND 152.3): >= 80 fill a blank; 50-79 wait for the owner; < 50 rejected. */
+export const APPLY_SCORE = 80;
+export const QUEUE_SCORE = 50;
+/** Candidate kind -> the company column the engine may fill. The trigger's list also has other_phones and zip; no candidate kind maps to them yet. */
+export const ENGINE_FIELD = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
+  facebook: "facebook", instagram: "instagram" } as const;
+type EngineKind = keyof typeof ENGINE_FIELD;
+
+export const engineCandidateBody = z.object({ candidate_id: z.string().uuid() }).strict();
+export const engineSwitchBody = z.object({ enabled: z.boolean() }).strict();
+export const engineQueuedQuery = z.object({ company_id: z.string().uuid() }).strict();
+/** The owner stores the engine's password as an argon2id hash made on the job host; the password itself is never sent here. */
+export const engineCredentialBody = z.object({ password_hash: z.string().regex(/^\$argon2id\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/).max(300) }).strict();
+
+export class EngineError extends Error {
+  constructor(public readonly code: "not_found" | "bad_state" | "not_applicable" | "score_too_low" | "value_not_accepted", message: string) { super(message); }
+}
+export const ENGINE_ERROR_STATUS: Record<EngineError["code"], number> = { not_found: 404, bad_state: 409, not_applicable: 400, score_too_low: 409, value_not_accepted: 400 };
+
+/** Blank on file: NULL, empty, or the placeholder "Not verified". The same rule as the trigger perfume.engine_company_blank_only(). */
+export const blankOnFile = (v: unknown): boolean => v == null || String(v).trim() === "" || String(v).trim().toLowerCase() === "not verified";
+export const nameKey = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
+/** What a score means for the engine. */
+export const bandOf = (score: number | null): "apply" | "queue" | "reject" => (score == null || score < QUEUE_SCORE ? "reject" : score >= APPLY_SCORE ? "apply" : "queue");
+
+type Cand = { id: string; company_id: string | null; kind: string; value: string; score: number | null; decision: string; found_by: string; source_url: string };
+async function ownQueued(c: pg.PoolClient, id: string): Promise<Cand> {
+  const cand = (await c.query<Cand>(
+    `SELECT id::text, company_id::text, kind, value, score, decision, found_by, source_url FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
+  if (!cand || !cand.company_id) throw new EngineError("not_found", "That research value is not on file.");
+  if (cand.found_by !== ENGINE_ACTOR) throw new EngineError("bad_state", "The engine decides only the values it found itself.");
+  if (cand.decision !== "queued") throw new EngineError("bad_state", `This value is already ${cand.decision}.`);
+  if (bandOf(cand.score) !== "apply") throw new EngineError("score_too_low", `Score ${cand.score ?? "none"} is under ${APPLY_SCORE}: the owner decides this one.`);
+  return cand;
+}
+async function decide(c: pg.PoolClient, id: string, decision: "applied" | "queued", reason: string): Promise<void> {
+  await c.query(`UPDATE perfume.research_candidates SET decision = $2, reason = $3, decided_at = now(), decided_by = $4 WHERE id = $1::uuid`,
+    [id, decision, reason.slice(0, 2000), ENGINE_ACTOR]);
+}
+
+export type EngineWrite = { id: string; decision: "applied" | "queued"; wrote: boolean; field?: string; reason: string };
+
+/** Write the engine's candidate into the company's blank field. A filled field is never touched: the candidate stays queued, with why. */
+export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite> {
+  const cand = await ownQueued(c, candidateId);
+  if (!(cand.kind in ENGINE_FIELD)) throw new EngineError("not_applicable", "This kind of value is not a company field the engine may fill.");
+  const field = ENGINE_FIELD[cand.kind as EngineKind];
+  const parsed = companyDetailsSchema.safeParse({ [field]: cand.value });
+  if (!parsed.success) throw new EngineError("value_not_accepted", parsed.error.issues[0]?.message ?? "This value does not fit the field.");
+  const value = String((parsed.data as Record<string, unknown>)[field] ?? "").trim();
+  if (!value) throw new EngineError("value_not_accepted", "This value is empty.");
+  const co = (await c.query<{ on_file: string | null }>(
+    `SELECT ${field} AS on_file FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.company_id])).rows[0];
+  if (!co) throw new EngineError("not_found", "The company of this value is not on file.");
+  if (!blankOnFile(co.on_file)) {
+    if (String(co.on_file).trim() === value) {
+      const reason = "confirms the value on file";
+      await decide(c, cand.id, "applied", reason);
+      return { id: cand.id, decision: "applied", wrote: false, field, reason };
+    }
+    const reason = `the field already has a value; the engine fills blank fields only (score ${cand.score})`;
+    await decide(c, cand.id, "queued", reason);
+    return { id: cand.id, decision: "queued", wrote: false, field, reason };
+  }
+  // The WHERE repeats the blank rule; the trigger holds it again.
+  const res = await c.query(
+    `UPDATE perfume.contact_companies SET ${field} = $2, updated_at = now()
+      WHERE id = $1::uuid AND archived_at IS NULL AND (${field} IS NULL OR btrim(${field}) = '' OR lower(btrim(${field})) = 'not verified')`, [cand.company_id, value]);
+  if ((res.rowCount ?? 0) !== 1) throw new EngineError("bad_state", "The field was not blank any more.");
+  await logEvent(c, uid, { entity: "company", entity_id: cand.company_id!, company_id: cand.company_id, action: "engine_filled_blank",
+    detail: { field, to: value, was: co.on_file ?? null, candidate_id: cand.id, source_url: cand.source_url, score: cand.score } });
+  const reason = `filled the blank ${field} (score ${cand.score})`;
+  await decide(c, cand.id, "applied", reason);
+  return { id: cand.id, decision: "applied", wrote: true, field, reason };
+}
+
+/** Add the person the engine found (name, and the title found on the same page if there is exactly one). Never a second person with that name. */
+export async function engineAddPerson(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite & { person_id?: string }> {
+  const cand = await ownQueued(c, candidateId);
+  if (cand.kind !== "person_name") throw new EngineError("not_applicable", "Only a person's name can be added as a person.");
+  const name = cand.value.trim().replace(/\s+/g, " ");
+  if (name.length < 3 || name.length > 200) throw new EngineError("value_not_accepted", "This is not a usable name.");
+  const co = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.company_id])).rows[0];
+  if (!co) throw new EngineError("not_found", "The company of this value is not on file.");
+  const people = (await c.query<{ name: string | null }>(`SELECT name FROM perfume.contact_people WHERE company_id = $1::uuid`, [cand.company_id])).rows;
+  if (people.some((p) => p.name && nameKey(p.name) === nameKey(name))) {
+    const reason = "confirms the person on file";
+    await decide(c, cand.id, "applied", reason);
+    return { id: cand.id, decision: "applied", wrote: false, reason };
+  }
+  // A title is taken only when the same page gave the engine exactly one for this company: two people on one page cannot be told apart here.
+  const titles = (await c.query<{ value: string }>(
+    `SELECT value FROM perfume.research_candidates
+      WHERE company_id = $1::uuid AND kind = 'person_title' AND found_by = $2 AND source_url = $3 AND source_url <> '' AND decision <> 'rejected'`,
+    [cand.company_id, ENGINE_ACTOR, cand.source_url])).rows;
+  const names = (await c.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM perfume.research_candidates WHERE company_id = $1::uuid AND kind = 'person_name' AND found_by = $2 AND source_url = $3`,
+    [cand.company_id, ENGINE_ACTOR, cand.source_url])).rows[0];
+  const title = titles.length === 1 && Number(names?.n ?? 0) === 1 ? titles[0]!.value.trim().slice(0, 200) : null;
+  const person = (await c.query<{ id: string }>(
+    `INSERT INTO perfume.contact_people (company_id, name, title, found_in, created_by) VALUES ($1::uuid, $2, $3, 'engine', $4::uuid) RETURNING id::text`,
+    [cand.company_id, name, title, uid])).rows[0]!;
+  await logEvent(c, uid, { entity: "person", entity_id: person.id, company_id: cand.company_id, action: "engine_added_person",
+    detail: { name, title, candidate_id: cand.id, source_url: cand.source_url, score: cand.score } });
+  const reason = `added the person${title ? ` with title "${title}"` : ""} (score ${cand.score})`;
+  await decide(c, cand.id, "applied", reason);
+  return { id: cand.id, decision: "applied", wrote: true, person_id: person.id, reason };
+}
+
+/** The engine's own queued values for one company — the ids it needs to call fill-blank / add-person. */
+export async function engineQueued(c: pg.PoolClient, companyId: string) {
+  const rows = (await c.query<{ id: string; kind: string; value: string; score: number | null; source_url: string }>(
+    `SELECT id::text, kind, value, score, source_url FROM perfume.research_candidates
+      WHERE company_id = $1::uuid AND found_by = $2 AND decision = 'queued' ORDER BY score DESC NULLS LAST, found_at`, [companyId, ENGINE_ACTOR])).rows;
+  return { company_id: companyId, rows };
+}
+
+// ------------------------------------------------------------------------------------------------------------ the owner's side
+export async function engineSwitchState(c: pg.PoolClient) {
+  const r = (await c.query<{ enabled: boolean; updated_at: string; has_password: boolean }>(
+    `SELECT s.enabled, s.updated_at, (u.password_hash IS NOT NULL) AS has_password
+       FROM perfume.engine_switch s JOIN identity.users u ON u.id = s.user_id WHERE u.role::text = $1 AND u.deactivated_at IS NULL`, [ENGINE_ROLE])).rows[0];
+  return r ?? null;
+}
+/** The off switch: enabled = false refuses the engine's next statement (perfume.is_research_engine()). */
+export async function setEngineSwitch(c: pg.PoolClient, ownerUid: string, enabled: boolean) {
+  const r = await c.query(`UPDATE perfume.engine_switch SET enabled = $1, updated_at = now(), updated_by = $2::uuid`, [enabled, ownerUid]);
+  if ((r.rowCount ?? 0) !== 1) throw new EngineError("not_found", "The engine's switch is not on file.");
+  return { enabled };
+}
+/** Store the engine's password hash on the engine's user row, and nowhere else. */
+export async function setEngineCredential(c: pg.PoolClient, passwordHash: string) {
+  const r = await c.query(`UPDATE identity.users SET password_hash = $1 WHERE role::text = $2 AND deactivated_at IS NULL`, [passwordHash, ENGINE_ROLE]);
+  if ((r.rowCount ?? 0) !== 1) throw new EngineError("not_found", "The engine's user row could not be updated.");
+  return { stored: true };
+}

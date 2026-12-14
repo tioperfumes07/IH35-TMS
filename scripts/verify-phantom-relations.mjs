@@ -137,6 +137,7 @@ const KNOWN_PHANTOM_DEBT = [
   { rel: "perfume.hk_sales_line_imports", why: "L.101.1 CC-2 forward-ref — HK sales import audit header table ships in migration 202617720600_perfume_hk_sales_lines.sql in the SAME PR; the migration is applied on Neon at merge. DELETE THIS ENTRY once 202617720600 is applied and canonical-relations.json is regenerated." },
   { rel: "perfume.research_candidates", why: "ROUND 133.3 forward-ref — Contact Match Engine ledger table ships in migration 202617800900_perfume_research_ledger.sql in THIS PR; not in the live-derived canonical list until the deploy applies it. Clears once canonical-relations.json is regenerated from production." },
   { rel: "perfume.research_attempts", why: "ROUND 133.3 forward-ref — Contact Match Engine attempts table ships in migration 202617800900_perfume_research_ledger.sql in THIS PR; not in the live-derived canonical list until the deploy applies it. Clears once canonical-relations.json is regenerated from production." },
+  { rel: "perfume.engine_switch", why: "ROUND 152.3 forward-ref — the research engine's off switch ships in migration 202617840900_perfume_research_engine_identity.sql in THIS PR; not in the live-derived canonical list until the deploy applies it. Clears once canonical-relations.json is regenerated from production." },
 ];
 const KNOWN = new Map(KNOWN_PHANTOM_DEBT.map((d) => [d.rel, d.why]));
 

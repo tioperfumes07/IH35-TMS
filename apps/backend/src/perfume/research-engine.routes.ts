@@ -1,0 +1,88 @@
+/**
+ * The research engine's own routes — /api/v1/perfume/research/engine/* (ROUND 152.3). The engine logs in like a user (the
+ * office password login) and its session carries role ResearchEngine. engineOnly() needs that session, that role, and the
+ * switch on; the tables' policies ask the same again (migration 202617840900). The owner's routes here are the off switch and
+ * the storing of the engine's password hash. No route in this file uses a bypass or a service secret.
+ */
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { requireAuth } from "../auth/session-middleware.js";
+import { withCurrentUser } from "../auth/db.js";
+import { deskAllowed } from "./desk.routes.js";
+import { ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineCandidateBody, engineCredentialBody, engineFillBlank, engineQueued, engineQueuedQuery,
+  engineSwitchBody, engineSwitchState, setEngineCredential, setEngineSwitch } from "./research-engine.service.js";
+
+/** True when this user is the engine AND its switch is on, asked of the database as that user. */
+export async function engineAllowed(uid: string): Promise<boolean> {
+  return withCurrentUser(uid, async (c) => (await c.query<{ ok: boolean }>("SELECT perfume.is_research_engine() AS ok")).rows[0]?.ok === true);
+}
+export async function engineOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+  if (!requireAuth(req, reply)) return null;
+  if (String(req.user?.role ?? "") !== ENGINE_ROLE) { void reply.code(403).send({ error: "engine_only" }); return null; }
+  const uid = req.user!.uuid;
+  if (!(await engineAllowed(uid))) { void reply.code(403).send({ error: "engine_switched_off" }); return null; }
+  return uid;
+}
+async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
+  if (!requireAuth(req, reply)) return null;
+  if (String(req.user?.role ?? "") !== "Owner") { void reply.code(403).send({ error: "owner_only" }); return null; }
+  const uid = req.user!.uuid;
+  if (!(await deskAllowed(uid))) { void reply.code(403).send({ error: "perfume_desk_not_granted" }); return null; }
+  return uid;
+}
+function refuse(reply: FastifyReply, e: unknown) {
+  if (e instanceof EngineError) return reply.code(ENGINE_ERROR_STATUS[e.code]).send({ error: e.code, message: e.message });
+  // The database said no (policy, trigger): a plain refusal, never a 500 that hides which rule held.
+  const code = (e as { code?: string } | null)?.code;
+  if (code === "42501" || code === "23505") return reply.code(409).send({ error: "refused_by_database", message: String((e as Error).message).slice(0, 300) });
+  throw e;
+}
+
+const RL_READ = { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } } as const;
+// The night's ceiling: one write per second on average. A runaway run answers 429.
+const RL_ENGINE_WRITE = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } } as const;
+const RL_OWNER = { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } } as const;
+
+export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/api/v1/perfume/research/engine/fill-blank", RL_ENGINE_WRITE, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const b = engineCandidateBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => engineFillBlank(c, uid, b.data.candidate_id)); } catch (e) { return refuse(reply, e); }
+  });
+  app.post("/api/v1/perfume/research/engine/add-person", RL_ENGINE_WRITE, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const b = engineCandidateBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => engineAddPerson(c, uid, b.data.candidate_id)); } catch (e) { return refuse(reply, e); }
+  });
+  app.get("/api/v1/perfume/research/engine/queued", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const q = engineQueuedQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => engineQueued(c, q.data.company_id));
+  });
+  // Who am I: lets the engine check its login and its switch before a run. Open to the engine even when switched off.
+  app.get("/api/v1/perfume/research/engine/whoami", RL_READ, async (req, reply) => {
+    if (!requireAuth(req, reply)) return;
+    if (String(req.user?.role ?? "") !== ENGINE_ROLE) return reply.code(403).send({ error: "engine_only" });
+    return { role: ENGINE_ROLE, enabled: await engineAllowed(req.user!.uuid) };
+  });
+
+  // ---- the owner's side: the switch, and the engine's password hash
+  app.get("/api/v1/perfume/research/engine/switch", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return (await withCurrentUser(uid, (c) => engineSwitchState(c))) ?? reply.code(404).send({ error: "not_found" });
+  });
+  app.post("/api/v1/perfume/research/engine/switch", RL_OWNER, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = engineSwitchBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => setEngineSwitch(c, uid, b.data.enabled)); } catch (e) { return refuse(reply, e); }
+  });
+  app.post("/api/v1/perfume/research/engine/credential", RL_OWNER, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = engineCredentialBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: "password_hash must be an argon2id hash." });
+    try { return await withCurrentUser(uid, (c) => setEngineCredential(c, b.data.password_hash)); } catch (e) { return refuse(reply, e); }
+  });
+}
