@@ -1,4 +1,23 @@
 ---
+## ROUND 136.2 — CC-2 — research engine: the 33 missed + 3 different values (12-13-2026 23:59 CT / 12-14 04:59 UTC)
+
+**TARGET NOT MET: same+apply is 80 of 91 (88%), target was 82.** Was 53. Dry run only (no `--post`, no `--apply`, $0.00, no search key in this seat's environment). Files in `~/Downloads/_claude-work/applists/`: `136-2-engine-vs-hand.json`, `136-2-missed-causes.json`, `136-2-hand-errors.json`.
+
+1. **New 4 numbers:** same+apply **80** · same+held **6** · different **0** · missed **5**. By field: website 33 of 35 · phone 31 of 35 · address 7 of 8 · city 4 of 5 · state 3 of 3 · country 2 of 5.
+2. **Causes of the 33 missed:** a (page never read) **9** · b (page read, value not read) **21** · c (no identity key) **0** · d (other) **3**. Of the 9 in (a): 5 now apply, 3 are now read and then stopped by (c), 1 is still not read.
+3. **The 11 values still not applied, and why none can be closed without a rule change or composing a value:**
+   - 3 held, score 90: Île de Beauté phone and website, Paco Perfumerias website — `run_engine.py:225` "record must be split first" (`proposeSplit`: two company domains in one record).
+   - 3 rejected, score 30 / 25 / 25: Bhpcworld phone (bhpcfragrance.in prints pt@bhpcworld.com), Fragrantica phone and Olfactif address (Facebook pages that print news@ / support@ at the company domain) — `contact-match.rules.ts:202-203` `scoreCandidate()`: the identity key needs the record's OWN email on the page or the page host to be the company domain; another mailbox at the company domain is no key. **Lead to rule:** is "a mailbox at the company's domain printed on the page" a key (it would be 55 + 30 / 25 = apply)?
+   - 3 countries (Scent Bird USA, Deussenglobal USA, Mundoleparfum Mexico): not printed on the hand evidence page. The engine copies, never composes.
+   - Duty Free Group phone: wearedfgroup.com prints info@dutyfreegroup.es, but nothing in the host ties it to the company, so the page is not read (see 5).
+   - Kasamasaryk city: "… No. 487 Bella vista Santo Domingo" — the city is inside the street line with no comma or postcode.
+4. **The 3 different values:** the hand value is right in all 3 (hand errors among them: **0**). The engine values were broken strings from patterns that ran over a line break ("10016\n212-682") or stopped a digit short. Phones and streets are now read one line at a time. `136-2-hand-errors.json` also lists, for the lead: 1 phone copied without its opening bracket (Perfumerias Electiva), 1 street value that holds the city (Rexdiscount), and the 3 countries not printed.
+5. **A wrong turn I caught and closed in this round:** my first version read any unknown site that printed a company mailbox as the company's own page. It applied values from pissedconsumer.com, konaequity.com and leadstal.com (81 of 91). Now a page on another host is the company's own only when its host starts with the same 4 letters as the company domain (bhpcfragrance.in, dfnionline.com) or it is a site-builder page that prints the record's own email (webnode). Those three hosts and similar are in the directory list. The 4-letter stem is my judgment — lead to confirm.
+6. **Not fixed, still true from 135.2:** the engine marks more than one value `applied` for one field — 38 of 87 company+field pairs (201 applied candidates). A real `--apply` writes only the first per field.
+7. **Service identity: REFUSED.** Local test `scripts/perfume-research/tests/service-identity-rls.local.sql` (local database only, one rolled-back transaction) as role `ih35_app` with no signed-in user: `perfume.is_owner()` = false; INSERT refused by policy `research_candidates_owner_only`; INSERT refused by policy `research_attempts_owner_only`; `contact_companies_owner_only` shows it 0 companies, so the details PATCH can reach no row. Before the database, all three routes stop at `ownerOnly()` → `requireAuth` (session). No policy widened.
+8. **GUARD RED ON MAIN, not from this PR:** `verify-research-runners-evidence-only` exits 1 on `scripts/perfume-research/backfill_ledger.py` (CC-3, PR-A, 12d685f85f): it sends a `Cookie` header from `IH35_SESSION_COOKIE`. That is the same defect 135.2 removed from the engine. I did not touch CC-3's file and did not relax the guard. Lead to rule.
+
+---
 ## ROUND 135.2 — CC-2 — research engine: service-token auth + measured dry run vs hand results (12-13-2026 23:36 CT / 12-14 04:36 UTC)
 
 Dry run only (no `--post`, no `--apply`, nothing written to production). File: `~/Downloads/_claude-work/applists/135-2-engine-vs-hand.json` (91 hand values, each with its result and the line that caused it).

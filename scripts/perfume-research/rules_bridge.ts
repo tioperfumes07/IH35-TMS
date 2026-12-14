@@ -12,12 +12,13 @@ type Op = { fn: string; args: unknown[] };
 const ALLOWED = new Set([
   "placeOfPhone", "placeOfRecord", "placeOfLocation", "placesAgree", "isProviderDomain", "isProviderName", "isCommonWordName", "scoreCandidate",
   "personBelongs", "proposeSplit", "valueInEvidence", "pendingMethods", "researchStatus", "nextSourcesAfter", "jobKey", "spendGuard", "mailboxOf",
-  "classifyBusiness", "nameKey", "hostOf", "domainOfEmail",
+  "classifyBusiness", "nameKey", "hostOf", "domainOfEmail", "CONTACT_PAGE_WORDS",
 ]);
 
 const ops = JSON.parse(readFileSync(0, "utf8")) as Op[];
 const out = ops.map(({ fn, args }) => {
   if (!ALLOWED.has(fn)) throw new Error(`rules_bridge: "${fn}" is not a bridged rule`);
-  return (rules as unknown as Record<string, (...a: unknown[]) => unknown>)[fn]!(...args) ?? null;
+  const rule = (rules as unknown as Record<string, unknown>)[fn];
+  return (typeof rule === "function" ? (rule as (...a: unknown[]) => unknown)(...args) : rule) ?? null; // a constant (word list) is returned as is
 });
 process.stdout.write(JSON.stringify(out));

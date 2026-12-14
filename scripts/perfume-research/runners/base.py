@@ -112,6 +112,12 @@ class Rules:
     def one(self, fn: str, *args):
         return self.many([{"fn": fn, "args": list(args)}])[0]
 
+    def contact_page_words(self) -> list[str]:
+        """CONTACT_PAGE_WORDS of the rules module (every language it has); read once."""
+        if not hasattr(self, "_words"):
+            self._words = self.one("CONTACT_PAGE_WORDS")
+        return self._words
+
 
 class PagetextFetcher:
     """Reads a page with the tools pagetext.py (real headless Chrome) and returns the saved evidence file."""
@@ -188,11 +194,13 @@ class Context:
 
 def finish(candidates: list[dict], rules: Rules) -> list[dict]:
     """Keep a candidate only if the value is literally in its saved page text (valueInEvidence in the rules module)."""
-    texts = {c["evidence_file"]: read_page(c["evidence_file"]).text for c in candidates}
-    verdicts = rules.many([{"fn": "valueInEvidence", "args": [c["kind"], c["value"], texts[c["evidence_file"]]]} for c in candidates])
+    pages = {c["evidence_file"]: read_page(c["evidence_file"]) for c in candidates}
+    # A website is the host that served the page: its evidence is the "URL:" line the saved file opens with, plus the text.
+    text_for = lambda c: (f"URL: {pages[c['evidence_file']].url}\n" if c["kind"] == "website" else "") + pages[c["evidence_file"]].text
+    verdicts = rules.many([{"fn": "valueInEvidence", "args": [c["kind"], c["value"], text_for(c)]} for c in candidates])
     kept, seen = [], set()
     for c, ok in zip(candidates, verdicts):
-        key = (c["kind"], re.sub(r"\D", "", c["value"])[-10:] if c["kind"] == "phone" else c["value"].lower(), c["source_url"])
+        key = (c["kind"], re.sub(r"\D", "", c["value"])[-10:] if c["kind"] == "phone" else c["value"].lower(), "" if c["kind"] == "website" else c["source_url"])
         if ok and key not in seen:
             seen.add(key)
             kept.append(c)
