@@ -13,7 +13,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
-import { METHODS } from "./contact-match.rules.js";
+import { METHODS, sameFieldValue } from "./contact-match.rules.js";
 
 type Db = Pick<pg.PoolClient, "query">;
 
@@ -282,4 +282,111 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
   }
   await decideCandidate(c, id, { decision: body.decision, reason }, uid);
   return { id, decision: body.decision, reason, wrote, replaced };
+}
+
+// ------------------------------------------------------------------------------- re-decide the queue (ROUND 140.3)
+/**
+ * Take the noise out of "Needs your eye". A queued candidate is looked at again against what is on file NOW; only its
+ * decision and reason change (decideCandidate) — no company or person field is written here, no row is removed.
+ *   a. person title  — same person + same title on file -> applied "confirms the title on file"; person on file with a
+ *                      blank title -> queued "title found for <name>, blank on file"; person not on file -> queued.
+ *   b. facebook / instagram / linkedin, and
+ *   c. any company field — equal to the value on file after sameFieldValue() -> applied (confirms); blank on file ->
+ *                      queued "found, not yet written"; different -> queued with both values.
+ *   d. a value still not written says why: company archived, company merged, or simply never applied.
+ * "applied" is reached only through sameFieldValue(): this function can confirm a value on file, never invent one.
+ */
+export type Redecision = { decision: "applied" | "queued"; reason: string; rule: "title" | "social" | "field" | "name" | "person" };
+type OnFilePerson = { name: string | null; title: string | null };
+type RedecideCompany = { archived: boolean; merged_into: string | null };
+const SOCIAL_KINDS = new Set(["facebook", "instagram", "linkedin"]);
+const sameText = (a: unknown, b: unknown): boolean => sameFieldValue("company_name", a, b);
+
+/** Why a found value is still not on the profile. */
+export function notWrittenReason(co: RedecideCompany): string {
+  if (co.archived) return "found, not written: the company is archived";
+  if (co.merged_into) return `found, not written: the company was merged into "${co.merged_into}" and the field is blank there`;
+  return "found, not yet written: never applied";
+}
+
+/** a. "Name — Title" against the people on file for the company. */
+export function redecideTitle(value: string, people: OnFilePerson[]): Redecision {
+  const cut = value.indexOf(" — ");
+  const name = (cut < 0 ? value : value.slice(0, cut)).trim(), title = cut < 0 ? "" : value.slice(cut + 3).trim();
+  const person = people.find((p) => sameText(p.name, name));
+  if (!person) return { decision: "queued", reason: "person not on file", rule: "title" };
+  if (isBlank(person.title)) return { decision: "queued", reason: `title found for ${name}, blank on file`, rule: "title" };
+  if (title && sameText(person.title, title)) return { decision: "applied", reason: "confirms the title on file", rule: "title" };
+  return { decision: "queued", reason: `found title ${title} for ${name}; on file ${person.title}`.slice(0, 1500), rule: "title" };
+}
+
+/** b + c + d. One found value against the one value on file for that field. */
+export function redecideField(kind: string, value: string, onFile: string | null, co: RedecideCompany): Redecision {
+  const rule = SOCIAL_KINDS.has(kind) ? "social" : kind === "company_name" ? "name" : "field";
+  if (isBlank(onFile)) return { decision: "queued", reason: SOCIAL_KINDS.has(kind) && !co.archived && !co.merged_into ? "found, not yet written" : notWrittenReason(co), rule };
+  if (sameFieldValue(kind as Parameters<typeof sameFieldValue>[0], value, onFile)) return { decision: "applied", reason: "confirms the value on file", rule };
+  return { decision: "queued", reason: `found ${value}; on file ${onFile}`.slice(0, 1500), rule };
+}
+
+/** A found person: on file under the company -> applied (confirms); otherwise it says why it is not written. */
+export function redecidePerson(value: string, people: OnFilePerson[], co: RedecideCompany): Redecision {
+  if (people.some((p) => sameText(p.name, value))) return { decision: "applied", reason: "confirms the person on file", rule: "person" };
+  return { decision: "queued", reason: co.archived || co.merged_into ? notWrittenReason(co) : "person not on file: never applied", rule: "person" };
+}
+
+export const redecideBody = z.object({ dry_run: z.boolean().default(true) }).strict();
+export type RedecideResult = {
+  dry_run: boolean; examined: number; changed: number; to_applied: number; reason_changed: number; unchanged: number; skipped_no_company: number;
+  applied_by_rule: Record<string, number>; queue_after: number; queue_after_by_reason: Record<string, number>;
+};
+/** The reason of a queued row, with the values taken out, so rows can be counted by reason. */
+export const reasonClass = (reason: string | null): string => {
+  const r = reason ?? "(no reason)";
+  if (/^found title .*; on file /.test(r)) return "found title <x> for <name>; on file <y>";
+  if (/^found .*; on file /.test(r)) return "found <value>; on file <value>";
+  if (/^title found for .*, blank on file$/.test(r)) return "title found for <name>, blank on file";
+  if (/was merged into/.test(r)) return "found, not written: the company was merged";
+  return r;
+};
+
+export async function redecideQueue(c: Db, uid: string, opts: z.infer<typeof redecideBody>): Promise<RedecideResult> {
+  const rows = (await c.query<{ id: string; company_id: string | null; kind: string; value: string; reason: string | null; archived: boolean | null;
+    merged_into: string | null; target_id: string | null; on_file: string | null; on_file_name: string | null }>(
+    `SELECT rc.id::text, rc.company_id::text, rc.kind, rc.value, rc.reason,
+            (co.archived_at IS NOT NULL AND co.merged_into_id IS NULL) AS archived,
+            CASE WHEN co.merged_into_id IS NOT NULL THEN t.name END AS merged_into, t.id::text AS target_id,
+            CASE rc.kind ${Object.entries(KIND_COLUMN).map(([k, col]) => `WHEN '${k}' THEN t.${col}`).join(" ")} END AS on_file, t.name AS on_file_name
+       FROM perfume.research_candidates rc
+       LEFT JOIN perfume.contact_companies co ON co.id = rc.company_id
+       LEFT JOIN perfume.contact_companies t ON t.id = COALESCE(co.merged_into_id, co.id)
+      WHERE rc.decision = 'queued'
+      ORDER BY rc.id`)).rows;
+  const targets = [...new Set(rows.map((r) => r.target_id).filter((x): x is string => !!x))];
+  const people = new Map<string, OnFilePerson[]>();
+  if (targets.length) {
+    for (const p of (await c.query<{ company_id: string; name: string | null; title: string | null }>(
+      `SELECT company_id::text, name, title FROM perfume.contact_people WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [targets])).rows) {
+      people.set(p.company_id, [...(people.get(p.company_id) ?? []), { name: p.name, title: p.title }]);
+    }
+  }
+  const out: RedecideResult = { dry_run: opts.dry_run, examined: rows.length, changed: 0, to_applied: 0, reason_changed: 0, unchanged: 0, skipped_no_company: 0,
+    applied_by_rule: {}, queue_after: 0, queue_after_by_reason: {} };
+  for (const r of rows) {
+    let d: Redecision | null = null;
+    if (!r.company_id || !r.target_id) out.skipped_no_company++;
+    else {
+      const co: RedecideCompany = { archived: !!r.archived, merged_into: r.merged_into }, ppl = people.get(r.target_id) ?? [];
+      if (r.kind === "person_title") d = redecideTitle(r.value, ppl);
+      else if (r.kind === "person_name") d = redecidePerson(r.value, ppl, co);
+      else if (r.kind === "company_name") d = redecideField(r.kind, r.value, r.on_file_name, co);
+      else if (r.kind in KIND_COLUMN) d = redecideField(r.kind, r.value, r.on_file, co);
+    }
+    const decision = d?.decision ?? "queued", reason = d?.reason ?? r.reason;
+    if (decision === "queued") { out.queue_after++; const k = reasonClass(reason); out.queue_after_by_reason[k] = (out.queue_after_by_reason[k] ?? 0) + 1; }
+    if (!d || (d.decision === "queued" && d.reason === (r.reason ?? ""))) { out.unchanged++; continue; }
+    out.changed++;
+    if (d.decision === "applied") { out.to_applied++; out.applied_by_rule[d.rule] = (out.applied_by_rule[d.rule] ?? 0) + 1; } else out.reason_changed++;
+    if (!opts.dry_run) await decideCandidate(c, r.id, { decision: d.decision, reason: d.reason }, uid);
+  }
+  return out;
 }
