@@ -15,7 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import nightly  # noqa: E402
 import run_engine  # noqa: E402
-from runners import RUNNERS, linkedin  # noqa: E402
+from runners import RUNNERS, linkedin, own_site  # noqa: E402
+from runners.extract import address_in, classify, classify_page, facts, phones_in  # noqa: E402
 from runners.base import Context, EvidenceError, Lead, Page, RateLimited, Rules, candidate, finish, host_of, read_page  # noqa: E402
 
 FIX = os.path.join(HERE, "fixtures")
@@ -143,6 +144,164 @@ class RunnerFixtures(EngineCase):
         self.assertNotIn("name_place_search", self.methods("perfume-hut"))  # stopped, so not recorded as attempted
         self.assertNotIn("sunny-isles", self.state.attempts)
         self.assertIn("STOPPED", run_engine.summary_line(self.summary))
+
+
+def real(name: str) -> Page:
+    """A fixture cut from a real saved page of ROUND 135.2 (the values the engine missed that a person found)."""
+    return read_page(os.path.join(FIX, f"real-{name}.txt"))
+
+
+def company(name: str, *emails: str) -> dict:
+    return run_engine.prepare({"company_id": name, "name": name, "people": [{"email": e} for e in emails], "missing": ["phone", "address", "website"]}, RULES)
+
+
+class RealPagePhones(unittest.TestCase):
+    """ROUND 136.2 bucket (b): phone formats the first pattern did not read."""
+
+    def phone(self, fixture):
+        return phones_in(real(fixture).text)
+
+    def test_turkish_phone_in_groups_of_two(self):
+        self.assertEqual(self.phone("4akozmetik-iletisim"), ["+90 212 278 37 38"])
+
+    def test_italian_phone_with_dots_and_country_code_in_brackets(self):
+        self.assertEqual(self.phone("formaitaliana-home"), ["(+39) 02.900.77.11"])
+
+    def test_dutch_phone_with_trunk_zero_in_brackets(self):
+        self.assertEqual(self.phone("ndbrands-home"), ["+31 (0) 649990979"])  # the 8-digit company number on the next line is not a phone
+
+    def test_korean_phone_after_a_tel_label(self):
+        self.assertEqual(self.phone("ideacos-home"), ["02-6905-8905"])
+
+    def test_georgian_local_phone_in_four_groups(self):
+        self.assertEqual(self.phone("sauvage-home"), ["032 293 91 23"])
+
+    def test_russian_phone_with_city_code_in_brackets(self):
+        self.assertEqual(self.phone("ak-service-home"), ["+7 (812) 327-11-89"])
+
+    def test_spanish_phone_after_telefono_label_on_a_site_builder_page(self):
+        self.assertEqual(self.phone("perfumeriaselectiva-webnode"), ["(+34) 647959306"])
+
+    def test_phone_is_never_read_across_a_line_break(self):
+        # 135.2 proposed "10016\n212-682" here (zip code of the line above glued to half the phone).
+        self.assertEqual(self.phone("deussenglobal-contact"), ["212-682-2293"])
+
+    def test_phone_is_read_whole_not_one_digit_short(self):
+        self.assertEqual(self.phone("iledebeaute-contact"), ["+378 0549 908913"])  # 135.2 proposed "+378 0549 90891"
+
+    def test_numbers_that_are_not_phones_are_left_alone(self):
+        text = "VAT: 801609872\nReg. Number: 160081703000\nOrder 2026-12-14 10:30\nEAN 8411061974667\nFax: +34 961 101 996\nOpen 09:30 - 17:30"
+        self.assertEqual(phones_in(text), [])
+
+
+class RealPageAddresses(unittest.TestCase):
+    """ROUND 136.2 bucket (b): addresses the US-only street pattern did not read, and the place printed with them."""
+
+    def test_address_after_a_store_location_label(self):
+        self.assertEqual(address_in(real("rexdiscount-portal-contact").text), ("3690 NW 62nd St Miami", {"state": "FL", "zip": "33147"}))
+
+    def test_spanish_street_word_first_and_country_on_the_line_above(self):
+        street, place = address_in(real("kasamasaryk-contact").text)
+        self.assertEqual(street, "Calle Pedro Antonio Bobea Edificio curvo No. 487 Bella vista Santo Domingo")
+        self.assertEqual(place, {"country": "Dominican Republic"})
+
+    def test_house_number_with_a_letter_and_postcode_before_the_city(self):
+        self.assertEqual(address_in(real("platinumtrading-home").text), ("602A Vouliagmenis Avenue", {"zip": "16452", "city": "Athens", "country": "Greece"}))
+
+    def test_us_address_with_zip_before_the_state(self):
+        self.assertEqual(address_in(real("jbjcommerce-home").text), ("325 Magnet street", {"state": "CA", "zip": "92618", "city": "Irvine", "country": "USA"}))
+
+    def test_mexican_avenue_is_one_line_not_four(self):
+        # 135.2 proposed "362 7500\nVer en mapa\nEDOMEX\nPlaza" on this site: a street never runs over a line break.
+        self.assertEqual(address_in(real("mundoleparfum-home").text), ("Av. Insurgentes Nte. 259", {"zip": "06350", "city": "Ciudad de México"}))
+
+    def test_address_after_an_address_label_on_its_own_line(self):
+        self.assertEqual(address_in(real("bhpcfragrance-contact").text)[0], "1203 Opal Square")
+
+    def test_city_state_zip_on_the_line_after_the_street(self):
+        self.assertEqual(address_in(real("deussenglobal-contact").text), ("339 5th Avenue, Suite 501", {"city": "New York", "state": "NY", "zip": "10016"}))
+
+    def test_country_is_a_candidate_only_when_the_page_prints_it(self):
+        co = company("Jbjcommerce", "dace@jbjcommerce.com")
+        kinds = {c["kind"]: c["value"] for c in facts(co, real("jbjcommerce-home"), "own_site", ["address"])}
+        self.assertEqual(kinds, {"address": "325 Magnet street", "city": "Irvine", "state": "CA", "country": "USA"})
+        kinds = {c["kind"] for c in facts(company("Deussenglobal", "cdeussen@deussenglobal.com"), real("deussenglobal-contact"), "own_site", ["address"])}
+        self.assertNotIn("country", kinds)  # the page does not print the country: the engine does not compose one
+
+
+class RealPagesNeverRead(EngineCase):
+    """ROUND 136.2 bucket (a): saved pages the engine never read."""
+
+    def test_second_site_of_the_company_is_read_when_it_prints_a_company_mailbox(self):
+        co = company("Bhpcworld", "ajay@bhpcworld.com")
+        page = real("bhpcfragrance-contact")  # bhpcfragrance.in prints pt@bhpcworld.com
+        self.assertEqual(classify(page.url, co, co["_own_hosts"]), "directory")
+        self.assertEqual(classify_page(page, co, co["_own_hosts"]), "own_site")
+        got = {c["kind"]: c["value"] for c in facts(co, page, "own_site", ["phone", "address", "website"])}
+        self.assertEqual(got["phone"], "+91 9987854122")
+        self.assertNotIn("website", got)  # the second site is not written as the company's website
+
+    def test_site_builder_page_that_prints_the_record_email_is_read(self):
+        co = company("Perfumerias Electiva", "ventas@perfumeriaselectiva.net")
+        self.assertEqual(classify_page(real("perfumeriaselectiva-webnode"), co, co["_own_hosts"]), "own_site")
+        other = company("Another Firm", "info@anotherfirm.com")
+        self.assertEqual(classify_page(real("perfumeriaselectiva-webnode"), other, other["_own_hosts"]), "directory")
+
+    def test_a_page_of_another_firm_and_a_known_directory_stay_not_evidence(self):
+        co = company("Bhpcworld", "ajay@bhpcworld.com")
+        self.assertEqual(classify_page(real("dutyfreegroup-about"), co, co["_own_hosts"]), "directory")  # prints another firm's mailbox
+        dfg = company("Duty Free Group", "alejandro@dutyfreegroup.es")
+        # wearedfgroup.com prints info@dutyfreegroup.es but its host shares no stem with the company domain: still not read (reported).
+        self.assertEqual(classify_page(real("dutyfreegroup-about"), dfg, dfg["_own_hosts"]), "directory")
+        for third_party in ("https://www.pissedconsumer.com/company/bhpc.html", "https://some-review-site.example/bhpcworld", "https://perfumedeals.example/contact"):
+            other = Page(url=third_party, evidence_file=real("bhpcfragrance-contact").evidence_file, text=real("bhpcfragrance-contact").text)
+            self.assertEqual(classify_page(other, co, co["_own_hosts"]), "directory", third_party)  # prints pt@bhpcworld.com, is still not the company's page
+        listing = Page(url="https://www.europages.com/bhpc", evidence_file=real("bhpcfragrance-contact").evidence_file, text=real("bhpcfragrance-contact").text)
+        self.assertEqual(classify_page(listing, co, co["_own_hosts"]), "directory")  # a known directory, whatever it prints
+
+    def saved(self, cid, fixture, name):
+        d = os.path.join(self.tmp, "evidence", cid)
+        os.makedirs(d, exist_ok=True)
+        shutil.copy(os.path.join(FIX, f"real-{fixture}.txt"), os.path.join(d, name))
+
+    def test_portal_page_of_a_mailbox_only_record_is_read(self):
+        # Rexdiscount: the only email is sales@ (a mailbox) and rexdiscount.com does not answer; the saved portal page was never read.
+        self.saved("Rexdiscount", "rexdiscount-portal-contact", "02-rexdiscount.celeritech.biz.txt")
+        cands = self.engine([{"company_id": "Rexdiscount", "name": "Rexdiscount", "people": [{"email": "sales@rexdiscount.com"}], "missing": ["phone", "address", "website"]}])
+        got = {c["kind"]: (c["value"], c["decision"]) for c in cands}
+        self.assertEqual(got["phone"], ("(305) 633-6650", "applied"))
+        self.assertEqual(got["address"], ("3690 NW 62nd St Miami", "applied"))
+
+    def test_facebook_page_that_prints_a_company_mailbox_is_read_and_left_to_the_rule(self):
+        # Fragrantica: the page prints news@fragrantica.com, the record holds editor@fragrantica.com. The page is now read and
+        # the phone is a candidate; the rule gives it no identity key (scoreCandidate: the record's own email is not on the
+        # page and facebook.com is not the company domain), so it is not applied. Reported in 136.2, no rule changed.
+        self.saved("Fragrantica", "fragrantica-facebook", "05-www.facebook.com.txt")
+        cands = self.engine([{"company_id": "Fragrantica", "name": "Fragrantica", "people": [{"email": "editor@fragrantica.com"}], "missing": ["phone"]}],
+                            {"https://fragrantica.com": "avado-home.txt"})
+        phone = next(c for c in cands if c["value"] == "+1 858-876-2290")
+        self.assertEqual((phone["source_type"], phone["decision"]), ("own_social", "rejected"))
+        self.assertIn("no identity key", phone["reason"])
+
+    def test_website_is_proved_by_the_url_line_of_the_saved_page(self):
+        # Notino: the page text never prints "notino.com"; the saved file's own URL line is the proof of the host.
+        self.saved("Bhpcworld", "bhpcfragrance-contact", "01-bhpcworld.com.txt")
+        path = os.path.join(self.tmp, "evidence", "Bhpcworld", "01-bhpcworld.com.txt")
+        body = open(path).read().replace("https://bhpcfragrance.in/pages/contact", "https://www.bhpcworld.com/contact").replace("pt@bhpcworld.com", "")
+        with open(path, "w") as fh:
+            fh.write(body)
+        cands = self.engine([{"company_id": "Bhpcworld", "name": "Bhpcworld", "people": [{"email": "ajay@bhpcworld.com"}], "missing": ["website"]}])
+        self.assertEqual([(c["kind"], c["value"], c["decision"]) for c in cands], [("website", "bhpcworld.com", "applied")])
+
+    def test_contact_page_words_are_followed_in_every_language(self):
+        words = RULES.contact_page_words()
+        self.assertIn("контакты", words)
+        es, de, ru = own_site.paths_for("mundoleparfum.com.mx", words), own_site.paths_for("example.de", words), own_site.paths_for("ak-service.ru", words)
+        self.assertEqual(es[:3], ["", "/contacto", "/contactanos"])
+        self.assertEqual(de[:3], ["", "/kontakt", "/impressum"])
+        self.assertEqual(ru[:2], ["", "/контакты"])
+        self.assertEqual(set(es), {""} | {"/" + w.replace(" ", "-") for w in words})  # every word of the list becomes a path
+        self.assertTrue(own_site.is_contact_page("https://4akozmetik.com/kontakt", words))
 
 
 class EvidenceOnly(EngineCase):

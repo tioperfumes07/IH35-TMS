@@ -5,15 +5,34 @@ import re
 
 from .base import Lead, Page, candidate, host_of
 
-PHONE = re.compile(r"\+?\(?\d{1,4}\)?[\s.\-]?\(?\d{2,4}\)?[\s.\-]\d{3,4}[\s.\-]\d{3,5}")
+# A phone is read inside ONE printed line (never across a line break), in the formats real contact pages print:
+# "(305) 633-6650", "+90 212 278 37 38", "(+39) 02.900.77.11", "+31 (0) 649990979", "02-6905-8905", "+442082538605".
+PHONE = re.compile(r"(?<![\w+])(\(?\+?\(?\d[\d \t\u00a0().\-]{5,24}\d)(?!\w)")
+PHONE_LABEL = re.compile(r"(tel[eé]?fono|t[eé]l[eé]phone|telefon|\btel\b|\bt[eé]l\b|phone|whatsapp|m[oó]vil|mobile|celular|\bcel\b|llama|\bcall\b|hotline|тел|전화)", re.I)
+FAX = re.compile(r"fax\W{0,4}$", re.I)
+DATE = re.compile(r"^\(?(?:\d{1,2}[.\-]\d{1,2}[.\-](?:19|20)\d\d|(?:19|20)\d\d[.\-]\d{1,2}[.\-]\d{1,2})")
 EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]*[A-Za-z]")
+STREET_WORD = r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Parkway|Pkwy|Highway|Hwy|Way|Lane|Ln|Court|Ct|Place|Pl|Plaza|Terrace|Trail)"
+# House number first (US / UK form). Spaces only: a street line never runs over a line break.
 STREET = re.compile(
-    r"\b(\d{1,6}\s+(?:[A-Za-z0-9.'#-]+\s+){0,5}?(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Parkway|Pkwy|Highway|Hwy|Way|Lane|Ln|Court|Ct|Place|Pl|Plaza|Terrace|Trail)\b\.?"
-    r"(?:[ ,]+(?:Suite|Ste|Unit|#)\.?\s*[A-Za-z0-9-]+)?)", re.I)
+    r"\b(\d{1,6}[A-Za-z]?[ \t]+(?:[A-Za-z0-9.'#-]+[ \t]+){0,5}?" + STREET_WORD + r"\b\.?"
+    r"(?:[ ,]+(?:Suite|Ste|Unit|#)\.?[ \t]*[A-Za-z0-9-]+)?)", re.I)
+# Street word first (Spanish, Italian, French, Portuguese form): "Av. Insurgentes Nte. 259", "Calle Pedro Antonio Bobea ... No. 487".
+STREET_FIRST = re.compile(r"^(?:Calle|C/|Av\.|Avda\.?|Avenida|Blvd\.?|Boulevard|Carrera|Cra\.?|Paseo|Calzada|Carretera|Camino|Via|Viale|Piazza|Corso|Rue|Rua|Chemin)[ \t]+\S.*\d", re.I)
+# A line that only says an address follows: the next printed line is the address.
+ADDRESS_LABEL = re.compile(r"^(?:store[ \t]+location|our[ \t]+location|location|address|direcci[oó]n|domicilio|ubicaci[oó]n|adresse|adres|indirizzo|endere[cç]o|find[ \t]+us|visit[ \t]+us|адрес)[ \t]*:?[ \t]*(.*)$", re.I)
 CITY_STATE_ZIP = re.compile(r"([A-Z][A-Za-z .'-]{2,30}),\s*([A-Z]{2})\.?\s+(\d{5})(?:-\d{4})?")
+COUNTRIES = frozenset(c.casefold() for c in (
+    "USA", "U.S.A.", "United States", "United States of America", "Estados Unidos", "Canada", "Mexico", "México", "Dominican Republic", "República Dominicana",
+    "Republica Dominicana", "Puerto Rico", "Panama", "Panamá", "Colombia", "Venezuela", "Peru", "Perú", "Chile", "Argentina", "Brazil", "Brasil", "Ecuador", "Guatemala",
+    "Honduras", "El Salvador", "Costa Rica", "Nicaragua", "Belize", "Bolivia", "Paraguay", "Uruguay", "Cuba", "Jamaica", "Bahamas", "Aruba", "Curaçao", "Curacao",
+    "United Kingdom", "UK", "England", "Ireland", "France", "Spain", "España", "Italy", "Italia", "Germany", "Deutschland", "Netherlands", "The Netherlands", "Belgium",
+    "Switzerland", "Austria", "Portugal", "Greece", "Poland", "Polska", "Czech Republic", "Czechia", "Slovakia", "Hungary", "Romania", "Bulgaria", "Sweden", "Norway",
+    "Denmark", "Finland", "Latvia", "Lithuania", "Estonia", "Georgia", "Turkey", "Türkiye", "Russia", "Ukraine", "San Marino", "Malta", "Cyprus", "Israel",
+    "United Arab Emirates", "UAE", "Saudi Arabia", "Kuwait", "Qatar", "India", "China", "Hong Kong", "Japan", "South Korea", "Korea", "Singapore", "Australia"))
 
 DIRECTORY = re.compile(r"(yelp\.|yellowpages|manta\.com|bbb\.org|zoominfo|dnb\.com|naicslist|opencorporates|importgenius|panjiva|mapquest|nextdoor|chamberofcommerce|"
-                       r"bizapedia|buzzfile|cortera|datamyne|volza|trademap|rocketreach|apollo\.io|lusha|crunchbase|kompass|europages|alibaba|amazon\.|ebay\.|linkedin\.com)", re.I)
+                       r"bizapedia|buzzfile|cortera|datamyne|volza|trademap|rocketreach|apollo\.io|lusha|crunchbase|kompass|europages|alibaba|amazon\.|ebay\.|linkedin\.com|pissedconsumer|trustpilot|sitejabber|complaintsboard|glassdoor|indeed\.|leadiq|leadstal|konaequity|signalhire|contactout|datanyze|owler\.)", re.I)
 PEOPLE_SEARCH = re.compile(r"(whitepages|spokeo|beenverified|truepeoplesearch|fastpeoplesearch|radaris|peoplefinders|intelius|mylife|thatsthem|nuwber|"
                            r"instantcheckmate|truthfinder|peekyou|clustrmaps|usphonebook|411\.com)", re.I)
 PRESS = re.compile(r"(news|times\.|herald|tribune|gazette|journal|magazine|wwd\.com|prnewswire|businesswire|medium\.com|blogspot|wordpress\.com|reddit\.com|basenotes)", re.I)
@@ -23,23 +42,86 @@ TENANT = re.compile(r"(mall|plaza|outlets?\b|market|galleria|shoppes|expo|trades
 
 
 def phones_in(text: str) -> list[str]:
-    return list(dict.fromkeys(p.strip() for p in PHONE.findall(text) if len(re.sub(r"\D", "", p)) >= 10))
+    """Phones exactly as printed, labelled ones ("Tel", "Phone", "Teléfono") first. One line at a time."""
+    labelled, plain = [], []
+    for line in text.split("\n"):
+        has_label = bool(PHONE_LABEL.search(line))
+        for m in PHONE.finditer(line):
+            raw = m.group(1).strip()
+            if raw.startswith("(") and ")" not in raw:
+                raw = raw[1:]
+            n, plus = len(re.sub(r"\D", "", raw)), "+" in raw[:3]
+            groups = len(re.findall(r"\d+", raw))
+            if n < 10 or n > 15 or DATE.match(raw) or FAX.search(line[:m.start()]):
+                continue
+            if not plus and not has_label and (groups < 3 or n > 12):
+                continue  # a bare digit run with no "+" and no "Tel" label is an order number, a code, a barcode
+            (labelled if has_label else plain).append(raw)
+    return list(dict.fromkeys(labelled + plain))
 
 
 def emails_in(text: str) -> list[str]:
     return list(dict.fromkeys(e.lower() for e in EMAIL.findall(text)))
 
 
-def address_in(text: str) -> tuple[str, dict] | None:
-    """First printed street line, with the city / state / zip that follows it on the page (if any)."""
-    m = STREET.search(text)
-    if not m:
-        return None
+def _first_segment(line: str) -> str:
+    return line.split(",")[0].strip(" \t.;:")
+
+
+def _looks_like_address(v: str) -> bool:
+    return (6 <= len(v) <= 120 and "@" not in v and bool(re.search(r"\d", v)) and len(re.findall(r"[^\W\d_]{2,}", v)) >= 2
+            and len(re.sub(r"\D", "", v)) < 12 and not PHONE.search(v) and not re.search(r"\d:\d\d|\b\d{1,2}[ \t]?(?:am|pm)\b", v, re.I))
+
+
+def _place_after(lines: list[str], i: int, street: str) -> dict:
+    """City / state / zip / country printed with the street: the rest of its line, the line after it, the line before it."""
     place: dict = {}
-    c = CITY_STATE_ZIP.search(text, m.end(), m.end() + 120)
+    rest = lines[i].split(street, 1)[1] if street in lines[i] else ""
+    nxt = lines[i + 1].strip() if i + 1 < len(lines) and len(lines[i + 1]) < 90 else ""
+    c = CITY_STATE_ZIP.search(rest + "\n" + nxt)
     if c:
         place = {"city": c.group(1).strip(), "state": c.group(2), "zip": c.group(3)}
-    return m.group(1).strip(), place
+    segs = [x.strip(" \t.;") for x in (rest + "," + nxt).split(",") if x.strip(" \t.;")]
+    for k, seg in enumerate(segs):
+        m = re.match(r"^(\d{5})[ \t]+([A-Z]{2})$", seg) or re.match(r"^([A-Z]{2})[ \t]+(\d{5})(?:-\d{4})?$", seg)
+        if m and "state" not in place:
+            st, zp = (m.group(2), m.group(1)) if m.group(1).isdigit() else (m.group(1), m.group(2))
+            place.update(state=st, zip=zp)
+            if k > 0 and "city" not in place and re.fullmatch(r"[^\W\d_][^\d,]{1,39}", segs[k - 1]):
+                place["city"] = segs[k - 1]
+            continue
+        m = re.match(r"^(\d{4,5})[ \t]+([^\W\d_][^\d,]{1,39})$", seg)  # "06350 Ciudad de México", "16452 Athens"
+        if m and "city" not in place:
+            place.update(zip=m.group(1), city=m.group(2).split(" (")[0].strip())
+        if seg.casefold() in COUNTRIES and "country" not in place:
+            place["country"] = seg
+    if "country" not in place:
+        for j in (i - 1, i + 1, i + 2):
+            if 0 <= j < len(lines) and lines[j].strip(" \t.,;").casefold() in COUNTRIES:
+                place["country"] = lines[j].strip(" \t.,;")
+                break
+    return place
+
+
+def address_in(text: str) -> tuple[str, dict] | None:
+    """First printed street line, with the city / state / zip / country printed with it (if any). Read line by line."""
+    lines = text.split("\n")
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        if not line or len(line) > 200:
+            continue
+        lab = ADDRESS_LABEL.match(line)
+        if lab:
+            j, value = (i, lab.group(1)) if lab.group(1).strip() else (i + 1, lines[i + 1] if i + 1 < len(lines) else "")
+            street = _first_segment(value)
+            if _looks_like_address(street) and not STREET.search(line):
+                return street, _place_after(lines, j, street)
+        m = STREET.search(line)
+        if m:
+            return m.group(1).strip(), _place_after(lines, i, m.group(1))
+        if STREET_FIRST.match(line) and _looks_like_address(_first_segment(line)):
+            return _first_segment(line), _place_after(lines, i, _first_segment(line))
+    return None
 
 
 def name_printed(text: str, name: str) -> str | None:
@@ -75,6 +157,41 @@ def classify(lead_url: str, company: dict, own_hosts: list[str]) -> str:
     return "own_site" if any(len(k) >= 5 and (k in squeezed or squeezed in k) for k in keys) and len(squeezed) >= 5 else "directory"
 
 
+SITE_BUILDER = re.compile(r"\.(webnode\.\w+|wixsite\.com|weebly\.com|myshopify\.com|square\.site|godaddysites\.com|jimdosite\.com|jimdofree\.com|mystrikingly\.com|site123\.me)$", re.I)
+
+
+def _squeeze(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def classify_page(page: Page, company: dict, own_hosts: list[str]) -> str:
+    """Source type of a SAVED page, read with its text. A host the URL alone cannot place counts as the company's own page
+    only in two cases, and only when the page prints this record's email or a mailbox at the company's own domain:
+      - a second site of the company: its host starts with the same 4 letters as the company domain (bhpcworld.com ->
+        bhpcfragrance.in, dfni-frontier.com -> dfnionline.com);
+      - a site-builder page (webnode, wixsite, ...) that prints the record's own email.
+    A review site, a data broker or any other third party that prints the company's email stays a directory: not evidence."""
+    st = classify(page.url, company, own_hosts)
+    host = host_of(page.url)
+    if st != "directory" or DIRECTORY.search(host):
+        return st
+    printed = emails_in(page.text)
+    own_email = bool(set(company.get("_emails", [])) & set(printed))
+    if not own_email and not set(own_hosts) & {e.split("@")[1] for e in printed}:
+        return st
+    if SITE_BUILDER.search(host):
+        return "own_site" if own_email else st
+    label = _squeeze(host.split(".")[-2] if host.count(".") else host)
+    stems = [_squeeze(h.split(".")[0])[:4] for h in own_hosts] + [_squeeze(company.get("name"))[:4]]
+    return "own_site" if any(len(k) == 4 and label.startswith(k) for k in stems) else st
+
+
+def prints_company_email(page: Page, company: dict) -> bool:
+    """The page prints this record's email, or a mailbox at the company's own (non-provider) domain."""
+    printed = emails_in(page.text)
+    return bool(set(company.get("_emails", [])) & set(printed) or set(company.get("_own_hosts", [])) & {e.split("@")[1] for e in printed})
+
+
 def facts(company: dict, page: Page, source_type: str, want: list[str], page_name: str | None = None) -> list[dict]:
     """Candidates for the fields this record is missing, read from one saved page."""
     out: list[dict] = []
@@ -86,10 +203,11 @@ def facts(company: dict, page: Page, source_type: str, want: list[str], page_nam
             out.append(candidate(cid, "phone", p, source_type, page, place=place, page_name=page_name))
     if "address" in want and addr:
         out.append(candidate(cid, "address", addr[0], source_type, page, place=place, page_name=page_name))
-        for k in ("city", "state"):
+        for k in ("city", "state", "country"):
             if place.get(k):
                 out.append(candidate(cid, k, place[k], source_type, page, place=place, page_name=page_name))
-    if "website" in want and source_type == "own_site":
+    # The website is the host that served the page: only for the company's own domain, or a host that carries its name.
+    if "website" in want and source_type == "own_site" and classify(page.url, company, company.get("_own_hosts", [])) == "own_site":
         host = host_of(page.url)
         if host:
             out.append(candidate(cid, "website", host, source_type, page, place=place, page_name=page_name))
