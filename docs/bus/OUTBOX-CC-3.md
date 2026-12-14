@@ -1247,3 +1247,53 @@ Full answer in the ROUND 140.3 (updated) entry above, section 5. In short, `cont
 - :127 — hidden research leads (not approved, nothing of the owner's own); shown only with `origin=research`.
 - Role and zero people do not exclude. The import matches every company with no filter (`contacts.matcher.ts:49-50`), which is why it answered "matched by name" while the search answered `[]`.
 - Not checked: which of the two applies to the two named companies (no production call).
+
+
+---
+
+## ROUND 143.3 — research status per company · 12-14-2026 UTC
+
+DONE (partial — the strip numbers in production are NOT read): `143.3 PR #30803 merged 9f2a2830db · contacts?q= excludes archived companies and hidden research leads at apps/backend/src/perfume/contacts.service.ts:113 and :127 · research/status live (production healthz git_sha 9f2a2830; curl without login 401, a made-up path 404) · 1,202 companies in 985 ms (list) / 652 ms (counts) on the local test database · strip found / not_public / not_finished in production: NOT READ (no Owner session from this seat; the browser extension was not connected) · 14 tests · guard exit 0`
+
+### 1. `GET /api/v1/perfume/contacts?q=` — what it excludes (read from code)
+`contactWhere()` in `apps/backend/src/perfume/contacts.service.ts`:
+- :113 — archived companies (`co.archived_at IS NULL` unless `stage=deleted`). A merged company is archived too (`company-merge.service.ts:190`) and `stage=deleted` asks for `merged_into_id IS NULL`, so a merged company is in no list.
+- :127 — hidden research leads: not approved and nothing of the owner's own. Shown only with `origin=research`.
+- Not excluded: role, zero people.
+- The import matches every company with no filter (`contacts.matcher.ts:49-50`). "Peony Prestige" and "Beauty Life Trading Co., Limited" are therefore archived / merged or hidden research leads. Which one: `?q=<name>&origin=research`, then `?q=<name>&stage=deleted`; in neither → merged. Not checked from this seat.
+
+### 2. What was built
+- `GET /api/v1/perfume/research/status?status=found|not_public|not_finished&limit&cursor` — owner-only. Per company: `status`, `methods_tried`, `methods_pending`, `unmapped_methods`, `attempts`, `applied` / `queued` / `rejected`, `blank` (phone, address, website, named person). Answer: `{ total, rows, next_cursor }`, ordered by name.
+- One SQL (`apps/backend/src/perfume/research-status.sql.ts`), no per-company read. The summary's `companies` numbers and the Contacts list filter `research=` read the same SQL.
+- Contacts list: a "Research" box (the existing multi-select) with "Research: not finished / not public / found".
+- Scope: live companies — not archived, not merged, not a hidden research lead. A merged company's attempts and found values count for the company it was merged into.
+
+### 3. Mapping table (attempt method name → method)
+| name in research_attempts | counts for |
+|---|---|
+| owner_contacts | owner_data |
+| owner_mail | owner_data |
+| page_read | own_site |
+| web_search | name_place_search |
+| exa_exact_email | exact_email_search |
+| t3_page_read | exact_email_search |
+| the 7 METHODS names | themselves |
+| anything else | nothing (listed in `unmapped_methods`) |
+
+Consequence the Lead should know: the backfill never ran `tenant_pages`, `registry` or `linkedin`. No backfilled company can be `not_public` until those three have an attempt; a company with a blank is `not_finished`.
+
+### 4. Two things that differ from what was there
+- `found` is now "nothing blank", as ordered. Before (PR #30785) it was "at least one applied value", and only companies already in the ledger were counted. The strip numbers will change for that reason alone.
+- `page_read` is counted as `own_site`. The loader does not record whose page was read, so a company whose only page reads were third-party pages is still shown as own-site tried.
+
+### 5. Timing (local test database, one transaction, rolled back)
+- 1,202 companies + 12 attempts + 4 values each: list 985 ms, counts 652 ms (tables not analysed).
+- 15,000 companies, after ANALYZE: about 30 ms.
+
+### 6. Tests and guard
+- `research-status.test.ts`: 14 tests — the 3 statuses, zero attempts, archived and merged left out, mapping covers the 6 backfilled names, cursor paging, the Contacts filter, each method left out in turn, timing.
+- Guard `tools/guards/research-status-not-public-needs-all-methods.mjs` exit 0; selftest catches 7 planted faults; registered in `docs/law/LAW.json`. It is under `tools/guards`, not `scripts/verify-…`, because this seat cannot author a verify-steps file.
+
+### Not checked
+- Production data: the route was not called with a login; the strip was not looked at.
+- The strip tiles for the three company numbers are still counts without a link.
