@@ -187,7 +187,7 @@ def domain_card(domain: str, company: dict, pages: list[Page], root: str) -> dic
 
 # Mail services and internet providers seen as a "second company domain" in this data. They are not in the rules' provider
 # list (reported to the lead in 138.2); here they only shape the PROPOSAL, nothing is decided by them.
-MAIL_SERVICE = re.compile(r"(^|\.)(ccsend\.com|foxmail\.com|usa\.com|hinet\.net|singnet\.com(\.sg)?|adinet\.com(\.uy)?|webnames\.ca)$", re.I)
+MAIL_SERVICE = re.compile(r"(^|\.)(ccsend\.com|foxmail\.com|usa\.com|tutanota\.com|tuta\.io|indo\.net\.id|rogers\.com|libero\.it|eim\.ae|rr\.com|hinet\.net|singnet\.com(\.sg)?|adinet\.com(\.uy)?|webnames\.ca)$", re.I)
 
 
 DEAD: set = set()  # domains whose home page was requested and returned nothing (filled from --fetched)

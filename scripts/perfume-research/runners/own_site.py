@@ -20,6 +20,117 @@ ENDINGS = {"es": "es", "mx": "es", "ar": "es", "co": "es", "cl": "es", "pe": "es
 ENGLISH = ("contact", "contact us", "about", "about us", "legal")
 
 
+BLOCKED = re.compile(r"\b403\b|\b429\b|forbidden|too many requests|access denied|just a moment|attention required|verify(?:ing)? (?:that )?you are (?:a )?human|"
+                     r"are you a robot|robot challenge|checking (?:the site connection|your browser)|captcha|request (?:was )?blocked|security check|unusual traffic", re.I)
+LOGIN = re.compile(r"password|contrase[nñ]a|passwort|mot de passe|log ?in to|sign ?in to|iniciar sesi[oó]n|you must (?:log|sign) in|members? only|store is password protected", re.I)
+PARKED = re.compile(r"domain (?:name )?(?:is |may be )?for sale|buy this domain|is parked|parked (?:free|domain)|reconnect your domain|coming soon|under construction|"
+                    r"en construcci[oó]n|in costruzione|log in to plesk|plesk|domain default page|why am i seeing this page|web server.s default page|apache2? (?:ubuntu |debian )?default page|cpanel|en construction|im aufbau|default web ?site page|account (?:has been )?suspended|hugedomains|sedo\.com|this domain (?:is|has) (?:expired|registered)|"
+                    r"website (?:is )?(?:expired|not available)|this store is unavailable|store (?:is )?(?:closed|unavailable)|dan\.com|afternic", re.I)
+LEGAL = re.compile(r"legal|impressum|imprint|mentions|terms|privacy|privacidad|datenschutz|aviso|condiciones|conditions|rechtlich", re.I)
+NOT_A_PAGE_LINK = re.compile(r"^(?:mailto:|tel:|javascript:|whatsapp:|#)|\.(?:pdf|jpe?g|png|gif|zip|docx?|xlsx?|mp4)(?:\?|$)", re.I)
+SOCIAL_LINK = re.compile(r"^https?://(?:[\w-]+\.)?(facebook|instagram)\.com/(?!sharer|share\b|dialog|tr\b|plugins|login|policies|privacy|help|explore|p/|reel|hashtag|events)[^/?#]+", re.I)
+
+
+def page_state(page) -> str:
+    """ok | dead | blocked | login wall | parked — what the page itself shows. Nothing is guessed from a page that is not ok."""
+    if page is None:
+        return "dead"
+    text = page.text.strip()
+    head = text[:700]
+    if (len(text) < 2500 and BLOCKED.search(head)) or re.search(r"\b(?:error )?40[13]\b[ \t]*[-–:]?[ \t]*(?:forbidden|unauthorized)|\b429\b[ \t]*[-–:]?[ \t]*too many", head[:200], re.I):
+        return "blocked"  # the server's own refusal page, however long it is
+    if len(text) < 4000 and PARKED.search(text):
+        return "parked"
+    if len(text) < 1200 and LOGIN.search(text):
+        return "login wall"
+    return "dead" if page.dead else "ok"
+
+
+def link_targets(home_url: str, links: list[tuple[str, str]], words: list[str], host: str) -> list[tuple[str, str]]:
+    """Which pages to read after the home page, from the links the home page itself has: contact / about pages first, then
+    legal / imprint pages, then the Facebook / Instagram page the site links to. Returns (url, source type)."""
+    contact, legal, social = [], [], []
+    fold = lambda t: re.sub(r"[^\w ]", " ", t.lower().replace("-", " ").replace("_", " "))
+    for text, href in links:
+        if not href or NOT_A_PAGE_LINK.search(href):
+            continue
+        url = urllib.parse.urljoin(home_url, href).split("#")[0]
+        m = SOCIAL_LINK.match(url)
+        if m:
+            social.append(m.group(0))
+            continue
+        h = urllib.parse.urlparse(url).netloc.lower().split(":")[0]
+        h = h[4:] if h.startswith("www.") else h
+        if h != host and not h.endswith("." + host):
+            continue  # another site: never followed
+        path = fold(urllib.parse.unquote(urllib.parse.urlparse(url).path))
+        label = fold(text)
+        if not path.strip():
+            continue  # the home page again
+        hit = next((w for w in words if re.search(r"(?<!\w)" + re.escape(fold(w)) + r"(?!\w)", label) or fold(w) in path), None)
+        if hit and not LEGAL.search(hit):
+            contact.append(url)
+        elif hit or LEGAL.search(label) or LEGAL.search(path):
+            legal.append(url)
+    uniq = lambda xs: list(dict.fromkeys(u.rstrip("/") for u in xs))
+    fb = [u for u in uniq(social) if "facebook." in u][:1] + [u for u in uniq(social) if "instagram." in u][:1]
+    return [(u, "own_site") for u in uniq(contact)[:4]] + [(u, "own_site") for u in uniq(legal) if u not in uniq(contact)][:2] + [(u, "own_social") for u in fb]
+
+
+def follow_links(company: dict, ctx, host: str, words: list[str], name: str, texts: set, saved_live: int) -> tuple[list[dict], dict]:
+    """ROUND 140.2: read the home page, then the pages the home page links to. At most MAX_FETCHES pages. A site that is dead,
+    parked, blocked or behind a login gets an attempt row that says so, and nothing else is tried."""
+    cid, out, read = company["company_id"], [], []
+    home, state, fetched = None, "dead", 0
+    saved = {p.url.rstrip("/"): p for p in ctx.saved_pages(cid)}
+    homes = (f"https://{host}", f"https://www.{host}", f"http://{host}")  # http last: a site with a broken certificate may still answer there
+    home = next((saved[u] for u in homes if u in saved and page_state(saved[u]) == "ok"), None)  # a home page saved earlier is read again for free
+    for url in (() if home else homes):
+        page = ctx.fetch(cid, url)
+        fetched += 1
+        state = page_state(page)
+        if state == "ok":
+            home = page
+            break
+        if state != "dead":
+            break  # blocked, parked, login wall: never tried again
+        status = getattr(ctx.fetcher, "status", lambda u: None)(url)  # an empty page: ask once what the server answered
+        if status in (401, 403, 429):
+            state = "blocked"
+            break  # refused: recorded, never retried
+    if home is None:
+        ctx.site_state[cid] = {"state": state, "pages": []}
+        if state == "dead" and saved_live == 0:
+            ctx.site_dead.add(cid)
+        note = {"dead": "site dead: no page returned text", "parked": "parked domain: the page is a for-sale / coming-soon / suspended notice",
+                "blocked": "blocked: the site refused the reader (403 / 429 / robot check); not retried", "login wall": "login wall: the site shows only a sign-in page"}[state]
+        return [], attempt(cid, METHOD, f"https://{host}", 0, outcome="blocked" if state == "blocked" else "done", note=note)
+    want_social = [k for k in ("facebook", "instagram") if not company.get(k)]
+    texts.add(hash(home.text))
+    read.append(home.url)
+    out += facts(company, home, "own_site", wanted(company), page_name=name_printed(home.text, name))
+    targets = link_targets(home.url, ctx.fetcher.links(home.url), words, host)
+    if not targets:  # a home page with no readable links: the usual contact paths are tried instead
+        targets = [(f"https://{host}{p}", "own_site") for p in paths_for(host, words)[1:4]]
+    for url, source in targets:
+        if fetched >= MAX_FETCHES:
+            break
+        if url.rstrip("/") in saved:
+            page = saved[url.rstrip("/")]  # saved earlier: read again for free
+        elif url in ctx.opened.get(cid, set()):
+            continue
+        else:
+            page = ctx.fetch(cid, url)
+            fetched += 1
+        if page_state(page) != "ok" or hash(page.text) in texts or (source == "own_site" and NOT_FOUND.search(page.text[:400])):
+            continue
+        texts.add(hash(page.text))
+        read.append(page.url)
+        out += facts(company, page, source, wanted(company) + (want_social if source == "own_social" else []), page_name=name_printed(page.text, name))
+    ctx.site_state[cid] = {"state": "ok", "pages": read}
+    return out, attempt(cid, METHOD, f"https://{host}", len(out), note=f"read {len(read)} pages: home, then the pages it links to")
+
+
 def paths_for(host: str, words: list[str]) -> list[str]:
     """Home page, then one path per CONTACT_PAGE_WORDS entry — every language the list has, the site's own language first."""
     first = LANGUAGE_WORDS.get(ENDINGS.get(host.rsplit(".", 1)[-1], ""), ())
@@ -51,7 +162,14 @@ def run(company: dict, ctx) -> tuple[list[dict], dict]:
         if live:
             return out, attempt(cid, METHOD, "saved pages that print the company's email", len(out))
         return [], attempt(cid, METHOD, "no own domain on file", 0, note="no company domain or website on file")
-    host, failed, fetched = hosts[0], 0, 0
+    site = (company.get("website") or "").strip()
+    host = next((h for h in hosts if site and h in site.lower()), hosts[0])  # the website on file is the site to read
+    if getattr(ctx.fetcher, "links", None):
+        more, att = follow_links(company, ctx, host, words, name, texts, live)
+        if out and not more and att.get("note", "").startswith(("site dead", "parked", "blocked", "login")):
+            att["note"] += " (values come from pages saved earlier)"
+        return out + more, {**att, "result_count": len(out + more)}
+    failed, fetched = 0, 0
     for path in paths_for(host, words):
         if live >= 3 or failed >= 2 or fetched >= MAX_FETCHES:
             break  # enough pages read, or the site is not answering: do not wait on every path
