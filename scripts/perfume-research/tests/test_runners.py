@@ -21,6 +21,7 @@ import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
 import mail_display_names as mdn  # noqa: E402
 import set_aside_review as sar  # noqa: E402
+import queue_questions as qq  # noqa: E402
 import site_no_contact  # noqa: E402
 import verify_dead_sites as vds  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
@@ -971,6 +972,66 @@ class SetAsideReview(unittest.TestCase):
         lines = open(os.path.join(self.tmp, "144-2-set-aside-to-review.csv"), encoding="utf-8").read().splitlines()
         self.assertEqual(len(lines), 3)
         self.assertIn("Rex Trading", lines[1])
+
+
+class QueueOnlyQuestions(unittest.TestCase):
+    """ROUND 145.2: the owner's queue decided by rule. Made-up rows; the rules are the real ones through the bridge."""
+
+    def row(self, i, kind, value, **more):
+        return {"id": f"id-{i}", "company_id": more.pop("company_id", "c1"), "company": more.pop("company", "Rex Trading"), "kind": kind, "value": value,
+                "source_type": more.pop("source_type", "own_site"), "source_url": "", "reason": more.pop("reason", "person not on file: never applied"),
+                "on_file": more.pop("on_file", None), "found_at": f"2026-12-14T00:00:{i:02d}Z", **more}
+
+    def run_rows(self, rows, companies=None):
+        decided = qq.decide(rows, companies or {}, {}, os.path.join(FIX, "no-such-evidence"), RULES)
+        return {r["id"]: (r["verdict"] or {}) for r in decided}, decided
+
+    def test_names_people_and_titles_follow_the_rules(self):
+        rows = [self.row(1, "company_name", "rex-trading.com", reason="found rex-trading.com; on file Rex Trading"),
+                self.row(2, "company_name", "Rex Trading International S.A.", reason="found ..."),
+                self.row(3, "person_name", "Ana Lopez"), self.row(4, "person_title", "Ana Lopez — Buyer", reason="person not on file"),
+                self.row(5, "person_name", "Bo Chen"),
+                self.row(6, "person_name", "Cy Diaz", source_type="linkedin"),
+                self.row(7, "person_title", "Di Evans — CEO", reason="title found for Di Evans, blank on file", source_type="linkedin"),
+                self.row(8, "person_title", "Ed Fox — Export Dept", reason="found title Export Dept for Ed Fox; on file Export Assistant", source_type="linkedin")]
+        v, _ = self.run_rows(rows)
+        self.assertEqual((v["id-1"]["decision"], v["id-1"]["reason"]), ("rejected", "name on file is more specific"))
+        self.assertEqual((v["id-2"]["decision"], v["id-2"]["rule"]), ("queued", "name:fuller"))
+        self.assertEqual(v["id-3"]["reason"], "add this person? Ana Lopez — Buyer")              # the role comes from the title row
+        self.assertEqual(v["id-4"]["rule"], "once:title-of-person-row")                          # one question, one row
+        self.assertEqual((v["id-5"]["decision"], v["id-5"]["reason"]), ("rejected", "name printed with no role"))
+        self.assertEqual(v["id-6"]["rule"], "person:linkedin")
+        self.assertEqual(v["id-7"]["reason"], "title for Di Evans: CEO")                         # on file: the source does not matter
+        self.assertEqual(v["id-8"]["reason"], "found title Export Dept for Ed Fox; on file Export Assistant")
+
+    def test_fields_confirm_store_or_stay(self):
+        rows = [self.row(1, "phone", "+1 (305) 555-0100", on_file="305-555-0100", reason="found, not yet written: never applied"),
+                self.row(2, "phone", "305 555 0177", on_file="305-555-0100", reason="found 305 555 0177; on file 305-555-0100"),
+                self.row(3, "phone", "305 555 0188", on_file="305-555-0100", reason="found 305 555 0188; on file 305-555-0100"),
+                self.row(4, "city", "Miami", on_file=None, reason="found, not yet written: never applied"),
+                self.row(5, "country", "USA", on_file="Not verified", reason="found USA; on file Not verified"),
+                self.row(6, "phone", "(305) 555 0188", on_file="305-555-0100", reason="found (305) 555 0188; on file 305-555-0100"),
+                self.row(7, "website", "https://old.test", company_id="gone", on_file=None, reason="found, not written: the company is archived")]
+        v, decided = self.run_rows(rows, {"c1": {"id": "c1", "other_phones": ["+1 305-555-0177"]}})
+        self.assertEqual((v["id-1"]["decision"], v["id-1"]["reason"]), ("applied", "confirms the value on file"))
+        self.assertEqual((v["id-2"]["decision"], v["id-2"]["reason"]), ("applied", "additional value; stored in other_phones"))
+        self.assertEqual(v["id-3"], {})                                                          # no saved page: it stays the question it was
+        self.assertEqual(v["id-4"], {})                                                          # blank on file: unchanged
+        self.assertEqual(v["id-5"], {})                                                          # "Not verified" is blank
+        self.assertEqual(v["id-6"]["rule"], "once:same-value")                                   # the same number, asked a second time
+        self.assertEqual(v["id-7"]["rule"], "once:archived-company")
+        body = qq.decide_file(decided)
+        self.assertEqual([b["id"] for b in body], ["id-1", "id-2", "id-6", "id-7"])               # unchanged rows are not in the file
+        self.assertEqual(body[0], {"id": "id-1", "decision": "applied", "reason": "confirms the value on file", "ledger_only": True})
+        self.assertNotIn("ledger_only", body[2])                                                 # a rejection never writes: no flag needed
+        self.assertTrue(all(set(b) <= {"id", "decision", "reason", "ledger_only"} for b in body))
+        n = qq.numbers(decided, body)
+        self.assertEqual((n["before"], n["queued_after"], n["rejected"], n["confirmed"], n["decide_file_rows"]), (7, 3, 2, 2, 4))
+
+    def test_a_queued_row_whose_reason_does_not_change_is_left_out(self):
+        rows = [self.row(1, "company_name", "Prime Wholesale", company="Prime Corner", reason="found Prime Wholesale; on file Prime Corner")]
+        _, decided = self.run_rows(rows)
+        self.assertEqual(qq.decide_file(decided), [])
 
 
 if __name__ == "__main__":

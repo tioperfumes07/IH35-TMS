@@ -1,4 +1,30 @@
 ---
+## ROUND 145.2 — CC-2 — "Needs your eye": 703 → 401 by rule; the 250 target is NOT met (12-14-2026 05:17 CT / 10:17 UTC)
+
+Nothing written to production. Files in `~/Downloads/_claude-work/applists/`: `145-2-decide.json` (441 rows for the lead to post), `145-2-numbers.json`, `145-2-all-rows.json` (every row with its rule), `145-2-top20.txt`.
+
+**703 → queued 401** (company_name 111 · person 38 · title 45 · phone 54 · address 35 · other 118) · rejected +233 · confirmed +69 · 139 queued rows re-worded · 262 rows untouched.
+
+Rules (in `contact-match.rules.ts`, a named test each): `nameQuestion` (R1), `personQuestion` + `isMailboxName` (R3), `titleQuestion` (R4). R2 reuses the 139.2 classes (`classify_different.classify`) on the saved pages. `scripts/perfume-research/queue_questions.py` applies them.
+- R1 company_name 163: rejected 52 (same after suffix / punctuation / place 38, prefix or part 8, same letters unspaced 4, host 2) · queued 111 (fuller legal name 36, on-file name is run together and the found one is in words 8, different name 67).
+- R2 fields 277: confirmed 69 (same after all 16, additional and already in other_phones 53) · rejected 8 (other branch / broken read) · queued "second number / value, not yet stored" 39 · left as they were 168 (81 blank on file, 87 different with the value on file on no saved page).
+- R3 / R4 people 248: rejected 163 (LinkedIn profile only 129, title row of a person already asked in the person row 33, no role 1) · queued "add this person? <name> — <role>" 37 · title for a person on file, blank 17 · title differs 27.
+- Asked once: the same value twice for one company 3; values of archived companies 7.
+
+**Why not ≤ 250.** What is left is 401 rows that a rule cannot answer: 111 names, 81 values found for a blank field, 87 values that differ from the file, 39 second numbers not stored, 82 people and titles. Two things would bring it under 250 without guessing, both for the lead to decide: the 81 blank-field values are one batch decision (apply all own-site values), and address + city + state + country of one company from one page are one question shown as four rows.
+
+**Interpretations the lead should check.**
+- The LinkedIn runner has no location rule I can read from the export, so R3 rejects every LinkedIn person who is not on file (129) as "not printed on the company's own site, social page or registry". A LinkedIn title for a person who IS on file stays a question.
+- "Stored in other_phones" is read from `companies-export.json` (09:02 UTC); `apply-155-otherphones.log.json` holds counts only, no values.
+- A person from the owner's own mail (2 rows) is left as it was.
+
+**The decide route.** `POST /api/v1/perfume/research/candidates/:id/decide`: "rejected" never writes a profile field. "applied" writes when the field is blank, is refused (409) when the field holds another value, and writes nothing only when the value on file is the same text. So this PR adds `ledger_only: true` (owner-only; needs a reason; never with `overwrite`): the ledger row's decision and reason change and no profile field is read or written. With "applied" it is the confirmed path; with "queued" it re-words a queued question. Rows already applied are refused. Every non-rejected row in `145-2-decide.json` carries `ledger_only: true`; each row's body is `{decision, reason[, ledger_only]}`, the `id` goes in the URL. **Post the file only after this PR is deployed** — before that the strict body rejects `ledger_only` with 400 (nothing is written, but nothing is decided either).
+
+Tests: 16 new rule tests (75 in the file), 5 route tests, 3 runner tests (111). Backend tsc 0 errors. `verify-contact-match-rules` and `verify-research-runners-evidence-only` exit 0.
+
+SEAT: CC-2 | ITEM: ROUND 145.2 | CT: 2026-12-14
+
+---
 ## ROUND 144.2 result — CC-2 — the 1,786 "Not relevant" counted, review list built (12-14-2026 04:35 CT / 09:35 UTC)
 
 Source: the lead's pull of `export?archived=1` (1,786 rows, 09:31 UTC). Mail index opened read-only, counts only. Files in `~/Downloads/_claude-work/applists/`: `144-2-set-aside-to-review.json`, `.csv` (108 rows), `144-2-numbers.json`.

@@ -114,3 +114,44 @@ describe("research review queue (no database)", () => {
     expect(queueDecideBody.safeParse({ decision: "superseded" }).success).toBe(false);
   });
 });
+
+describe("ROUND 145.2 — ledger_only: the decision and reason change, no profile field is touched", () => {
+  const touchedCompany = (calls: Array<{ sql: string }>) => calls.some((c) => /contact_companies/.test(c.sql) && !/research_candidates/.test(c.sql));
+  it("applied + ledger_only on a field that holds a DIFFERENT value marks the row applied and writes nothing", async () => {
+    const { db, co, rc, calls, events } = fakeDb({ phone: "956 555 0100" }, {});
+    const r = await decideQueueCandidate(db, "u1", C1, queueDecideBody.parse({ decision: "applied", ledger_only: true, reason: "additional value; stored in other_phones" }));
+    expect(r).toMatchObject({ decision: "applied", wrote: false, replaced: null, reason: "additional value; stored in other_phones" });
+    expect(co.phone).toBe("956 555 0100");
+    expect(rc.decision).toBe("applied");
+    expect(events).toEqual([]);
+    expect(touchedCompany(calls)).toBe(false);
+    expect(calls.some((c) => /UPDATE perfume\.contact_companies/.test(c.sql))).toBe(false);
+  });
+  it("without ledger_only the same call is still refused with the value on file (the fill-blank rule is unchanged)", async () => {
+    const { db } = fakeDb({ phone: "956 555 0100" }, {});
+    const err = await decideQueueCandidate(db, "u1", C1, queueDecideBody.parse({ decision: "applied" })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(QueueDecideError);
+    expect((err as QueueDecideError).code).toBe("field_not_blank");
+  });
+  it("queued + ledger_only re-words a queued question; without it a queued row cannot be queued again", async () => {
+    const { db, rc, calls } = fakeDb({ phone: "956 555 0100" }, {});
+    await decideQueueCandidate(db, "u1", C1, queueDecideBody.parse({ decision: "queued", ledger_only: true, reason: "second number, not yet stored" }));
+    expect(rc).toMatchObject({ decision: "queued", reason: "second number, not yet stored" });
+    expect(touchedCompany(calls)).toBe(false);
+    const err = await decideQueueCandidate(db, "u1", C1, queueDecideBody.parse({ decision: "queued" })).catch((e: unknown) => e);
+    expect((err as QueueDecideError).code).toBe("bad_state");
+  });
+  it("a row that was already applied is never re-decided through ledger_only", async () => {
+    const { db } = fakeDb({ phone: "956 555 0100" }, { decision: "applied" });
+    for (const decision of ["applied", "queued", "rejected"] as const) {
+      const err = await decideQueueCandidate(db, "u1", C1, queueDecideBody.parse({ decision, ledger_only: true, reason: "x" })).catch((e: unknown) => e);
+      expect((err as QueueDecideError).code).toBe("bad_state");
+    }
+  });
+  it("ledger_only needs a reason and can never be sent with overwrite", () => {
+    expect(queueDecideBody.safeParse({ decision: "applied", ledger_only: true }).success).toBe(false);
+    expect(queueDecideBody.safeParse({ decision: "applied", ledger_only: true, reason: "  " }).success).toBe(false);
+    expect(queueDecideBody.safeParse({ decision: "applied", ledger_only: true, reason: "confirms", overwrite: true }).success).toBe(false);
+    expect(queueDecideBody.safeParse({ decision: "rejected", reason: "name on file is more specific" }).success).toBe(true);
+  });
+});

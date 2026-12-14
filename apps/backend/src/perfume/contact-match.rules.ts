@@ -499,6 +499,71 @@ export function sameFieldValue(kind: Candidate["kind"], a: unknown, b: unknown):
   return core.length >= 2 && /^\d/.test(core[0]!) && containsRun(long, core);
 }
 
+// ------------------------------------------------------------------ the owner's queue holds only questions (ROUND 145.2)
+/** What happens to a queued value: it stays a question (queued), it is not one (rejected), or it only confirms (applied — ledger only). */
+export type QueueVerdict = { decision: "queued" | "rejected" | "applied"; reason: string; rule: string };
+const noPlace = (name: unknown): string => String(name ?? "").replace(/\([^()]*\)/g, " ");
+const looksLikeHost = (v: string): boolean => /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?$/i.test(v.trim());
+const startsWithRun = (long: string[], short: string[]): boolean => short.length > 0 && short.every((w, i) => long[i] === w);
+
+/**
+ * R1 — a company name found against the name on file. A host, an email, a part of the name on file, or the same name without its
+ * punctuation / legal suffix / parenthesised place is not a question: the name on file is the more specific one. A longer name that
+ * contains the whole name on file is one ("fuller legal name found"). Anything else stays the question it was.
+ */
+export function nameQuestion(found: unknown, onFile: unknown): QueueVerdict {
+  const f = String(found ?? "").trim(), o = String(onFile ?? "").trim();
+  const different = `found ${f}; on file ${o}`.slice(0, 1500);
+  if (!f || !o) return { decision: "queued", reason: different, rule: "name:blank" };
+  const specific = (rule: string): QueueVerdict => ({ decision: "rejected", reason: "name on file is more specific", rule });
+  if (f.includes("@")) return specific("name:email");
+  if (looksLikeHost(f)) return specific("name:host");
+  const a = nameTokens(noPlace(f)), b = nameTokens(noPlace(o));
+  if (!a.length || !b.length) return { decision: "queued", reason: different, rule: "name:different" };
+  if (a.join(" ") === b.join(" ")) return specific("name:equal");
+  if (a.join("") === b.join("")) {
+    // The same letters, spaced differently ("MinMaxDeals" / "Min Max Deals"). The one written as more words is the readable one.
+    if (b.length >= a.length) return specific("name:equal-unspaced");
+    return { decision: "queued", reason: `same name, written as separate words: ${f}`.slice(0, 1500), rule: "name:spaced" };
+  }
+  if (containsRun(b, a)) return specific(startsWithRun(b, a) ? "name:prefix" : "name:substring");
+  if (containsRun(a, b)) return { decision: "queued", reason: `fuller legal name found: ${f}`.slice(0, 1500), rule: "name:fuller" };
+  return { decision: "queued", reason: different, rule: "name:different" };
+}
+
+const OWN_PAGE_SOURCES: ReadonlySet<string> = new Set(["own_site", "own_social", "registry"]);
+/** A "name" that is a mailbox word (Info, Sales Department, Customer Service) is not a person. */
+export function isMailboxName(name: unknown): boolean {
+  const t = strip(name).replace(/[^a-z ]+/g, " ").split(" ").filter(Boolean);
+  const dept = new Set(["department", "dept", "team", "desk", "service", "services", "customer", "office", "support", "care", "enquiries", "inquiries", "reception"]);
+  return t.length > 0 && t.every((w) => w in MAILBOX || dept.has(w));
+}
+
+/**
+ * R3 — a person who is not on file. It is a question ("add this person?") only when the name is printed with a role on the company's
+ * own site, own social page or a registry. A mailbox word, a name with no role, and a profile that is not one of those pages are not.
+ */
+export function personQuestion(p: { name: unknown; role?: unknown; sourceType: unknown }): QueueVerdict {
+  const name = String(p.name ?? "").trim(), role = String(p.role ?? "").trim(), src = String(p.sourceType ?? "");
+  if (isMailboxName(name)) return { decision: "rejected", reason: "mailbox word, not a person", rule: "person:mailbox" };
+  if (src === "linkedin") return { decision: "rejected", reason: "LinkedIn profile only: the person is not printed on the company's own site, social page or registry", rule: "person:linkedin" };
+  if (!OWN_PAGE_SOURCES.has(src)) return { decision: "queued", reason: role ? `add this person? ${name} — ${role}`.slice(0, 1500) : "person not on file: never applied", rule: "person:other-source" };
+  if (!role) return { decision: "rejected", reason: "name printed with no role", rule: "person:no-role" };
+  return { decision: "queued", reason: `add this person? ${name} — ${role}`.slice(0, 1500), rule: "person:with-role" };
+}
+
+/**
+ * R4 — a title found for a person. On file with a blank title -> the question "title for <name>"; on file with another title -> the
+ * question with both; on file with the same title -> a confirmation; not on file -> the person rule (R3).
+ */
+export function titleQuestion(t: { name: unknown; title: unknown; onFile: boolean; titleOnFile?: unknown; sourceType: unknown }): QueueVerdict {
+  const name = String(t.name ?? "").trim(), title = String(t.title ?? "").trim(), cur = String(t.titleOnFile ?? "").trim();
+  if (!t.onFile) return personQuestion({ name, role: title, sourceType: t.sourceType });
+  if (!cur) return { decision: "queued", reason: `title for ${name}: ${title}`.slice(0, 1500), rule: "title:blank" };
+  if (sameFieldValue("company_name", cur, title)) return { decision: "applied", reason: "confirms the title on file", rule: "title:same" };
+  return { decision: "queued", reason: `found title ${title} for ${name}; on file ${cur}`.slice(0, 1500), rule: "title:different" };
+}
+
 /** A value is stored only if it is literally in the saved page text (the check_evidence.py rule, inside the engine). */
 export function valueInEvidence(kind: Candidate["kind"], value: string, pageText: string): boolean {
   if (kind === "phone") { const k = phone10(value); return k !== null && digits(pageText).includes(k); }
