@@ -18445,5 +18445,10 @@
   "20341": {
     "owner": "CC-1",
     "description": "verify-one-item-merge-writer"
+  },
+  "20339": {
+    "claimed_at": "2026-12-14T03:40:00Z",
+    "claimed_by": "cc-2",
+    "purpose": "verify-contact-match-rules (ROUND 133.2 contact match engine PR-B)"
   }
 }
