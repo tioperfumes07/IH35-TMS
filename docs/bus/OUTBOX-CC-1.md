@@ -278,3 +278,11 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 8. 8b2b42ec → Hauppauge, NY · (718) 779-7070
 9. f854c586 (GBS Intl) → Heerhugowaard, NL · +31 72 531 6126
 10. b5f787a5 (H&B Supplies) → Cardiff, GB · +44 (0)2920 363693 · people: Alun Glasson, James Glasson
+
+## ROUND 134.1 — CC-1 — 2026-12-14 04:20 UTC — second pass, business name + place (counts only)
+
+134.1 list=92 searched=92 data=2 (name_place=0) none=90 · check_evidence values_not_in_evidence=0 · exa-coder-cost.log lines=909
+
+- List is 92, not the expected hundreds: `applists/audit-view.json` carries no city/state/country field. 28 rows have a phone on file; 64 more were admitted with the country read from the email domain's country code. 423 of the 754 "none" rows have an email as their name and were excluded by the order's rule (a).
+- Key 4 (name + city) could not be applied to any row: no city or state is on file.
+- Files (outside the repo): `~/Downloads/_claude-work/applists/box-134-name-place.json`, `~/Downloads/_claude-work/applists/134-1.json`.
