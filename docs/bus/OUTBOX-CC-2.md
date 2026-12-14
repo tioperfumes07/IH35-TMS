@@ -1,4 +1,38 @@
 ---
+## ROUND 131.2 — CC-2 — leaked T3 (gmail/yahoo-type) contact research — STATUS BEFORE DEADLINE (12-13-2026 20:31 CT / 12-14 02:31 UTC)
+
+NOT FINISHED. Output: `~/Downloads/_claude-work/applists/131-2.json` — all 219 companies (224 contacts) of `box-131-t3-rest.json` have a row; 67 are closed, 152 are `ladder_incomplete` for the Lead to take.
+
+**Judge (`check_evidence.py`), pasted exactly:**
+`rows=219 passed_rows=50 rows_with_fails=0 values_not_in_evidence=0`
+
+**Counts:** found 42 (with_phone 30 · with_address 23 · with_website 22 · with_person 1) · none 8 (each with 6 real logged searches) · not_perfume 2 · nothing_missing 15 · ladder_incomplete 152 (125 with 0 searches, 21 with 1, 5 with 2, 1 with 4).
+profile_action: keep 194 · rename_company_to_business 20 · individual_no_business 5.
+
+**Why not finished:** started 01:37 UTC; the list needs about 1,200 searches against the shared cap of about 100 per hour. Refused / rate-limited searches are not logged (LAW 12).
+
+**How the 42 were found (zero searches):** each row uses a page already saved under `evidence/<company_id>/` that prints the exact on-file email (or on-file phone) on the business's OWN site, Facebook or Instagram page. Phones are copied as printed (Facebook prints "+1"; nothing added).
+
+**What did not work:** 85 searches are logged in the file; the 24 exact-email searches returned no page printing the email, and the name / social / registry searches found no own page either. 30 guessed own domains and 18 contact pages of name-matching sites were opened with `pagetext.py`; none prints the on-file email.
+
+**Near-matches NOT accepted (site name equals the email name, but the page prints a different email, so the 131 rule fails) — Lead to rule:**
+- `parisconnectionperfumes@gmail.com` -> parisconnectionperfumes.com: "Paris Connection Perfumes, LLC", 6409 Jimmy Carter Blvd, Suite #100, Norcross, GA 30071, (770) 446-3929 (page prints perfumespc1@gmail.com).
+- `montroyalmiamillc@gmail.com` -> montroyalmiami.com: Sunrise, FL 33351, (754) 206-3855 (page prints info@montroyalmiami.com).
+- `fragrancesecretinc@gmail.com` -> fragrancesecretinc.com; `primefragrances@hotmail.com` -> primefragrances.com; `scentexpo@yahoo.com` -> scentexpo.org; `dreamfragrance@aol.com` -> dreamfragrances.net; `perfumefactoryoutlet@outlook.com` -> perfumefactoryoutletlongisland.com; `shopsphinx@gmail.com` -> sphinxfragrances.com.
+- Email printed only on a third-party page (not used): `merkofreeshop@` on grupogoldsun.com distributor list (own Facebook page WAS used), `fragranza.company@` (beauty-sfera.com.ua), `perfumehut21@` (sanduskymall.com), `tridelperfumes@` (americasbeautyshow.com), `perfumeboutique@` (yep.co.za), `fragrancecenter8281@` (visitbpd.com), `dfifragrances@` (yumpu / blogspot).
+
+**Inferences the Lead should check before applying:**
+- Perfume Source Inc: accepted on info@perfumesourceinc.com because the on-file address is the mailing-service alias `info-perfumesourceinc.com@shared1.ccsend.com`.
+- `karibeautycare29@gmail.com` marked not_perfume: its Facebook page is "Etiquette store", a bridal shop (linked beauty site is dead).
+- Gerardo Mireles Salas marked not_perfume: his own saved email is signed SERVICIO DE CARGA LAREDO BRA, S.A. DE C.V., Departamento de Trafico (freight).
+- Doubtful trade, left as found with a note: Merko free shop (clothing / free shop), MAXIMUS COLOUR (mascara maker), WOW Cosmetica (cosmetics), S&D Wholesale (general wholesale), Perfumes by Ricky (Instagram content creator, not a shop).
+- Same business on two records: Denis Bottger (`iloveperfume201@`) and Pilar787 (`pilar787@aol.com`) are both I Love Perfume, 125 H Kearny Ave, Kearny NJ.
+- Record "Bellsouth" bundles three unrelated bellsouth.net contacts; `maxpinto@bellsouth.net` is printed on the Facebook page of an air-conditioning service in Boca Raton, while the record's phone/address is a Shreveport perfume store.
+- Pablo Ayllón: the only saved evidence is an internal price-letter email copied to the owner; looks like own staff, left open.
+- `tioerfumes07@gmail.com` (record "Gmail") looks like a typo of the owner's own address; left open.
+- Stale pages: Lovely Perfumes (last post 2015), Sara's Scents (last post 2017).
+- Evidence folder `0d0a3b3a…` (Perfume Store Inc., nothing_missing) holds four people-search pages saved in an earlier round (freepeoplesearch, fastbackgroundcheck, searchportal.information.com). Not used by me; old files left untouched per order.
+
 ## ROUND 130.2 — CC-2 — leaked corp-B contact research, evidence-file format (12-13-2026 20:40 CT)
 
 DONE. Output: `~/Downloads/_claude-work/applists/130-2.json` — 295 of 295 rows of `box-128-corp-B.json`.
