@@ -296,3 +296,15 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Guard: `scripts/verify-research-decide-fill-blank.mjs`, verify-step 20345 (reserved in PR #30781), LAW R136-1-RESEARCH-DECIDE-FILL-BLANK.
 - Limits: person / title / company-name / belongs-to candidates are listed but Apply is disabled for them (not company fields). Four strip tiles (applied, companies found / not public / not finished) are counts with no list behind them.
 - Main is red independent of this PR, same on #30782 and #30784: `verify-perfume-our-items-live.mjs` is not wired (commit d6dc0fe3c6), 20 backend test files fail in build-typecheck-heavy, the live Faro guard fails, and `verify-sortable-columns-and-void-visibility` is at 385 against baseline 381.
+
+## ROUND 134.1 (updated, with the place file) — done 2026-12-14 06:50Z
+
+134.1 list=252 searched=252 data=9 (email 6 domain 3 phone 0 name_place 0) none=243 · check_evidence values_not_in_evidence=0 · exa-coder-cost.log lines=1067
+
+- List: 221 companies in `company-places.json` meet the three conditions; 61 of them were among the 92 already done, so 160 are new. 252 = 92 first pass + 160 new. Saved as `applists/box-134b-name-place.json`.
+- New rows: 7 data (all addresses: 4 by exact email, 3 by own domain), 153 none. 14 of the "none" rows carry a printed address or phone as a note (it does not start with a house number, is a PO box, or the phone has 9 digits).
+- 76 of the 160 found a page that met an identity key but printed no phone or address the company is missing.
+- 47 of the 160 have "Not verified" as their only country and no city, state or phone; they were searched by name alone. None produced data.
+- Engine extractor (`runners/extract.py`) read 5 of the 7 new addresses; 2 were read by hand from the saved page ("1441 Broadway", "28Th October Street, Shop 14") — it has no rule for a street with no street word or for a building line before the street.
+- Cost log grew by 158 lines for 160 queries: two searches ("Sauvage" Tbilisi, "Alkiram" Libya) returned nothing and wrote no log line. 150 searches remain under the 1,217 cap.
+- Values dropped on review: 4 from business-directory pages, 1 from another shop's product page, 1 second-office address in another country, 1 store address among several.
