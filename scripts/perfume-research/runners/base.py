@@ -58,6 +58,7 @@ class Page:
     url: str
     evidence_file: str  # absolute path of the saved page text
     text: str           # page text only (no URL: / FETCHED: header)
+    redirected_from: str = ""  # ROUND 148.2: the company domain that answered with a redirect to this page's host (header line REDIRECTED-FROM:)
 
     @property
     def dead(self) -> bool:
@@ -87,6 +88,7 @@ def candidate(company_id: str, kind: str, value: str, source_type: str, page: Pa
         "company_id": company_id, "kind": kind, "value": str(value).strip(), "source_type": source_type, "source_url": page.url,
         "evidence_file": page.evidence_file, "found_at": now(), "found_by": "engine",
         "page_emails": emails_in(page.text), "page_phones": phones_in(page.text), "page_name": page_name, "place": place,
+        **({"redirected_from": page.redirected_from} if getattr(page, "redirected_from", "") else {}),
     }
 
 
@@ -158,16 +160,40 @@ class PagetextFetcher:
 
     def status(self, url: str) -> int | None:
         """The HTTP status the server gives for the URL (None: no answer). Asked once, only after a page came back empty,
-        to tell a refusal (403 / 429) from a dead site. The body is not read."""
+        to tell a refusal (403 / 429) from a dead site. The body is not kept. Asked with curl: this Mac's Python has no
+        certificate store, so urllib answered None for every https URL and a refusal was read as a dead site (ROUND 148.2)."""
         self._wait(url)
         try:
-            req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"})
-            with urllib.request.urlopen(req, timeout=12) as r:
-                return r.status
-        except urllib.error.HTTPError as e:
-            return e.code
-        except Exception:
+            out = subprocess.run(["curl", "-s", "-m", "12", "-o", "/dev/null", "-w", "%{http_code}", url], capture_output=True, text=True, timeout=20).stdout.strip()
+        except (subprocess.TimeoutExpired, OSError):
             return None
+        return int(out) if out.isdigit() and out != "000" else None
+
+    def redirect_of(self, url: str) -> str | None:
+        """Where the server sends a reader of this URL: the final URL after its HTTP 3xx answers, or None when it does not
+        redirect or does not answer. Asked once, only after the company's own home page came back empty. No body is kept."""
+        self._wait(url)
+        # curl, not urllib: this Mac's Python has no certificate store, so urllib fails every https request (found in ROUND 148.2).
+        # Headers only (-I), the server's redirects followed (-L), no retry.
+        try:
+            out = subprocess.run(["curl", "-sIL", "--max-redirs", "6", "-m", "20", "-o", "/dev/null", "-w", "%{http_code} %{url_effective}", url],
+                                 capture_output=True, text=True, timeout=30).stdout.strip()
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+        code, _, final = out.partition(" ")
+        if not code.startswith(("2", "3")) or not final:
+            return None
+        return final if host_of(final) != host_of(url) else None
+
+    def mark_redirect(self, page: Page, came_from: str) -> Page:
+        """Writes the redirect into the evidence file's header (third line), so the file itself names both hosts."""
+        with open(page.evidence_file, errors="ignore") as fh:
+            lines = fh.read().split("\n")
+        if len(lines) > 2 and lines[0].startswith("URL:") and not lines[2].startswith("REDIRECTED-FROM:"):
+            lines.insert(2, f"REDIRECTED-FROM: {came_from} (this domain answers with a redirect to {host_of(page.url)})")
+            with open(page.evidence_file, "w") as fh:
+                fh.write("\n".join(lines))
+        return read_page(page.evidence_file)
 
     def links(self, url: str) -> list[tuple[str, str]]:
         """(link text, href) of every link on the page, read with the same Chrome. Only tells the runner WHICH page to read
@@ -202,8 +228,9 @@ def read_page(path: str) -> Page:
     with open(path, errors="ignore") as fh:
         lines = fh.read().split("\n")
     url = lines[0][5:].strip() if lines and lines[0].startswith("URL:") else ""
-    text = "\n".join(lines[2:]) if url else "\n".join(lines)
-    return Page(url=url, evidence_file=path, text=text)
+    came_from = lines[2][len("REDIRECTED-FROM:"):].strip().split(" ")[0] if url and len(lines) > 2 and lines[2].startswith("REDIRECTED-FROM:") else ""
+    text = "\n".join(lines[3 if came_from else 2:]) if url else "\n".join(lines)
+    return Page(url=url, evidence_file=path, text=text, redirected_from=came_from)
 
 
 @dataclass

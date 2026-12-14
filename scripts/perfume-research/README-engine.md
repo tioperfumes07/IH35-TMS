@@ -90,11 +90,14 @@ All in `~/Downloads/_claude-work/applists/`. None of them is committed: they hol
 - **It applies one value per field.** When several values score "apply" for one field, a real `--apply` writes the first; the rest stay in the ledger.
 - **It never splits a record.** A record with two company domains is held ("record must be split first") until a person splits it.
 
+### A company domain that redirects (lead ruling 12-14-2026, ROUND 148.2)
+
+When the company's own email domain returns an empty home page, the own-site runner asks the server once where it sends a reader (`redirect_of`). If the domain redirects to another host, that host is the company's own page and its values score with the key `company_domain`, unless the target is a parking / domain-sale / hosting-default host, a marketplace, a directory, or a social network's home page (`redirect_kind` in `runners/own_site.py`). The company's own page on Facebook or Instagram counts as `own_social`. The evidence file gets a third header line `REDIRECTED-FROM: <domain> …`, and the candidate's reason says `<domain> redirects to <host>`. A redirect counts only from a domain of the record's own emails (checked again in `scoreCandidate()`).
+
 ### Engine against the hand-checked set
 
-40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **82 of 91** as "apply" (was 53, then 80). The 9 it does not, and why none can be closed without changing a scoring rule or writing a value the page does not print:
+40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **83 of 91** as "apply" (was 53, then 80, then 82). The 8 it does not, and why none can be closed without changing a scoring rule or writing a value the page does not print:
 
 - 3 held: the record has two company domains and must be split first.
 - 3 rejected: the page prints a mailbox at the company's domain, but not the record's own email, and its host is not the company's domain — no identity key under `scoreCandidate()`.
 - 2 countries: "USA" is not printed on the page (only "NJ 08873" / "NY 10016"). The engine copies, never composes.
-- 1 phone: the company's domain redirects to a site on another host. The engine reads the domain as dead, and `scoreCandidate()` has no key that ties the other host to the record.

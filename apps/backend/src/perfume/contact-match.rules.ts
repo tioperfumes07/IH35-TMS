@@ -166,6 +166,10 @@ export type Candidate = {
   value: string;
   sourceType: SourceType;
   sourceUrl?: string | null;
+  /** LEAD RULING 12-14-2026 (ROUND 148.2): the company's own email domain that answers with a redirect to the page's host
+   *  ("dutyfreegroup.es" -> "wearedfgroup.com"). Set by the reader only after it has refused parking, sale, hosting-default,
+   *  marketplace and social-home targets. It makes the page the company's own: key company_domain. */
+  redirectedFrom?: string | null;
   /** What the saved page prints. */
   pageEmails?: ReadonlyArray<string>; pagePhones?: ReadonlyArray<string>; pageName?: string | null; pageHandle?: string | null;
   place?: Location | null;
@@ -198,9 +202,14 @@ export function scoreCandidate(record: CompanyRecord, cand: Candidate): Score {
   if (host && isProviderDomain(host) && !recEmails.some((e) => pageEmails.includes(e)))
     return { score: 0, decision: "reject", reason: `provider domain cannot group: ${host}`, key: "none" };
 
+  // The redirect counts only from a domain of the record's own emails, and only to another host.
+  const from = cand.redirectedFrom ? hostOf(cand.redirectedFrom) : null;
+  const redirectFrom = from && host && from !== host && companyDomains.includes(from) && !isProviderDomain(host) ? from : null;
+
   let key: Score["key"] = "none";
   if (recEmails.some((e) => pageEmails.includes(e))) key = "email_on_page";
   else if (host && companyDomains.includes(host)) key = "company_domain";
+  else if (host && redirectFrom) key = "company_domain";
   else if ((cand.pagePhones ?? []).some((p) => recPhones.has(phone10(p)))) key = "phone_equal";
   else if ((host && handles.has(host)) || (cand.pageHandle && handles.has(strip(cand.pageHandle)))) key = "handle_or_host";
 
@@ -218,6 +227,7 @@ export function scoreCandidate(record: CompanyRecord, cand: Candidate): Score {
 
   let score = (key === "none" ? 0 : KEY_WEIGHT[key as keyof typeof KEY_WEIGHT]) + SOURCE_WEIGHT[cand.sourceType];
   const notes: string[] = [key === "none" ? "no identity key" : key.replace(/_/g, " "), cand.sourceType.replace(/_/g, " ")];
+  if (redirectFrom && key === "company_domain" && !companyDomains.includes(host!)) notes.push(`${redirectFrom} redirects to ${host}`);
 
   const strongKey = key === "email_on_page" || key === "company_domain";
   if (agreement === "disagree" && !strongKey) {

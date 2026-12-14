@@ -251,7 +251,8 @@ def facts(company: dict, page: Page, source_type: str, want: list[str], page_nam
             if place.get(k):
                 out.append(candidate(cid, k, place[k], source_type, page, place=place, page_name=page_name))
     # The website is the host that served the page: only for the company's own domain, or a host that carries its name.
-    if "website" in want and source_type == "own_site" and classify(page.url, company, company.get("_own_hosts", [])) == "own_site":
+    # ROUND 148.2: also the host the company's own domain redirects to (the page carries redirected_from).
+    if "website" in want and source_type == "own_site" and (classify(page.url, company, company.get("_own_hosts", [])) == "own_site" or getattr(page, "redirected_from", "")):
         host = host_of(page.url)
         if host:
             out.append(candidate(cid, "website", host, source_type, page, place=place, page_name=page_name))

@@ -4,8 +4,8 @@ from __future__ import annotations
 import re
 import urllib.parse
 
-from .base import attempt
-from .extract import classify_page, facts, name_printed, wanted
+from .base import attempt, host_of
+from .extract import DIRECTORY, PEOPLE_SEARCH, PRESS, classify_page, facts, name_printed, wanted
 
 METHOD = "own_site"
 MAX_FETCHES = 8
@@ -29,6 +29,36 @@ PARKED = re.compile(r"domain (?:name )?(?:is |may be )?for sale|buy this domain|
 LEGAL = re.compile(r"legal|impressum|imprint|mentions|terms|privacy|privacidad|datenschutz|aviso|condiciones|conditions|rechtlich", re.I)
 NOT_A_PAGE_LINK = re.compile(r"^(?:mailto:|tel:|javascript:|whatsapp:|#)|\.(?:pdf|jpe?g|png|gif|zip|docx?|xlsx?|mp4)(?:\?|$)", re.I)
 SOCIAL_LINK = re.compile(r"^https?://(?:[\w-]+\.)?(facebook|instagram)\.com/(?!sharer|share\b|dialog|tr\b|plugins|login|policies|privacy|help|explore|p/|reel|hashtag|events)[^/?#]+", re.I)
+
+
+# LEAD RULING 12-14-2026 (ROUND 148.2): the company's own email domain answers with a redirect. The target is the company's own
+# page unless it is one of these: a parking / domain-sale / hosting-default host, a marketplace, or a social network's home.
+PARKING_HOST = re.compile(r"(sedo\.|sedoparking|dan\.com|afternic|hugedomains|godaddy\.|secureserver\.|bodis\.|parkingcrew|above\.com|namecheap\.|squadhelp|domainmarket|buydomains|"
+                          r"uniregistry|undeveloped|namebright|porkbun\.|hostinger\.|bluehost\.|hostgator\.|ionos\.|strato\.|ovh\.|one\.com$|parklogic|domains\.google|plesk\.|cpanel\.|"
+                          r"register\.com|networksolutions|web\.com$|dynadot|epik\.|atom\.com|brandbucket|domain\.com$|wix\.com$|squarespace\.com$|shopify\.com$|wordpress\.com$)", re.I)
+MARKETPLACE_HOST = re.compile(r"(amazon\.|ebay\.|etsy\.|alibaba\.|aliexpress\.|mercadoli[bv]re\.|walmart\.|shopee\.|rakuten\.|allegro\.|fragrancex\.|fragrancenet\.|linktr\.ee|google\.|bing\.)", re.I)
+SOCIAL_HOST = re.compile(r"(^|\.)(facebook|instagram|linkedin|twitter|x|tiktok|youtube|pinterest|whatsapp|wa|t|telegram|vk)\.(com|me|ru)$", re.I)
+
+
+def redirect_kind(target: str) -> str | None:
+    """own_site | own_social | None for the URL a company domain redirects to. None = the redirect proves nothing."""
+    host = host_of(target)
+    if not host:
+        return None
+    if SOCIAL_HOST.search(host):
+        return "own_social" if SOCIAL_LINK.match(target) else None  # the company's page there; a network's home page is nobody's
+    if PARKING_HOST.search(host) or MARKETPLACE_HOST.search(host) or DIRECTORY.search(host) or PEOPLE_SEARCH.search(host) or PRESS.search(host):
+        return None
+    return "own_site"
+
+
+def _from(ctx, page, came_from: str, write: bool = True):
+    """Marks a page as reached through the company domain's redirect. A page fetched now gets the line in its evidence file."""
+    mark = getattr(ctx.fetcher, "mark_redirect", None)
+    if write and mark:
+        return mark(page, came_from)
+    page.redirected_from = came_from
+    return page
 
 
 def page_state(page) -> str:
@@ -98,6 +128,23 @@ def follow_links(company: dict, ctx, host: str, words: list[str], name: str, tex
         if status in (401, 403, 429):
             state = "blocked"
             break  # refused: recorded, never retried
+    came_from = ""
+    if home is None and state == "dead":
+        # ROUND 148.2: an empty home page may be a redirect the reader could not follow. Ask the server once where it sends us.
+        target = getattr(ctx.fetcher, "redirect_of", lambda u: None)(f"https://{host}")
+        kind = redirect_kind(target) if target else None
+        page = ctx.fetch(cid, target) if kind else None
+        fetched += bool(kind)
+        if page is not None and page_state(page) == "ok":
+            page = _from(ctx, page, host)
+            if kind == "own_social":
+                want = wanted(company) + [k for k in ("facebook", "instagram") if not company.get(k)]
+                out = facts(company, page, "own_social", want, page_name=name_printed(page.text, name))
+                ctx.site_state[cid] = {"state": "ok", "pages": [page.url]}
+                return out, attempt(cid, METHOD, f"https://{host}", len(out), note=f"{host} redirects to {host_of(target)}: the company's page there was read")
+            home, came_from, host = page, host, host_of(target)
+        elif kind and page is not None and page_state(page) == "parked":
+            state = "parked"
     if home is None:
         ctx.site_state[cid] = {"state": state, "pages": []}
         if state == "dead" and saved_live == 0:
@@ -115,6 +162,7 @@ def follow_links(company: dict, ctx, host: str, words: list[str], name: str, tex
     for url, source in targets:
         if fetched >= MAX_FETCHES:
             break
+        fresh = False
         if url.rstrip("/") in saved:
             page = saved[url.rstrip("/")]  # saved earlier: read again for free
         elif url in ctx.opened.get(cid, set()):
@@ -122,13 +170,17 @@ def follow_links(company: dict, ctx, host: str, words: list[str], name: str, tex
         else:
             page = ctx.fetch(cid, url)
             fetched += 1
+            fresh = True
+        if came_from and page is not None and source == "own_site":
+            page = _from(ctx, page, came_from, write=fresh)
         if page_state(page) != "ok" or hash(page.text) in texts or (source == "own_site" and NOT_FOUND.search(page.text[:400])):
             continue
         texts.add(hash(page.text))
         read.append(page.url)
         out += facts(company, page, source, wanted(company) + (want_social if source == "own_social" else []), page_name=name_printed(page.text, name))
     ctx.site_state[cid] = {"state": "ok", "pages": read}
-    return out, attempt(cid, METHOD, f"https://{host}", len(out), note=f"read {len(read)} pages: home, then the pages it links to")
+    note = f"read {len(read)} pages: home, then the pages it links to"
+    return out, attempt(cid, METHOD, f"https://{came_from or host}", len(out), note=f"{came_from} redirects to {host}: {note}" if came_from else note)
 
 
 def paths_for(host: str, words: list[str]) -> list[str]:
