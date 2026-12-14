@@ -39,18 +39,39 @@ REGISTRIES = collections.OrderedDict([
     ("NJ", ("New Jersey Division of Revenue business name search", "https://www.njportal.com/DOR/BusinessNameSearch/Search/BusinessName?businessName={q}")),
     ("CA", ("California Secretary of State (bizfile)", "https://bizfileonline.sos.ca.gov/search/business?SearchValue={q}")),
 ])
-# Official open-data sets (ROUND 146.3): the state's own data portal, one name query per company, no key. {w} is the filter.
-OPEN_DATA = collections.OrderedDict([
-    ("NY", ("New York Department of State — Active Corporations: Beginning 1800 (data.ny.gov)", "https://data.ny.gov/resource/n9v6-gdp6.json", "current_entity_name")),
-    ("CT", ("Connecticut Secretary of the State — Business Registry, Business Master (data.ct.gov)", "https://data.ct.gov/resource/n7gp-d28j.json", "name")),
-    ("CO", ("Colorado Secretary of State — Business Entities in Colorado (data.colorado.gov)", "https://data.colorado.gov/resource/4ykn-tg5h.json", "entityname")),
+# ROUND 146.1 — Arizona and the small states. CT and CO publish their registry as an official open-data page that answers a
+# plain page read with the records; the others are search forms and are recorded "blocked" after one request.
+REGISTRIES.update([
+    ("AZ", ("Arizona Corporation Commission (Arizona Business Center)", "https://arizonabusinesscenter.azcc.gov/businesssearch")),
+    ("CT", ("Connecticut Business Registry (data.ct.gov, Secretary of the State)", "https://data.ct.gov/resource/n7gp-d28j.json?$where=upper(name)%20like%20%27{q}%25%27")),
+    ("CO", ("Colorado Secretary of State business entities (data.colorado.gov)", "https://data.colorado.gov/resource/4ykn-tg5h.json?$where=upper(entityname)%20like%20%27{q}%25%27")),
+    ("PA", ("Pennsylvania Department of State business search", "https://file.dos.pa.gov/search/business")),
+    ("WA", ("Washington Secretary of State (CCFS)", "https://ccfs.sos.wa.gov/#/BusinessSearch")),
+    ("MD", ("Maryland Business Express entity search", "https://egov.maryland.gov/BusinessExpress/EntitySearch")),
+    ("VA", ("Virginia State Corporation Commission (CIS)", "https://cis.scc.virginia.gov/EntitySearch/Index")),
+    ("PR", ("Puerto Rico Department of State corporations search", "https://rcp.estado.pr.gov/en/search")),
+    ("MA", ("Massachusetts Secretary of the Commonwealth corporations search", "https://corp.sec.state.ma.us/corpweb/CorpSearch/CorpSearch.aspx")),
+    ("GA", ("Georgia Secretary of State business search", "https://ecorp.sos.ga.gov/BusinessSearch")),
+    ("NM", ("New Mexico Secretary of State business search", "https://enterprise.sos.nm.gov/search/business")),
+    ("DE", ("Delaware Division of Corporations name search", "https://icis.corp.delaware.gov/ecorp/entitysearch/namesearch.aspx")),
 ])
-NOT_ACTIVE = re.compile(r"dissol|delinq|withdr|revok|expir|forfeit|cancel|inactive|terminat|merged|convert|ended|noncompliant", re.I)
+OPEN_DATA = {"CT", "CO"}   # the page answers with a JSON list of records
+# ROUND 146.3 — New York's search page is closed to a page read; the Department of State publishes the same register as open data.
+NY_OPEN = ("New York Department of State — Active Corporations: Beginning 1800 (data.ny.gov)",
+           "https://data.ny.gov/resource/n9v6-gdp6.json?$limit=50&$order=current_entity_name&$where=starts_with%28upper%28current_entity_name%29%2C%27{q}%27%29")
 # A registered-agent service is never a contact and its address is never the company's.
-AGENT_SERVICE = re.compile(r"\b(c\s*t corporation|corporation system|corporation service|registered agents?|legalzoom|incorp|csc\b|cogency|northwest registered|"
+AGENT_SERVICE = re.compile(r"\b(c\s*t corporation|corporation system|corporation service|registered agents?|legalzoom|incorp|csc|cogency|northwest registered|"
                            r"national registered|united states corporation agents|harvard business services|vcorp|paracorp|agent solutions|filings?)\b", re.I)
+
+
+def use_open_data(state: str) -> None:
+    """Point a state at its official open-data set instead of its search page (New York, from ROUND 146.3 on)."""
+    if state == "NY":
+        REGISTRIES["NY"] = NY_OPEN; OPEN_DATA.add("NY")
+ROUND = "145-3"            # names the state folder and the output files; --round changes it
+FOUND_BY = "cc3"
 TX_DETAIL = "https://comptroller.texas.gov/data-search/franchise-tax/{id}"
-ROBOT = re.compile(r"security verification|verifies you are not a bot|blocked by our security service|captcha|are you a robot|access denied|unusual traffic", re.I)
+ROBOT = re.compile(r"incapsula|403 forbidden|security verification|verifies you are not a bot|blocked by our security service|captcha|are you a robot|access denied|unusual traffic", re.I)
 
 
 def legal_key(name: str) -> str:
@@ -125,8 +146,80 @@ def page_json(text: str):
         return None
 
 
+def page_list(text: str):
+    """The JSON list an open-data page answers with ("[]" when no record has the name), or None when the page is something else."""
+    t = text.strip()
+    try:
+        d = json.loads(t[t.index("["):t.rindex("]") + 1]) if t.startswith("[") else None
+    except ValueError:
+        return None
+    return d if isinstance(d, list) else None
+
+
+RESIDENTIAL_TYPE = re.compile(r"\b(ct|court|dr|drive|ln|lane|way|cir|circle|pl|place|ter|terrace|trl|trail|aly|alley|loop|cv|cove|path|run)\.?$", re.I)
+UNIT = re.compile(r"\b(ste|suite|unit|apt|fl|floor|bldg|building|rm|room|lot|space|spc)\b|#", re.I)
+
+
+def looks_residential(street: str) -> bool:
+    """A flag for the lead, never a refusal: no suite / unit / floor and a street type houses sit on. The address is still the registry's record."""
+    s = (street or "").strip()
+    return bool(s) and not UNIT.search(s) and bool(RESIDENTIAL_TYPE.search(s))
+
+
+def open_record(state: str, r: dict, evidence: str, url: str) -> dict:
+    """One open-data record in the field names row_of() reads. The registered agent is left out on purpose: an agent service
+    is never a contact and its address is never the company's."""
+    if state == "NY":   # the data set lists active corporations only
+        service = lambda *v: any(AGENT_SERVICE.search(x or "") for x in v)
+        at_agent = squash(r.get("location_address_1")) == squash(r.get("registered_agent_address_1")) and service(r.get("registered_agent_name"))
+        own_process = legal_key(r.get("dos_process_name")) == legal_key(r.get("current_entity_name")) and not service(r.get("dos_process_name"))
+        pick = ("location", "location") if (r.get("location_address_1") or "").strip() and not at_agent else \
+               ("dos_process", "address for service of process, in the company's name") if (r.get("dos_process_address_1") or "").strip() and own_process else (None, None)
+        g = lambda k: (r.get(f"{pick[0]}_{k}") or "").strip() if pick[0] else ""
+        chair = (r.get("chairman_name") or "").strip()
+        officer = chair and not service(chair) and legal_key(chair) != legal_key(r.get("current_entity_name"))
+        return {"name": r.get("current_entity_name"), "rightToTransactTX": "ACTIVE", "sosRegistrationStatus": "listed in Active Corporations",
+                "effectiveSosRegistrationDate": (r.get("initial_dos_filing_date") or "")[:10], "sosFileNumber": r.get("dos_id"),
+                "mailingAddressStreet": g("address_1"), "mailingAddressCity": g("city"), "mailingAddressState": g("state"), "mailingAddressZip": g("zip"), "_address_kind": pick[1],
+                "officerInfo": [{"AGNT_NM": chair, "AGNT_TITL_TX": "Chairman"}] if officer else [], "_evidence": evidence, "_url": url}
+    if state == "CT":
+        active = (r.get("status") or "").strip().lower() == "active"
+        return {"name": r.get("name"), "rightToTransactTX": "ACTIVE" if active else (r.get("status") or "").upper(), "sosRegistrationStatus": r.get("status"),
+                "effectiveSosRegistrationDate": (r.get("date_registration") or r.get("create_dt") or "")[:10], "sosFileNumber": r.get("accountnumber"),
+                "mailingAddressStreet": r.get("billingstreet"), "mailingAddressCity": r.get("billingcity"), "mailingAddressState": r.get("billingstate"),
+                "mailingAddressZip": r.get("billingpostalcode"), "officerInfo": [], "_email": r.get("business_email_address"), "_evidence": evidence, "_url": url}
+    active = (r.get("entitystatus") or "").strip().lower() in ("good standing", "exists")
+    return {"name": r.get("entityname"), "rightToTransactTX": "ACTIVE" if active else (r.get("entitystatus") or "").upper(), "sosRegistrationStatus": r.get("entitystatus"),
+            "effectiveSosRegistrationDate": (r.get("entityformdate") or "")[:10], "sosFileNumber": r.get("entityid"),
+            "mailingAddressStreet": r.get("principaladdress1"), "mailingAddressCity": r.get("principalcity"), "mailingAddressState": r.get("principalstate"),
+            "mailingAddressZip": r.get("principalzipcode"), "officerInfo": [], "_evidence": evidence, "_url": url}
+
+
+def decide_open(company: dict, records: list[dict]) -> dict:
+    """Step 3 for an open-data registry: the same rule as Texas. records = the ones with exactly the company's legal name."""
+    emails = {e.strip().lower() for e in company.get("emails") or [] if e}
+    keyed = []
+    for d in records:
+        city = squash(company.get("city")) and squash(company.get("city")) == squash(d.get("mailingAddressCity"))
+        email = (d.get("_email") or "").strip().lower() in emails if d.get("_email") else False
+        if city or email:
+            keyed.append((d, "the registry city is the city on file" if city else "the registry email is an email on file"))
+    if len(keyed) == 1:
+        d, key = keyed[0]
+        return {"outcome": "matched" if d["rightToTransactTX"] == "ACTIVE" else "inactive", "key": key, "record": d}
+    if len(keyed) > 1:
+        return {"outcome": "ambiguous", "why": f"{len(keyed)} records with this name agree with the file"}
+    if len(records) > 1:
+        return {"outcome": "ambiguous", "why": f"{len(records)} records with this name and none agrees with the city or an email on file"}
+    if len(records) == 1:
+        return {"outcome": "name_only", "why": "one record with this name; its city is not the city on file and its email is not on file"}
+    return {"outcome": "not_found", "why": "no record with exactly this legal name"}
+
+
 def blocked_reason(state: str, text: str) -> str | None:
     """Why a search page cannot be used, or None when it answered with results."""
+    if state in OPEN_DATA and page_list(text) is not None:
+        return None
     if ROBOT.search(text):
         return "robot check or refusal: " + re.sub(r"\s+", " ", ROBOT.search(text).group(0))
     if state == "TX":
@@ -160,106 +253,15 @@ def decide_tx(company: dict, hits: list[dict], details: dict, people: list[str])
     return {"outcome": "not_found", "why": "no record with exactly this legal name"}
 
 
-def _addr(label: str, street, city, state, zipc, own: bool = True) -> dict | None:
-    street = (street or "").strip()
-    return {"label": label, "street": street, "city": (city or "").strip(), "state": (state or "").strip(), "zip": (zipc or "").strip(), "own": own} if street else None
-
-
-def norm_tx(d: dict) -> dict:
-    active = (d.get("rightToTransactTX") or "").upper() == "ACTIVE" and (d.get("sosRegistrationStatus") or "ACTIVE").upper() in ("ACTIVE", "")
-    officers = []
-    for o in d.get("officerInfo") or []:
-        name, title = (o.get("AGNT_NM") or "").strip(), (o.get("AGNT_TITL_TX") or "").strip()
-        if name and not AGENT_SERVICE.search(name) and not any(p["name"] == name and p["title"] == title for p in officers):
-            officers.append({"name": name, "title": title})
-    return {"id": d.get("taxpayerId"), "name": d.get("name"), "active": active, "status": f"{d.get('rightToTransactTX')} / {d.get('sosRegistrationStatus')}",
-            "date": d.get("effectiveSosRegistrationDate"), "file_number": d.get("sosFileNumber"), "emails": [],
-            "addresses": [a for a in [_addr("mailing address", d.get("mailingAddressStreet"), d.get("mailingAddressCity"), d.get("mailingAddressState"), d.get("mailingAddressZip"))] if a],
-            "officers": officers, "_evidence": d.get("_evidence"), "_url": d.get("_url")}
-
-
-def norm_open(state: str, d: dict) -> dict:
-    """One open-data row as the common record. Only an address the registry gives as the company's own is kept as "own"."""
-    if state == "NY":
-        agent = d.get("registered_agent_name") or ""
-        service = lambda *v: any(AGENT_SERVICE.search(x or "") for x in v)
-        at_agent = squash(d.get("location_address_1")) == squash(d.get("registered_agent_address_1")) and service(agent)
-        own_process = legal_key(d.get("dos_process_name")) == legal_key(d.get("current_entity_name"))
-        addresses = [_addr("location", d.get("location_address_1"), d.get("location_city"), d.get("location_state"), d.get("location_zip"), own=not at_agent),
-                     _addr("address for service of process, in the company's name" if own_process else "address for service of process (another name)",
-                           d.get("dos_process_address_1"), d.get("dos_process_city"), d.get("dos_process_state"), d.get("dos_process_zip"), own=own_process and not service(d.get("dos_process_name")))]
-        chair = (d.get("chairman_name") or "").strip()
-        officers = [{"name": chair, "title": "Chairman"}] if chair and not service(chair) and legal_key(chair) != legal_key(d.get("current_entity_name")) else []
-        return {"id": d.get("dos_id"), "name": d.get("current_entity_name"), "active": True, "status": "listed in Active Corporations", "date": (d.get("initial_dos_filing_date") or "")[:10],
-                "addresses": [a for a in addresses if a], "officers": officers, "emails": []}
-    if state == "CT":
-        status = " / ".join(x for x in (d.get("status"), d.get("sub_status")) if x)
-        return {"id": d.get("accountnumber"), "name": d.get("name"), "active": (d.get("status") or "") == "Active", "status": status, "date": (d.get("date_registration") or "")[:10],
-                "addresses": [a for a in [_addr("business address", d.get("billingstreet"), d.get("billingcity"), d.get("billingstate"), d.get("billingpostalcode"))] if a],
-                "officers": [], "emails": [e for e in [(d.get("business_email_address") or "").strip().lower()] if e]}
-    status = d.get("entitystatus") or ""
-    return {"id": d.get("entityid"), "name": d.get("entityname"), "active": bool(status) and not NOT_ACTIVE.search(status), "status": status, "date": (d.get("entityformdate") or "")[:10],
-            "addresses": [a for a in [_addr("principal address", d.get("principaladdress1"), d.get("principalcity"), d.get("principalstate"), d.get("principalzipcode"))] if a],
-            "officers": [], "emails": []}
-
-
-def decide(company: dict, records: list[dict], people: list[str]) -> dict:
-    """Step 3 for any registry: records = the common records whose legal name is exactly the company's."""
-    keyed = []
-    for d in records:
-        city = squash(company.get("city")) and any(squash(company.get("city")) == squash(a["city"]) for a in d["addresses"] if a["own"])
-        officer = next((o["name"] for o in d["officers"] if any(squash(p) == squash(o["name"]) for p in people if p)), None)
-        email = next((e for e in d["emails"] if e in [str(x).strip().lower() for x in company.get("emails") or []]), None)
-        if city or officer or email:
-            keyed.append((d, "the registry address city is the city on file" if city else f"officer {officer} is a person on file" if officer else "the registry prints an email on file"))
-    if len(keyed) == 1:
-        return {"outcome": "matched" if keyed[0][0]["active"] else "inactive", "key": keyed[0][1], "norm": keyed[0][0]}
-    if len(keyed) > 1:
-        return {"outcome": "ambiguous", "why": f"{len(keyed)} records with this name agree with the file"}
-    if len(records) > 1:
-        return {"outcome": "ambiguous", "why": f"{len(records)} records with this name and none agrees with the city, an email or a person on file"}
-    if len(records) == 1:
-        return {"outcome": "name_only", "why": "one record with this name; its city is not the city on file and no email or officer is on file"}
-    return {"outcome": "not_found", "why": "no record with exactly this legal name"}
-
-
-def open_query(state: str, name: str) -> str:
-    _, url, field = OPEN_DATA[state]
-    where = f"starts_with(upper({field}),'{search_name(name).upper().replace(chr(39), chr(39) * 2)}')"
-    return f"{url}?$limit=50&$order={field}&$where={urllib.parse.quote(where)}"
-
-
-def run_open(state: str, todo: list[dict], people_of: dict, limit: int | None = None, reader=read_page, sleep=time.sleep, log=print) -> None:
-    """ROUND 146.3: one query per company against the state's open-data set. The saved answer is the evidence."""
-    os.makedirs(STATE_DIR, exist_ok=True)
-    path = os.path.join(STATE_DIR, f"{state}-open.json")
-    done = json.load(open(path)) if os.path.exists(path) else {}
-    label = OPEN_DATA[state][0]
-    for n, c in enumerate(todo[:limit] if limit else todo):
-        cid = c["id"]
-        if cid in done:
-            continue
-        url = open_query(state, c["name"])
-        ev, text = reader(cid, url); sleep(GAP)
-        rec = {"registry": label, "query": url, "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "evidence": [ev] if ev else [], "urls": [url], "asked": True}
-        try:
-            rows = json.loads(text[text.index("["):text.rindex("]") + 1])
-        except ValueError:
-            rows = None
-        if not isinstance(rows, list) or (rows and not isinstance(rows[0], dict)):
-            rec.update(outcome="blocked", why="the data set did not answer with rows")
-        else:
-            same = [{**norm_open(state, r), "_evidence": ev, "_url": url} for r in rows if legal_key(r.get(OPEN_DATA[state][2])) == legal_key(c["name"])]
-            rec.update(decide(c, same, people_of.get(cid, [])), listed=len(rows))
-        done[cid] = rec
-        json.dump(done, open(path, "w"), indent=1, ensure_ascii=False)
-        log(f"{state} {n + 1}/{len(todo)} {c['name'][:40]!r}: {rec['outcome']}")
+def state_dir() -> str:
+    """Where a round keeps one result file per state: the first round's folder, or <round>-state for a later round."""
+    return STATE_DIR if ROUND == "145-3" else os.path.join(APPL, f"{ROUND}-state")
 
 
 def run_state(state: str, todo: list[dict], people_of: dict, limit: int | None = None, reader=read_page, sleep=time.sleep, log=print) -> None:
     """Step 2. Results go to 145-3-state/<state>.json after every company, so an interrupted run resumes."""
-    os.makedirs(STATE_DIR, exist_ok=True)
-    path = os.path.join(STATE_DIR, f"{state}.json")
+    os.makedirs(state_dir(), exist_ok=True)
+    path = os.path.join(state_dir(), f"{state}.json")
     done = json.load(open(path)) if os.path.exists(path) else {}
     label, search = REGISTRIES[state]
     for n, c in enumerate(todo[:limit] if limit else todo):
@@ -267,7 +269,8 @@ def run_state(state: str, todo: list[dict], people_of: dict, limit: int | None =
         if cid in done:
             continue
         blocked = next((r for r in done.values() if r["outcome"] == "blocked"), None)
-        url = search.format(q=urllib.parse.quote(search_name(c["name"]) if state == "TX" else c["name"]))
+        typed = search_name(c["name"]) if state == "TX" else search_name(c["name"]).upper().replace("'", "''") if state in OPEN_DATA else c["name"]
+        url = search.format(q=urllib.parse.quote(typed))
         now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         if blocked:   # the registry already refused once: recorded for every company, no more requests
             done[cid] = {"outcome": "blocked", "why": blocked["why"], "registry": label, "query": url, "at": now, "evidence": [blocked["evidence"][0]] if blocked.get("evidence") else [], "asked": False}
@@ -277,6 +280,10 @@ def run_state(state: str, todo: list[dict], people_of: dict, limit: int | None =
             why = blocked_reason(state, text)
             if why:
                 rec.update(outcome="blocked", why=why)
+            elif state in OPEN_DATA:
+                found = page_list(text) or []
+                same = [open_record(state, r, ev, url) for r in found if legal_key(r.get("name") or r.get("entityname") or r.get("current_entity_name")) == legal_key(c["name"])]
+                rec.update(decide_open(c, same), listed=len(found))
             else:
                 rows = [r for r in (page_json(text) or {}).get("data") or [] if legal_key(r.get("name")) == legal_key(c["name"])]
                 details = {}
@@ -298,21 +305,27 @@ def row_of(c: dict, r: dict) -> dict | None:
     """One 132-1.json row for a matched or an inactive record. Every value is copied from the saved record text."""
     if r["outcome"] not in ("matched", "inactive"):
         return None
-    d = r.get("norm") or norm_tx(r["record"]); ev = d["_evidence"]
+    d = r["record"]; ev = d["_evidence"]
     row = {"company_id": c["id"], "name": c["name"], "status": "data" if r["outcome"] == "matched" else "registry_inactive",
            "queries": [f"registry: {r['query']}"] + [f"pagetext: {u}" for u in r["urls"]], "urls_opened": r["urls"],
-           "registry": {"registry": r["registry"], "legal_name": d.get("name"), "registry_status": d.get("status"), "registration_date": d.get("date"), "record_id": d.get("id"),
-                        "matched_on": r["key"], "evidence_file": ev, "url": d["_url"]},
+           "registry": {"registry": r["registry"], "legal_name": d.get("name"), "right_to_transact": d.get("rightToTransactTX"), "sos_status": d.get("sosRegistrationStatus"),
+                        "sos_registration_date": d.get("effectiveSosRegistrationDate"), "sos_file_number": d.get("sosFileNumber"), "matched_on": r["key"], "evidence_file": ev},
            "notes": []}
     if r["outcome"] == "inactive":
-        row["notes"].append({"field": "registry_status", "value": d.get("status"), "evidence_file": ev,
+        row["notes"].append({"field": "registry_status", "value": f"{d.get('rightToTransactTX')} / {d.get('sosRegistrationStatus')}", "evidence_file": ev,
                              "why": "the registry record is not active: kept as a fact; its address and officers are not proposed"})
         return row
-    own = [a for a in d["addresses"] if a["own"]]
-    if own:
-        row["address"] = {"street": own[0]["street"], "city": own[0]["city"], "state": own[0]["state"], "zip": own[0]["zip"], "evidence_file": ev, "kind": own[0]["label"]}
-    if d["officers"]:   # a registered agent is listed only when the registry also gives him as an officer
-        row["people"] = [{"name": o["name"], "title": o["title"], "evidence_file": ev, "url": d["_url"]} for o in d["officers"]]
+    if (d.get("mailingAddressStreet") or "").strip():
+        row["address"] = {"street": d["mailingAddressStreet"].strip(), "city": (d.get("mailingAddressCity") or "").strip(), "state": (d.get("mailingAddressState") or "").strip(),
+                          "zip": (d.get("mailingAddressZip") or "").strip(), "evidence_file": ev, "looks_residential": looks_residential(d["mailingAddressStreet"]),
+                          "kind": d.get("_address_kind") or "mailing address"}
+    people = []
+    for o in d.get("officerInfo") or []:
+        name, title = (o.get("AGNT_NM") or "").strip(), (o.get("AGNT_TITL_TX") or "").strip()
+        if name and not any(p["name"] == name and p["title"] == title for p in people):   # the registered agent is listed here only when he is also an officer
+            people.append({"name": name, "title": title, "evidence_file": ev, "url": d["_url"]})
+    if people:
+        row["people"] = people
     return row
 
 
@@ -327,17 +340,18 @@ def payload(todo: list[dict], results: dict) -> tuple[list[dict], list[dict]]:
         row = row_of(c, r)
         n = 0
         if row and row["status"] == "data":
-            base = {"company_id": c["id"], "source_type": "registry", "source_url": row["registry"]["url"], "evidence_file": row["registry"]["evidence_file"], "found_at": r["at"], "found_by": "cc3", "decision": "queued"}
+            base = {"company_id": c["id"], "source_type": "registry", "source_url": r["record"]["_url"], "evidence_file": r["record"]["_evidence"], "found_at": r["at"], "found_by": FOUND_BY, "decision": "queued"}
             a = row.get("address")
             blank = lambda k: not (c.get(k) or "").strip()
             if a:
                 full = ", ".join(x for x in (a["street"], a["city"], f"{a['state']} {a['zip']}".strip()) if x)
                 onfile, street = (c.get("address") or "").strip(), a["street"].split()
                 same = len(street) > 1 and re.search(rf"\b{re.escape(street[0])}\s+{re.escape(street[1])}\b", onfile, re.I)
+                home = " — looks residential (no suite or unit, residential street type): hold" if a.get("looks_residential") else ""
                 if blank("address"):
-                    cands.append({**base, "kind": "address", "value": full, "reason": f"registry {a['kind']} ({r['registry']}): blank on file, not yet written"})
+                    cands.append({**base, "kind": "address", "value": full, "reason": f"registry {a['kind']} ({r['registry']}): blank on file, not yet written{home}"})
                 elif not same:   # the owner decides: a mailing address is often a home or an accountant, not the shop
-                    cands.append({**base, "kind": "address", "value": full, "reason": f"found {full} (registry {a['kind']}); on file {onfile}"[:500]})
+                    cands.append({**base, "kind": "address", "value": full, "reason": f"found {full} (registry {a['kind']}){home}; on file {onfile}"[:500]})
                 for kind, value in (("city", a["city"]), ("state", a["state"])):
                     if value and blank(kind):
                         cands.append({**base, "kind": kind, "value": value, "reason": f"registry record ({r['registry']}): blank on file, not yet written"})
@@ -364,15 +378,14 @@ def numbers(todo: list[dict], results: dict) -> dict:
     rows = [r for r in rows if r]
     return {"per_state": {s: dict(v) for s, v in by.items()},
             "addresses_proposed": sum(1 for r in rows if r.get("address")), "people_proposed": sum(len(r.get("people", [])) for r in rows),
-            "inactive": [{"company_id": r["company_id"], "name": r["name"], "status": r["notes"][0]["value"], "registration_date": r["registry"]["registration_date"], "registry": r["registry"]["registry"]} for r in rows if r["status"] == "registry_inactive"],
-            "blocked_why": {s: next((results[c["id"]]["why"] for c in todo if c["_state"] == s and results.get(c["id"], {}).get("outcome") == "blocked"), None) for s in by}}
+            "inactive": [{"company_id": r["company_id"], "name": r["name"], "status": r["notes"][0]["value"], "sos_registration_date": r["registry"]["sos_registration_date"]} for r in rows if r["status"] == "registry_inactive"],
+            "blocked_why": {s: next((results[c["id"]]["why"] for c in todo if c["_state"] == s and results.get(c["id"], {}).get("outcome") == "blocked"), None) for s in REGISTRIES}}
 
 
-def load_results(open_data: bool = False) -> dict:
+def load_results() -> dict:
     out = {}
-    for f in glob.glob(os.path.join(STATE_DIR, "*.json")):
-        if f.endswith("-open.json") == open_data:
-            out.update(json.load(open(f)))
+    for f in glob.glob(os.path.join(state_dir(), "*.json")):
+        out.update(json.load(open(f)))
     return out
 
 
@@ -380,11 +393,17 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--export", default=os.path.join(APPL, "companies-export.json"))
     ap.add_argument("--list", action="store_true"); ap.add_argument("--run", metavar="STATE"); ap.add_argument("--limit", type=int)
-    ap.add_argument("--run-open", metavar="STATE", help="ROUND 146.3: the state's official open-data set")
-    ap.add_argument("--emit", action="store_true"); ap.add_argument("--open", action="store_true", help="emit the open-data results")
-    ap.add_argument("--out", default="145-3", help="name of the research file and of the payload folder")
+    ap.add_argument("--emit", action="store_true")
+    ap.add_argument("--round", default="145-3", help="names the state folder, the output files and the payload folder")
+    ap.add_argument("--open-data", metavar="STATE", action="append", default=[], help="read this state from its official open-data set (NY)")
+    ap.add_argument("--found-by", default="cc3", choices=("cc1", "cc2", "cc3", "engine", "lead"))
     a = ap.parse_args()
-    todo, left = select(json.load(open(a.export)))
+    global ROUND, FOUND_BY
+    ROUND, FOUND_BY = a.round, a.found_by
+    for st in a.open_data:
+        use_open_data(st)
+    exported = json.load(open(a.export))
+    todo, left = select(exported if isinstance(exported, list) else exported.get("rows", []))
     extra = os.path.join(APPL, "onfile-extra.json")
     people_of = {k.lower(): [p.get("name") for p in v.get("people") or []] for k, v in (json.load(open(extra)) if os.path.exists(extra) else {}).items()}
     if a.list:
@@ -392,16 +411,13 @@ def main() -> int:
                           "state_from": dict(collections.Counter(c["_state_from"] for c in todo))}, indent=1))
     if a.run:
         run_state(a.run, [c for c in todo if c["_state"] == a.run], people_of, a.limit)
-    if a.run_open:
-        run_open(a.run_open, [c for c in todo if c["_state"] == a.run_open], people_of, a.limit)
     if a.emit:
-        results = load_results(a.open)
-        todo = [c for c in todo if c["id"] in results]
+        results = load_results()
         rows = [r for r in (row_of(c, results[c["id"]]) for c in todo if c["id"] in results) if r]
-        json.dump(rows, open(os.path.join(APPL, f"{a.out}.json"), "w"), indent=1, ensure_ascii=False)
-        num = numbers(todo, results); json.dump(num, open(os.path.join(APPL, f"{a.out}-numbers.json"), "w"), indent=1, ensure_ascii=False)
+        json.dump(rows, open(os.path.join(APPL, f"{ROUND}.json"), "w"), indent=1, ensure_ascii=False)
+        num = numbers(todo, results); json.dump(num, open(os.path.join(APPL, f"{ROUND}-numbers.json"), "w"), indent=1, ensure_ascii=False)
         cands, atts = payload(todo, results)
-        out = os.path.join(APPL, "registry-payload" if a.out == "145-3" else f"registry-payload-{a.out}"); os.makedirs(out, exist_ok=True)
+        out = os.path.join(APPL, "registry-payload" if ROUND == "145-3" else f"{ROUND}-payload"); os.makedirs(out, exist_ok=True)
         for old in glob.glob(os.path.join(out, "*.json")):
             os.remove(old)
         calls = []

@@ -22,6 +22,7 @@ import run_engine  # noqa: E402
 import mail_display_names as mdn  # noqa: E402
 import set_aside_review as sar  # noqa: E402
 import queue_questions as qq  # noqa: E402
+import sort_by_hard_records as shr  # noqa: E402
 import site_no_contact  # noqa: E402
 import verify_dead_sites as vds  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
@@ -1032,6 +1033,91 @@ class QueueOnlyQuestions(unittest.TestCase):
         rows = [self.row(1, "company_name", "Prime Wholesale", company="Prime Corner", reason="found Prime Wholesale; on file Prime Corner")]
         _, decided = self.run_rows(rows)
         self.assertEqual(qq.decide_file(decided), [])
+
+
+class SortByHardRecords(unittest.TestCase):
+    """ROUND 146.2: which side of the business a to-sort record is on. Fixture view rows and a fixture mail index built here."""
+
+    def setUp(self):
+        import sqlite3
+        self.tmp = tempfile.mkdtemp(prefix="sort-hard-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.db = os.path.join(self.tmp, "Envelope Index")
+        con = sqlite3.connect(self.db)
+        con.executescript("CREATE TABLE addresses (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT COLLATE NOCASE NOT NULL, comment TEXT NOT NULL);"
+                          "CREATE TABLE subjects (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT);"
+                          "CREATE TABLE mailboxes (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT);"
+                          "CREATE TABLE messages (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER, subject INTEGER, subject_prefix TEXT, mailbox INTEGER);"
+                          "CREATE TABLE recipients (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, message INTEGER, address INTEGER);")
+        con.executemany("INSERT INTO addresses (address, comment) VALUES (?, '')", [("me@owner.test",), ("Seller@Vendor.test",), ("buyer@customer.test",), ("chat@friend.test",), ("stranger@other.test",)])
+        con.executemany("INSERT INTO subjects (subject) VALUES (?)", [("New price list December",), ("Purchase order 1042",), ("Lunch on Friday",), ("Your order has shipped",), ("Invoice 77",)])
+        con.executemany("INSERT INTO mailboxes (url) VALUES (?)", [("imap://x/INBOX",), ("imap://x/Sent%20Mail",)])
+        msgs = [(2, 1, "", 1), (2, 1, "", 1), (2, 4, "", 1),           # the vendor: two price lists and an order confirmation
+                (2, 1, "RE: ", 1),                                    # a reply repeats the subject: not counted as a signal
+                (1, 1, "", 2), (1, 5, "", 2), (1, 1, "", 2),           # we sent the customer two price lists and an invoice
+                (3, 2, "", 1),                                        # the customer sent one order
+                (4, 3, "", 1), (4, 3, "", 1), (4, 3, "", 1), (4, 3, "", 1),   # a friend: traffic, no business subject
+                (5, 1, "", 1)]                                        # a stranger sent one price list to somebody else
+        con.executemany("INSERT INTO messages (sender, subject, subject_prefix, mailbox) VALUES (?, ?, ?, ?)", msgs)
+        con.executemany("INSERT INTO recipients (message, address) VALUES (?, ?)", [(5, 3), (6, 3), (7, 3), (13, 3)])
+        con.commit()
+        con.close()
+        row = lambda i, email, sources, **m: {"id": f"p{i}", "kind": "person", "name": f"Person {i}", "email": email, "company_id": m.pop("company_id", None), "status": m.pop("status", "lead"),
+                                              "sources": sources, **m}
+        self.view = [row(1, "seller@vendor.test", ["TIO email"]), row(2, "buyer@customer.test", ["TIO email"]), row(3, "chat@friend.test", ["TIO email"]),
+                     row(4, "nobody@leak.test", ["Leaked"]), row(5, "quiet@leak.test", ["Leaked"], company_id="c5"), row(6, None, ["Phone"], kind="phone_card"),
+                     row(7, "done@x.test", ["Leaked"], status="approved")]
+
+    def signals(self):
+        con = shr.open_read_only(self.db)
+        self.addCleanup(con.close)
+        return shr.mail_signals(con, {r["email"] for r in self.view if r["email"]})
+
+    def test_subject_classes(self):
+        self.assertEqual(shr.subject_class("New price list December"), "offer")
+        self.assertEqual(shr.subject_class("Factura 1001"), "offer")
+        self.assertEqual(shr.subject_class("Purchase order 1042"), "order")
+        self.assertEqual(shr.subject_class("Pedido de perfumes"), "order")
+        self.assertEqual(shr.subject_class("Your order has shipped"), "confirm")
+        self.assertIsNone(shr.subject_class("Lunch on Friday"))
+        self.assertIsNone(shr.subject_class(None))
+
+    def test_mail_signals_count_direction_and_only_first_messages(self):
+        m = self.signals()
+        self.assertEqual(m["seller@vendor.test"], {"received": 4, "sent": 0, "they_sent_offer": 2, "they_sent_order": 0, "they_sent_confirm": 1, "we_sent_offer": 0, "we_sent_order": 0, "we_sent_confirm": 0})
+        self.assertEqual((m["buyer@customer.test"]["sent"], m["buyer@customer.test"]["we_sent_offer"], m["buyer@customer.test"]["they_sent_order"]), (3, 3, 1))   # the stranger's message is not ours
+        self.assertEqual(m["chat@friend.test"]["received"], 4)
+        self.assertNotIn("me@owner.test", m)
+        self.assertNotIn("nobody@leak.test", m)
+
+    def test_classes_follow_the_rules(self):
+        rows = {r["id"]: r for r in shr.build(self.view, {"c5": {"id": "c5", "purchase_orders": 2, "quotes": 0}}, self.signals())}
+        self.assertEqual(len(rows), 6)                                         # an approved record is not in the sort queue
+        self.assertEqual(rows["p1"]["class"], "VENDOR")                        # 2 price lists + 1 order confirmation received = 3
+        self.assertEqual(rows["p2"]["class"], "CUSTOMER")                      # 3 sent + 1 order received
+        self.assertEqual(rows["p3"]["class"], "UNCLEAR")                       # traffic, but no deciding subject
+        self.assertEqual(rows["p4"]["class"], "NOT A BUSINESS CONTACT")        # leaked only, no record, no mail
+        self.assertEqual((rows["p5"]["class"], rows["p5"]["decided_by"]), ("VENDOR", ["2 purchase order(s) in the app"]))   # an app record decides alone
+        self.assertEqual(rows["p6"]["class"], "UNCLEAR")                       # the owner's phone card with no email is never "not a contact"
+        n = shr.numbers(list(rows.values()), True, True)
+        self.assertEqual((n["CUSTOMER"], n["VENDOR"], n["BOTH"], n["NOT A BUSINESS CONTACT"], n["UNCLEAR"]), (1, 2, 0, 1, 2))
+        self.assertEqual((n["decided_by_app_record"], n["decided_by_mail"]), (1, 2))
+
+    def test_two_deciding_messages_are_not_enough_and_both_sides_make_both(self):
+        self.assertEqual(shr.classify("owner", None, {"received": 2, "sent": 0, "they_sent_offer": 2})[0], "UNCLEAR")
+        self.assertEqual(shr.classify("owner", {"sales_orders": 1}, {"received": 5, "sent": 0, "they_sent_offer": 3})[0], "BOTH")
+        self.assertEqual(shr.classify("leaked_only", None, {"received": 1, "sent": 0})[0], "UNCLEAR")   # one message: not "0 either way"
+
+    def test_the_run_writes_three_files_and_never_the_index(self):
+        v = os.path.join(self.tmp, "view.json")
+        json.dump(self.view, open(v, "w"))
+        before = os.path.getmtime(self.db)
+        self.assertEqual(shr.main(["--view", v, "--mail-index", self.db, "--out-dir", self.tmp]), 0)
+        self.assertEqual(os.path.getmtime(self.db), before)
+        text = open(os.path.join(self.tmp, "146-2-summary.md"), encoding="utf-8").read()
+        self.assertLessEqual(len(text.splitlines()), 40)
+        self.assertIn("Nothing is built until you answer.", text)
+        self.assertNotIn("price list December", open(os.path.join(self.tmp, "146-2-sort-proposal.json"), encoding="utf-8").read())   # no subject text leaves the index
 
 
 if __name__ == "__main__":

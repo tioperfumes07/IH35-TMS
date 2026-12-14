@@ -89,7 +89,7 @@ class RegistryLane(unittest.TestCase):
         self.assertEqual([res[A]["outcome"], res[B]["outcome"]], ["matched", "not_found"])
         self.assertEqual(len(calls), 3)   # search, detail, search
         row = rl.row_of(todo[0], res[A])
-        self.assertEqual(row["address"], {"street": "13507 AUBURN OAKS", "city": "SAN ANTONIO", "state": "TX", "zip": "78247", "evidence_file": f"{A}/02.txt", "kind": "mailing address"})
+        self.assertEqual(row["address"], {"street": "13507 AUBURN OAKS", "city": "SAN ANTONIO", "state": "TX", "zip": "78247", "evidence_file": f"{A}/02.txt", "looks_residential": False, "kind": "mailing address"})
         self.assertEqual([(p["name"], p["title"]) for p in row["people"]], [("MARIA E REYNA", "OWNER")])   # once; the registered agent (JOHN AGENT) is not a contact
         self.assertNotIn("JOHN AGENT", json.dumps(row.get("people")))
         self.assertIsNone(rl.row_of(todo[1], res[B]))
@@ -120,47 +120,74 @@ class RegistryLane(unittest.TestCase):
         self.assertEqual([res[A]["outcome"], res[B]["outcome"], res[B]["asked"]], ["blocked", "blocked", False])
         self.assertEqual({a["method"] for a in rl.payload(todo, res)[1]}, {"registry_blocked"})
 
-    def test_open_data_new_york(self):
+    # ROUND 146.1 — Arizona and the small states.
+    def test_open_data_registry_matches_on_name_and_city_and_keeps_the_agent_out(self):
+        ct = json.dumps([{"name": "VILLAGE COIFFURES, LLC", "status": "Active", "accountnumber": "1002825", "billingstreet": "3 KLARIDES VILLAGE DR", "billingcity": "SEYMOUR",
+                          "billingstate": "CT", "billingpostalcode": "06483", "business_email_address": "x@example.com"},
+                         {"name": "VILLAGE COIFFURES OF DERBY LLC", "status": "Active", "billingstreet": "1 MAIN ST", "billingcity": "DERBY"}])
+        company = {"id": A, "name": "Village Coiffures, LLC", "city": "Seymour", "state": "CT", "emails": [], "_state": "CT"}
+        with tempfile.TemporaryDirectory() as tmp:
+            old, rl.STATE_DIR = rl.STATE_DIR, tmp
+            try:
+                rl.run_state("CT", [company], {}, reader=lambda cid, url: (f"{cid}/01.txt", ct), sleep=lambda s: None, log=lambda *_: None)
+                r = json.load(open(os.path.join(tmp, "CT.json")))[A]
+            finally:
+                rl.STATE_DIR = old
+        self.assertEqual((r["outcome"], r["listed"], r["key"]), ("matched", 2, "the registry city is the city on file"))
+        self.assertIn("VILLAGE%20COIFFURES%25", r["query"])
+        row = rl.row_of(company, r)
+        self.assertEqual(row["address"], {"street": "3 KLARIDES VILLAGE DR", "city": "SEYMOUR", "state": "CT", "zip": "06483", "evidence_file": f"{A}/01.txt", "looks_residential": True, "kind": "mailing address"})
+        self.assertNotIn("people", row)   # an open-data record carries only its registered agent, and an agent is never a contact
+        co = rl.open_record("CO", {"entityname": "MOD Consulting LLC", "entitystatus": "Good Standing", "principaladdress1": "1227 E 30th Ave", "principalcity": "Denver",
+                                   "agentfirstname": "AMANDA", "agentlastname": "POND"}, "e.txt", "u")
+        self.assertEqual(co["officerInfo"], [])
+        self.assertEqual(rl.decide_open({"city": "Boulder", "emails": []}, [co])["outcome"], "name_only")
+        self.assertEqual(rl.decide_open({"city": "Denver", "emails": []}, [co, co])["outcome"], "ambiguous")
+        self.assertEqual(rl.decide_open({"city": "Denver", "emails": []}, [{**co, "rightToTransactTX": "DELINQUENT"}])["outcome"], "inactive")
+        self.assertEqual(rl.decide_open({"city": "Denver", "emails": []}, [])["outcome"], "not_found")
+        self.assertIsNone(rl.blocked_reason("CT", "[]"))
+
+    def test_a_search_form_and_a_refusal_are_blocked(self):
+        self.assertIn("form", rl.blocked_reason("AZ", "Business Search Business Name Starts With Contains Exact Match " * 8))
+        self.assertIn("robot check", rl.blocked_reason("MA", "Request unsuccessful. Incapsula incident ID: 1"))
+        self.assertIn("robot check", rl.blocked_reason("NM", "403 Forbidden Microsoft-Azure-Application-Gateway/v2"))
+        self.assertIn("empty", rl.blocked_reason("MD", ""))
+        self.assertIsNotNone(rl.blocked_reason("CT", "Service unavailable " * 20))
+
+    def test_residential_flag_is_a_flag_not_a_refusal(self):
+        self.assertTrue(rl.looks_residential("31774 N Shire Ct"))
+        self.assertTrue(rl.looks_residential("3 Cobblewood Dr"))
+        self.assertFalse(rl.looks_residential("930 W Southern Ave Ste 3"))
+        self.assertFalse(rl.looks_residential("1090 S Gilbert Rd # 106-174"))
+        self.assertFalse(rl.looks_residential("5870 E Broadway Blvd"))
+
+    def test_new_york_open_data_record(self):
         ny = {"dos_id": "1", "current_entity_name": "ROSA PERFUMES INC.", "initial_dos_filing_date": "2008-10-22T00:00:00.000", "dos_process_name": "ROSA PERFUMES INC.",
               "dos_process_address_1": "10 SUNNY HILL COURT", "dos_process_city": "BROOKLYN", "dos_process_state": "NY", "dos_process_zip": "11201",
               "chairman_name": "ANA ROSA", "registered_agent_name": "C T CORPORATION SYSTEM", "registered_agent_address_1": "28 LIBERTY ST.",
               "location_address_1": "28 LIBERTY ST.", "location_city": "NEW YORK", "location_state": "NY", "location_zip": "10005"}
-        co = {**CO, "name": "Rosa Perfumes", "city": "Brooklyn", "state": "NY", "_state": "NY"}
-        n = rl.norm_open("NY", ny)
-        self.assertEqual([(a["label"].split(",")[0], a["own"]) for a in n["addresses"]], [("location", False), ("address for service of process", True)])   # the location is the agent service's office
-        self.assertEqual(n["officers"], [{"name": "ANA ROSA", "title": "Chairman"}])
-        self.assertEqual(rl.decide(co, [n], [])["outcome"], "matched")
-        self.assertEqual(rl.decide({**co, "city": "New York"}, [n], [])["outcome"], "name_only")           # the agent's city is not a key
-        held = rl.norm_open("NY", {**ny, "dos_process_name": "C T CORPORATION SYSTEM", "chairman_name": "C T CORPORATION SYSTEM"})
-        self.assertEqual(([a["own"] for a in held["addresses"]], held["officers"]), ([False, False], []))
-        self.assertIn("starts_with(upper(current_entity_name),'LUPITA''S')", rl.urllib.parse.unquote(rl.open_query("NY", "Lupita's Inc.")))
+        d = rl.open_record("NY", ny, "e.txt", "u")     # the location is the agent service's office: the company's own process address is used
+        self.assertEqual((d["mailingAddressStreet"], d["mailingAddressCity"], d["_address_kind"]), ("10 SUNNY HILL COURT", "BROOKLYN", "address for service of process, in the company's name"))
+        self.assertEqual(d["officerInfo"], [{"AGNT_NM": "ANA ROSA", "AGNT_TITL_TX": "Chairman"}])
+        co = {"id": A, "name": "Rosa Perfumes", "city": "Brooklyn", "emails": []}
+        self.assertEqual(rl.decide_open(co, [d])["outcome"], "matched")
+        self.assertEqual(rl.decide_open({**co, "city": "New York"}, [d])["outcome"], "name_only")    # the agent's city is not a key
+        held = rl.open_record("NY", {**ny, "dos_process_name": "C T CORPORATION SYSTEM", "chairman_name": "C T CORPORATION SYSTEM"}, "e.txt", "u")
+        self.assertEqual((held["mailingAddressStreet"], held["officerInfo"]), ("", []))               # an agent service: no address, no contact
+        own = rl.open_record("NY", {**ny, "registered_agent_name": None, "registered_agent_address_1": None}, "e.txt", "u")
+        self.assertEqual((own["mailingAddressStreet"], own["_address_kind"]), ("28 LIBERTY ST.", "location"))
+        row = rl.row_of(co, {"outcome": "matched", "key": "k", "record": d, "query": "q", "urls": ["u"], "registry": "r", "at": "t"})
+        self.assertEqual((row["address"]["kind"], row["people"][0]["title"]), ("address for service of process, in the company's name", "Chairman"))
 
-        def reader(cid, url):
-            return f"{cid}/01.txt", json.dumps([ny, {**ny, "current_entity_name": "ROSA PERFUMES OUTLET LLC"}])
-        with tempfile.TemporaryDirectory() as tmp:
-            old, rl.STATE_DIR = rl.STATE_DIR, tmp
-            try:
-                rl.run_open("NY", [co], {}, reader=reader, sleep=lambda s: None, log=lambda *_: None)
-                res = json.load(open(os.path.join(tmp, "NY-open.json")))
-                self.assertEqual(rl.load_results(True).keys(), res.keys()); self.assertEqual(rl.load_results(False), {})
-            finally:
-                rl.STATE_DIR = old
-        row = rl.row_of(co, res[A])
-        self.assertEqual((row["address"]["street"], row["address"]["city"], row["people"][0]["name"]), ("10 SUNNY HILL COURT", "BROOKLYN", "ANA ROSA"))
-        cands, atts = rl.payload([co], res)
-        self.assertEqual(sorted(c["kind"] for c in cands), ["address", "person_name", "person_title"])
-        self.assertEqual(atts[0]["method"], "registry")
-
-    def test_open_data_connecticut_and_colorado(self):
-        ct = rl.norm_open("CT", {"name": "VILLAGE CO, LLC", "status": "Active", "sub_status": "Annual report due", "accountnumber": "9", "billingstreet": "3 KLARIDES VILLAGE DR",
-                                 "billingcity": "SEYMOUR", "billingstate": "CT", "billingpostalcode": "06483", "business_email_address": "Owner@village.test"})
-        co = {**CO, "name": "Village Co", "city": "Hartford", "emails": ["owner@village.test"]}
-        self.assertEqual(rl.decide(co, [ct], [])["key"], "the registry prints an email on file")
-        self.assertEqual(rl.decide({**co, "emails": []}, [{**ct, "active": False}], [])["outcome"], "name_only")
-        self.assertEqual(rl.decide({**co, "city": "Seymour"}, [rl.norm_open("CT", {"name": "VILLAGE CO, LLC", "status": "Dissolved", "billingstreet": "3 K", "billingcity": "SEYMOUR"})], [])["outcome"], "inactive")
-        col = rl.norm_open("CO", {"entityname": "MOD LLC", "entitystatus": "Good Standing", "principaladdress1": "1227 E 30th Ave", "principalcity": "Denver", "agentfirstname": "AMANDA"})
-        self.assertEqual((col["active"], col["officers"], col["addresses"][0]["label"]), (True, [], "principal address"))   # the agent is not a contact
-        self.assertFalse(rl.norm_open("CO", {"entityname": "X", "entitystatus": "Administratively Dissolved"})["active"])
+    def test_new_york_reads_the_open_data_set_only_when_asked(self):
+        before, was_open = rl.REGISTRIES["NY"], "NY" in rl.OPEN_DATA
+        try:
+            self.assertIn("apps.dos.ny.gov", before[1]); self.assertFalse(was_open)
+            rl.use_open_data("NY")
+            self.assertIn("data.ny.gov/resource/n9v6-gdp6.json", rl.REGISTRIES["NY"][1]); self.assertIn("NY", rl.OPEN_DATA)
+            self.assertIsNone(rl.blocked_reason("NY", "[]"))
+        finally:
+            rl.REGISTRIES["NY"] = before; rl.OPEN_DATA.discard("NY")
 
     def test_the_lane_sends_nothing(self):
         src = open(rl.__file__).read()

@@ -25,18 +25,34 @@ export const exportQuery = z.object({
   limit: z.coerce.number().int().min(1).max(EXPORT_PAGE_MAX).default(EXPORT_PAGE_MAX),
   // ROUND 144.2: archived=1 returns the set-aside companies ("Not relevant" on Sort contacts) instead of the live ones.
   archived: z.enum(["1"]).optional(),
+  // ROUND 146.2: records=1 adds, for each live company, the hard business records on file (which side of the business it is on).
+  records: z.enum(["1"]).optional(),
 });
 export type ExportCompanyRow = {
   id: string; name: string; name_is_email: boolean; phone: string | null; other_phones: string[]; address: string | null; city: string | null; state: string | null;
   zip: string | null; country: string | null; website: string | null; facebook: string | null; instagram: string | null; role: string | null; source_kind: string | null;
-  merged_into_id: string | null; archived_at: string | null; people_count: number; named_people_count: number; emails: string[]; updated_at: string;
+  merged_into_id: string | null; archived_at: string | null; approved?: boolean; quotes?: number; sales_orders?: number; mailings_sent?: number; purchase_orders?: number;
+  vendor_price_lists?: number; has_vendor_record?: boolean; people_count: number; named_people_count: number; emails: string[]; updated_at: string;
 };
+
+/**
+ * ROUND 146.2 — the hard business records of a company (alias co), each a count. Customer side: quotes and sales orders made out to it, mailings
+ * (price lists) sent to its people. Vendor side: purchase orders placed with its vendor record, price lists held from it. Read only.
+ */
+export const BUSINESS_RECORDS_SQL = `
+            (co.approved_at IS NOT NULL) AS approved,
+            (SELECT count(*)::int FROM perfume.quotes q WHERE q.company_id = co.id AND q.archived_at IS NULL) AS quotes,
+            (SELECT count(*)::int FROM perfume.sales_orders o WHERE o.company_id = co.id AND o.archived_at IS NULL) AS sales_orders,
+            (SELECT count(*)::int FROM perfume.contact_people p JOIN perfume.mail_sends s ON s.to_email = lower(p.email) AND s.status = 'sent' WHERE p.company_id = co.id) AS mailings_sent,
+            (SELECT count(*)::int FROM perfume.vendors v JOIN perfume.purchase_orders po ON po.vendor_id = v.id AND po.archived_at IS NULL WHERE v.company_id = co.id) AS purchase_orders,
+            (SELECT count(*)::int FROM perfume.vendors v JOIN perfume.price_lists pl ON pl.vendor_id = v.id WHERE v.company_id = co.id) AS vendor_price_lists,
+            EXISTS (SELECT 1 FROM perfume.vendors v WHERE v.company_id = co.id AND v.archived_at IS NULL) AS has_vendor_record,`;
 
 /** One page of live companies in id order. `next_cursor` is the last id of the page when more rows follow, else null. */
 export async function exportCompanies(c: Db, x: z.infer<typeof exportQuery>): Promise<{ rows: ExportCompanyRow[]; next_cursor: string | null }> {
   const rows = (await c.query<ExportCompanyRow>(
     `SELECT co.id::text, co.name, (co.name LIKE '%@%') AS name_is_email, co.phone, co.other_phones, co.address, co.city, co.state, co.zip, co.country,
-            co.website, co.facebook, co.instagram, co.role, co.source_kind, co.merged_into_id::text, co.archived_at,
+            co.website, co.facebook, co.instagram, co.role, co.source_kind, co.merged_into_id::text, co.archived_at,${x.records ? BUSINESS_RECORDS_SQL : ""}
             coalesce(pp.people_count, 0)::int AS people_count, coalesce(pp.named_people_count, 0)::int AS named_people_count,
             coalesce(pp.emails, '{}') AS emails, co.updated_at
        FROM perfume.contact_companies co
