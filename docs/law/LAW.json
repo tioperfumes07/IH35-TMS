@@ -1374,5 +1374,14 @@
     "added": "2026-12-14",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/research-ledger.service.ts"
+  },
+  {
+    "id": "R141-1-CONTACTS-EXPORT-OWNER-ONLY",
+    "title": "GET /perfume/contacts/companies/export and /perfume/contacts/completeness are owner-only: each begins with the owner check and reads inside withCurrentUser (row security applies); the service is read-only",
+    "guard": "scripts/verify-contacts-export-owner-only.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/contacts.routes.ts"
   }
 ]

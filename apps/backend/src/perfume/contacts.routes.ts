@@ -28,6 +28,7 @@ import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { fillFromMail, listNoCompanyName, listNoCompanyNameRecommendations, mailFillSchema } from "./mail-fill.service.js";
 import { removedLog } from "./removed-log.service.js";
 import { assignPeopleSchema, assignPeopleToCompany, listContactsView } from "./leaked-emails.service.js";
+import { completenessQuery, contactsCompleteness, exportCompanies, exportQuery, pageView, viewPageQuery } from "./contacts-export.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
@@ -252,8 +253,26 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   });
   app.get("/api/v1/perfume/contacts/view", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    const only = (req.query as { only?: string } | undefined)?.only === "leaked" ? "leaked" as const : undefined;
-    return withCurrentUser(uid, (c) => listContactsView(c, only));
+    const q = viewPageQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    const only = q.data.only === "leaked" ? "leaked" as const : undefined;
+    // ROUND 141.1: `limit` / `cursor` page the answer (at most 2,000 rows a page); with neither, every row as before (the frontend page).
+    const view = await withCurrentUser(uid, (c) => listContactsView(c, only));
+    return { counts: view.counts, ...pageView(view.rows, q.data) };
+  });
+  // ROUND 141.1: every live company in pages of 2,000 (keyset cursor on id) — the bulk read the one-by-one GET /contacts/:id never was.
+  app.get("/api/v1/perfume/contacts/companies/export", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = exportQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => exportCompanies(c, q.data));
+  });
+  // ROUND 141.1: the one completeness count (dashboard and lead read the same numbers). Blank includes the literal "Not verified".
+  app.get("/api/v1/perfume/contacts/completeness", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = completenessQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => contactsCompleteness(c, q.data));
   });
   app.post("/api/v1/perfume/contacts/people/assign", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
