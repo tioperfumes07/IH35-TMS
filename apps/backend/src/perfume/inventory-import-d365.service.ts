@@ -158,7 +158,9 @@ export function parseD365Buffer(buf: Buffer): {
     onhand.push({
       item_number,
       site,
-      physical_inventory: toQty(r["Physical inventory"]),
+      // L.158 (12-14): HK's shorter "On Hand MMDDYYYY" export has no "Physical inventory" column, only
+      // "Available physical". Without this fallback every line of that file loaded as 0 pieces.
+      physical_inventory: toQty(r["Physical inventory"] ?? r["Available physical"]),
       on_order: toQty(r["On order"]),
       vendor_account: str(r["Vendor Account"]),
       last_received_date: lrd,
