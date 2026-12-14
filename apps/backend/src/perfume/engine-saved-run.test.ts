@@ -15,6 +15,14 @@ describe.skipIf(!hasPython)("engine_saved_run.py", () => {
   }, 120_000);
 });
 
+describe.skipIf(!hasPython)("google_place_lane.py (ROUND 162.3)", () => {
+  it("looks up businesses only, in the round's order, under the cap, and fills only after the server accepted the listing", () => {
+    const r = spawnSync("python3", ["-I", "scripts/perfume-research/tests/test_google_place_lane.py"], { cwd: root, encoding: "utf8" });
+    expect(`${r.stderr}`).toMatch(/Ran \d+ tests[\s\S]*OK/);
+    expect(r.status).toBe(0);
+  }, 120_000);
+});
+
 describe("verify-research-runners-evidence-only", () => {
   it("passes on the tree and refuses every planted regression (own login, no shared secret, no person's session)", () => {
     for (const args of [[], ["--selftest"]]) {
