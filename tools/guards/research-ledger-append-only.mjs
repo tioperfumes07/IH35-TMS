@@ -15,6 +15,11 @@
  * ROUND 133.3 follow-up — one list of source types. Also fails when the three lists differ: type SourceType in
  * contact-match.rules.ts, SOURCE_TYPES in the ledger service, and the table's source_type CHECK (the newest migration
  * that sets it). A source type the rules know but the table refuses means a candidate that cannot be stored.
+ *
+ * ROUND 137.3 — the backfill must tell the truth. scripts/perfume-research/backfill_ledger.py may mark a candidate
+ * applied only inside decision_for(), and only behind on_file_equal() (found value == value on file now). Fails when the
+ * word appears as a value anywhere else in the loader, or when decision_for() returns it without that comparison.
+ * (The applier only fills blanks: "the company is in an apply log" does not mean this value was written.)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -89,6 +94,30 @@ export function checkSourceTypes(rules, service, migrations) {
   return f;
 }
 
+const LOADER = "scripts/perfume-research/backfill_ledger.py";
+/** @returns {string[]} failures when the loader can mark a candidate applied without the on-file comparison */
+export function checkBackfill(py) {
+  if (!py) return [`${LOADER} is missing`];
+  const f = [];
+  const code = py.replace(/"""[\s\S]*?"""/g, '""').replace(/#[^\n]*/g, "");          // docstrings and comments are prose
+  const fn = (name) => { const m = code.match(new RegExp(`\\ndef ${name}\\([\\s\\S]*?(?=\\n(?:def |class |if __name__)|$)`)); return m ? m[0] : ""; };
+  const decide = fn("decision_for"), plan = fn("make_plan");
+  if (!decide) f.push(`${LOADER}: decision_for() not found`);
+  const word = /["']applied["']/g;
+  const outside = code.replace(decide, "").replace(plan, "");
+  const n = (outside.match(word) || []).length;
+  if (n) f.push(`${LOADER}: "applied" appears ${n} time(s) outside decision_for() (and the counting in make_plan()) — a candidate may be marked applied only by decision_for()`);
+  if (/\[\s*["']decision["']\s*\]\s*=(?!=)|["']decision["']\s*:\s*["']applied["']/.test(plan)) f.push(`${LOADER}: make_plan() sets a decision; it may only count them`);
+  const returns = [...decide.matchAll(/\n([ \t]*)return\s+["']applied["']/g)];
+  if (decide && !returns.length) f.push(`${LOADER}: decision_for() never returns "applied" — the comparison path is gone`);
+  for (const r of returns) {
+    const before = decide.slice(0, r.index).trimEnd().split("\n").pop() || "";
+    if (!/^\s*if\s+on_file_equal\(/.test(before)) f.push(`${LOADER}: decision_for() returns "applied" without an "if on_file_equal(...)" on the line above`);
+  }
+  if (!/def on_file_equal\(/.test(code)) f.push(`${LOADER}: on_file_equal() not found`);
+  return f;
+}
+
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name === "node_modules" || e.name === "dist") continue;
@@ -146,12 +175,26 @@ if (process.argv.includes("--selftest")) {
     if (r === t.rules && sv === t.service && m === t.migrations) { console.error(`${LABEL} --selftest FAILED: plant "${what}" changed nothing`); process.exit(1); }
     if (!checkSourceTypes(r, sv, m).length) { console.error(`${LABEL} --selftest FAILED: did not catch "${what}"`); process.exit(1); }
   }
-  console.log(`${LABEL} --selftest OK (${plants.length} plants caught, ${typePlants.length} source-type plants caught)`);
+  const py = read(LOADER);
+  const cleanPy = checkBackfill(py);
+  if (cleanPy.length) { console.error(`${LABEL} --selftest FAILED: the live loader should pass`, cleanPy); process.exit(1); }
+  const pyPlants = [
+    ["applied because the company is in an apply log", py.replace('"decision": decision}', '"decision": "applied" if cid in touched else decision}')],
+    ["a second place sets applied", py + '\ndef force(row):\n    row["decision"] = "applied"\n'],
+    ["decision_for returns applied without the comparison", py.replace(/\n    if on_file_equal\(kind, found, on_file\)[^\n]*\n/, "\n    if kind:\n")],
+    ["the conflict path marks applied itself", py.replace('if decision == "queued":', 'if decision == "queued":\n            decision = \'applied\'')],
+    ["the loader is gone", ""],
+  ];
+  for (const [what, text] of pyPlants) {
+    if (text === py) { console.error(`${LABEL} --selftest FAILED: plant "${what}" changed nothing`); process.exit(1); }
+    if (!checkBackfill(text).length) { console.error(`${LABEL} --selftest FAILED: did not catch "${what}"`); process.exit(1); }
+  }
+  console.log(`${LABEL} --selftest OK (${plants.length} plants caught, ${typePlants.length} source-type plants caught, ${pyPlants.length} backfill plants caught)`);
   process.exit(0);
 }
 
 const { sources, routes, migration } = live();
 const types = liveTypes();
-const fails = [...check(sources, routes, migration), ...checkSourceTypes(types.rules, types.service, types.migrations)];
+const fails = [...check(sources, routes, migration), ...checkSourceTypes(types.rules, types.service, types.migrations), ...checkBackfill(read(LOADER))];
 if (fails.length) { console.error(`${LABEL} FAIL:\n  - ${fails.join("\n  - ")}`); process.exit(1); }
-console.log(`${LABEL} OK — ${sources.length} file(s) touch the ledger; insert + read + decision only; ${sourceTypeLists(types.rules, types.service, types.migrations).check.length} source types, same in rules, service and CHECK`);
+console.log(`${LABEL} OK — ${sources.length} file(s) touch the ledger; insert + read + decision only; ${sourceTypeLists(types.rules, types.service, types.migrations).check.length} source types, same in rules, service and CHECK; backfill marks applied only behind the on-file comparison`);
