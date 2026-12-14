@@ -22,7 +22,7 @@ function fakeDb(company: Record<string, unknown>, cand: Record<string, unknown>)
     if (/^SELECT id::text, company_id::text, kind, value, decision FROM perfume\.research_candidates WHERE id = \$1::uuid FOR UPDATE/.test(s))
       return { rows: params[0] === rc.id ? [{ id: rc.id, company_id: rc.company_id, kind: rc.kind, value: rc.value, decision: rc.decision }] : [], rowCount: 1 };
     if (/^SELECT CASE rc\.kind .* AS on_file FROM perfume\.research_candidates rc JOIN perfume\.contact_companies co/.test(s)) return { rows: [{ on_file: co[String(rc.kind)] ?? null }], rowCount: 1 };
-    if (/^SELECT phone, website, domain, address/.test(s)) return { rows: [co], rowCount: 1 };
+    if (/^SELECT phone, other_phones, website, domain, address/.test(s)) return { rows: [co], rowCount: 1 };
     if (/^UPDATE perfume\.contact_companies SET /.test(s)) {
       const sets = s.slice("UPDATE perfume.contact_companies SET ".length).split(", updated_at")[0]!.split(", ");
       for (const set of sets) { const m = /^(\w+) = \$(\d+)/.exec(set)!; co[m[1]!] = params[Number(m[2]) - 1]; }

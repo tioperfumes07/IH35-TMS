@@ -1453,7 +1453,7 @@ export const createPerfumeCompany = (record: unknown) => apiRequest<{ id: string
 /** Owner 18:21 CT: the company profile's Edit pop-up — contact fields + Relationship / Industry / Review tags / Business type. */
 export type PerfumeCompanyDetails = Partial<Record<"phone" | "website" | "domain" | "address" | "city" | "state" | "zip" | "country" | "notes"
   | "linkedin" | "facebook" | "instagram" | "tiktok" | "x_handle" | "whatsapp" | "youtube", string | null>>
-  & { categories?: string[]; review_tags?: string[]; payment_method_id?: string | null; is_individual?: boolean };
+  & { categories?: string[]; review_tags?: string[]; payment_method_id?: string | null; is_individual?: boolean; other_phones?: string[] };
 export const updatePerfumeCompanyDetails = (id: string, b: PerfumeCompanyDetails) =>
   apiRequest<{ changed: number }>(`/api/v1/perfume/companies/${encodeURIComponent(id)}/details`, { method: "PATCH", body: b });
 /** LEAD item 23: re-link the purchase history to companies (after customers are imported or merged). */

@@ -17,6 +17,9 @@ export const companyDetailsSchema = z.object({
   notes: txt(5000),
   // Owner 2026-11-28 19:28 CT: Facebook, LinkedIn … on the customer / vendor profile (migration 202617380100).
   linkedin: txt(300), facebook: txt(300), instagram: txt(300), tiktok: txt(300), x_handle: txt(300), whatsapp: txt(60), youtube: txt(300),
+  // ROUND 141.1-D: second numbers (migration 202617350100). Sending the field REPLACES the list (the caller sends existing + new). A label
+  // may lead the number ("whatsapp: +1 786-838-3479", "fax: …", "store: …"). De-duplicated in the service on the last 10 digits.
+  other_phones: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
   categories: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   review_tags: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   // L.70.2 (migration 202617600700): the payment method for this company — defaults Receive payment and Pay bill.
@@ -31,6 +34,16 @@ export class CompanyDetailsError extends Error {
   constructor(public readonly code: string, message: string) { super(message); }
 }
 
+/** What two phone strings are compared on: the last 10 digits (all of them when fewer; the text itself when there are none). */
+export const phoneKey = (v: string): string => { const d = v.replace(/\D/g, ""); return d ? d.slice(-10) : v.trim().toLowerCase(); };
+/** Other phones in the order sent, without a repeat of the main phone or of an earlier entry (same last 10 digits). */
+export function dedupeOtherPhones(list: readonly string[], mainPhone: string | null | undefined): string[] {
+  const seen = new Set<string>(mainPhone && mainPhone.trim() ? [phoneKey(mainPhone)] : []);
+  const out: string[] = [];
+  for (const raw of list) { const v = raw.trim(); if (!v) continue; const k = phoneKey(v); if (seen.has(k)) continue; seen.add(k); out.push(v); }
+  return out;
+}
+
 const LIST_KIND: Record<string, string> = { categories: "industry", review_tags: "review_tag" };
 /** The columns this form may write — taken from the schema itself. The update loops over THIS list, never over the request's
  *  keys, so a key name can only ever be one of these columns (it is also the SQL column name; CodeQL js/remote-property-injection). */
@@ -38,7 +51,7 @@ const DETAIL_COLUMNS = Object.keys(companyDetailsSchema.shape) as Array<keyof Co
 
 export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: string, x: CompanyDetails) {
   const cur = (await c.query<Record<string, unknown>>(
-    `SELECT phone, website, domain, address, city, state, zip, country, notes, segment, main_category, categories, review_tags, relationships, business_types,
+    `SELECT phone, other_phones, website, domain, address, city, state, zip, country, notes, segment, main_category, categories, review_tags, relationships, business_types,
             linkedin, facebook, instagram, tiktok, x_handle, whatsapp, youtube, payment_method_id, is_individual
        FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [id])).rows[0];
   if (!cur) throw new CompanyDetailsError("not_found", "Company not found.");
@@ -53,10 +66,12 @@ export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: st
     const bad = vals.filter((s) => !ok.includes(s));
     if (bad.length) throw new CompanyDetailsError("not_in_list", `"${bad[0]}" is not in the ${kind === "industry" ? "Industry" : "Review tags"} list — add it on Catalogs first.`);
   }
+  // Other phones are compared with the main phone as it will be after this same save.
+  const otherPhones = x.other_phones === undefined ? undefined : dedupeOtherPhones(x.other_phones, x.phone === undefined ? (cur.phone as string | null) : x.phone);
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   const sets: string[] = []; const args: unknown[] = [id];
   for (const k of DETAIL_COLUMNS) {
-    const v = x[k];
+    const v = k === "other_phones" ? otherPhones : x[k];
     if (v === undefined) continue;
     const next = Array.isArray(v) ? [...new Set(v)] : v;
     const before = cur[k];
