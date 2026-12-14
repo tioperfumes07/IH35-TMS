@@ -61,6 +61,11 @@ class BatchRows(unittest.TestCase):
                                                                  + json.dumps({"company_id": "c1", "method": "linkedin", "outcome": "blocked", "note": "blocked: needs the owner's signed-in browser"}) + "\n")
         return lane.batch_rows([{"company_id": "c1", "name": "Example Trading", "missing": list(missing)}], [state], self.ev)
 
+    def test_157_2_a_website_that_is_not_a_host_name_is_refused(self):
+        row = self.rows([self.cand("website", "applemail:somebody <x@example.com> fri, 19 jun 2020 re: an order")])[0]
+        self.assertNotIn("website", row)
+        self.assertTrue(any(n["why"] == "not a host name: refused" for n in row["notes"]))
+
     def test_applied_own_site_values_for_missing_fields_become_a_judge_row(self):
         row = self.rows([self.cand("phone", "(305) 555-0142"), self.cand("address", "1200 Example Ave"), self.cand("website", "example-trading.com"),
                          self.cand("country", "USA", derived=True)])[0]

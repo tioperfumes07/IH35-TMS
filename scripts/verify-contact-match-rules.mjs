@@ -23,6 +23,9 @@ export const CASES = [
   // Lead review fixes, ROUND 134.2.
   "F1 person-named company of another person is never merged away", "F2 common-word name + country only is queued, not applied",
   "F2 common-word name + same state is applied", "F2 distinctive name + country only is applied (Avado)",
+  // Phone-card name rule, ROUND 159.2.
+  "159.2 card name with a company word + a person on that company → tier 1 (Edge-Manoj)",
+  "159.2 company word only → tier 2 queue when exactly one company carries it; two companies → none",
 ];
 export const SCENARIOS = [
   "§11.01 same name, different companies", "§11.02 one record holds two companies", "§11.03 one company spread over several records",
@@ -34,7 +37,7 @@ export const SCENARIOS = [
   "§11.20 a worker stops, a tab reloads, the Mac link drops", "§11.21 a coder or agent skips steps or invents a value",
   "§11.22 a rule is too strict or too loose", "§11.23 the owner knows something the web does not", "§11.24 wrong automatic write",
 ];
-export const EXPORTS = ["placeOfPhone", "placeOfRecord", "isProviderDomain", "isCommonWordName", "scoreCandidate", "personBelongs"];
+export const EXPORTS = ["placeOfPhone", "placeOfRecord", "isProviderDomain", "isCommonWordName", "scoreCandidate", "personBelongs", "linkCardByName"];
 
 /** Test titles actually declared with it("…") / it('…') — a name left only in a comment does not count. */
 export function testNames(src) {

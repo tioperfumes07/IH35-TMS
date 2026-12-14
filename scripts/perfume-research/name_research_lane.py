@@ -144,6 +144,10 @@ def batch_rows(companies: list[dict], state_dirs: list[str], evidence_root: str)
             if derived and derived.get("derived") and "country" not in row["address"]:
                 row["address"].update(country=derived["value"], country_derived=run_engine.DERIVED_COUNTRY)
         site = take("website") if "website" in c["missing"] else None
+        # ROUND 157.2, seen live: a "website" whose value was the first line of a saved mail file. A website is a host name.
+        if site and not re.fullmatch(r"(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}/?", site["value"].strip().lower()):
+            row["notes"].append({"field": "website", "value": site["value"][:60], "evidence_file": "", "why": "not a host name: refused"})
+            site = None
         if site:
             row["website"] = site["value"] if site["value"].startswith("http") else "https://" + site["value"]
         held = collections.Counter(f"{k['kind']} ({k['source_type']}, {k['decision']} {k['score']})" for k in cands[cid] if k not in good and k["decision"] in ("applied", "queued") and not k.get("confirms"))

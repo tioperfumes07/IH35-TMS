@@ -5,7 +5,7 @@
  * scripts/verify-contact-match-rules.mjs fails if any of these names is removed.
  */
 import { describe, expect, it } from "vitest";
-import { isMailboxName, nameQuestion, personQuestion, titleQuestion, sameFieldValue,
+import { linkCardByName, linkCardsByName, isMailboxName, nameQuestion, personQuestion, titleQuestion, sameFieldValue,
   CONTACT_PAGE_WORDS, METHODS, SOURCE_WEIGHT, THRESHOLD, adjustSourceWeight, assignPhoneCard, attachToLocation, classifyBusiness, isCommonWordName,
   isProviderDomain, isProviderName, isWeakName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
   MANY_COMPANIES_DOMAINS, placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
@@ -579,5 +579,30 @@ describe("ROUND 149.2 — lead ruling 12-14-2026: a mailbox at the company's own
     expect(scoreCandidate(gmail, { ...base, sourceType: "tenant_page", pageEmails: ["perfumehut.sales@gmail.com"] }).key).toBe("none");
     expect(scoreCandidate(gmail, { ...base, sourceType: "tenant_page", pageEmails: ["perfumehut.sales@gmail.com"], mailboxRowNamesCompany: true }).key).toBe("none");
     expect(scoreCandidate(hut, { ...base, sourceType: "tenant_page", pageEmails: ["sales@some-other-firm.com"] }).key).toBe("none");
+  });
+  // ROUND 159.2 — owner: "it must try to link cel phone contacts ... from leaked emails, vendors etc." Made-up people.
+  it("159.2 card name with a company word + a person on that company → tier 1 (Edge-Manoj)", () => {
+    const cos = [{ id: "edge", name: "Edge Perfume", people: ["Manoj Example", null] }, { id: "mavi", name: "Mavi", people: ["Miguel Example"] },
+      { id: "pc", name: "Perfume Center of America, Inc.", people: ["Lakshmi Example"] }, { id: "e2", name: "Edgewater Trading", people: ["Ana Example"] }];
+    expect(linkCardByName("Edge-Manoj", cos)).toMatchObject({ tier: 1, companyId: "edge", companyWord: "edge", personWord: "manoj" });
+    expect(linkCardByName("Mavi Miguel 2", cos)).toMatchObject({ tier: 1, companyId: "mavi" });
+    expect(linkCardByName("Perfume Center Lakshmi", cos).tier).toBeNull();          // "perfume" and "center" are generic words: no company word
+    expect(linkCardByName("Manoj", cos).tier).toBeNull();                            // a person word alone is never a link
+    expect(linkCardsByName(["Edge-Manoj", "Nobody"], cos).map((r) => r.tier)).toEqual([1, null]);
+  });
+  it("159.2 company word only → tier 2 queue when exactly one company carries it; two companies → none", () => {
+    const cos = [{ id: "a", name: "Acme Lux", people: ["Zach Example"] }, { id: "b", name: "Bravo Scents", people: [] }, { id: "b2", name: "Bravo Imports", people: [] },
+      { id: "a2", name: "Acme Beauty", people: ["Zach Example"] }];
+    expect(linkCardByName("Bravo oficina", cos)).toMatchObject({ tier: null, companyId: null });
+    expect(linkCardByName("Acme Zach", cos).tier).toBeNull();                         // two companies fit by word + person
+    expect(linkCardByName("Acme Zach", cos.slice(0, 3))).toMatchObject({ tier: 1, companyId: "a" });
+    expect(linkCardByName("Acme taller", cos.slice(0, 3))).toMatchObject({ tier: 2, companyId: "a", personWord: null });
+    expect(linkCardByName("Lux Zach", cos.slice(0, 3)).tier).toBeNull();              // "lux" has 3 letters: not a company word
+    // A company named after a person: its word is a person's name on other companies, so it never links on its own.
+    const named = [{ id: "d", name: "Daniel Example", people: [] }, { id: "o", name: "Other Trading", people: ["Daniel Somebody", "Rita Example"] },
+      { id: "p", name: "Premier Fragrance", people: ["Rita Example"] }, { id: "g", name: "Grupo Daniel", people: [] }];
+    expect(linkCardByName("Daniel Montes", named.slice(0, 3)).tier).toBeNull();
+    expect(linkCardByName("Premier Fragrances", named).tier).toBe(2);                 // "fragrances" is a generic word, never a person word
+    expect(linkCardByName("Other Rita", named)).toMatchObject({ tier: 1, companyId: "o" });
   });
 });
