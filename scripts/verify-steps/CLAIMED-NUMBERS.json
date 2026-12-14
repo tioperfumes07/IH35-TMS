@@ -18455,5 +18455,10 @@
       "1445-verify-expense-category-picker-canonical.mjs"
     ]
   },
-  "total_claimed": 1112
+  "total_claimed": 1112,
+  "20347": {
+    "claimed_at": "2026-12-14T04:05:00Z",
+    "claimed_by": "cc-2",
+    "purpose": "verify-research-runners-evidence-only (ROUND 134.2 contact match engine PR-C)"
+  }
 }
