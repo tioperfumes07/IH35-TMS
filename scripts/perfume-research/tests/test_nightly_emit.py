@@ -40,6 +40,17 @@ class NightlyEmit(unittest.TestCase):
         atts = [ATT, {**ATT, "company_id": B, "outcome": "blocked"}]
         return nightly.emit(self.out, cands, atts, decisions or [], queue_read_at, [{"input": "companies", "file": "c.json", "saved_at": "2026-12-14T06:39:00Z", "read_at": "2026-12-14T08:00:00Z"}])
 
+    def test_reads_the_engines_own_export(self):
+        path = os.path.join(tempfile.mkdtemp(), "export.json")
+        with open(path, "w") as fh:
+            json.dump({"exported_at": "2026-12-14T22:00:00Z", "companies": [{"id": A, "name": "Acme", "phone": None, "address": "x"}],
+                       "people": [{"company_id": A, "email": "ana@a.example", "other_emails": ["sales@a.example"]}]}, fh)
+        rows, meta = nightly.read_export(path)
+        self.assertEqual(meta["saved_at"], "2026-12-14T22:00:00Z")
+        c = nightly.company_of(rows[0])
+        self.assertEqual([p["email"] for p in c["people"]], ["ana@a.example", "sales@a.example"])
+        self.assertEqual(c["missing"], ["phone", "person"])
+
     def test_emit_writes_one_flat_folder_and_a_manifest_with_sha256(self):
         old, nightly.BATCH = nightly.BATCH, 2
         self.addCleanup(setattr, nightly, "BATCH", old)
