@@ -16,7 +16,8 @@ Rules: `apps/backend/src/perfume/contact-match.rules.ts` — the runners call th
 ## Environment
 
 - `EXA_API_KEY` — search. Without it every search method is "blocked", never "done".
-- `PERFUME_API_BASE`, `SERVICE_TOKEN_SECRET` — only with `--post`. The job authenticates as a service (`Authorization: Bearer <secret>`, the pattern of `apps/backend/src/auth/service-token.middleware.ts`), never with a person's browser session. Every row it writes carries `found_by` / `decided_by` = `engine`.
+- `PERFUME_API_BASE`, `PERFUME_APP_ORIGIN` — only with `--post`. The job signs in as the engine's own user (see "The engine's login" below), never with a person's browser session and never with a shared secret. Every row it sends is marked `found_by` = `engine`.
+- `engine_saved_run.py` — the same rules over SAVED evidence only (web pages, signature files, checked signature rows): no fetch, no search, $0. Dry run by default; `--post --apply` sends on the engine's login.
 - No key is ever read from a file in this repo.
 
 ## State and resuming

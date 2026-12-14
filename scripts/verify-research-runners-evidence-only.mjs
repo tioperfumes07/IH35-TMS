@@ -46,8 +46,10 @@ export function calls(src, names) {
 export function check({ files, engine, tree = {} }) {
   const f = [];
   for (const [name, src] of Object.entries(tree)) for (const re of SESSION_AUTH)
-    if (re.test(src)) { f.push(`${ROOT}/${name} authenticates with a browser session (${re.source}); the job must use the service token`); break; }
-  if (!/Authorization": f"Bearer \{self\.service_token\}"/.test(engine)) f.push(`${ENGINE} must send the service token as "Authorization: Bearer"`);
+    if (re.test(src)) { f.push(`${ROOT}/${name} authenticates with a browser session (${re.source}); the job uses the engine's own login (engine_session.py), never a person's session`); break; }
+  // ROUND 152.3 (owner decision 12-14-2026): the engine sends on ITS OWN login (engine_session.py) — never a shared secret that acts as the owner.
+  if (!/return self\.session\.call\(method, path, body\)/.test(engine) || !/engine_session\.from_host\(/.test(engine)) f.push(`${ENGINE} must send on the engine's own login (engine_session.from_host -> session.call)`);
+  for (const [name, src] of Object.entries({ "run_engine.py": engine, ...tree })) if (new RegExp(`service_${"token"}|Bea${"rer"} `).test(src)) { f.push(`${ROOT}/${name} carries a service secret; the engine has its own login and no shared secret`); break; }
   if (!/ACTOR = "engine"/.test(engine) || !/c\["found_by"\], c\["decided_by"\], c\["decided_at"\] = ACTOR, ACTOR/.test(engine)) f.push(`${ENGINE} must stamp found_by / decided_by = "engine" on every candidate`);
   for (const m of METHODS) if (!files[`${m}.py`]) f.push(`${DIR}/${m}.py is missing (one runner per source)`);
   const base = files["base.py"] ?? "";
@@ -122,6 +124,7 @@ if (process.argv.includes("--selftest")) {
     ["the engine scores unchecked candidates", { ...good, engine: good.engine.replace("kept = finish(cands, rules) if cands else []", "kept = cands") }],
     ["a runner file is deleted", { ...good, files: Object.fromEntries(Object.entries(good.files).filter(([n]) => n !== "registry.py")) }],
     ["the engine goes back to a browser session", { ...good, tree: { ...good.tree, "run_engine.py": good.tree["run_engine.py"] + `\nos.environ.get("${["PERFUME", "API", "COOKIE"].join("_")}")\n` } }],
+    ["the engine goes back to a shared service secret", { ...good, engine: good.engine.replace("return self.session.call(method, path, body)", `return post(path, body, {"Authorization": f"Bea${"rer"} {self.service_${"token"}}"})`) }],
     ["a runner sends a session header", { ...good, tree: { ...good.tree, "runners/base.py": good.tree["runners/base.py"] + `\nheaders = {"Coo${"kie"}": "session=x"}\n` } }],
     ["the engine stops stamping found_by=engine", { ...good, engine: good.engine.replace('ACTOR = "engine"', 'ACTOR = "owner"') }],
     ["the engine posts by default", { ...good, engine: good.engine.replace('ap.add_argument("--post", action="store_true"', 'ap.add_argument("--post", action="store_false"') }],

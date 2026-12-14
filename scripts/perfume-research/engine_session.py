@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -30,6 +31,14 @@ BACKOFF_SECONDS = (2, 8, 30)
 
 class EngineLoginError(Exception):
     pass
+
+
+def tls_context() -> ssl.SSLContext:
+    """Certificate checking stays ON. A Python build that ships no certificate list reads the system's own (/etc/ssl/cert.pem)."""
+    ctx = ssl.create_default_context()
+    if not ctx.cert_store_stats().get("x509_ca") and os.path.isfile("/etc/ssl/cert.pem"):
+        ctx.load_verify_locations("/etc/ssl/cert.pem")
+    return ctx
 
 
 def password_from_host(env=os.environ, run=subprocess.run) -> str:
@@ -55,7 +64,10 @@ class EngineSession:
         self.base, self.email, self._password = base.rstrip("/"), email, password
         # The app refuses a session request that names no page of its own; the engine names the app's address.
         self.origin = origin or self.base
-        self._open = opener or (lambda req, timeout: urllib.request.urlopen(req, timeout=timeout))
+        if opener is None:
+            ctx = tls_context()
+            opener = lambda req, timeout: urllib.request.urlopen(req, timeout=timeout, context=ctx)  # noqa: E731
+        self._open = opener
         self.sleep = sleep
         self._session = ""
 
@@ -72,6 +84,8 @@ class EngineSession:
                 given = r.headers.get_all("Set-Cookie") or []
         except urllib.error.HTTPError as e:
             raise EngineLoginError(f"the engine's login was refused (HTTP {e.code})") from None
+        except urllib.error.URLError as e:
+            raise EngineLoginError(f"the app could not be reached for the engine's login: {e.reason}") from None
         for line in given:
             first = line.split(";", 1)[0].strip()
             if first.startswith(SESSION_NAME + "="):
