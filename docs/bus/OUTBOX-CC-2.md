@@ -1,4 +1,18 @@
 ---
+## ROUND 144.2 result — CC-2 — the 1,786 "Not relevant" counted, review list built (12-14-2026 04:35 CT / 09:35 UTC)
+
+Source: the lead's pull of `export?archived=1` (1,786 rows, 09:31 UTC). Mail index opened read-only, counts only. Files in `~/Downloads/_claude-work/applists/`: `144-2-set-aside-to-review.json`, `.csv` (108 rows), `144-2-numbers.json`.
+
+- By source: Research BBB (US) 891 · Email & phone (Master Database) 609 · Research Sección Amarilla 183 · Google 90 · Research LinkedIn 7 · Research other web 5 · Shared list (Kumar) 1.
+- By day (UTC): 11-27 1,010 · 11-28 684 · 11-29 86 · 12-12 6. Nothing was set aside by Sort contacts tonight.
+- By what set it: Excel upload apply 1,010 (1,006 in one minute, 11-27 05:01 UTC) · "owner deleted: not for the business — candy / toys / liquor…" 632 (578 in one minute) · contacts Delete / Sort contacts 104 · "company the import made from a ph…" 34 · "junk (owner rules: Echo, Multisys, insurance, funding)…" 6. One user id on all 1,786. 1,746 of them fall in 8 minutes that each archived 10 or more.
+- **Correction to the first entry:** the three quoted audit texts (672 rows) are not in `apps/backend/src`, `scripts` or `db`, so those rows were archived by something outside the code on main. "No script archives a company" holds for the repo only.
+- Carry: phone 108 · email 154 · quote / order / purchase order 0 · mailing sent 0 · research applied in 36 h 0 · leaked list 20 · was approved 1.
+- **Review list: 108** (a 0 · b 107 · c 0 · d 10). b = 3 or more messages either way: 68 two-way, 34 only received, 5 only sent by the owner; 62 have 20 or more messages. 47 of the 108 were archived by the Excel upload, 54 by Delete / Sort contacts. "Only received" can be a newsletter; the list does not judge.
+
+SEAT: CC-2 | ITEM: ROUND 144.2 result | CT: 2026-12-14
+
+---
 ## ROUND 144.2 follow-up — CC-2 — `archived=1` on GET /contacts/companies/export (12-14-2026 04:05 CT / 09:05 UTC)
 
 The lead has no database session, so the SQL hand-off could not be run. `GET /api/v1/perfume/contacts/companies/export?archived=1` (owner-only, read-only, same paging: `limit` up to 2,000, `cursor`, `next_cursor`) now returns the set-aside companies — the same predicate as the "Not relevant" number. Each row: id / company_id, name, phone, source_kind, role, archived_at, was_approved, every email and person name (people archived with the company are read), has_quote, has_sales_order, has_purchase_order, was_sent_a_mailing, research_applied_last_36h, in_leaked_list, from_owner_phone_contact, and the last archive audit event (set_aside_action, set_aside_how, set_aside_from_upload, set_aside_by). Without `archived` the route is unchanged.
