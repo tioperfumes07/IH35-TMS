@@ -351,3 +351,14 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - It compares only the company's main phone. It does not compare `other_phones` or the phones of the company's people, and it skips main phones under 10 digits.
 - The screen shows only pairs where both names look like businesses and the phone is the only shared key. A pair where one name looks like a person is in the "saved as a company" block above it; a pair that also shares a domain or a name is classed `duplicate` and is not shown on Sort contacts at all.
 - SQL for every pair (company phone, other_phones, people phones; merged left out): `~/Downloads/_claude-work/applists/144-1-same-phone-all.sql`. Not run — this seat's read connection cannot see these tables.
+
+## ROUND 144.1 — item 2 done 2026-12-14 09:01Z (replaces "file NOT written" above)
+
+144.1 tabs at https://app.ih35dispatch.com/perfume?tab=contacts&sub=needseye and …&sub=rejectedfinds (Perfume → Leads → "Contact research" tiles on Sort contacts), counts on screen not read by this seat (no login) · PR #30805 0ef054f556 · same-phone pairs=30: merge 10 related 20 none 0 · file written
+
+- File: `~/Downloads/_claude-work/applists/144-1-same-phone.json`, built from the Lead's two export pages (3,175 live companies, read 09:02Z by the Lead's clock).
+- 26 pairs by the route's rule (main phone); 4 more only through `other_phones`, which the screen list cannot show.
+- All 10 merge proposals are "equal domain". Survivor = more people on file, then emails and filled contact fields — a proxy, the export has no order history. It does not look at which name is the proper one (Montroyalmiami, Pandcdist).
+- Worldwide Perfumes LLC ↔ Miami Trading Zone LLC: the rule says merge (same domain and phone) but the names are two businesses — look before merging.
+- Perfume Americana is three records (three pairs). Liberty Perfumes Inc. ↔ RS Trading is "related" by the owner ruling.
+- Nothing written to production by this seat.
