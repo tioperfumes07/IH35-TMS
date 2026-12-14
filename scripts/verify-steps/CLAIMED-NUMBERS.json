@@ -18445,5 +18445,10 @@
   "20341": {
     "owner": "CC-1",
     "description": "verify-one-item-merge-writer"
+  },
+  "20343": {
+    "claimed_at": "2026-12-14T04:55:00Z",
+    "claimed_by": "cc-3",
+    "purpose": "verify-research-ledger-append-only — no route or service can UPDATE value/source_url or DELETE from perfume.research_candidates / research_attempts (ROUND 133.3)"
   }
 }
