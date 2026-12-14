@@ -11,6 +11,10 @@
  *   - UPDATEs perfume.research_candidates setting any column other than decision, reason, decided_at, decided_by;
  *   - INSERTs into either table with ON CONFLICT … DO UPDATE (an upsert rewrites the stored row);
  * or when the ledger routes register a PUT / PATCH / DELETE, or the migration loses its triggers or grants DELETE.
+ *
+ * ROUND 133.3 follow-up — one list of source types. Also fails when the three lists differ: type SourceType in
+ * contact-match.rules.ts, SOURCE_TYPES in the ledger service, and the table's source_type CHECK (the newest migration
+ * that sets it). A source type the rules know but the table refuses means a candidate that cannot be stored.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -20,6 +24,8 @@ const SRC = "apps/backend/src";
 const ROUTES = "apps/backend/src/perfume/research-ledger.routes.ts";
 const SERVICE = "apps/backend/src/perfume/research-ledger.service.ts";
 const MIGRATION = "db/migrations/202617800900_perfume_research_ledger.sql";
+const RULES = "apps/backend/src/perfume/contact-match.rules.ts";
+const MIGRATIONS_DIR = "db/migrations";
 const TABLES = "(?:research_candidates|research_attempts)";
 const DECISION_COLS = new Set(["decision", "reason", "decided_at", "decided_by"]);
 
@@ -56,6 +62,33 @@ export function check(sources, routes, migration) {
   return f;
 }
 
+const quoted = (t) => [...t.matchAll(/["']([a-z_]+)["']/g)].map((m) => m[1]).sort();
+/** Source types named by: the rules file's SourceType union, the service's SOURCE_TYPES, the newest source_type CHECK. */
+export function sourceTypeLists(rules, service, migrations) {
+  const u = rules.match(/export type SourceType\s*=([^;]*);/);
+  const s = service.match(/export const SOURCE_TYPES\s*=\s*\[([^\]]*)\]/);
+  let c = null;
+  for (const sql of migrations) { // oldest first: the last CHECK on source_type wins
+    for (const m of sql.replace(/--[^\n]*/g, "").matchAll(/CHECK\s*\(\s*source_type\s+IN\s*\(([^)]*)\)/gi)) c = m[1];
+  }
+  return { rules: u ? quoted(u[1]) : null, service: s ? quoted(s[1]) : null, check: c ? quoted(c) : null };
+}
+/** @returns {string[]} failures when the three lists are not the same set */
+export function checkSourceTypes(rules, service, migrations) {
+  const l = sourceTypeLists(rules, service, migrations), f = [];
+  if (!l.rules) f.push(`${RULES}: type SourceType not found`);
+  if (!l.service) f.push(`${SERVICE}: SOURCE_TYPES not found`);
+  if (!l.check) f.push(`${MIGRATIONS_DIR}: no CHECK (source_type IN (...)) found for the ledger`);
+  if (f.length) return f;
+  const diff = (a, b) => a.filter((x) => !b.includes(x));
+  for (const [name, list] of [[`SOURCE_TYPES in ${SERVICE}`, l.service], ["the table's source_type CHECK", l.check]]) {
+    const missing = diff(l.rules, list), extra = diff(list, l.rules);
+    if (missing.length) f.push(`${name} is missing ${missing.join(", ")} (in SourceType, ${RULES})`);
+    if (extra.length) f.push(`${name} has ${extra.join(", ")} which SourceType (${RULES}) does not`);
+  }
+  return f;
+}
+
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name === "node_modules" || e.name === "dist") continue;
@@ -69,6 +102,10 @@ const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "");
 const live = () => ({
   sources: walk(SRC).map((file) => ({ file, text: fs.readFileSync(file, "utf8") })).filter((s) => /research_(candidates|attempts)/.test(s.text)),
   routes: read(ROUTES), migration: read(MIGRATION),
+});
+const liveTypes = () => ({
+  rules: read(RULES), service: read(SERVICE),
+  migrations: fs.readdirSync(MIGRATIONS_DIR).filter((n) => /research_ledger.*\.sql$/.test(n)).sort().map((n) => read(path.join(MIGRATIONS_DIR, n))),
 });
 
 if (process.argv.includes("--selftest")) {
@@ -96,11 +133,25 @@ if (process.argv.includes("--selftest")) {
   if (check(plant("await c.query(`UPDATE perfume.research_candidates SET decision = $2, reason = $3, decided_at = now(), decided_by = $4 WHERE id = $1`)"), routes, migration).length) {
     console.error(`${LABEL} --selftest FAILED: the decision update must be allowed`); process.exit(1);
   }
-  console.log(`${LABEL} --selftest OK (${plants.length} plants caught)`);
+  const t = liveTypes();
+  const cleanTypes = checkSourceTypes(t.rules, t.service, t.migrations);
+  if (cleanTypes.length) { console.error(`${LABEL} --selftest FAILED: live source-type lists should agree`, cleanTypes); process.exit(1); }
+  const typePlants = [
+    ["the rules gain a source type the table refuses", t.rules.replace('| "import";', '| "import" | "trade_show";'), t.service, t.migrations],
+    ["the service drops a source type", t.rules, t.service.replace('"press", ', ""), t.migrations],
+    ["a later migration narrows the CHECK", t.rules, t.service, [...t.migrations, "ALTER TABLE perfume.research_candidates ADD CONSTRAINT x CHECK (source_type IN ('own_site', 'registry'));"]],
+    ["the CHECK is gone", t.rules, t.service, []],
+  ];
+  for (const [what, r, sv, m] of typePlants) {
+    if (r === t.rules && sv === t.service && m === t.migrations) { console.error(`${LABEL} --selftest FAILED: plant "${what}" changed nothing`); process.exit(1); }
+    if (!checkSourceTypes(r, sv, m).length) { console.error(`${LABEL} --selftest FAILED: did not catch "${what}"`); process.exit(1); }
+  }
+  console.log(`${LABEL} --selftest OK (${plants.length} plants caught, ${typePlants.length} source-type plants caught)`);
   process.exit(0);
 }
 
 const { sources, routes, migration } = live();
-const fails = check(sources, routes, migration);
+const types = liveTypes();
+const fails = [...check(sources, routes, migration), ...checkSourceTypes(types.rules, types.service, types.migrations)];
 if (fails.length) { console.error(`${LABEL} FAIL:\n  - ${fails.join("\n  - ")}`); process.exit(1); }
-console.log(`${LABEL} OK — ${sources.length} file(s) touch the ledger; insert + read + decision only`);
+console.log(`${LABEL} OK — ${sources.length} file(s) touch the ledger; insert + read + decision only; ${sourceTypeLists(types.rules, types.service, types.migrations).check.length} source types, same in rules, service and CHECK`);

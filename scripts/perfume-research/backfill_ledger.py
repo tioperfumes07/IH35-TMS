@@ -20,6 +20,7 @@ Sending needs --post plus --base-url and a session cookie in the IH35_SESSION_CO
 Usage:
   python3 scripts/perfume-research/backfill_ledger.py                      # dry run, counts only
   python3 scripts/perfume-research/backfill_ledger.py --out /tmp/ledger-payload.json
+  python3 scripts/perfume-research/backfill_ledger.py --plan                # counts only -> <dir>/backfill-plan.json, sends nothing
   IH35_SESSION_COOKIE='...' python3 scripts/perfume-research/backfill_ledger.py --post --base-url https://<host>
 """
 import argparse, glob, json, os, re, sys, urllib.error, urllib.request
@@ -98,7 +99,14 @@ def build(root: str) -> tuple[list[dict], list[dict], dict]:
     applied = applied_ids(root)
     cands: dict[tuple, dict] = {}
     atts: dict[tuple, dict] = {}
-    stats = {"files": 0, "rows": 0, "rows_none": 0, "skipped_bad_company_id": 0, "applied_companies": len(applied)}
+    stats = {"files": 0, "rows": 0, "rows_none": 0, "skipped_bad_company_id": 0, "applied_companies": len(applied),
+             "files_read": [], "rows_skipped_with_reason": []}
+    for f in sorted(glob.glob(os.path.join(root, "apply-*.log.json"))):
+        stats["files_read"].append(os.path.basename(f))
+
+    def skip(f, index, reason):
+        stats["skipped_bad_company_id"] += 1
+        stats["rows_skipped_with_reason"].append({"file": os.path.basename(f), "row": index, "reason": reason})
 
     def cand(cid, kind, value, evidence_file, found_by, url="", method=""):
         value = re.sub(r"\s+", " ", str(value or "")).strip()
@@ -122,11 +130,12 @@ def build(root: str) -> tuple[list[dict], list[dict], dict]:
 
     for f in sorted(glob.glob(os.path.join(root, "13[0-9]-*.checked.json"))):
         stats["files"] += 1
+        stats["files_read"].append(os.path.basename(f))
         who = found_by_for(f)
-        for r in json.load(open(f)):
+        for i, r in enumerate(json.load(open(f))):
             cid = str(r.get("company_id") or "").lower()
             if not UUID.match(cid):
-                stats["skipped_bad_company_id"] += 1
+                skip(f, i, "company_id missing or not a UUID")
                 continue
             stats["rows"] += 1
             if r.get("none"):
@@ -157,11 +166,12 @@ def build(root: str) -> tuple[list[dict], list[dict], dict]:
 
     for f in sorted(glob.glob(os.path.join(root, "exa-hits.json")) + glob.glob(os.path.join(root, "t3-hits-*.json"))):
         stats["files"] += 1
+        stats["files_read"].append(os.path.basename(f))
         method = "exa_exact_email" if os.path.basename(f).startswith("exa") else "t3_page_read"
-        for h in json.load(open(f)):
+        for i, h in enumerate(json.load(open(f))):
             cid = str(h.get("cid") or "").lower()
             if not UUID.match(cid):
-                stats["skipped_bad_company_id"] += 1
+                skip(f, i, "cid missing or not a UUID")
                 continue
             stats["rows"] += 1
             url, email = str(h.get("url") or ""), str(h.get("email") or "")
@@ -195,12 +205,26 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dir", default=os.path.expanduser("~/Downloads/_claude-work/applists"))
     ap.add_argument("--out", help="write the payload (candidates + attempts) to this JSON file")
+    ap.add_argument("--plan", nargs="?", const="", metavar="FILE",
+                    help="write the counts to FILE (default <dir>/backfill-plan.json) and send nothing")
     ap.add_argument("--post", action="store_true", help="send to the app (default: dry run)")
     ap.add_argument("--base-url", help="app origin, e.g. https://<host> (required with --post)")
     a = ap.parse_args()
 
+    if a.plan is not None and a.post:
+        sys.exit("--plan sends nothing; it cannot be combined with --post")
     cands, atts, stats = build(a.dir)
     by = lambda rows, k: {v: sum(1 for r in rows if r[k] == v) for v in sorted({r[k] for r in rows})}
+    if a.plan is not None:
+        plan = {"candidates_total": len(cands), "by_decision": by(cands, "decision"), "by_found_by": by(cands, "found_by"),
+                "by_kind": by(cands, "kind"), "attempts_total": len(atts), "files_read": stats["files_read"],
+                "rows_skipped_with_reason": stats["rows_skipped_with_reason"]}
+        out = a.plan or os.path.join(a.dir, "backfill-plan.json")
+        json.dump(plan, open(out, "w"), indent=1)
+        print(f"PLAN ONLY — nothing sent. candidates={len(cands)} attempts={len(atts)} files_read={len(plan['files_read'])} "
+              f"rows_skipped={len(plan['rows_skipped_with_reason'])} -> {out}")
+        return 0
+    stats = {k: (len(v) if isinstance(v, list) else v) for k, v in stats.items()}
     print(json.dumps({"files": stats, "candidates": len(cands), "by_kind": by(cands, "kind"), "by_found_by": by(cands, "found_by"),
                       "by_decision": by(cands, "decision"), "by_source_type": by(cands, "source_type"),
                       "attempts": len(atts), "by_method": by(atts, "method")}, indent=1))
