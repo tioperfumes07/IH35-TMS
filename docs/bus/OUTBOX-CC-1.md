@@ -412,3 +412,16 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Left queued, not judged: 8 rows of 7 companies that are not in the 11:39 company export (Goldy Breier, Saturn Beauty, Pandcdist, Montroyalmiami, Perfumes of the World, Mohan Tewani, Paris Fragrance Inc). They are probably merged or archived; the export does not say into what, so the job does not guess.
 - Company fields were compared with the 11:39 company export: a field written to a profile after 11:39 UTC still shows as queued. Rerun against a newer company export to catch those.
 - Counts and lists: `applists/147-1b-numbers.json`. Proposal: `applists/147-1-proposal.md`.
+
+## ROUND 148.1 — done 2026-12-14 13:50Z
+
+148.1 PR #30829 merged 037be5a9d6 · 11 tests · reconcile on write live in code (proved on CI's throwaway Postgres inside a rolled-back transaction: 6 tests call the real updateCompanyDetails / addPerson / updatePerson / mergeCompanies / deleteContacts and read the ledger rows back; no test row written to production; production itself NOT yet observed)
+
+- New file `apps/backend/src/perfume/research-reconcile.service.ts`, called inside the write's own transaction. No route, screen or migration change.
+- Details PATCH, add person, edit person (name or title changed): that company's queued candidates whose value now equals the profile → applied, "written on the profile <date>", decided_by the acting user. Field: sameFieldValue (phone also against other_phones). person_name: nameKey. person_title: that person with that title.
+- Merge: the merged records' queued rows → rejected "company merged into <id>"; the survivor's own queued rows are then checked against its profile.
+- Delete (list delete, "no company name" delete, Excel removal): rejected "company archived".
+- Not asked for, added: restoring a deleted company or undoing a merge puts the rows rejected this way back to queued ("found, not yet written: company restored"). Tell me to take it out if not wanted.
+- A details save that changes nothing does not reconcile. A company archived before this change keeps its queued rows until a decide file is posted.
+- CI: research-reconcile.test.ts 11 of 11 passed; company-details, company-merge, contact-delete, research-queue, research-ledger files passed. company-people.test.ts (4) and leads.test.ts (2) fail the same way on the previous main run (phone_keys insert) — not from this change. The append-only guard is green (4 files touch the ledger, decision columns only).
+- LEAD, to see it in production: write one waiting value from the Owner tab (a phone or a person that has a queued row) and read research/summary — the queue drops by that value's rows with no decide file.
