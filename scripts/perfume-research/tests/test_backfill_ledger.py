@@ -27,7 +27,7 @@ def folder(tmp: str) -> str:
         {**blank, "id": A, "name": "Fragancias Élite", "phone": "+1 (714) 827-6186", "website": "https://www.elite-fragancias.com/", "city": "Anaheim"},
         {**blank, "id": B, "name": "Fragrance Center", "phone": "(714) 827-6186"},
         {**blank, "id": C, "name": "Blank Perfumes"},
-        {**blank, "id": D, "name": "Nothing Found Co"},
+        {**blank, "id": D, "name": "Nothing Found Co", "emails": ["sales@nothingfound.example"]},
         {**blank, "id": E_, "name": "Al Mazej Perfumes", "phone": "+971 4 449 6307"},
         {**blank, "id": F, "name": "Old Name", "merged": A},
     ])
@@ -46,14 +46,14 @@ def folder(tmp: str) -> str:
         # rule 4 — a none row: each opened page is a rejected candidate carrying the row's why
         {"company_id": D, "none": True, "queries": ["q4"],
          "urls_opened": ["https://www.yelp.com/biz/nothing-found", "https://www.spokeo.com/x", "https://www.google.com/search?q=x",
-                         "https://dailynews.example/story", "https://nothingfound.example/", "AppleMail:someone <a@b.c>"]},
+                         "https://dailynews.example/story", "https://nothingfound.example/", "https://someoneelse.example/x", "AppleMail:someone <a@b.c>"]},
         # rule 6 — a row that cannot be placed
         {"company_id": "not-a-uuid", "phone": [{"value": "1"}]},
         {"company_id": GONE, "phone": [{"value": "(212) 555-0142", "evidence_file": ""}], "queries": [], "urls_opened": []},
         # a merged record is compared with the record it was merged into
         {"company_id": F, "phone": [{"value": "7148276186", "evidence_file": ""}], "queries": [], "urls_opened": []},
     ])
-    w("130-1.json", [{"company_id": D, "none": True, "why": "listing is a different business in another state"}])
+    w("130-1.json", [{"company_id": D, "none": True, "notes": [{"field": "other", "value": "none", "why": "listing is a different business in another state"}]}])
     return tmp
 
 
@@ -81,6 +81,14 @@ class BackfillRules(unittest.TestCase):
         self.assertFalse(bl.on_file_equal("website", "https://shop.com", "https://shop.com.mx"))
         self.assertTrue(bl.on_file_equal("company_name", "  PERFUMERÍA  Élite, S.A. ", "perfumeria elite sa"))
         self.assertTrue(bl.on_file_equal("country", "United States", "US"))
+        self.assertTrue(bl.on_file_equal("website", "https://www.pyd.es", "www.pyd.es"))        # on file without https://
+        self.assertTrue(bl.on_file_equal("address", "3690 NW 62nd St Miami", "3690 NW 62nd St"))
+        self.assertTrue(bl.on_file_equal("address", "3690 NW 62nd St", "3690 NW 62nd St, Miami, FL 33147"))
+        self.assertFalse(bl.on_file_equal("address", "3690 NW 62nd St", "3960 NW 62nd St"))
+        self.assertTrue(bl.on_file_equal("state", "New York", "NY"))
+        self.assertFalse(bl.on_file_equal("state", "NJ", "NY"))
+        self.assertTrue(bl.on_file_equal("country", "MONACO", "MC"))
+        self.assertEqual(bl.decision_for("person_name", "Ana Ruiz", ["José Pérez"]), ("queued", "found, not yet written"))
         self.assertEqual(self.of(F, "phone")[0]["decision"], "applied")                         # merged record reads through
 
     def test_rule_2_different_value_is_queued_with_both_values(self):
@@ -98,7 +106,7 @@ class BackfillRules(unittest.TestCase):
         self.assertEqual({c["reason"] for c in rows}, {"listing is a different business in another state"})
         self.assertEqual({bl.host_of(c["value"]): c["source_type"] for c in rows},
                          {"yelp.com": "directory", "spokeo.com": "people_search", "google.com": "search_summary",
-                          "dailynews.example": "press", "nothingfound.example": "own_site"})
+                          "dailynews.example": "press", "nothingfound.example": "own_site", "someoneelse.example": "directory"})
 
     def test_rule_5_conflict_lines_are_queued_candidates(self):
         (c,) = self.of(E_, "phone")
@@ -107,8 +115,8 @@ class BackfillRules(unittest.TestCase):
 
     def test_rule_6_plan_counts_and_lists_what_could_not_be_placed(self):
         plan = bl.make_plan(self.cands, self.atts, self.stats)
-        self.assertEqual(plan["by_decision"], {"applied": 6, "queued": 4, "rejected": 5})
-        self.assertEqual(plan["candidates_total"], 15)
+        self.assertEqual(plan["by_decision"], {"applied": 6, "queued": 4, "rejected": 6})
+        self.assertEqual(plan["candidates_total"], 16)
         reasons = " | ".join(r["reason"] for r in plan["rows_skipped_with_reason"])
         for needle in ("company_id missing or not a UUID", "company not in leaked-status-final.json", "opened item is not a web page",
                        "conflict line: company 'Unknown Shop' is not a single record"):
@@ -119,7 +127,7 @@ class BackfillRules(unittest.TestCase):
         out = os.path.join(self.dir, "plan.json")
         run = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "backfill_ledger.py"), "--dir", self.dir, "--plan", out],
                              capture_output=True, text=True)
-        self.assertIn("PLAN ONLY — nothing sent. candidates=15 applied=6 queued=4 rejected=5", run.stdout)
+        self.assertIn("PLAN ONLY — nothing sent. candidates=16 applied=6 queued=4 rejected=6", run.stdout)
         self.assertEqual(json.load(open(out))["rows_skipped_total"], 4)
 
     def test_every_applied_candidate_equals_the_value_on_file(self):
