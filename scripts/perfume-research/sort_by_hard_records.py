@@ -151,7 +151,7 @@ def build(view: list[dict], records: dict, mail: dict) -> list[dict]:
         origin = origin_of(r.get("sources"))
         rec = records.get(r.get("company_id")) if r.get("company_id") else None
         cls, why = classify(origin, rec, mail.get(email) if email else None)
-        out.append({"id": r["id"], "kind": r.get("kind"), "name": r.get("name") or r.get("email"), "email": email, "company_id": r.get("company_id"), "company": r.get("company"),
+        out.append({"id": r["id"], "kind": r.get("kind"), "name": r.get("name") or r.get("email") or r.get("company") or ", ".join((r.get("phones") or [])[:1]) or "(no name on file)", "email": email, "company_id": r.get("company_id"), "company": r.get("company"),
                     "origin": origin, "class": cls, "decided_by": why, "mail": mail.get(email) if email else None,
                     "app_records": {k: rec.get(k) for k in ("quotes", "sales_orders", "mailings_sent", "purchase_orders", "vendor_price_lists")} if rec else None})
     return out
@@ -169,17 +169,26 @@ def numbers(rows: list[dict], have_records: bool, have_mail: bool) -> dict:
 
 def summary(rows: list[dict], n: dict) -> str:
     marked = n["CUSTOMER"] + n["VENDOR"] + n["BOTH"]
+    app = n["decided_by_app_record"]
+    with_email = sum(bool(r["email"]) for r in rows)
+    with_mail = sum(bool(r["mail"]) for r in rows)
+    we_sent = sum(bool(r["mail"] and r["mail"].get("sent")) for r in rows)
     lines = [f"# To sort {n['to_sort']:,}: what the records already say", "",
-             f"- Customer: {n['CUSTOMER']:,}", f"- Vendor: {n['VENDOR']:,}", f"- Both: {n['BOTH']:,}", f"- Not a business contact: {n['NOT A BUSINESS CONTACT']:,}",
+             f"- Customer: {n['CUSTOMER']:,}", f"- Vendor: {n['VENDOR']:,}", f"- Both: {n['BOTH']:,}",
+             f"- Not a business contact so far: {n['NOT A BUSINESS CONTACT']:,} (from a leaked list only; no record with them and no mail either way)",
              f"- Unclear: {n['UNCLEAR']:,}", "",
-             "How it was decided: records in the app (quotes, orders, purchases, price lists, mailings) and your mail (who sent whom offers, price lists, invoices and orders; 3 or more messages needed). No message was opened. Nothing was changed.",
-             ""]
+             "How it was decided: records in the app (quotes, orders, purchases, price lists, mailings) and your mail (who sent whom offers, price lists, invoices and orders; "
+             "3 or more such messages needed). No message was opened. Nothing was changed.", "",
+             "What limits these numbers:",
+             f"- The app decided {app:,} of them: none of these records has a quote, an order, a purchase or a mailing in the app yet.",
+             f"- Mail decided {n['decided_by_mail']:,}. {with_email:,} of the {n['to_sort']:,} have an email and {with_mail:,} of those are in your mail on this Mac.",
+             f"- Mail you SENT is mostly not on this Mac ({we_sent:,} of these records have any), so customers are under-counted; vendors, who write to you, are easier to see.", ""]
     for c in CLASSES:
-        ex = [r for r in rows if r["class"] == c][:10]
+        ex = [r for r in rows if r["class"] == c and r["name"] != "(no name on file)"][:10]
         lines.append(f"**{c.capitalize()} — examples:** " + ("; ".join(str(r["name"]) for r in ex) if ex else "none"))
     lines += ["", "If you say yes, on your Sort screen:",
               f"- {marked:,} records arrive already marked customer / vendor / both, each with the reason shown. You confirm them in bulk.",
-              f"- {n['NOT A BUSINESS CONTACT']:,} arrive marked \"not a business contact\" (leaked list only, no record, no mail). You set them aside in bulk, and can put any back.",
+              f"- {n['NOT A BUSINESS CONTACT']:,} arrive in one group, \"leaked list only, no dealings yet\". You decide the group at once: keep them as leads, or set them aside (any can be put back).",
               f"- {n['UNCLEAR']:,} stay one by one, as today.",
               "- Nothing is approved or set aside until you press the button. Nothing is built until you answer."]
     return "\n".join(lines) + "\n"
