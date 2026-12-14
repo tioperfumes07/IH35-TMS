@@ -1,0 +1,379 @@
+/**
+ * CONTACT MATCH ENGINE — PR-B rules (ROUND 133.2). One named test per real case from the owner's review of
+ * 2026-12-13, then one per scenario of design section 11 (1-24). Pure rules, no database.
+ * Phone numbers below are 555-01xx placeholders in the real area codes; names are the real cases.
+ * scripts/verify-contact-match-rules.mjs fails if any of these names is removed.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  CONTACT_PAGE_WORDS, METHODS, SOURCE_WEIGHT, THRESHOLD, adjustSourceWeight, assignPhoneCard, attachToLocation, classifyBusiness, isCommonWordName,
+  isProviderDomain, isProviderName, isWeakName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
+  placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
+  type Attempt, type Candidate, type CompanyInput, type CompanyRecord,
+} from "./contact-match.rules.js";
+
+const avado: CompanyRecord = { name: "Avado", country: null, phones: ["305-555-0110"] };
+const avadoLinkedIn: Candidate = { kind: "person_name", value: "Maria Lopez", sourceType: "linkedin", sourceUrl: "https://www.linkedin.com/in/maria-lopez", linkedin: { headline: "Sales Director at Avado", role: "Sales Director" }, place: { city: "Miami" } };
+const alexElPaso: CompanyRecord = { name: "Alex Perfumes", city: "El Paso", state: "TX" };
+const alexItaly: Candidate = { kind: "phone", value: "+39 02 5550 1234", sourceType: "own_site", sourceUrl: "https://alexperfumes.it/contatti", pageName: "Alex Perfumes srl", place: { country: "Italy" } };
+const dutyFree: CompanyRecord = { name: "Duty Free Group" };
+const vidaDutyFree: Candidate = { kind: "phone", value: "305-555-0177", sourceType: "own_site", sourceUrl: "https://vidadutyfreegroup.com/contact", pageName: "Vida Duty Free Group" };
+const bellsouth: CompanyRecord = { name: "Bellsouth", emails: ["a1@bellsouth.net", "b2@bellsouth.net", "c3@bellsouth.net", "d4@bellsouth.net", "e5@bellsouth.net", "f6@bellsouth.net", "g7@bellsouth.net", "h8@bellsouth.net"] };
+const ileDeBeaute: CompanyRecord = { name: "Île de Beauté", emails: ["info@iledebeaute.net", "zakaz@iledebeaute.ru"], phones: ["+378 0549 555001", "+7 495 555 01 02"] };
+const perfumeHut: CompanyRecord = { name: "Perfume Hut", city: "New York", state: "NY", emails: ["perfumehut12@gmail.com"] };
+const sanduskyMall: Candidate = {
+  kind: "address", value: "4314 Milan Rd", sourceType: "tenant_page", sourceUrl: "https://sanduskymall.com/stores/perfume-hut", pageEmails: ["perfumehut12@gmail.com"],
+  pageName: "Perfume Hut", place: { city: "Sandusky", state: "OH" }, onFile: { value: "1 Broadway", sourceType: "import" },
+};
+const nandansons: CompanyInput = { id: "nandansons", name: "Nandansons", state: "NJ", phones: ["908-555-0101"] };
+const pricePoint: CompanyInput = { id: "price-point", name: "Price Point", state: "FL", phones: ["305-555-0190"] };
+const katie = {
+  name: "Katie Forget",
+  emails: [{ email: "katie@firstperfumes.com", lastSeen: "2017-05-02" }, { email: "kforget@secondbeauty.com", lastSeen: "2019-11-20" }, { email: "katie.forget@thirdfragrance.com", lastSeen: "2025-03-14" }],
+};
+const katieCompanies: CompanyInput[] = [
+  { id: "first", name: "First Perfumes", domains: ["firstperfumes.com"] }, { id: "second", name: "Second Beauty", domains: ["secondbeauty.com"] }, { id: "third", name: "Third Fragrance", domains: ["thirdfragrance.com"] },
+];
+const harish = { name: "Harish", emails: ["harish@rstrading.com", "harish@libertyperfumes.com"] };
+const harishCompanies: CompanyInput[] = [{ id: "rs-trading", name: "RS Trading", domains: ["rstrading.com"] }, { id: "liberty", name: "Liberty", domains: ["libertyperfumes.com"] }];
+const allDone: Attempt[] = METHODS.map((method) => ({ method, outcome: "done", resultCount: 0 }));
+
+describe("contact match rules — real cases (owner review 2026-12-13)", () => {
+  it("Sunny Malhotra gmail → Perfume Perfect", () => {
+    const r = personBelongs(
+      { name: "Sunny Malhotra", emails: ["sunny.malhotra@gmail.com"], phones: ["305-555-0142"] },
+      [{ id: "perfume-perfect", name: "Perfume Perfect", domains: ["perfumeperfect.com"], contacts: [{ name: "Sunny Malhotra", phones: ["(305) 555-0142"] }] }, { id: "sunny-malhotra", name: "Sunny Malhotra", personNamed: true }],
+    );
+    expect(r.links).toEqual([expect.objectContaining({ companyId: "perfume-perfect", via: "shared phone", status: "current" })]);
+    expect(r.mergeAway).toEqual(["sunny-malhotra"]);
+  });
+
+  it("Ankur card NJ numbers → Nandansons not Price Point", () => {
+    const r = assignPhoneCard(["908-555-0101", "732-555-0102", "305-555-0103"], [nandansons, pricePoint]);
+    expect(r.companyId).toBe("nandansons");
+    expect(r.flagged).toEqual(["305-555-0103"]);
+  });
+
+  it("Avado blank country + 305 + LinkedIn Miami → apply", () => {
+    expect(placeOfRecord(avado)).toEqual({ country: "US", region: "FL", from: "phone" });
+    expect(scoreCandidate(avado, avadoLinkedIn)).toMatchObject({ decision: "apply", score: 80 });
+  });
+
+  it("Île de Beauté .net San Marino vs .ru Russia → split", () => {
+    expect(placeOfPhone("+378 0549 555001").country).toBe("SM");
+    expect(placeOfPhone("+7 495 555 01 02").country).toBe("RU");
+    const r = proposeSplit(ileDeBeaute);
+    expect(r.split).toBe(true);
+    expect(r.reason).toContain("two company domains");
+    expect(r.groups).toEqual([["info@iledebeaute.net"], ["zakaz@iledebeaute.ru"]]);
+  });
+
+  it('Alex Perfumes El Paso vs Italy → reject "country mismatch"', () => {
+    const r = scoreCandidate(alexElPaso, alexItaly);
+    expect(r.decision).toBe("reject");
+    expect(r.reason).toContain("country mismatch");
+    expect(r.reason).toContain("IT");
+  });
+
+  it('Duty Free Group vs Vida Duty Free Group → reject "common-word name"', () => {
+    expect(isCommonWordName("Duty Free Group")).toBe(true);
+    expect(isCommonWordName("Alex Perfumes")).toBe(false);
+    const r = scoreCandidate(dutyFree, vidaDutyFree);
+    expect(r).toMatchObject({ decision: "reject", score: 0 });
+    expect(r.reason).toContain("common-word name");
+  });
+
+  it("Bellsouth / Eim provider grouping → reject", () => {
+    for (const d of ["bellsouth.net", "eim.ae", "gmail.com", "yahoo.com.mx", "swbell.net", "prodigy.net.mx"]) expect(isProviderDomain(d)).toBe(true);
+    for (const d of ["perfumeperfect.com", "mail.nandansons.com", "iledebeaute.ru"]) expect(isProviderDomain(d)).toBe(false);
+    expect(isProviderName("Bellsouth")).toBe(true);
+    expect(isProviderName("Eim")).toBe(true);
+    const split = proposeSplit(bellsouth);
+    expect(split.split).toBe(true);
+    expect(split.reason).toContain("provider grouping");
+    expect(split.groups).toHaveLength(8);
+    const r = scoreCandidate(bellsouth, { kind: "phone", value: "305-555-0155", sourceType: "own_site", sourceUrl: "https://www.bellsouth.net/" });
+    expect(r.decision).toBe("reject");
+    expect(r.reason).toContain("provider domain cannot group");
+  });
+
+  it("Perfume Hut NY on file vs email on Sandusky OH mall page → tenant page wins", () => {
+    const r = scoreCandidate(perfumeHut, sanduskyMall);
+    expect(r).toMatchObject({ decision: "apply", key: "email_on_page", score: 80 });
+  });
+
+  it("Harish at RS Trading + Liberty → both allowed", () => {
+    const r = personBelongs(harish, harishCompanies);
+    expect(r.links.map((l) => [l.companyId, l.via])).toEqual([["rs-trading", "company email"], ["liberty", "company email"]]);
+    expect(r.mergeAway).toEqual([]);
+  });
+
+  it("Katie Forget 2017/2019/2025 → current = latest", () => {
+    const r = personBelongs(katie, katieCompanies);
+    expect(r.links.map((l) => [l.companyId, l.status])).toEqual([["first", "former"], ["second", "former"], ["third", "current"]]);
+  });
+
+  it("info@/sales@ → mailbox not person", () => {
+    expect(personBelongs({ emails: ["info@perfumeperfect.com"] }, [])).toMatchObject({ kind: "mailbox", department: "general", links: [] });
+    expect(personBelongs({ emails: ["sales@perfumeperfect.com"] }, [])).toMatchObject({ kind: "mailbox", department: "sales" });
+    expect(mailboxOf("katie@firstperfumes.com")).toBeNull();
+  });
+
+  it("typo email .con / proo → linked to valid", () => {
+    expect(linkTypoEmail("orders@perfumepro.con", ["orders@perfumepro.com"])).toMatchObject({ linkedTo: "orders@perfumepro.com", undeliverable: true });
+    expect(linkTypoEmail("orders@perfumeproo.com", ["orders@perfumepro.com"])).toMatchObject({ linkedTo: "orders@perfumepro.com", undeliverable: true });
+    expect(linkTypoEmail("joe@sbcglobel.net", ["joe@sbcglobal.net"]).linkedTo).toBe("joe@sbcglobal.net");
+    expect(linkTypoEmail("someone@otherstore.com", ["orders@perfumepro.com"]).linkedTo).toBeNull();
+  });
+});
+
+describe("contact match rules — places and thresholds", () => {
+  it("placeOfPhone knows every area and country code of the order", () => {
+    const table: Record<string, string[]> = { FL: ["305", "786", "954", "754"], NJ: ["908", "732", "201", "973"], NY: ["212", "718", "917", "516", "631"], CA: ["213", "310", "323", "714", "619"], TX: ["956", "210", "713", "972", "214", "469"], PR: ["787"] };
+    for (const [region, codes] of Object.entries(table)) for (const c of codes) {
+      expect(placeOfPhone(`(${c}) 555-0100`)).toEqual({ country: "US", region });
+      expect(placeOfPhone(`+1 ${c} 555 0100`)).toEqual({ country: "US", region });
+    }
+    for (const [code, country] of [["+52", "MX"], ["+57", "CO"], ["+971", "AE"], ["+34", "ES"], ["+378", "SM"], ["+7", "RU"], ["+852", "HK"]] as const)
+      expect(placeOfPhone(`${code} 555 010 0100`).country).toBe(country);
+    expect(placeOfPhone("555-0100")).toEqual({ country: null, region: null });
+    expect(placeOfPhone("(999) 555-0100")).toEqual({ country: null, region: null });
+  });
+
+  it("placeOfRecord reads the address first, then the phones, then the domain ending", () => {
+    expect(placeOfRecord({ city: "Laredo", phones: ["305-555-0100"] })).toEqual({ country: "US", region: "TX", from: "address" });
+    expect(placeOfRecord({ phones: ["+52 867 555 0100"] })).toEqual({ country: "MX", region: null, from: "phone" });
+    expect(placeOfRecord({ emails: ["ventas@perfumeria.mx"] })).toEqual({ country: "MX", region: null, from: "tld" });
+    expect(placeOfRecord({ emails: ["someone@yahoo.com.mx"] }).from).toBe("none");
+  });
+
+  it("scoreCandidate uses the thresholds 80 and 50", () => {
+    expect(THRESHOLD).toEqual({ apply: 80, queue: 50 });
+    const rec: CompanyRecord = { name: "Nandansons", state: "NJ", phones: ["908-555-0101"], emails: ["sales@nandansons.com"] };
+    expect(scoreCandidate(rec, { kind: "address", value: "55 Mayfield Ave", sourceType: "own_site", sourceUrl: "https://nandansons.com/contact" })).toMatchObject({ decision: "apply", score: 85, key: "company_domain" });
+    expect(scoreCandidate(rec, { kind: "address", value: "55 Mayfield Ave", sourceType: "linkedin", sourceUrl: "https://linkedin.com/company/x", pagePhones: ["908 555 0101"] })).toMatchObject({ decision: "queue", score: 65, key: "phone_equal" });
+    expect(scoreCandidate(rec, { kind: "address", value: "55 Mayfield Ave", sourceType: "own_site", sourceUrl: "https://unrelated-store.com" })).toMatchObject({ decision: "reject", score: 30 });
+    expect(scoreCandidate(rec, { kind: "phone", value: "732-555-0109", sourceType: "tenant_page", sourceUrl: "https://mall.example/stores", pagePhones: ["908-555-0101"], onFile: { value: "908-555-0101", sourceType: "own_site" } }).score).toBe(40);
+  });
+});
+
+describe("contact match rules — design section 11, every scenario", () => {
+  it("§11.01 same name, different companies", () => {
+    expect(scoreCandidate(alexElPaso, alexItaly).decision).toBe("reject");
+    expect(scoreCandidate(dutyFree, vidaDutyFree).decision).toBe("reject");
+    const sameTown: Candidate = { kind: "phone", value: "915-555-0144", sourceType: "own_site", sourceUrl: "https://alexperfumes-elpaso.com", pageName: "Alex Perfumes", place: { city: "El Paso", state: "TX" } };
+    expect(scoreCandidate(alexElPaso, sameTown)).toMatchObject({ key: "name_and_place", score: 65, decision: "queue" });
+  });
+
+  it("§11.02 one record holds two companies", () => {
+    expect(proposeSplit(ileDeBeaute).split).toBe(true);
+    expect(proposeSplit(bellsouth).split).toBe(true);
+    expect(proposeSplit({ name: "Nandansons", emails: ["sales@nandansons.com", "ar@nandansons.com"] }).split).toBe(false);
+    expect(proposeSplit({ name: "Mixed", phones: ["305-555-0100", "+39 02 5550 1234"] }).reason).toContain("two countries");
+  });
+
+  it("§11.03 one company spread over several records", () => {
+    const a = { id: "paris-1", name: "Paris Fragrance, Inc.", phones: ["972-555-0112"], historyCount: 2 };
+    const b = { id: "paris-2", name: "Paris Fragrance Inc", phones: ["(972) 555-0112"], historyCount: 14 };
+    expect(relateRecords(a, b)).toMatchObject({ action: "merge", survivor: "paris-2" });
+    expect(relateRecords({ id: "pp-1", name: "Price Point", website: "https://pricepointny.com" }, { id: "pp-2", name: "PricePoint NY", emails: ["info@pricepointny.com"] })).toMatchObject({ action: "merge", reason: "equal domain" });
+  });
+
+  it("§11.04 person stored as a company", () => {
+    const r = personBelongs(
+      { name: "Raman Mehta", emails: ["ramanmehta@yahoo.com"], place: { state: "NJ" } },
+      [{ id: "perfume-plus", name: "Perfume Plus", state: "NJ", contacts: [{ name: "Raman Mehta" }] }, { id: "raman-mehta", name: "Raman Mehta", personNamed: true }],
+    );
+    expect(r.links).toEqual([expect.objectContaining({ companyId: "perfume-plus", via: "full name + place" })]);
+    expect(r.mergeAway).toEqual(["raman-mehta"]);
+    expect(personBelongs({ name: "Raman Mehta", emails: ["ramanmehta@yahoo.com"] }, [{ id: "perfume-plus", name: "Perfume Plus", state: "NJ", contacts: [{ name: "Raman Mehta" }] }]).links).toEqual([]);
+  });
+
+  it("§11.05 one person, several companies", () => {
+    expect(personBelongs(harish, harishCompanies).links).toHaveLength(2);
+    // The same email cannot carry him into a second company: each link needs its own evidence.
+    expect(personBelongs({ name: "Harish", emails: ["harish@rstrading.com"] }, harishCompanies).links.map((l) => l.companyId)).toEqual(["rs-trading"]);
+  });
+
+  it("§11.06 person changed employer", () => {
+    const r = personBelongs(katie, katieCompanies);
+    expect(r.links.filter((l) => l.status === "current").map((l) => l.companyId)).toEqual(["third"]);
+    expect(r.links.find((l) => l.companyId === "first")).toMatchObject({ status: "former", lastSeen: "2017-05-02" });
+  });
+
+  it("§11.07 generic mailbox mistaken for a person", () => {
+    expect(mailboxOf("accounting@nandansons.com")).toBe("accounting");
+    expect(mailboxOf("ventas@perfumeria.mx")).toBe("sales");
+    expect(personBelongs({ emails: ["accounting@nandansons.com"] }, [{ id: "nandansons", name: "Nandansons", domains: ["nandansons.com"] }]).kind).toBe("mailbox");
+  });
+
+  it("§11.08 a phone card mixing two companies' numbers", () => {
+    const r = assignPhoneCard(["908-555-0101", "732-555-0102", "305-555-0103"], [pricePoint, nandansons]);
+    expect(r).toMatchObject({ companyId: "nandansons", flagged: ["305-555-0103"] });
+    expect(assignPhoneCard(["419-555-0100"], [pricePoint, nandansons]).companyId).toBeNull();
+  });
+
+  it("§11.09 shared office line between related companies", () => {
+    const manum = { id: "manum", name: "Manum Corp", phones: ["212-555-0155"] };
+    const distributors = { id: "perfume-distributors", name: "Perfume Distributors Inc", phones: ["(212) 555-0155"] };
+    expect(relateRecords(manum, distributors)).toMatchObject({ action: "related" });
+    expect(relateRecords({ ...manum, registryId: "NY-123" }, { ...distributors, registryId: "NY-123" }).action).toBe("merge");
+  });
+
+  it("§11.10 chain with many stores", () => {
+    const stores = [{ id: "sandusky", city: "Sandusky", state: "OH", phones: ["419-555-0120"] }, { id: "manhattan", city: "New York", state: "NY", phones: ["212-555-0121"] }];
+    expect(attachToLocation(stores, { phones: ["(419) 555-0120"] })).toBe("sandusky");
+    expect(attachToLocation(stores, { place: { city: "New York" } })).toBe("manhattan");
+    expect(attachToLocation(stores, { place: { city: "Miami" } })).toBeNull();
+  });
+
+  it("§11.11 no public footprint at all", () => {
+    expect(researchStatus(allDone, 0)).toMatchObject({ status: "not_public", missing: [] });
+    expect(researchStatus(allDone, 0).nextAction).toContain("ask by email");
+    expect(researchStatus(allDone.slice(0, 3), 0).status).toBe("not_finished");
+  });
+
+  it("§11.12 email with a typo", () => {
+    expect(linkTypoEmail("sales@nandansons.con", ["sales@nandansons.com"])).toMatchObject({ linkedTo: "sales@nandansons.com", undeliverable: true });
+    expect(linkTypoEmail("sales@unknownshop.con", [])).toMatchObject({ linkedTo: null, undeliverable: true });
+  });
+
+  it("§11.13 two sources disagree", () => {
+    const r = rankSources({ value: "1 Broadway, New York", sourceType: "import" }, { value: "4314 Milan Rd, Sandusky", sourceType: "tenant_page" });
+    expect(r.winner.value).toBe("4314 Milan Rd, Sandusky");
+    expect(r.loser.value).toBe("1 Broadway, New York");
+    expect(r.reason).toContain("tenant page outranks import");
+    expect(SOURCE_WEIGHT.own_site).toBeGreaterThan(SOURCE_WEIGHT.tenant_page);
+  });
+
+  it("§11.14 site dead or changed after we read it", () => {
+    expect(nextSourcesAfter("site_dead")).toEqual(expect.arrayContaining(["registry", "linkedin"]));
+    expect(nextSourcesAfter("site_dead")).not.toContain("own_site");
+    expect(valueInEvidence("phone", "(908) 555-0101", "Saved 2026-11-02. Call 908.555.0101 for wholesale.")).toBe(true);
+  });
+
+  it("§11.15 business closed or moved", () => {
+    const now = new Date("2026-12-13T00:00:00Z");
+    expect(pageState({ text: "RBT Trading has ceased operations.", date: "2026-10-01" }, now)).toBe("closed");
+    expect(pageState({ text: "Exhibitor list, booth 214", date: "2023-06-01" }, now)).toBe("stale");
+    expect(pageState({ text: "Visit our showroom", date: "2026-03-01" }, now)).toBe("ok");
+  });
+
+  it("§11.16 foreign formats and languages", () => {
+    expect(normalizePhone("+378 0549 555001", { country: "San Marino" })).toEqual({ e164: "+3780549555001", country: "SM", agreesWithAddress: "agree" });
+    expect(normalizePhone("00971 4 555 0100", { city: "Dubai" })).toMatchObject({ e164: "+97145550100", country: "AE", agreesWithAddress: "agree" });
+    expect(normalizePhone("(305) 555-0100", { country: "Italy" })).toMatchObject({ e164: "+13055550100", agreesWithAddress: "disagree" });
+    expect(normalizePhone("555-0100").e164).toBeNull();
+    for (const w of ["impressum", "aviso legal", "contatti", "контакты"]) expect(CONTACT_PAGE_WORDS).toContain(w);
+  });
+
+  it("§11.17 not a perfume business", () => {
+    expect(classifyBusiness("SERVICIO DE CARGA LAREDO — trucking and freight, Departamento de Trafico")).toEqual({ notPerfume: true, trade: "trucking / freight" });
+    expect(classifyBusiness("Farmacia del Centro, abierta 24 horas")).toMatchObject({ notPerfume: true, trade: "pharmacy" });
+    expect(classifyBusiness("Wholesale fragrances and perfume, we ship by freight")).toEqual({ notPerfume: false, trade: null });
+  });
+
+  it("§11.18 AI summary or directory says something the page does not", () => {
+    for (const sourceType of ["search_summary", "directory", "people_search", "press"] as const)
+      expect(scoreCandidate(perfumeHut, { ...sanduskyMall, sourceType })).toMatchObject({ decision: "reject", score: 0 });
+    expect(scoreCandidate(perfumeHut, { ...sanduskyMall, sourceType: "directory" }).reason).toContain("not evidence");
+    expect(valueInEvidence("address", "4314 Milan Rd", "Perfume Hut — Sandusky Mall")).toBe(false);
+  });
+
+  it("§11.19 search provider blocks or credit runs out", () => {
+    const blocked: Attempt[] = allDone.map((a) => (a.method === "exact_email_search" ? { ...a, outcome: "blocked" } : a));
+    expect(researchStatus(blocked, 0)).toMatchObject({ status: "not_finished", missing: ["exact_email_search"] });
+    expect(spendGuard(8.11, 10, 0.007).allowed).toBe(true);
+    expect(spendGuard(9.996, 10, 0.007)).toMatchObject({ allowed: false });
+    expect(spendGuard(9.996, 10, 0.007).reason).toContain("stopped before the credit ends");
+  });
+
+  it("§11.20 a worker stops, a tab reloads, the Mac link drops", () => {
+    expect(jobKey("c-1", "registry")).toBe(jobKey("c-1", "registry"));
+    expect(jobKey("c-1", "registry")).not.toBe(jobKey("c-1", "linkedin"));
+    expect(pendingMethods([{ method: "owner_data", outcome: "done" }, { method: "own_site", outcome: "error" }])).toEqual(METHODS.filter((m) => m !== "owner_data"));
+    expect(pendingMethods(allDone)).toEqual([]);
+  });
+
+  it("§11.21 a coder or agent skips steps or invents a value", () => {
+    const page = "Perfume Perfect — 8300 NW 53rd St, Doral FL — (305) 555-0142";
+    expect(valueInEvidence("phone", "305-555-0142", page)).toBe(true);
+    expect(valueInEvidence("phone", "305-555-0143", page)).toBe(false);
+    expect(valueInEvidence("address", "8300 NW 53rd St", page)).toBe(true);
+    expect(valueInEvidence("address", "8300 NW 35th St", page)).toBe(false);
+    expect(researchStatus([{ method: "exact_email_search", outcome: "done" }, { method: "name_place_search", outcome: "done" }], 0).status).toBe("not_finished");
+  });
+
+  it("§11.22 a rule is too strict or too loose", () => {
+    expect(rescoreAll(avado, [avadoLinkedIn]).map((s) => s.decision)).toEqual(["apply"]);
+    expect(rescoreAll(alexElPaso, [alexItaly]).map((s) => s.decision)).toEqual(["reject"]);
+    const former: Candidate = { ...avadoLinkedIn, linkedin: { headline: "Former Sales Director at Avado", role: "Sales Director" } };
+    expect(scoreCandidate(avado, former)).toMatchObject({ decision: "reject", reason: "former employee: not added" });
+    const otherTown: Candidate = { ...avadoLinkedIn, place: { city: "Los Angeles" } };
+    expect(scoreCandidate(avado, otherTown).reason).toContain("region mismatch");
+  });
+
+  it("§11.23 the owner knows something the web does not", () => {
+    const ruling: Candidate = { kind: "belongs_to_company", value: "liberty", sourceType: "owner_ruling" };
+    expect(scoreCandidate({ name: "Roma" }, ruling)).toEqual({ score: 100, decision: "apply", reason: "owner ruling", key: "owner_ruling" });
+    expect(SOURCE_WEIGHT.owner_ruling).toBe(Math.max(...Object.values(SOURCE_WEIGHT)));
+  });
+
+  it("§11.24 wrong automatic write", () => {
+    expect(undoWrite({ field: "phone", value: "305-555-0199", previous: "305-555-0142", sourceType: "tenant_page" })).toMatchObject({ field: "phone", value: "305-555-0142" });
+    expect(undoWrite({ field: "city", value: "Sandusky", previous: null, sourceType: "tenant_page" }).value).toBeNull();
+    expect(adjustSourceWeight(SOURCE_WEIGHT.tenant_page, 1)).toBe(15);
+    expect(adjustSourceWeight(SOURCE_WEIGHT.linkedin, 9)).toBe(0);
+  });
+});
+
+describe("contact match rules — lead review fixes (ROUND 134.2)", () => {
+  const perfumePerfect: CompanyInput = { id: "perfume-perfect", name: "Perfume Perfect", domains: ["perfumeperfect.com"], contacts: [{ name: "Sunny Malhotra", phones: ["(305) 555-0142"] }] };
+  const sunny = { name: "Sunny Malhotra", emails: ["sunny.malhotra@gmail.com"], phones: ["305-555-0142"] };
+
+  it("F1 person-named company of another person is never merged away", () => {
+    const r = personBelongs(sunny, [perfumePerfect, { id: "sunny-malhotra", name: "Sunny Malhotra", personNamed: true }, { id: "denis-bottger", name: "Denis Bottger", personNamed: true }]);
+    expect(r.links.map((l) => l.companyId)).toEqual(["perfume-perfect"]);
+    expect(r.mergeAway).toEqual(["sunny-malhotra"]);
+  });
+
+  it("F1 a company holding only this person's emails is merged away; a real company with the same name is not", () => {
+    const r = personBelongs(sunny, [perfumePerfect, { id: "gmail-record", name: "sunny.malhotra@gmail.com", emails: ["Sunny.Malhotra@gmail.com"] }, { id: "other", name: "Other Person", personNamed: true, emails: ["other@gmail.com"] }]);
+    expect(r.mergeAway).toEqual(["gmail-record"]);
+    expect(personBelongs(sunny, [perfumePerfect, { id: "sunny-malhotra-llc", name: "Sunny Malhotra" }]).mergeAway).toEqual([]);
+  });
+
+  const linkedIn = (company: string, place: { city?: string; state?: string; country?: string }): Candidate => (
+    { kind: "person_name", value: "Maria Lopez", sourceType: "linkedin", sourceUrl: "https://www.linkedin.com/in/maria-lopez", linkedin: { headline: `Sales Director at ${company}`, role: "Sales Director" }, place });
+
+  it("F2 common-word name + country only is queued, not applied", () => {
+    for (const name of ["Duty Free Group", "Perfume World", "Alex Perfumes"]) {
+      expect(isWeakName(name)).toBe(true);
+      const r = scoreCandidate({ name, country: "United States" }, linkedIn(name, { country: "USA" }));
+      expect(r.decision).toBe("queue");
+      expect(r.score).toBeGreaterThanOrEqual(50);
+      expect(r.score).toBeLessThan(80);
+    }
+  });
+
+  it("F2 common-word name + same state is applied", () => {
+    expect(scoreCandidate({ name: "Duty Free Group", state: "TX" }, linkedIn("Duty Free Group", { city: "Laredo" }))).toMatchObject({ decision: "apply", score: 80 });
+    expect(scoreCandidate({ name: "Alex Perfumes", city: "El Paso", state: "TX" }, linkedIn("Alex Perfumes", { state: "Texas" }))).toMatchObject({ decision: "apply", score: 80 });
+    expect(scoreCandidate({ name: "Alex Perfumes", city: "El Paso", state: "TX" }, linkedIn("Alex Perfumes", { state: "NY" })).decision).toBe("reject");
+  });
+
+  it("F2 distinctive name + country only is applied (Avado)", () => {
+    // A distinctive name of 8+ letters applies on country agreement alone.
+    expect(isWeakName("Nandansons")).toBe(false);
+    expect(scoreCandidate({ name: "Nandansons", country: "US" }, linkedIn("Nandansons", { country: "United States" }))).toMatchObject({ decision: "apply", score: 80 });
+    // Avado itself is 5 letters: it applies because 305 and Miami agree on the STATE, the real case of 2026-12-13 ...
+    expect(scoreCandidate(avado, avadoLinkedIn)).toMatchObject({ decision: "apply", score: 80 });
+    // ... and with country-only agreement the 8-letter rule sends it to the queue (flagged to the lead in the PR).
+    expect(scoreCandidate({ name: "Avado", country: "US" }, linkedIn("Avado", { country: "US" })).decision).toBe("queue");
+  });
+
+  it("F2 a key match applies a common-word name without a region", () => {
+    const r = scoreCandidate({ name: "Perfume World", country: "US", phones: ["305-555-0166"] }, { ...linkedIn("Perfume World", { country: "US" }), pagePhones: ["(305) 555-0166"] });
+    expect(r).toMatchObject({ decision: "apply", key: "phone_equal" });
+  });
+});
