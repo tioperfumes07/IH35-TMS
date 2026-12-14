@@ -1,6 +1,6 @@
 {
   "generated_note": "Prod relation snapshot (read-only) — canonical set for the phantom-relation CI guard. Regenerate via scripts/gen-canonical-relations.mjs after schema changes. GATED prod access (CLAUDE.md §1.5).",
-  "count": 1020,
+  "count": 1022,
   "relations": [
     "_system._schema_migrations",
     "_system.admin_jobs",
@@ -726,6 +726,8 @@
     "perfume.quote_events",
     "perfume.quote_lines",
     "perfume.quotes",
+    "perfume.research_attempts",
+    "perfume.research_candidates",
     "perfume.sales_order_events",
     "perfume.sales_order_lines",
     "perfume.sales_orders",
