@@ -1,14 +1,16 @@
 /**
  * Contact Match Engine ledger routes — /api/v1/perfume/research/* (ROUND 133.3, PR-A). Owner + desk user only, like
- * every perfume route (RLS perfume.is_owner() underneath). Insert and read only: nothing here changes a stored value
- * or removes a row (tools/guards/research-ledger-append-only.mjs).
+ * every perfume route (RLS perfume.is_owner() underneath). Insert, read and the owner's decision: nothing here changes a
+ * candidate's stored value or source, or removes a row (tools/guards/research-ledger-append-only.mjs). Applying a value
+ * to a company field is fill-blank only (scripts/verify-research-decide-fill-blank.mjs).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
-import { attemptsBody, candidatesBody, insertAttempts, insertCandidates, ledgerSummary, listForCompany } from "./research-ledger.service.js";
+import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
+  QueueDecideError } from "./research-ledger.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -19,6 +21,7 @@ async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<stri
 }
 
 const RL_READ = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } } as const;
+const RL_WRITE = { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } } as const;
 const RL_BULK = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } }, bodyLimit: 4 * 1024 * 1024 } as const;
 const companyParams = z.object({ id: z.string().uuid() });
 
@@ -47,5 +50,27 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
   app.get("/api/v1/perfume/research/summary", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => ledgerSummary(c));
+  });
+  // ROUND 136.1 (PR-D): the review queue — "Needs your eye" (queued) and "Rejected", highest score first.
+  app.get("/api/v1/perfume/research/candidates", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = queueListQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => listQueue(c, q.data));
+  });
+  // The owner's decision on one candidate: apply (fill-blank; 409 with the value on file when the field is not blank), reject, or re-open.
+  app.post("/api/v1/perfume/research/candidates/:id/decide", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = companyParams.safeParse(req.params ?? {}); if (!p.success) return reply.code(400).send({ error: "invalid_id" });
+    const b = queueDecideBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => decideQueueCandidate(c, uid, p.data.id, b.data)); }
+    catch (e) {
+      if (e instanceof QueueDecideError) {
+        const status = e.code === "not_found" ? 404 : e.code === "field_not_blank" || e.code === "bad_state" ? 409 : 400;
+        return reply.code(status).send({ error: e.code, message: e.message, ...(e.code === "field_not_blank" ? { on_file: e.on_file } : {}) });
+      }
+      throw e;
+    }
   });
 }

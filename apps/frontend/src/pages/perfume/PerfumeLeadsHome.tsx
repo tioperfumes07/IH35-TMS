@@ -9,6 +9,7 @@ import { KpiCard } from "../../components/layout/KpiCard";
 import { ListErrorState } from "../../components/ListErrorState";
 import { ParityTable } from "../../components/parity/ParityTable";
 import { KpiDrillBar, useKpiDrill } from "./perfumeKpiDrill";
+import { ResearchStrip } from "./PerfumeResearchQueue";
 import { getPerfumeLeadsHome, getPerfumeMyTasks, type PerfumeMyTask } from "../../api/perfume";
 
 const n = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US"));
@@ -67,6 +68,7 @@ export function PerfumeLeadsHome() {
         <KpiCard label="Vendors approved" number={n(k?.approved_vendors)} to="/perfume?tab=vendors" />
         <KpiCard label="No email on file" number={n(k?.needs_email)} to="/perfume?tab=contacts&sub=allcontacts" />
       </div>
+      <ResearchStrip />
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-[3px] border border-[#D8E0E8] bg-white p-3">
           <div className="text-card-title mb-2">Last 12 weeks — companies added vs approved</div>

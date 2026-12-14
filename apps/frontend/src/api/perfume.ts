@@ -1763,3 +1763,15 @@ export const getCompanyDuplicates = () =>
 // L.110.2 — move a person-as-company into the real company (merge + archive)
 export const movePersonCompany = (person_company_id: string, real_company_id: string) =>
   apiRequest<{ merged: number }>("/api/v1/perfume/contacts/companies/move-person", { method: "POST", body: { person_company_id, real_company_id } });
+
+/** ROUND 136.1 — Contact research review queue (PR-D): "Needs your eye" (queued) and "Rejected", plus the six numbers of the research strip. */
+export type PerfumeResearchQueueRow = { id: string; company_id: string | null; company: string | null; kind: string; value: string; source_type: string; source_url: string;
+  score: number | null; reason: string | null; found_by: string; found_at: string; decided_at: string | null; on_file: string | null; can_apply: boolean };
+export const getPerfumeResearchQueue = (q: { decision: "queued" | "rejected"; q?: string; limit?: number; offset?: number }) => {
+  const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
+  return apiRequest<{ decision: string; total: number; rows: PerfumeResearchQueueRow[] }>(`/api/v1/perfume/research/candidates?${p.toString()}`);
+};
+export const decidePerfumeResearchCandidate = (id: string, body: { decision: "applied" | "rejected" | "queued"; reason?: string; overwrite?: boolean }) =>
+  apiRequest<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }>(`/api/v1/perfume/research/candidates/${id}/decide`, { method: "POST", body });
+export type PerfumeResearchSummary = { by_decision: Record<string, number>; companies: { found: number; not_public: number; not_finished: number } };
+export const getPerfumeResearchSummary = () => apiRequest<PerfumeResearchSummary>("/api/v1/perfume/research/summary");

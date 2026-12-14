@@ -12,6 +12,8 @@
  */
 import type pg from "pg";
 import { z } from "zod";
+import { companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
+import { METHODS } from "./contact-match.rules.js";
 
 type Db = Pick<pg.PoolClient, "query">;
 
@@ -155,6 +157,7 @@ export async function listForCompany(c: Db, companyId: string): Promise<{ compan
 export async function ledgerSummary(c: Db): Promise<{
   candidates: number; by_decision: Record<string, number>; by_found_by: Record<string, number>; by_kind: Record<string, number>;
   attempts: number; by_method: Record<string, number>; companies_with_candidates: number; companies_with_attempts: number;
+  companies: { found: number; not_public: number; not_finished: number };
 }> {
   const tally = async (sql: string): Promise<Record<string, number>> =>
     Object.fromEntries((await c.query<{ k: string; n: string }>(sql)).rows.map((r) => [r.k, Number(r.n)]));
@@ -167,6 +170,116 @@ export async function ledgerSummary(c: Db): Promise<{
     `SELECT (SELECT count(DISTINCT company_id) FROM perfume.research_candidates)::text AS cc,
             (SELECT count(DISTINCT company_id) FROM perfume.research_attempts)::text AS ca`)).rows[0];
   const sum = (o: Record<string, number>): number => Object.values(o).reduce((s, n) => s + n, 0);
+  const companies = await companyStatusCounts(c);
   return { candidates: sum(by_decision), by_decision, by_found_by, by_kind, attempts: sum(by_method), by_method,
-    companies_with_candidates: Number(tot?.cc ?? 0), companies_with_attempts: Number(tot?.ca ?? 0) };
+    companies_with_candidates: Number(tot?.cc ?? 0), companies_with_attempts: Number(tot?.ca ?? 0), companies };
+}
+
+/**
+ * Companies in the ledger by research status (contact-match.rules researchStatus, design §3): "found" has at least one applied
+ * value; "not_public" has none and every method has an attempt row; "not_finished" has none and a method still owed.
+ */
+export async function companyStatusCounts(c: Db): Promise<{ found: number; not_public: number; not_finished: number }> {
+  const r = (await c.query<{ found: string; not_public: string; not_finished: string }>(
+    `WITH co AS (
+       SELECT company_id FROM perfume.research_candidates WHERE company_id IS NOT NULL
+       UNION SELECT company_id FROM perfume.research_attempts),
+     st AS (
+       SELECT co.company_id,
+              EXISTS (SELECT 1 FROM perfume.research_candidates rc WHERE rc.company_id = co.company_id AND rc.decision = 'applied') AS found,
+              (SELECT count(DISTINCT ra.method) FROM perfume.research_attempts ra WHERE ra.company_id = co.company_id AND ra.method = ANY($1::text[])) AS methods_done
+         FROM co)
+     SELECT count(*) FILTER (WHERE found)::text AS found,
+            count(*) FILTER (WHERE NOT found AND methods_done >= $2)::text AS not_public,
+            count(*) FILTER (WHERE NOT found AND methods_done < $2)::text AS not_finished
+       FROM st`, [[...METHODS], METHODS.length])).rows[0];
+  return { found: Number(r?.found ?? 0), not_public: Number(r?.not_public ?? 0), not_finished: Number(r?.not_finished ?? 0) };
+}
+
+// ------------------------------------------------------------------------------------------------ the review queue (PR-D)
+/** The company-profile column a candidate kind fills. Kinds not listed (people, names, "belongs to") have no column here. */
+export const KIND_COLUMN = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
+  facebook: "facebook", instagram: "instagram", linkedin: "linkedin" } as const;
+type AppliableKind = keyof typeof KIND_COLUMN;
+const ON_FILE_SQL = `CASE rc.kind ${Object.entries(KIND_COLUMN).map(([k, col]) => `WHEN '${k}' THEN co.${col}`).join(" ")} END`;
+
+export const queueListQuery = z.object({
+  decision: z.enum(["queued", "rejected"]).default("queued"),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+  q: z.string().trim().max(200).optional(),
+});
+export type QueueRow = { id: string; company_id: string | null; company: string | null; kind: string; value: string; source_type: string; source_url: string;
+  score: number | null; reason: string | null; found_by: string; found_at: string; decided_at: string | null; on_file: string | null; can_apply: boolean };
+
+/** Candidates waiting for the owner (queued) or set aside (rejected): highest score first, with the value now on file. */
+export async function listQueue(c: Db, x: z.infer<typeof queueListQuery>): Promise<{ decision: string; total: number; rows: QueueRow[] }> {
+  const args: unknown[] = [x.decision];
+  let where = `rc.decision = $1`;
+  if (x.q) { args.push(`%${x.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`); where += ` AND (co.name ILIKE $${args.length} OR rc.value ILIKE $${args.length})`; }
+  const total = Number((await c.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM perfume.research_candidates rc LEFT JOIN perfume.contact_companies co ON co.id = rc.company_id WHERE ${where}`, args)).rows[0]?.n ?? 0);
+  args.push(x.limit, x.offset);
+  const rows = (await c.query<Omit<QueueRow, "can_apply">>(
+    `SELECT rc.id::text, rc.company_id::text, co.name AS company, rc.kind, rc.value, rc.source_type, rc.source_url, rc.score, rc.reason, rc.found_by,
+            rc.found_at, rc.decided_at, ${ON_FILE_SQL} AS on_file
+       FROM perfume.research_candidates rc LEFT JOIN perfume.contact_companies co ON co.id = rc.company_id
+      WHERE ${where}
+      ORDER BY rc.score DESC NULLS LAST, rc.found_at DESC, rc.id
+      LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
+  return { decision: x.decision, total, rows: rows.map((r) => ({ ...r, can_apply: !!r.company_id && r.kind in KIND_COLUMN })) };
+}
+
+export const queueDecideBody = z.object({
+  decision: z.enum(["applied", "rejected", "queued"]),
+  reason: z.string().trim().max(1500).nullish(),
+  overwrite: z.boolean().optional(),
+}).strict();
+export class QueueDecideError extends Error {
+  constructor(public readonly code: "not_found" | "field_not_blank" | "not_applicable" | "bad_state" | "value_not_accepted", message: string, public readonly on_file: string | null = null) { super(message); }
+}
+
+const isBlank = (v: unknown): boolean => v == null || String(v).trim() === "";
+/** THE fill-blank rule: a value is written only into a blank field, unless the owner sent overwrite:true. */
+export function mayWriteField(onFile: unknown, overwrite: boolean | undefined): boolean {
+  return isBlank(onFile) || overwrite === true;
+}
+
+/**
+ * The owner's decision on one candidate. "applied" writes the value through updateCompanyDetails — the same code path as
+ * PATCH /companies/:id/details (history row included) — into a blank field only; a filled field is refused with the value on
+ * file unless overwrite is true, and then the replaced value is written into the reason so nothing is lost. "rejected" sets it
+ * aside; "queued" re-opens a rejected one. On the ledger row only decision, reason, decided_at and decided_by change.
+ */
+export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: string, body: z.infer<typeof queueDecideBody>):
+  Promise<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }> {
+  const cand = (await c.query<{ id: string; company_id: string | null; kind: string; value: string; decision: string }>(
+    `SELECT id::text, company_id::text, kind, value, decision FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
+  if (!cand) throw new QueueDecideError("not_found", "That research value is not on file.");
+  let reason = body.reason?.trim() || null;
+  let wrote = false; let replaced: string | null = null;
+  if (body.decision === "queued") {
+    if (cand.decision !== "rejected") throw new QueueDecideError("bad_state", "Only a rejected value can be re-opened.");
+  } else if (body.decision === "applied") {
+    if (cand.decision === "applied") throw new QueueDecideError("bad_state", "This value was already applied.");
+    if (!cand.company_id || !(cand.kind in KIND_COLUMN)) throw new QueueDecideError("not_applicable", "This kind of value is not a company field — it cannot be applied from here.");
+    const column = KIND_COLUMN[cand.kind as AppliableKind];
+    const cur = (await c.query<{ on_file: string | null }>(
+      `SELECT ${ON_FILE_SQL} AS on_file FROM perfume.research_candidates rc JOIN perfume.contact_companies co ON co.id = rc.company_id
+        WHERE rc.id = $1::uuid AND co.archived_at IS NULL FOR UPDATE OF co`, [id])).rows[0];
+    if (!cur) throw new QueueDecideError("not_found", "The company of this value is not on file.");
+    const onFile = isBlank(cur.on_file) ? null : String(cur.on_file);
+    if (onFile !== null && onFile.trim() === cand.value.trim()) {
+      wrote = false; // the same value is already on file: nothing to write, the candidate is simply marked applied
+    } else {
+      if (!mayWriteField(onFile, body.overwrite)) throw new QueueDecideError("field_not_blank", "This field already has a value. Send overwrite to replace it.", onFile);
+      const details = companyDetailsSchema.safeParse({ [column]: cand.value });
+      if (!details.success) throw new QueueDecideError("value_not_accepted", details.error.issues[0]?.message ?? "This value does not fit the field.");
+      await updateCompanyDetails(c, uid, cand.company_id, details.data);
+      wrote = true;
+      if (onFile !== null) { replaced = onFile; reason = `${reason ? `${reason} · ` : ""}replaced value on file: "${onFile}"`.slice(0, 2000); }
+    }
+  }
+  await decideCandidate(c, id, { decision: body.decision, reason }, uid);
+  return { id, decision: body.decision, reason, wrote, replaced };
 }

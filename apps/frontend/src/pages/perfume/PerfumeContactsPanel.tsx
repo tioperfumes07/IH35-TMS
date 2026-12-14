@@ -26,7 +26,7 @@ import {
   deletePerfumeContacts, restorePerfumeContacts, mergeOnePerfumeDuplicate, approvePerfumeContacts, unapprovePerfumeContacts, type PerfumeContactDeleteResult,
   getPerfumeGooglePlan, importPerfumeContacts, listPerfumeContacts, perfumeGoogleSearch, startPerfumeGoogleRun, stopPerfumeGoogleRun,
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
-  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeDupRecommendations, getPerfumeContact, getPerfumeCustomerRanking,
+  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeResearchSummary, getPerfumeDupRecommendations, getPerfumeContact, getPerfumeCustomerRanking,
 } from "../../api/perfume";
 import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact, getScentsxKycDesk } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
@@ -37,6 +37,7 @@ import { PerfumeAssignedList } from "./PerfumeAssignedList";
 import { PerfumeContactsView } from "./PerfumeContactsView";
 import { AssignCompanyPicker } from "./PerfumeAssignCompany";
 import { PerfumePhoneContactsReview } from "./PerfumePhoneContactsReview";
+import { PerfumeResearchQueue } from "./PerfumeResearchQueue";
 import { PerfumeCreateCompany } from "./PerfumeCreateCompany";
 import { PerfumeDuplicatesCard } from "./PerfumeDuplicatesCard";
 import { PerfumeDupRecommendations } from "./PerfumeDupRecommendations";
@@ -76,7 +77,7 @@ function RoleBadge({ role }: { role: PerfumeContactRole | null }) {
 }
 
 /** `initialRole`: the Leads module's Vendors / Customers tabs open this list already on that role (owner 2026-11-26 17:38 CT "where is vendors and customers?"). */
-export type LeadSection = "phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails" | "assigned";
+export type LeadSection = "phone" | "email" | "leaked" | "research" | "all" | "deleted" | "noname" | "phones" | "similar" | "tools" | "allcontacts" | "leakedemails" | "assigned" | "needseye" | "rejectedfinds";
 /** Owner 2026-11-28 21:35 CT: Leads has its own top tabs (Leads · Cust-Vendor Approval · Leaked Emails · Assign Tel Contact · Assign Email);
  *  each top tab is this list showing ONLY its own sub tabs (`sections`), the one open read from the URL (`sub`, the hover sub tabs). */
 /** The company's domain for the "@ Domain" column: its own domain, else the domain of its main email (lower case, no www). */
@@ -138,6 +139,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   const noName = useQuery({ queryKey: ["perfume", "no-company-name"], queryFn: getPerfumeNoCompanyName, enabled: isLeads });
   // Owner 2026-11-28 17:17 / 17:24 CT: every review lives in Leads, one tab each, with its real count (no 500 cap).
   const phoneCounts = useQuery({ queryKey: ["perfume", "phone-review", "counts"], queryFn: () => getPerfumePhoneReview({ status: "unassigned", limit: 1 }), enabled: isLeads });
+  const research = useQuery({ queryKey: ["perfume", "research-summary"], queryFn: getPerfumeResearchSummary, enabled: isLeads && (!sections || sections.includes("needseye")) });
   const similar = useQuery({ queryKey: ["perfume", "dup-recs", "count"], queryFn: async () => (await getPerfumeDupRecommendations()).open, enabled: isLeads });
   // Owner 2026-11-28 19:49 CT "the back buttons take forever": going back / switching a tab shows the last list at once while it refreshes.
   const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }), placeholderData: keepPreviousData });
@@ -301,7 +303,9 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
               ["To review", [["phones", "Phone contacts to assign", phoneCounts.data?.counts.unassigned, "Your phone contacts on no company yet — assign or delete, one or several"],
                              ["noname", "Emails without a company", noName.data?.total, "Emails with no company name — add each to a company on file, or create the company"],
                              ["similar", "Similar names", similar.data, "Companies that may be the same — merge (keeps all data) or mark not the same"],
-                             ["assigned", "Assigned", phoneCounts.data?.counts.assigned, "Everything already placed on a company — phone contacts, emails, people — with the company, date and how; Undo a phone contact"]]],
+                             ["assigned", "Assigned", phoneCounts.data?.counts.assigned, "Everything already placed on a company — phone contacts, emails, people — with the company, date and how; Undo a phone contact"],
+                             ["needseye", "Needs your eye", research.data?.by_decision.queued, "Values research found that need your decision — apply to the company or reject"],
+                             ["rejectedfinds", "Rejected", research.data?.by_decision.rejected, "Research values set aside, each with its reason — re-open any of them"]]],
               ["More", [["tools", "Import & research tools", undefined, "Import contacts, Google search, name format, purchase-history import, find contact info"],
                         ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]]],
             ] as const).map(([group, all]) => [group, all.filter(([k]) => !sections || sections.includes(k))] as const).filter(([, tabs]) => tabs.length > 1 || (!sections && tabs.length > 0)).map(([group, tabs]) => (
@@ -322,6 +326,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
           <PerfumeContactsView key={section} mode={section === "leakedemails" ? "leaked" : "all"} onOpenCompany={(id) => setSelected(id)} onChanged={() => void list.refetch()} />
         ) : isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} />
           : isLeads && section === "phones" ? <PerfumePhoneContactsReview onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
+          : isLeads && (section === "needseye" || section === "rejectedfinds") ? <PerfumeResearchQueue key={section} mode={section === "needseye" ? "queued" : "rejected"} onChanged={() => { void list.refetch(); void research.refetch(); }} />
           : isLeads && section === "assigned" ? <PerfumeAssignedList onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
           : isLeads && section === "similar" ? (
             <div className="space-y-3" data-testid="perfume-leads-similar">
