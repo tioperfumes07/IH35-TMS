@@ -12,6 +12,7 @@ import { userFacingApiError } from "../../lib/api-error-message";
 import { applyPerfumeSort, getCompanyDuplicates, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, mergeSortDuplicate, movePersonCompany, type CompanyDupPair, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
 import { ResearchStrip } from "./PerfumeResearchQueue";
+import { ParityTable } from "../../components/parity/ParityTable";
 
 type Role = "customer" | "vendor" | "both";
 /** L.179 (owner 12-13 13:35 CT "add one more role, trader … approve as customer"): Trader = a customer whose type is Trader. */
@@ -26,7 +27,11 @@ type Filter = "all" | "phone" | "email" | "leaked" | "research" | "not_relevant"
 type Src = "phone" | "email" | "leaked" | "research";
 type SortKey = "name" | "company" | "country" | "source" | "suggestion";
 const SORT_LABEL: Record<SortKey, string> = { name: "Name", company: "Company", country: "Country", source: "Came from", suggestion: "Suggestion" };
-const PAGE = 100;
+/** ROUND 167.1 D3 (owner 16:38 CT): the same table toolbar as All contacts — gear with rows per page, pager, print, export. */
+export const SORT_PAGE_SIZES = [25, 50, 100, 250, 500];
+export const SORT_TABLE_KEY = "perfume-sort-contacts-v2";
+const PAGE_SIZE_KEY = `${SORT_TABLE_KEY}:page-size`;
+const savedPageSize = (): number => { try { const n = Number(window.localStorage.getItem(PAGE_SIZE_KEY)); return SORT_PAGE_SIZES.includes(n) ? n : 100; } catch { return 100; } };
 const keyOf = (r: PerfumeSortRow) => `${r.kind}:${r.id}`;
 const itemOf = (r: PerfumeSortRow) => ({ kind: r.kind, id: r.id });
 const fmt = (n: number | undefined) => (n ?? 0).toLocaleString("en-US");
@@ -314,6 +319,8 @@ export function PerfumeSortContacts() {
   const [desc, setDesc] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [PAGE, setPageSizeState] = useState<number>(savedPageSize);
+  const setPageSize = (n: number) => { setPageSizeState(n); setPage(0); try { window.localStorage.setItem(PAGE_SIZE_KEY, String(n)); } catch { /* private mode: not remembered */ } };
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Set<string>>(new Set());
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
@@ -477,25 +484,37 @@ export function PerfumeSortContacts() {
           </div>
           {q.isLoading ? <div className="p-4 text-xs text-[#5B6B7E]">Loading…</div> : (
             <div className="flex flex-col" data-testid="perfume-sort-table">
-              {shown.map((r) => { const k = keyOf(r); const on = current && keyOf(current) === k; const s = suggestionLine(r); return (
-                <div key={k} className={`flex items-start gap-2 border-t border-[#E3E9EF] px-[14px] py-3 ${on ? "border-l-4 border-l-[#1F4E8C] bg-[#EEF4FB]" : checked.has(k) ? "bg-[#F7F9FB]" : "bg-white"}`}
-                  data-testid={`perfume-sort-row-${r.id}`}>
-                  <input type="checkbox" className="mt-1" aria-label={`Tick ${r.name ?? r.email ?? "contact"}`} checked={checked.has(k)} onChange={() => toggle(k)} data-testid={`perfume-sort-tick-${r.id}`} />
-                  <button type="button" className="flex min-w-0 flex-1 flex-col gap-[3px] text-left" onClick={() => { setChecked(new Set()); setCurrentKey(k); }} data-testid={`perfume-sort-open-${r.id}`}>
-                    <span className="flex justify-between gap-2"><span className="truncate text-xs font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
-                      <SourceBadges r={r} /></span>
-                    <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null, r.country].filter(Boolean).join(" · ")}</span>
-                    <span className={`text-xs font-semibold ${s.cls}`}>{s.text}</span>
-                  </button>
-                </div>
-              ); })}
-              <div className="flex items-center justify-between gap-2 border-t border-[#E3E9EF] p-3 text-xs text-[#5B6B7E]">
-                <span>{`${rows.length ? page * PAGE + 1 : 0}–${Math.min(rows.length, page * PAGE + PAGE)} of ${fmt(rows.length)}`}</span>
-                <span className="flex gap-1">
-                  <button type="button" className="h-[32px] rounded-md border border-[#C6D1DC] bg-white px-3" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button>
-                  <button type="button" className="h-[32px] rounded-md border border-[#C6D1DC] bg-white px-3" disabled={(page + 1) * PAGE >= rows.length} onClick={() => setPage((p) => p + 1)}>Next</button>
-                </span>
-              </div>
+              <ParityTable<PerfumeSortRow> selectable selectedKeys={[...checked]} onSelectionChange={(keys) => setChecked(new Set(keys))}
+                rows={rows} rowKey={keyOf} storageKey={SORT_TABLE_KEY} tableTestId="perfume-sort-parity" gearButtonTestId="perfume-sort-gear"
+                exportFilename="Sort contacts" exportExcel suppressToolbarSearch
+                pageSizeOptions={SORT_PAGE_SIZES} pageSize={PAGE} onPageSizeChange={setPageSize}
+                page={page + 1} onPageChange={(p) => setPage(Math.max(0, p - 1))}
+                sortMode="external" sortKey={sort1} sortDirection={desc ? "desc" : "asc"}
+                onSortChange={(k, d) => { if (k in SORT_LABEL) { setSort1(k as SortKey); setDesc(d === "desc"); reset(); } }}
+                rowTestId={(r) => `perfume-sort-row-${r.id}`}
+                rowClassName={(r) => (current && keyOf(current) === keyOf(r) ? "border-l-4 border-l-[#1F4E8C] bg-[#EEF4FB]" : checked.has(keyOf(r)) ? "bg-[#F7F9FB]" : "")}
+                emptyText="Nothing left to sort."
+                columns={[
+                  { key: "name", label: "Contact", sortable: true, className: "text-left", cellClass: "text-left",
+                    exportValue: (r) => r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "",
+                    render: (r) => { const k = keyOf(r); const s = suggestionLine(r); return (
+                      <span className="flex items-start gap-2">
+                        <input type="checkbox" className="mt-1" aria-label={`Tick ${r.name ?? r.email ?? "contact"}`} checked={checked.has(k)} onChange={() => toggle(k)} data-testid={`perfume-sort-tick-${r.id}`} />
+                        <button type="button" className="flex min-w-0 flex-1 flex-col gap-[3px] text-left" onClick={() => { setChecked(new Set()); setCurrentKey(k); }} data-testid={`perfume-sort-open-${r.id}`}>
+                          <span className="flex justify-between gap-2"><span className="truncate text-xs font-semibold">{r.name ?? r.email ?? r.company ?? (r.phones ?? [])[0] ?? "—"}</span>
+                            <SourceBadges r={r} /></span>
+                          <span className="truncate text-xs text-[#3D4F63]">{[r.email, (r.phones ?? [])[0], r.company && r.company !== r.name ? `on ${r.company}` : null, r.country].filter(Boolean).join(" · ")}</span>
+                          <span className={`text-xs font-semibold ${s.cls}`}>{s.text}</span>
+                        </button>
+                      </span>
+                    ); } },
+                  { key: "company", label: "Company", sortable: true, render: (r) => r.company ?? "—", exportValue: (r) => r.company ?? "" },
+                  { key: "country", label: "Country", sortable: true, render: (r) => r.country ?? "—", exportValue: (r) => r.country ?? "" },
+                  { key: "source", label: "Came from", sortable: true, render: (r) => r.sources.map((x) => SOURCE_LABEL[x.toLowerCase()]?.label ?? x).join(", "),
+                    exportValue: (r) => r.sources.map((x) => SOURCE_LABEL[x.toLowerCase()]?.label ?? x).join(", ") },
+                  { key: "suggestion", label: "Suggestion", sortable: true, render: (r) => suggestionLine(r).text, exportValue: (r) => suggestionLine(r).text },
+                ]}
+              />
             </div>
           )}
         </div>

@@ -14,6 +14,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
 import { sameFieldValue } from "./contact-match.rules.js";
+import { isWritten, loadOnProfiles } from "./research-reconcile.service.js";
 import { researchStatusCounts } from "./research-status.service.js";
 
 type Db = Pick<pg.PoolClient, "query">;
@@ -64,7 +65,10 @@ export const decisionSchema = z.object({
 
 export type CandidateInput = z.infer<typeof candidateSchema>;
 export type AttemptInput = z.infer<typeof attemptSchema>;
-export type InsertResult = { received: number; inserted: number; duplicates: number; unknown_company: string[]; unknown_person: string[] };
+export type InsertResult = { received: number; inserted: number; duplicates: number; unknown_company: string[]; unknown_person: string[];
+  /** ROUND 167.1: queued values that are the value on file in another format — stored as confirmations (applied, ledger only). */
+  confirmed?: number };
+export const SAME_AS_ON_FILE = "confirms the value on file (the same value written another way) — never a question";
 
 export class AppendOnlyViolation extends Error {
   constructor(field: string) { super(`research ledger is append-only: "${field}" cannot be changed`); this.name = "AppendOnlyViolation"; }
@@ -90,9 +94,16 @@ export async function insertCandidates(c: Db, rows: CandidateInput[], decidedBy:
   const noCompany = await missingIds(c, "contact_companies", rows.flatMap((r) => (r.company_id ? [r.company_id] : [])));
   const noPerson = await missingIds(c, "contact_people", rows.flatMap((r) => (r.person_id ? [r.person_id] : [])));
   const ok = rows.filter((r) => !(r.company_id && noCompany.has(r.company_id)) && !(r.person_id && noPerson.has(r.person_id)));
-  let inserted = 0;
+  let inserted = 0; let confirmed = 0;
   if (ok.length) {
-    const payload = ok.map((r) => ({
+    // ROUND 167.1: a value equal to the one on file is never queued for the owner's eye; it is recorded as a confirmation.
+    const profiles = await loadOnProfiles(c, ok.flatMap((r) => ((r.decision ?? "queued") === "queued" && r.company_id ? [r.company_id] : [])));
+    const same = new Set(ok.filter((r) => {
+      const on = (r.decision ?? "queued") === "queued" && r.company_id ? profiles.get(r.company_id) : undefined;
+      return !!on && isWritten({ id: "", kind: r.kind, value: r.value }, on);
+    }));
+    confirmed = same.size;
+    const payload = ok.map((r) => (same.has(r) ? { ...r, decision: "applied" as const, reason: SAME_AS_ON_FILE } : r)).map((r) => ({
       company_id: r.company_id ?? null, person_id: r.person_id ?? null, kind: r.kind, value: r.value, source_type: r.source_type,
       source_url: r.source_url ?? "", evidence_file: r.evidence_file ?? null, found_at: r.found_at ?? null, found_by: r.found_by,
       score: r.score ?? null, decision: r.decision ?? "queued", reason: r.reason ?? null,
@@ -109,7 +120,7 @@ export async function insertCandidates(c: Db, rows: CandidateInput[], decidedBy:
       [JSON.stringify(payload), decidedBy]);
     inserted = res.rowCount ?? 0;
   }
-  return { received: rows.length, inserted, duplicates: ok.length - inserted, unknown_company: [...noCompany], unknown_person: [...noPerson] };
+  return { received: rows.length, inserted, duplicates: ok.length - inserted, unknown_company: [...noCompany], unknown_person: [...noPerson], ...(confirmed ? { confirmed } : {}) };
 }
 
 /** Store search / page-read attempts. The same company + method + query + moment is stored once. */

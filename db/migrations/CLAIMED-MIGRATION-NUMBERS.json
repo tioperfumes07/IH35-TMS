@@ -1933,5 +1933,10 @@
     "claimed_at": "2026-12-14",
     "claimed_by": "cc-3",
     "purpose": "ROUND 162.3 perfume research: Google business listing as a ledger source (source_type google_place; kinds zip, google_place_id, maps_uri) and the engine's blank-only trigger extended to google_place_id, maps_uri, google_business_status, google_fetched_at; CC-3 band HH=09"
+  },
+  "202617860900": {
+    "claimed_at": "2026-12-14",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 168.3 perfume sister companies: perfume.company_relations (sister / same_owner / same_group / parent / subsidiary; both directions; void not delete; forced RLS; the engine may propose, never apply); CC-3 band HH=09"
   }
 }

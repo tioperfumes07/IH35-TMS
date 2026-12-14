@@ -24,6 +24,11 @@ beforeEach(() => {
   calls.length = 0;
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     calls.push([path, opts?.method, opts?.body]);
+    if (path.startsWith("/api/v1/perfume/phone-contacts?")) return { total: 2, counts: { unassigned: 2, assigned: 0, deleted: 0 }, sections: [], rows: [
+      { id: "k1", name: "Carla Card", company_text: "Carla Perfumes SA", phones: ["+1 (956) 555-0102"], emails: ["carla@cperf.mx"], country: "MX", section: "iPhone", books: "TIO book",
+        why: null, assigned_company_id: null, assigned_company: null, assigned_at: null, archived_at: null, archive_reason: null },
+      { id: "k2", name: "Dario Cel", company_text: null, phones: ["+52 81 0000 1111"], emails: [], country: "MX", section: "Android", books: null,
+        why: null, assigned_company_id: null, assigned_company: null, assigned_at: null, archived_at: null, archive_reason: null }] };
     if (path.startsWith("/api/v1/perfume/contacts/view")) return { counts: { all: 3, pending: 2, lead: 0, approved: 1, removed: 0 }, rows };
     if (path.startsWith("/api/v1/perfume/contacts?")) return { total: 1, rows: [{ id: "c9", name: "Haz International Inc.", role: "vendor" }] };
     if (path === "/api/v1/perfume/contacts/people/assign") return { company: "Haz International Inc.", merged_records: 1, moved: 0, already_there: 0, not_live: 0, phone_cards: { assigned: 1 } };
@@ -111,3 +116,34 @@ describe("Leads › Leaked emails › Pending / Assigned", () => {
     expect(screen.queryByText("Carla Card")).toBeNull();
   });
 });
+
+// ROUND 167.1 D4 (owner 12-14: "where are my cel phone contacts that are not assigned?")
+describe("Leads › All contacts — Phone contacts with no company", () => {
+  it("the chip lands on every unassigned phone card with the company and email written on the card, and the count", async () => {
+    mount();
+    await screen.findByText("Ana Leak");
+    const chip = await screen.findByTestId("perfume-cview-phone-nocompany");
+    await waitFor(() => expect(chip).toHaveTextContent("Phone contacts — no company 2"));
+    fireEvent.click(chip);
+    const table = await screen.findByTestId("perfume-cview-phone-table");
+    expect(within(table).getByText("Company on the card")).toBeTruthy();
+    expect(within(table).getByText("Email on the card")).toBeTruthy();
+    expect(within(table).getByText("Where it came from")).toBeTruthy();
+    expect(within(table).getByText("Carla Perfumes SA")).toBeTruthy();
+    expect(within(table).getByText("carla@cperf.mx")).toBeTruthy();
+    expect(within(table).getByText("Dario Cel")).toBeTruthy();
+    expect(within(table).queryByText("Ana Leak")).toBeNull();
+    expect(calls.some(([p]) => p.startsWith("/api/v1/perfume/phone-contacts?") && p.includes("status=unassigned"))).toBe(true);
+  });
+  it("Phone contacts / Emails chips filter the list by kind", async () => {
+    mount();
+    await screen.findByText("Ana Leak");
+    fireEvent.click(screen.getByTestId("perfume-cview-kind-email"));
+    await waitFor(() => expect(screen.queryByText("Carla Card")).toBeNull());
+    expect(screen.getByText("Ana Leak")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("perfume-cview-kind-phone"));
+    await waitFor(() => expect(screen.queryByText("Ana Leak")).toBeNull());
+    expect(screen.getByText("Carla Card")).toBeTruthy();
+  });
+});
+

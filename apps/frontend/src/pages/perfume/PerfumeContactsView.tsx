@@ -15,7 +15,7 @@ import { ParityTable } from "../../components/parity/ParityTable";
 import { ListErrorState } from "../../components/ListErrorState";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { assignPerfumeContactsToCompany, getPerfumeContactsView, undoPerfumePeoplePlacements, type PerfumeContactViewRow, type PerfumeContactViewStatus } from "../../api/perfume";
+import { assignPerfumeContactsToCompany, getPerfumeContactsView, getPerfumePhoneReview, undoPerfumePeoplePlacements, type PerfumeContactViewRow, type PerfumeContactViewStatus, type PerfumePhoneReviewRow } from "../../api/perfume";
 import { AssignCompanyPicker, type AssignAs } from "./PerfumeAssignCompany";
 import { ctl } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
@@ -24,6 +24,20 @@ const DASH = "—";
 const STATUS_LABEL: Record<PerfumeContactViewStatus, string> = { pending: "Pending — no company", lead: "On a lead company", approved: "On a customer / vendor", removed: "Deleted" };
 const usDate = (d: string | null) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : DASH);
 const keyOf = (r: PerfumeContactViewRow) => `${r.kind}:${r.id}`;
+/** ROUND 167.1 D4 (owner 12-14: "where are my cel phone contacts that are not assigned?"): Phone contacts · Emails · All. */
+export type ContactKindFilter = "all" | "phone" | "email";
+const KIND_LABEL: Record<ContactKindFilter, string> = { all: "All", phone: "Phone contacts", email: "Emails" };
+const PHONE_PAGE = 500;
+/** Every unassigned phone card (the route pages at 500): read page after page until the total is reached. */
+export async function loadUnassignedPhoneCards(): Promise<{ total: number; rows: PerfumePhoneReviewRow[] }> {
+  const rows: PerfumePhoneReviewRow[] = []; let total = 0;
+  for (let offset = 0; offset < 20000; offset += PHONE_PAGE) {
+    const r = await getPerfumePhoneReview({ status: "unassigned", limit: PHONE_PAGE, offset });
+    total = r.total; rows.push(...r.rows);
+    if (r.rows.length < PHONE_PAGE || rows.length >= total) break;
+  }
+  return { total, rows };
+}
 
 const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|aol|icloud|me|mac|prodigy|protonmail)\./i;
 const emailDomain = (e: string | null) => { const x = (e ?? "").trim().toLowerCase(); return x.includes("@") ? x.split("@")[1]! : null; };
@@ -36,15 +50,21 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
   const list = useQuery({ queryKey: ["perfume", "contacts-view", mode], queryFn: () => getPerfumeContactsView(mode === "leaked" ? "leaked" : undefined) });
   const [status, setStatus] = useState<"all" | PerfumeContactViewStatus>("all");
   const [source, setSource] = useState<string>("");
+  const [kindF, setKindF] = useState<ContactKindFilter>("all");
+  const phoneCards = useQuery({ queryKey: ["perfume", "phone-cards-unassigned"], queryFn: loadUnassignedPhoneCards, enabled: mode === "all" && !lock });
+  const phoneView = mode === "all" && !lock && kindF === "phone" && status === "pending";
   const [q, setQ] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const ql = q.trim().toLowerCase();
+  const phoneRows = useMemo(() => (phoneCards.data?.rows ?? []).filter((r) => !ql || [r.name, r.company_text, r.country, r.section, r.books, ...(r.emails ?? []), ...(r.phones ?? [])]
+    .some((x) => (x ?? "").toLowerCase().includes(ql))), [phoneCards.data, ql]);
   const rows = useMemo(() => (list.data?.rows ?? []).filter((r) =>
     (lock === "pending" ? r.status === "pending" : lock === "placed" ? (r.status === "lead" || r.status === "approved")
       : status === "all" ? r.status !== "removed" : r.status === status)
     && (!source || r.sources.includes(source))
-    && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql, lock]);
+    && (kindF === "all" || (kindF === "phone" ? r.kind === "phone_card" : r.kind === "person"))
+    && (!ql || [r.name, r.email, r.company, ...(r.phones ?? [])].some((x) => (x ?? "").toLowerCase().includes(ql)))), [list.data, status, source, ql, lock, kindF]);
 
   // Map company_id → first phone_card's phones for "recommended" label.
   const companyPhones = useMemo(() => {
@@ -70,15 +90,16 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
     finally { setBusy(false); }
   };
   const assign = async (companyId: string, companyName: string, as: AssignAs) => {
-    const pick = rows.filter((r) => checked.includes(keyOf(r)));
+    // The ticked keys say what each one is ("person:<id>" / "phone_card:<id>"), in the contacts list and in the phone-card list alike.
+    const idsOf = (kind: string) => checked.filter((k) => k.startsWith(`${kind}:`)).map((k) => k.slice(kind.length + 1));
     setBusy(true);
     try {
       const res = await assignPerfumeContactsToCompany({ company_id: companyId, title_id: as.title_id, division: as.division,
-        ids: pick.filter((r) => r.kind === "person").map((r) => r.id), phone_card_ids: pick.filter((r) => r.kind === "phone_card").map((r) => r.id) });
+        ids: idsOf("person"), phone_card_ids: idsOf("phone_card") });
       const n = res.moved + res.merged_records + (res.phone_cards?.assigned ?? 0);
       pushToast(`${n.toLocaleString("en-US")} assigned to ${companyName}${res.already_there ? ` · ${res.already_there} already there` : ""}`, "success");
       setChecked([]);
-      void qc.invalidateQueries({ queryKey: ["perfume", "contacts-view"] }); onChanged();
+      void qc.invalidateQueries({ queryKey: ["perfume", "contacts-view"] }); void qc.invalidateQueries({ queryKey: ["perfume", "phone-cards-unassigned"] }); onChanged();
     } catch (e) { pushToast(userFacingApiError(e, "Could not assign"), "error"); }
     finally { setBusy(false); }
   };
@@ -98,6 +119,20 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
       <div className="flex flex-wrap items-center gap-1">
         {lock ? null : <>{chip("all", "All", counts?.all)}{chip("pending", STATUS_LABEL.pending, counts?.pending)}{chip("lead", STATUS_LABEL.lead, counts?.lead)}
         {chip("approved", STATUS_LABEL.approved, counts?.approved)}{mode === "leaked" ? chip("removed", STATUS_LABEL.removed, counts?.removed) : null}</>}
+        {mode === "all" && !lock ? (
+          <span className="flex flex-wrap items-center gap-1" data-testid="perfume-cview-kind">
+            {(["phone", "email", "all"] as const).map((k) => (
+              <button key={k} type="button" onClick={() => { setKindF(k); setChecked([]); }} aria-pressed={kindF === k} data-testid={`perfume-cview-kind-${k}`}
+                className={`h-[30px] rounded-sm border px-3 text-xs ${kindF === k ? "border-[#14314F] bg-[#14314F] font-semibold text-white" : "border-[#C6D1DC] bg-[var(--surface-unselected)] text-[#1F2A44] hover:bg-[var(--surface-hover)]"}`}>
+                {KIND_LABEL[k]}
+              </button>
+            ))}
+            <button type="button" onClick={() => { setKindF("phone"); setStatus("pending"); setChecked([]); }} aria-pressed={phoneView} data-testid="perfume-cview-phone-nocompany"
+              className={`h-[30px] rounded-sm border px-3 text-xs ${phoneView ? "border-[#14314F] bg-[#14314F] font-semibold text-white" : "border-[#C6D1DC] bg-[var(--surface-unselected)] text-[#1F2A44] hover:bg-[var(--surface-hover)]"}`}>
+              {`Phone contacts — no company ${phoneCards.data ? phoneCards.data.total.toLocaleString("en-US") : ""}`}
+            </button>
+          </span>
+        ) : null}
         {mode === "all" ? (
           <SelectCombobox className={ctl} value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source" data-testid="perfume-cview-source">
             <option value="">Every source</option>
@@ -111,7 +146,23 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
       {lock !== "placed" ? null : <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" disabled={!undoEventIds.length || busy} onClick={() => void undoPeople()} data-testid="perfume-cview-undo">
         {`Undo ${undoEventIds.length ? undoEventIds.length.toLocaleString("en-US") + " " : ""}placement${undoEventIds.length === 1 ? "" : "s"}`}
       </Button>}
-      <ParityTable<PerfumeContactViewRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
+      {phoneView ? (
+        <ParityTable<PerfumePhoneReviewRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
+          rows={phoneRows} rowKey={(r) => `phone_card:${r.id}`} loading={phoneCards.isLoading} storageKey="perfume-cview-phone-nocompany-v1"
+          exportFilename="TIO phone contacts - no company" exportExcel sortKey="name" tableTestId="perfume-cview-phone-table"
+          rowTestId={(r) => `perfume-cview-phone-row-${r.id}`}
+          emptyText={phoneCards.isError ? "Couldn't load the phone contacts." : ql ? "No phone contact matches." : "Every phone contact is on a company."}
+          columns={[
+            { key: "name", label: "Name", sortable: true, render: (r) => <span className="font-semibold text-[#14314F]">{r.name ?? DASH}</span>, exportValue: (r) => r.name ?? "" },
+            { key: "phones", label: "Phone", sortable: true, sortValue: (r) => r.phones[0] ?? "", render: (r) => r.phones.join(" · ") || DASH, exportValue: (r) => r.phones.join(", ") },
+            { key: "company_text", label: "Company on the card", sortable: true, sortValue: (r) => r.company_text ?? "", render: (r) => r.company_text ?? DASH, exportValue: (r) => r.company_text ?? "" },
+            { key: "emails", label: "Email on the card", sortable: true, sortValue: (r) => r.emails[0] ?? "", render: (r) => r.emails.join(" · ") || DASH, exportValue: (r) => r.emails.join(", ") },
+            { key: "country", label: "Country", sortable: true, render: (r) => r.country ?? DASH, exportValue: (r) => r.country ?? "" },
+            { key: "section", label: "Where it came from", sortable: true, sortValue: (r) => [r.section, r.books].filter(Boolean).join(" · "),
+              render: (r) => [r.section, r.books].filter(Boolean).join(" · ") || DASH, exportValue: (r) => [r.section, r.books].filter(Boolean).join(" · ") },
+          ]}
+        />
+      ) : <ParityTable<PerfumeContactViewRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
         rows={rows} rowKey={keyOf} loading={list.isLoading} storageKey={`perfume-cview-${mode}-v1`}
         exportFilename={mode === "leaked" ? "TIO leaked emails" : "TIO all contacts"} exportExcel
         sortKey="name" emptyText={ql ? "No contact matches." : "Nothing in this view."}
@@ -149,7 +200,7 @@ export function PerfumeContactsView({ mode, onOpenCompany, onChanged, lock }: { 
             { key: "first_leak_on", label: "Leak date", sortable: true, cellClass: "text-right tabular-nums", render: (r: PerfumeContactViewRow) => usDate(r.first_leak_on) },
           ] : []),
         ]}
-      />
+      />}
     </div>
   );
 }

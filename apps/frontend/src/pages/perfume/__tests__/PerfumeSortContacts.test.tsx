@@ -158,3 +158,21 @@ describe("Sort contacts — research review entry (ROUND 144.1)", () => {
     expect(hrefs).toContain("/perfume?tab=contacts&sub=rejectedfinds");
   });
 });
+
+// ROUND 167.1 D3 (owner 12-14 16:38 CT): "in sort contacts i am missing the gear so i can adjust quantities shown per page."
+describe("Sort contacts — the same table toolbar as All contacts", () => {
+  it("has the table-settings gear with rows per page 25 / 50 / 100 / 250 / 500, print, Export CSV and Export Excel; the size is remembered", async () => {
+    window.localStorage.clear();
+    mount();
+    await screen.findByTestId(`perfume-sort-row-${C}`);
+    expect(screen.getByTestId("parity-table-print")).toBeTruthy();
+    expect(screen.getByTestId("parity-table-export")).toBeTruthy();
+    expect(screen.getByTestId("parity-table-export-xlsx")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("perfume-sort-gear"));
+    const size = await screen.findByLabelText("Rows per page") as HTMLSelectElement;
+    expect([...size.options].map((o) => o.value)).toEqual(["25", "50", "100", "250", "500"]);
+    fireEvent.change(size, { target: { value: "250" } });
+    await waitFor(() => expect(window.localStorage.getItem("perfume-sort-contacts-v2:page-size")).toBe("250"));
+  });
+});
+

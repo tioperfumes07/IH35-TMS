@@ -61,6 +61,13 @@ def read_export(path: str) -> tuple[list[dict], dict]:
     with open(p) as fh:
         d = json.load(fh)
     rows = d if isinstance(d, list) else d.get("rows") or d.get("items") or []
+    if isinstance(d, dict) and not rows and "companies" in d:
+        # ROUND 165.3: the engine's own export (GET /research/engine/export, written by engine_saved_run.py --export-only):
+        # companies and people apart; a company's mailboxes are its live people's emails.
+        mail: dict = {}
+        for person in d.get("people") or []:
+            mail.setdefault(person.get("company_id"), []).extend([e for e in [person.get("email"), *(person.get("other_emails") or [])] if e])
+        rows = [{**c, "emails": mail.get(c.get("id"), [])} for c in d["companies"]]
     iso = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     saved = (d.get("exported_at") if isinstance(d, dict) else None) or iso(os.path.getmtime(p))
     return rows, {"file": os.path.basename(p), "saved_at": saved, "read_at": iso(datetime.datetime.now().timestamp())}
