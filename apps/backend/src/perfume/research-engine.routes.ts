@@ -63,7 +63,7 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
   });
   // Who am I: lets the engine check its login and its switch before a run. Open to the engine even when switched off.
   app.get("/api/v1/perfume/research/engine/whoami", RL_READ, async (req, reply) => {
-    if (!requireAuth(req, reply)) return;
+    if (!requireAuth(req, reply)) return reply;
     if (String(req.user?.role ?? "") !== ENGINE_ROLE) return reply.code(403).send({ error: "engine_only" });
     return { role: ENGINE_ROLE, enabled: await engineAllowed(req.user!.uuid) };
   });
