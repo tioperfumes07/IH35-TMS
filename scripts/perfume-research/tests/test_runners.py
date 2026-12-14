@@ -20,6 +20,7 @@ import recover_people_splits as rps  # noqa: E402
 import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
 import site_no_contact  # noqa: E402
+import verify_dead_sites as vds  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
 from runners.extract import address_in, classify, classify_page, facts, phones_in  # noqa: E402
 from runners.base import Context, EvidenceError, Lead, Page, RateLimited, Rules, candidate, finish, host_of, links_in, read_page  # noqa: E402
@@ -567,6 +568,25 @@ class OwnSiteFollowsLinks(unittest.TestCase):
         self.assertEqual((r["state"], r["row"]), ("not read", None))
         self.assertIn("mail service", r["attempt"]["note"])
 
+    def test_http_only_site_is_read_on_the_http_fallback(self):
+        co = {"company_id": "zak", "name": "Zakintl", "website": "http://www.zakintl.ca/", "people": [{"email": "info@zakintl.ca"}]}
+        cands, att = self.run_site({"http://zakintl.ca": "real-zakintl-http-home.txt"}, company=co)
+        self.assertEqual(self.fetcher.calls[:3], ["https://zakintl.ca", "https://www.zakintl.ca", "http://zakintl.ca"])
+        self.assertEqual(self.ctx.site_state["zak"]["state"], "ok")
+        self.assertEqual(att["outcome"], "done")
+        self.assertNotIn("site dead", att["note"])
+
+    def test_bot_verification_and_server_default_pages_are_not_company_pages(self):
+        self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "real-cosmetobellezaim-bot-verification.txt"))), "blocked")
+        self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "real-headwaygroup-default-page.txt"))), "parked")
+        self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "real-grupophx-iis-default.txt"))), "parked")
+
+    def test_a_division_is_not_a_person(self):
+        co = run_engine.prepare({"company_id": "eu", "name": "Europarfum", "website": "www.europarfum.com", "people": [{"email": "pr@europarfum.com"}]}, RULES)
+        page = read_page(os.path.join(FIX, "real-europarfum-team-lines.txt"))
+        got = [(p["name"], p["title"]) for p in rps.people_in(page, co, "own_site", FIX)]
+        self.assertNotIn("Digital Division", [n for n, _ in got])
+
     def test_site_under_construction_in_italian_is_parked(self):
         self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "cozzolinogroup-in-costruzione.txt"))), "parked")
 
@@ -597,6 +617,69 @@ class OwnSiteFollowsLinks(unittest.TestCase):
         with open(path, "w") as fh:
             json.dump(rows, fh)
         self.assertEqual([r["company_id"] for r in site_no_contact.build_list(path)], ["a"])
+
+
+class DeadSitesSecondMethod(unittest.TestCase):
+    """ROUND 141.2: a "dead" site is proved with plain dig + curl and gets exactly one class; MX says whether mail can arrive."""
+    OK = {"status": "NOERROR", "has_a": True, "has_mx": True, "mx_status": "NOERROR"}
+    NONE = {"code": None, "url": None, "headers": "", "body": ""}
+
+    def test_dig_reply_is_read(self):
+        nx = ";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1\n;; QUESTION SECTION:\n;gone.example.\tIN\tA\n"
+        mx = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 2\n;; ANSWER SECTION:\nrex.com.\t300\tIN\tMX\t10 mail.rex.com.\n"
+        self.assertEqual(vds.parse_dig(nx), {"status": "NXDOMAIN", "answers": []})
+        self.assertEqual(vds.parse_dig(mx), {"status": "NOERROR", "answers": ["mail.rex.com."]})
+        self.assertEqual(vds.parse_dig("")["status"], "NO REPLY")
+
+    def test_curl_head_reply_gives_the_last_code_after_redirects(self):
+        out = "HTTP/1.1 301 Moved Permanently\r\nLocation: https://www.rex.com/\r\n\r\nHTTP/2 403 \r\nserver: cloudflare\r\ncf-ray: 8f\r\n\r\n"
+        head = vds.parse_head(out)
+        self.assertEqual((head["code"], head["hops"]), (403, 2))
+        self.assertEqual(vds.product_of(head["headers"]), "cloudflare")
+        self.assertIsNone(vds.parse_head("")["code"])
+        self.assertIsNone(vds.product_of("server: unknown-thing"))  # a product is named only when the response names it
+
+    def test_each_dead_site_gets_exactly_one_class(self):
+        self.assertEqual(vds.classify({**self.OK, "status": "NXDOMAIN", "has_a": False}, self.NONE)[0], "nxdomain")
+        self.assertEqual(vds.classify(self.OK, self.NONE)[0], "no web server")
+        self.assertEqual(vds.classify({**self.OK, "has_a": False}, self.NONE)[0], "no web server")
+        parked = {"code": 200, "url": "u", "headers": "", "body": "<html><body><h1>rex.com</h1><p>This domain is for sale. Buy this domain today.</p></body></html>"}
+        cls, detail = vds.classify(self.OK, parked)
+        self.assertEqual(cls, "parked")
+        self.assertIn("for sale", detail.lower())  # the parking text is named
+        self.assertEqual(vds.classify(self.OK, {"code": 503, "url": "u", "headers": "", "body": ""}), ("http error", "HTTP 503"))
+        self.assertEqual(vds.classify(self.OK, {"code": 200, "url": "u", "headers": "", "body": "<p>" + "Rex sells perfume wholesale. " * 20 + "</p>"})[0], "alive")
+        self.assertIn("script-built", vds.classify(self.OK, {"code": 200, "url": "u", "headers": "", "body": "<div id=app></div><script>" + "x" * 900 + "</script>"})[1])
+
+    def test_mail_reason_never_claims_what_dns_did_not_say(self):
+        self.assertIsNone(vds.mx_reason(self.OK))
+        self.assertIn("NXDOMAIN", vds.mx_reason({**self.OK, "status": "NXDOMAIN", "has_mx": False}))
+        self.assertEqual(vds.mx_reason({**self.OK, "has_mx": False, "has_a": False}), "no MX record and no address")
+        self.assertIn("may still try", vds.mx_reason({**self.OK, "has_mx": False}))
+        self.assertIsNone(vds.mx_reason({"status": "SERVFAIL", "has_a": False, "has_mx": False, "mx_status": "SERVFAIL"}))  # DNS failed: unknown, not undeliverable
+        self.assertIsNone(vds.mx_reason({"status": "NO REPLY", "has_a": False, "has_mx": False, "mx_status": "NO REPLY"}))
+
+    def test_alive_site_is_reclassified_by_what_the_browser_saw(self):
+        site = {"class": "alive", "detail": "HTTP 200"}
+        self.assertEqual(vds.after_reread(site, {"state": "ok", "pages_read": ["a", "b"]}, None)["class"], "alive (our reader failed)")
+        self.assertEqual(vds.after_reread(site, {"state": "dead", "pages_read": []}, "parked")["class"], "parked")
+        self.assertIn("robot check", vds.after_reread(site, {"state": "blocked", "pages_read": []}, None)["detail"])
+        self.assertEqual(vds.after_reread(site, {"state": "dead", "pages_read": []}, "dead")["class"], "alive, nothing to read")
+        self.assertEqual(vds.after_reread({"class": "nxdomain", "detail": ""}, {"state": "ok", "pages_read": []}, None)["class"], "nxdomain")
+
+    def test_plain_http_page_is_read_with_the_https_upgrade_off(self):
+        import pagetext
+        self.assertEqual(pagetext.plain_http_flags("https://zakintl.ca"), [])
+        self.assertIn("HttpsUpgrades", pagetext.plain_http_flags("http://zakintl.ca")[0])
+        from runners.base import PagetextFetcher
+        f = PagetextFetcher(tool="/somewhere/tools/pagetext.py")
+        self.assertEqual(f.tool_for("https://zakintl.ca"), "/somewhere/tools/pagetext.py")
+        self.assertTrue(f.tool_for("http://zakintl.ca").endswith("scripts/perfume-research/pagetext.py"))  # the copy that can read http
+
+    def test_free_mail_domains_are_skipped(self):
+        for d in ("gmail.com", "yahoo.com.mx", "hotmail.es", "aol.com", "outlook.com"):
+            self.assertTrue(vds.FREE_MAIL.match(d), d)
+        self.assertFalse(vds.FREE_MAIL.match("gmailperfumes.com"))
 
 
 class EvidenceOnly(EngineCase):

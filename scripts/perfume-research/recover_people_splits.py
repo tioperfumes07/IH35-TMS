@@ -57,7 +57,7 @@ email executive export facebook fragrance fragrances free friday gift group head
 april may june july august september october november december learn legal limited llc location log login los ltd mail manager marketing men menu message monday more my
 new news north office officer online open order orders our owner page parfum perfume perfumes phone policy president privacy product products purchasing quick read reserved
 returns rights road sale sales san santa santo saturday search sellers service services sets shipping shop sign skin south states store street suite sunday support team terms
-the thursday toilette trading one vision mission values story associazione association asociación asociacion fundación fundacion foundation club society makers senior junior extrait oud rose noir intense edition power registro stampa tuesday united us view vice wednesday welcome west wholesale women world york your dear thank thanks best regards sincerely hello""".split())
+the thursday toilette trading one vision mission values story division department team digital associazione association asociación asociacion fundación fundacion foundation club society makers senior junior extrait oud rose noir intense edition power registro stampa tuesday united us view vice wednesday welcome west wholesale women world york your dear thank thanks best regards sincerely hello""".split())
 
 
 def is_name(text: str, company: dict) -> bool:

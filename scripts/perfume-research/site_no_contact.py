@@ -134,6 +134,7 @@ def main(argv=None) -> int:
     ap.add_argument("--evidence", default=os.path.join(home, "evidence"))
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--only", help="JSON file with a list of company ids (or rows with company_id): read only these")
     ap.add_argument("--reuse-attempts", help="140-2-attempts.json of a live run: open nothing, re-derive the files from the pages that run saved")
     ap.add_argument("--known-people", nargs="*", default=[], help="earlier people files; a person already in one is not listed again")
     ap.add_argument("--profiles", help="folder for the readers' Chrome profiles (default: a new temp folder)")
@@ -146,7 +147,8 @@ def main(argv=None) -> int:
         json.dump(box, fh, ensure_ascii=False, indent=1)
     print(f"list={len(box)}", flush=True)
     records, _ = load_records(a.status_final, None, None)
-    todo = [records[b["company_id"]] for b in box][: a.limit or None]
+    only = {x["company_id"] if isinstance(x, dict) else x for x in json.load(open(a.only))} if a.only else None
+    todo = [records[b["company_id"]] for b in box if only is None or b["company_id"] in only][: a.limit or None]
     for r in todo:
         for k in ("phone", "address", "city", "state", "country"):
             if blank(r.get(k)):
