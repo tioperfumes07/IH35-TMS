@@ -24,3 +24,77 @@ Rules: `apps/backend/src/perfume/contact-match.rules.ts` — the runners call th
 ## Where it runs
 
 On the owner's Mac: the page reader is real Chrome there. Scheduling the nightly entry is a step for the owner or the lead.
+
+## What is live (updated ROUND 147.2, 12-14-2026)
+
+### The Owner-session rule
+
+Every route below answers only to a signed-in **Owner** who holds the perfume desk grant (`ownerOnly()` in each routes file: 401 with no session, 403 `owner_only`, 403 `perfume_desk_not_granted`). Under the routes, row-level security (`perfume.is_owner()`) shows the tables to that user only. Consequences:
+
+- A coder seat has no session and reads no production row. Its database role sees 0 perfume rows. It works from files.
+- **The lead reads and writes production from the Owner's browser tab**: it pulls an export with `GET`, saves it to `~/Downloads/_claude-work/applists/`, and posts the files a seat produced. Seats name the exact route and fields; they never ask for a password and never run `--post` / `--apply`.
+- Row-level security is never bypassed for research work.
+
+### Routes
+
+| Route | What it does | Writes? |
+|---|---|---|
+| `GET /api/v1/perfume/contacts/companies/export` | Every live company, 2,000 a page (`cursor` = last id, `since`, `limit`). | no |
+| … `?records=1` | Adds per company: `approved`, `quotes`, `sales_orders`, `mailings_sent`, `purchase_orders`, `vendor_price_lists`, `has_vendor_record`. | no |
+| … `?archived=1` | The set-aside companies ("Not relevant" on Sort contacts) with how and when each was set aside. | no |
+| `GET /api/v1/perfume/contacts/completeness` | The one completeness count (`source_kind` optional). Blank includes the literal "Not verified". | no |
+| `GET /api/v1/perfume/contacts/view` | The Sort contacts rows (`limit` / `cursor` page it). | no |
+| `GET /api/v1/perfume/research/status` | Each company as found / not public / not finished, with methods tried and owed (`status`, `limit`, `cursor`). | no |
+| `GET /api/v1/perfume/research/summary` | Ledger counts by decision, finder, kind and method. | no |
+| `GET /api/v1/perfume/research/company/:id` | Every candidate and attempt on file for one company. | no |
+| `GET /api/v1/perfume/research/candidates` | The review queue ("Needs your eye" and "Rejected"). | no |
+| `POST /api/v1/perfume/research/candidates` | Found facts, up to 500 a call. The same fact from the same page is stored once. | ledger only |
+| `POST /api/v1/perfume/research/attempts` | Search and page-read attempts, up to 500 a call. | ledger only |
+| `POST /api/v1/perfume/research/redecide` | Looks at every queued value again against what is on file. `dry_run` is the default. | decision and reason only |
+| `POST /api/v1/perfume/research/candidates/:id/decide` | The decision on one candidate. `applied` fills a blank field (409 with the value on file when it is not blank). With `ledger_only: true` (needs `reason`, never with `overwrite`) only the decision and reason change. | profile field, unless `ledger_only` |
+| `POST /api/v1/perfume/companies/:id/website-status` | What a check of the website found: ok / dead / parked. The website itself is never cleared. | status beside the website |
+| `PATCH /api/v1/perfume/companies/:id/details` | Fill-blank write of one profile field (what `run_engine.py --post --apply` calls). | profile field |
+
+Route tests: `apps/backend/src/perfume/research-routes-http.test.ts` (guard, request check, status codes) and the service tests beside each service.
+
+### Files the lead pulls and posts
+
+All in `~/Downloads/_claude-work/applists/`. None of them is committed: they hold the owner's data.
+
+| File | Made by | Then |
+|---|---|---|
+| `companies-export.json`, `audit-view.json`, `queue-export.json`, `144-2-archived-companies.json`, `146-2-companies-records.json` | the lead, from the `GET` routes above | read by the scripts here |
+| `<round>-decide.json` (rows `{id, decision, reason[, ledger_only]}`) | `queue_questions.py`, `classify_different.py`, `reconcile_ledger.py` | the lead posts each row to `…/candidates/:id/decide` |
+| `candidates-*.json`, `attempts-*.json`, `manifest.json` (a payload folder) | `backfill_ledger.py`, `tenant_directories.py emit` | the lead posts them to `…/research/candidates` and `…/research/attempts` |
+| `<round>.json` + `<round>.checked.json` | a research round, then `check_evidence.py` (the machine judge) | only checked rows are applied |
+| `141-2-dead-sites.json` | `verify_dead_sites.py` | the proof per site; a status is stored through `…/website-status` (no script here calls that route) |
+| `evidence/<company id>/NN-<host>.txt` | `pagetext.py` (real Chrome) | every value must be printed in one of these |
+
+### Scripts added since PR-C
+
+| Script | What it does (all read saved pages or exports; $0; none writes to production) |
+|---|---|
+| `recover_saved.py`, `recover_people_splits.py` | Re-read every saved evidence page with the engine: values, named people, split proposals. |
+| `classify_different.py`, `queue_questions.py` | Make the queue decidable: only real questions stay in "Needs your eye". |
+| `site_no_contact.py`, `verify_dead_sites.py` | Companies with a website and no phone or address; prove a "dead" site with a second method. |
+| `tenant_directories.py`, `registry_lane.py` | Mall / market tenant lists and official state registries. |
+| `mail_display_names.py`, `set_aside_review.py`, `sort_by_hard_records.py` | Read the owner's mail index **read-only** (counts and display names only; never a body). |
+| `backfill_ledger.py`, `reconcile_ledger.py` | Load earlier result files into the ledger; make the ledger follow what was written. |
+
+### What the nightly job cannot do yet, and why
+
+- **It cannot write.** `--post` sends a service token, but every route stops at `ownerOnly()` (a signed-in Owner session) and the tables' policies need `perfume.is_owner()`. A service identity is refused at both (tested locally, ROUND 136.2). Until the owner allows a service identity, a night is a dry run and the lead posts its output from the Owner tab.
+- **It cannot search** without `EXA_API_KEY` in the environment: `exact_email_search` and `name_place_search` are recorded "blocked", so `tenant_pages` and `registry` have no leads either.
+- **It cannot read LinkedIn**: that needs the owner's signed-in browser, which the job never uses.
+- **It is not scheduled.** Nothing starts it; that is the owner's or the lead's step.
+- **It applies one value per field.** When several values score "apply" for one field, a real `--apply` writes the first; the rest stay in the ledger.
+- **It never splits a record.** A record with two company domains is held ("record must be split first") until a person splits it.
+
+### Engine against the hand-checked set
+
+40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **82 of 91** as "apply" (was 53, then 80). The 9 it does not, and why none can be closed without changing a scoring rule or writing a value the page does not print:
+
+- 3 held: the record has two company domains and must be split first.
+- 3 rejected: the page prints a mailbox at the company's domain, but not the record's own email, and its host is not the company's domain — no identity key under `scoreCandidate()`.
+- 2 countries: "USA" is not printed on the page (only "NJ 08873" / "NY 10016"). The engine copies, never composes.
+- 1 phone: the company's domain redirects to a site on another host. The engine reads the domain as dead, and `scoreCandidate()` has no key that ties the other host to the record.

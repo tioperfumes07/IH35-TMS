@@ -37,6 +37,26 @@ COUNTRIES = frozenset(c.casefold() for c in (
     "Denmark", "Finland", "Latvia", "Lithuania", "Estonia", "Georgia", "Turkey", "Türkiye", "Russia", "Ukraine", "San Marino", "Malta", "Cyprus", "Israel",
     "United Arab Emirates", "UAE", "Saudi Arabia", "Kuwait", "Qatar", "India", "China", "Hong Kong", "Japan", "South Korea", "Korea", "Singapore", "Australia"))
 
+# ROUND 147.2 — two printed facts the address line alone does not give.
+# The country a site's own ending names ("mundoleparfum.com.mx" -> Mexico). Used only to accept a country the page itself prints on a line of its own.
+COUNTRY_OF_ENDING = {
+    "mx": ("mexico", "méxico"), "do": ("dominican republic", "república dominicana", "republica dominicana"), "es": ("spain", "españa"), "it": ("italy", "italia"),
+    "fr": ("france",), "de": ("germany", "deutschland"), "pl": ("poland", "polska"), "pt": ("portugal",), "nl": ("netherlands", "the netherlands"), "be": ("belgium",),
+    "ch": ("switzerland",), "at": ("austria",), "gr": ("greece",), "cz": ("czech republic", "czechia"), "ie": ("ireland",), "uk": ("united kingdom", "uk"),
+    "ca": ("canada",), "br": ("brazil", "brasil"), "ar": ("argentina",), "cl": ("chile",), "pe": ("peru", "perú"), "ve": ("venezuela",), "pa": ("panama", "panamá"),
+    "ec": ("ecuador",), "gt": ("guatemala",), "cr": ("costa rica",), "uy": ("uruguay",), "py": ("paraguay",), "bo": ("bolivia",), "tr": ("turkey", "türkiye"),
+    "in": ("india",), "jp": ("japan",), "au": ("australia",), "sm": ("san marino",), "il": ("israel",), "ae": ("united arab emirates", "uae"),
+}
+# The capital of a country: read as the city only when it closes the street line and that country is printed with the address.
+CAPITAL_OF = {
+    "dominican republic": ("Santo Domingo",), "república dominicana": ("Santo Domingo",), "republica dominicana": ("Santo Domingo",), "mexico": ("Ciudad de México", "Mexico City"),
+    "méxico": ("Ciudad de México", "Ciudad de Mexico"), "panama": ("Panama City", "Ciudad de Panamá"), "panamá": ("Ciudad de Panamá", "Panamá"), "colombia": ("Bogotá", "Bogota"),
+    "venezuela": ("Caracas",), "peru": ("Lima",), "perú": ("Lima",), "chile": ("Santiago",), "argentina": ("Buenos Aires",), "ecuador": ("Quito",), "guatemala": ("Guatemala City", "Ciudad de Guatemala"),
+    "honduras": ("Tegucigalpa",), "el salvador": ("San Salvador",), "costa rica": ("San José", "San Jose"), "nicaragua": ("Managua",), "paraguay": ("Asunción", "Asuncion"),
+    "uruguay": ("Montevideo",), "cuba": ("La Habana", "Havana"), "jamaica": ("Kingston",), "bahamas": ("Nassau",), "puerto rico": ("San Juan",), "spain": ("Madrid",), "españa": ("Madrid",),
+    "france": ("Paris",), "italy": ("Roma", "Rome"), "italia": ("Roma",), "portugal": ("Lisboa", "Lisbon"), "greece": ("Athens",), "united kingdom": ("London",), "uk": ("London",),
+}
+
 DIRECTORY = re.compile(r"(yelp\.|yellowpages|manta\.com|bbb\.org|zoominfo|dnb\.com|naicslist|opencorporates|importgenius|panjiva|mapquest|nextdoor|chamberofcommerce|"
                        r"bizapedia|buzzfile|cortera|datamyne|volza|trademap|rocketreach|apollo\.io|lusha|crunchbase|kompass|europages|alibaba|amazon\.|ebay\.|linkedin\.com|pissedconsumer|trustpilot|sitejabber|complaintsboard|glassdoor|indeed\.|leadiq|leadstal|konaequity|signalhire|contactout|datanyze|owler\.)", re.I)
 PEOPLE_SEARCH = re.compile(r"(whitepages|spokeo|beenverified|truepeoplesearch|fastpeoplesearch|radaris|peoplefinders|intelius|mylife|thatsthem|nuwber|"
@@ -81,8 +101,9 @@ def _looks_like_address(v: str) -> bool:
             and len(re.sub(r"\D", "", v)) < 12 and not PHONE.search(v) and not re.search(r"\d:\d\d|\b\d{1,2}[ \t]?(?:am|pm)\b", v, re.I))
 
 
-def _place_after(lines: list[str], i: int, street: str) -> dict:
-    """City / state / zip / country printed with the street: the rest of its line, the line after it, the line before it."""
+def _place_after(lines: list[str], i: int, street: str, host: str = "") -> dict:
+    """City / state / zip / country printed with the street: the rest of its line, the line after it, the line before it.
+    Every value is a copy of printed text. `host` is the site that served the page (see the two ROUND 147.2 rules at the end)."""
     place: dict = {}
     rest = lines[i].split(street, 1)[1] if street in lines[i] else ""
     nxt = lines[i + 1].strip() if i + 1 < len(lines) and len(lines[i + 1]) < 90 else ""
@@ -108,10 +129,25 @@ def _place_after(lines: list[str], i: int, street: str) -> dict:
             if 0 <= j < len(lines) and lines[j].strip(" \t.,;").casefold() in COUNTRIES:
                 place["country"] = lines[j].strip(" \t.,;")
                 break
+    if "country" not in place and host:
+        # A country printed on a line of its own anywhere on the page, when it is the only country printed that way and it is the
+        # country of the site's own ending. A country list (a shipping or language menu) prints several and is not read.
+        alone = {x.strip(" \t.,;") for x in lines if x.strip(" \t.,;").casefold() in COUNTRIES}
+        names = COUNTRY_OF_ENDING.get(host.rsplit(".", 1)[-1].lower(), ())
+        if alone and all(x.casefold() in names for x in alone):
+            place["country"] = sorted(alone)[0]
+    if "city" not in place and place.get("country"):
+        # "... No. 487 Bella vista Santo Domingo" under the heading "Dominican Republic": the capital that closes the street line.
+        line = lines[i].strip(" \t.,;")
+        for capital in CAPITAL_OF.get(place["country"].casefold(), ()):
+            m = re.search(r"\d.*[ \t,](" + re.escape(capital) + r")$", line, re.I)
+            if m:
+                place["city"] = m.group(1)
+                break
     return place
 
 
-def address_in(text: str) -> tuple[str, dict] | None:
+def address_in(text: str, host: str = "") -> tuple[str, dict] | None:
     """First printed street line, with the city / state / zip / country printed with it (if any). Read line by line."""
     lines = text.split("\n")
     for i, raw in enumerate(lines):
@@ -123,12 +159,12 @@ def address_in(text: str) -> tuple[str, dict] | None:
             j, value = (i, lab.group(1)) if lab.group(1).strip() else (i + 1, lines[i + 1] if i + 1 < len(lines) else "")
             street = _first_segment(value)
             if _looks_like_address(street) and not STREET.search(line):
-                return street, _place_after(lines, j, street)
+                return street, _place_after(lines, j, street, host)
         m = STREET.search(line)
         if m:
-            return m.group(1).strip(), _place_after(lines, i, m.group(1))
+            return m.group(1).strip(), _place_after(lines, i, m.group(1), host)
         if STREET_FIRST.match(line) and _looks_like_address(_first_segment(line)):
-            return _first_segment(line), _place_after(lines, i, _first_segment(line))
+            return _first_segment(line), _place_after(lines, i, _first_segment(line), host)
     return None
 
 
@@ -204,7 +240,7 @@ def facts(company: dict, page: Page, source_type: str, want: list[str], page_nam
     """Candidates for the fields this record is missing, read from one saved page."""
     out: list[dict] = []
     cid = company["company_id"]
-    addr = address_in(page.text)
+    addr = address_in(page.text, host_of(page.url) if source_type == "own_site" else "")
     place = addr[1] if addr else None
     if "phone" in want:
         for p in phones_in(page.text)[:3]:
