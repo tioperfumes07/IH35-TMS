@@ -68,5 +68,44 @@ class Finish(unittest.TestCase):
         self.assertTrue(any("initials" in n for n in out["shared"][0]["readings"]))
 
 
+class Rebuild(unittest.TestCase):
+    EXPORT = {"companies": [{"id": "d1", "name": "Danhera", "domain": "danhera.example", "website": "danhera.example"}], "people": [{"company_id": "d1", "email": "x@danhera.example"}]}
+
+    def test_never_a_domain_name_and_nothing_created_twice(self):
+        raw = [CREATE("1", "danhera.example", "x@danhera.example", "Ana Staff", "+39 (IT)") | {"card": "Ana Staff"},
+               CREATE("2", "uermi.example", "p@uermi.example", "Uermi Pp", "+39 (IT)") | {"card": "Uermi Pp", "company_from": "their own mail domain"},
+               CREATE("3", "nocard.example", "z@nocard.example", "Zed Roe", "+39 (IT)") | {"card": "Zed Roe", "company_from": "their own mail domain"}]
+        cards = {"1": {"name": "Ana Staff", "company_text": "Danhera"}, "2": {"name": "Uermi Pp", "company_text": "Uermi"}, "3": {"name": "Zed Roe", "company_text": ""}}
+        out = cf.rebuild_create(raw, {"1", "2", "3"}, cards, self.EXPORT)
+        self.assertEqual([r["company"]["name"] for r in out["records"]], ["Uermi"])
+        self.assertEqual(out["records"][0]["company"]["domain"], "uermi.example")
+        self.assertEqual(out["records"][0]["company"]["website"], "uermi.example")
+        self.assertEqual([x["company_id"] for x in out["already_in_app"]], ["d1"])
+        self.assertEqual([x["card_id"] for x in out["held"]], ["3"])       # a person's display name and a domain are never a company name
+
+    def test_name_order_card_text_then_display_then_signature(self):
+        self.assertEqual(cf.company_name_for({"company_text": "Lord Milano"}, "Lord", "Lord Srl")[1], "card company_text")
+        self.assertEqual(cf.company_name_for({}, "Lord Distribution", "")[1], "sender display name")
+        self.assertEqual(cf.company_name_for({}, "Sabrina Vincent", "JBZ Cosmetics Inc")[0], "JBZ Cosmetics Inc")
+        self.assertEqual(cf.company_name_for({}, "Sabrina Vincent", "jbz.example")[1], "none")
+
+
+class SisterPairs(unittest.TestCase):
+    def test_pairs_carry_evidence_and_a_verdict(self):
+        rows = [{"card_id": "9", "card": "Harish", "number": "+1 201-555-0101", "shared_on_file": [], "readings": [],
+                 "owner_known_group": "owner said: RS Trading and Liberty Perfumes share Harish Rajwani",
+                 "companies": [{"company_id": "a", "company": "RS Trading", "printed_in": [{"sender": "h@rs.example", "date": "2025-01-01", "line": "201-555-0101"}]},
+                               {"company_id": "b", "company": "Liberty Perfumes Inc.", "printed_in": []}, {"company_id": "c", "company": "Seven Star Dist Inc.", "printed_in": []}]},
+                {"card_id": "8", "number": "+1 516-555-0102", "shared_on_file": ["same phone on file"], "readings": [], "owner_known_group": None,
+                 "companies": [{"company_id": "x", "company": "X Co"}, {"company_id": "y", "company": "Y Co"}]}]
+        out = cf.sister_pairs(rows)
+        self.assertEqual(len(out), 4)                                     # 3 companies -> 3 pairs, plus 1
+        looks = {(p["a_name"], p["b_name"]): p["looks_like"] for p in out}
+        self.assertEqual(looks[("RS Trading", "Liberty Perfumes Inc.")], "same_owner")
+        self.assertEqual(looks[("RS Trading", "Seven Star Dist Inc.")], "unclear")
+        self.assertEqual(looks[("X Co", "Y Co")], "same_group")
+        self.assertIn("RS Trading: h@rs.example", out[0]["evidence"])
+
+
 if __name__ == "__main__":
     unittest.main()
