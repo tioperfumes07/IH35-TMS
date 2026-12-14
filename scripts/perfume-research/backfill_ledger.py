@@ -24,15 +24,15 @@ THE DECISION ON EVERY CANDIDATE (ROUND 137.3 — the ledger must tell the truth)
 SAFE TO RUN TWICE. The server stores the same company + kind + value + source_url once, and the same
 company + method + query + moment once; every attempt from this loader carries one fixed moment (BACKFILL_AT).
 
-DEFAULT IS A DRY RUN. Sending needs --post plus --base-url and a session cookie in IH35_SESSION_COOKIE
-(owner login; never printed or written). The lead runs the real backfill, after reading the plan.
+THIS LOADER SENDS NOTHING and holds no login of any kind (scripts/verify-research-runners-evidence-only.mjs). --emit writes
+the request bodies and a manifest; the lead posts them from the Owner's signed-in app, after reading the plan.
 
 Usage:
   python3 scripts/perfume-research/backfill_ledger.py --plan      # counts -> <dir>/backfill-plan.json, sends nothing
   python3 scripts/perfume-research/backfill_ledger.py --out /tmp/ledger-payload.json
-  IH35_SESSION_COOKIE='...' python3 scripts/perfume-research/backfill_ledger.py --post --base-url https://<host>
+  python3 scripts/perfume-research/backfill_ledger.py --emit <dir> --plan   # request bodies + manifest.json
 """
-import argparse, glob, json, os, re, subprocess, sys, unicodedata, urllib.error, urllib.request
+import argparse, glob, json, os, re, subprocess, sys, unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from runners.extract import DIRECTORY, PEOPLE_SEARCH, PRESS, REGISTRY  # noqa: E402  (one host list for runners and loader)
@@ -197,6 +197,8 @@ def load_extra(root: str) -> tuple[dict, dict]:
     if not os.path.exists(path):
         return {}, {}
     d = json.load(open(path))
+    if d and "companies" not in d and "people" not in d:      # the lead's export: { company_id: {facebook, …, other_phones, people[]} }
+        d = {"companies": d, "people": [{**p, "company_id": cid} for cid, v in d.items() for p in (v.get("people") or [])]}
     cos = d.get("companies") or []
     cos = [{"id": k, **v} for k, v in cos.items()] if isinstance(cos, dict) else cos
     social = {str(c.get("id") or c.get("company_id")).lower(): c for c in cos}
@@ -385,6 +387,10 @@ def _build(root: str) -> tuple[list[dict], list[dict], dict]:
         else:
             tid = rec.get("_merged_into") or cid
             on_file = on_file_value(kind, rec, people_of(cid, rec))
+            if tid in social and kind == "phone":           # the company's other phones on file are on file too
+                on_file = [v for v in (on_file if isinstance(on_file, list) else [on_file]) if v] + list(social[tid].get("other_phones") or [])
+            if tid in social and kind == "person_name":     # every person on file, not only the ones in the local export
+                on_file = [v for v in (on_file if isinstance(on_file, list) else [on_file]) if v] + [p.get("name") for p in titled.get(tid, []) if p.get("name")]
             if kind == "person_title":                      # a. "Name — Title" against the people on file (onfile-extra.json)
                 name, _, title = value.partition(" — ")
                 known = titled.get(tid)
@@ -515,23 +521,6 @@ def _build(root: str) -> tuple[list[dict], list[dict], dict]:
     return list(cands.values()), list(atts.values()), stats
 
 
-def post(base_url: str, path: str, key: str, rows: list[dict], cookie: str) -> dict:
-    tot = {"received": 0, "inserted": 0, "duplicates": 0, "unknown_company": set()}
-    for i in range(0, len(rows), BATCH):
-        req = urllib.request.Request(base_url.rstrip("/") + path, data=json.dumps({key: rows[i:i + BATCH]}).encode(),
-                                     headers={"Content-Type": "application/json", "Cookie": cookie}, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                r = json.load(resp)
-        except urllib.error.HTTPError as e:
-            sys.exit(f"STOPPED at batch {i // BATCH + 1} of {path}: HTTP {e.code} {e.read().decode('utf8', 'ignore')[:300]}")
-        for k in ("received", "inserted", "duplicates"):
-            tot[k] += int(r.get(k, 0))
-        tot["unknown_company"] |= set(r.get("unknown_company") or [])
-    tot["unknown_company"] = len(tot["unknown_company"])
-    return tot
-
-
 def make_plan(cands: list[dict], atts: list[dict], stats: dict) -> dict:
     by = lambda rows, k: {v: sum(1 for r in rows if r[k] == v) for v in sorted({r[k] for r in rows})}
     by_decision = {"applied": 0, "queued": 0, "rejected": 0, **by(cands, "decision")}
@@ -582,12 +571,8 @@ def main() -> int:
                     help="write the counts to FILE (default <dir>/backfill-plan.json) and send nothing")
     ap.add_argument("--emit", metavar="DIR", help="write one request-body file per call and manifest.json into DIR; sends nothing")
     ap.add_argument("--no-shared-rule", action="store_true", help="skip sameFieldValue() (contact-match.rules.ts) on values the strict comparison leaves different")
-    ap.add_argument("--post", action="store_true", help="send to the app (default: dry run)")
-    ap.add_argument("--base-url", help="app origin, e.g. https://<host> (required with --post)")
     a = ap.parse_args()
 
-    if (a.plan is not None or a.emit) and a.post:
-        sys.exit("--plan and --emit send nothing; they cannot be combined with --post")
     cands, atts, stats = build(a.dir, shared_rule=not a.no_shared_rule)
     plan = make_plan(cands, atts, stats)
     if a.emit:
@@ -607,14 +592,7 @@ def main() -> int:
         print(f"PLAN ONLY — nothing sent. {line} -> {out}")
         return 0
     print(json.dumps({k: v for k, v in plan.items() if k != "rows_skipped_with_reason"}, indent=1, ensure_ascii=False))
-    if not a.post:
-        print(f"DRY RUN — nothing sent. {line}. Add --post --base-url <origin> (and IH35_SESSION_COOKIE) to load the ledger.")
-        return 0
-    cookie = os.environ.get("IH35_SESSION_COOKIE", "")
-    if not a.base_url or not cookie:
-        sys.exit("--post needs --base-url and the IH35_SESSION_COOKIE environment variable")
-    print("candidates:", json.dumps(post(a.base_url, "/api/v1/perfume/research/candidates", "candidates", cands, cookie)))
-    print("attempts:  ", json.dumps(post(a.base_url, "/api/v1/perfume/research/attempts", "attempts", atts, cookie)))
+    print(f"DRY RUN — nothing sent. {line}. Use --emit <dir> to write the request bodies for the lead to post.")
     return 0
 
 
