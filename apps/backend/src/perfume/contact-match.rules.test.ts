@@ -381,8 +381,9 @@ describe("contact match rules — lead review fixes (ROUND 134.2)", () => {
 describe("sameFieldValue — an equal value is a confirmation, never a question for the owner (ROUND 138.2)", () => {
   it("same phone on the last 10 digits", () => {
     expect(sameFieldValue("phone", "+1 (305) 633-6650", "305.633.6650")).toBe(true);
-    expect(sameFieldValue("phone", "0981 701701", "(+595) 981 701 701")).toBe(false); // 10 digits differ: a real question
-    expect(sameFieldValue("phone", "633-6650", "633-6650")).toBe(false); // under 10 digits is not a phone
+    expect(sameFieldValue("phone", "0981 701701", "(+595) 981 701 701")).toBe(true); // the same number with and without the country code
+    expect(sameFieldValue("phone", "(954) 866-5944", "305-633-6260")).toBe(false); // a real question
+    expect(sameFieldValue("phone", "633-66", "633-66")).toBe(false); // under 7 digits is not a phone
   });
   it("same text without case, accents, spaces and punctuation", () => {
     expect(sameFieldValue("city", "Ciudad de México", "CIUDAD  DE MEXICO.")).toBe(true);
@@ -427,6 +428,22 @@ describe("sameFieldValue — an equal value is a confirmation, never a question 
   it("social page on host and path", () => {
     expect(sameFieldValue("facebook", "https://www.facebook.com/joesperfumes/", "facebook.com/JoesPerfumes")).toBe(true);
     expect(sameFieldValue("facebook", "https://www.facebook.com/joesperfumes", "https://www.facebook.com/joes")).toBe(false);
+  });
+  it("same phone written with and without its country code, trunk zero or extension (ROUND 139.2 class A)", () => {
+    expect(sameFieldValue("phone", "+31 (0) 649990979", "+31649990979")).toBe(true);
+    expect(sameFieldValue("phone", "+34 938 939 609", "938 93 96 09")).toBe(true);
+    expect(sameFieldValue("phone", "+595 61 501 108", "(061) 501 108")).toBe(true);
+    expect(sameFieldValue("phone", "+507 303 - 1444", "303-1444")).toBe(true);
+    expect(sameFieldValue("phone", "305-633-6650 ext. 12", "(305) 633-6650")).toBe(true);
+    expect(sameFieldValue("phone", "001 305 633 6650", "+1 (305) 633-6650")).toBe(true);
+    expect(sameFieldValue("phone", "+94 113 418 686", "0113 418 686")).toBe(true);
+    expect(sameFieldValue("phone", "(+55) 53 8114-8097", "(53) 98114-8097")).toBe(false); // a digit was added: not the same string of digits
+    expect(sameFieldValue("phone", "+1 305 633 6650", "633-6650")).toBe(false); // the area code is not a country code
+    expect(sameFieldValue("phone", "+595 21 300 543", "(061) 501 108")).toBe(false);
+  });
+  it("a sub-domain is the same website", () => {
+    expect(sameFieldValue("website", "megastore.perfumeland.com", "www.perfumeland.com")).toBe(true);
+    expect(sameFieldValue("website", "generalperfume.com", "www.generalperfumes.com")).toBe(false);
   });
   it("a blank value is never the same as anything", () => {
     expect(sameFieldValue("phone", null, "305-633-6650")).toBe(false);
