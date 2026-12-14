@@ -16,6 +16,7 @@ export const ALL_REPORT_TABS = [
   ["accessories", "Accessories & other"], ["novdec", "Nov vs Dec 008 Laredo"], ["novdecsum", "Nov vs Dec summary"],
   ["invstatus", "Inventory status"], ["pricebook", "Price book"], ["tiers", "Vendor tiers"], ["families", "Families"],
   ["salesitem", "Sales by item"], ["salesmonth", "Sales by month"], ["saleswarehouse", "Sales by warehouse"],
+  ["mylist", "My list"], ["onhandchange", "On hand change"], ["aging90", "Aging over 90 Nov vs now"],
 ] as const;
 export type AllReportTab = (typeof ALL_REPORT_TABS)[number][0];
 const TAB_KEYS = ALL_REPORT_TABS.map(([k]) => k) as [AllReportTab, ...AllReportTab[]];

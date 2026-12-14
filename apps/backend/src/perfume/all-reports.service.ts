@@ -13,6 +13,7 @@ import { MIN_COST_CENTS } from "./accounts.service.js";
 import { tierQuery, vendorPriceTiers } from "./reports.service.js";
 import { exwLabel, exwTariffCents, isLaredoOutlier, isListNameExpired, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
 import { addDeskReportTabs, DESK_REPORT_TABS } from "./desk-report-tabs.js";
+import { addMyListTabs } from "./all-reports-mylist-tabs.js";
 import { addConditionsSheet, ALL_REPORT_TABS, hasItemConditions, hkNumberFacts, keepItem, NO_CONDITIONS, wantTab, type AllReportsOptions } from "./all-reports-conditions.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
@@ -433,6 +434,9 @@ export const TAB_NAMES = [
   "Conditions",
   LAREDO_TAB,
   ...DESK_REPORT_TABS.map(([, n]) => n),
+  "My list",
+  "On hand change",
+  "Aging over 90 Nov vs now",
   "Summary",
   "Perfumes & body",
   "Accessories & other",
@@ -741,6 +745,8 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
   if (wantTab(o, "laredo")) addLaredoSheet(wb, rows);
   // ── L.155 the desk's reports, built by the desk's own export ──
   await addDeskReportTabs(wb, c, o);
+  // ── L.158 My list / On hand change / Aging over 90 Nov vs now (owner 12-14 16:42 CT) ──
+  await addMyListTabs(wb, c, o);
 
   // ── Tab 1: Summary ──────────────────────────────────────────────────────────
   const sumWs = wb.addWorksheet("Summary");
