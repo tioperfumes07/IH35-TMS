@@ -1365,5 +1365,14 @@
     "added": "2026-12-13",
     "type": "enforced",
     "source_file": "db/migrations/202617800900_perfume_research_ledger.sql"
+  },
+  {
+    "id": "R136-1-RESEARCH-DECIDE-FILL-BLANK",
+    "title": "Applying a research value to a company field is fill-blank only: the decide path cannot write a non-blank field without overwrite:true, and writes only through updateCompanyDetails",
+    "guard": "scripts/verify-research-decide-fill-blank.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/research-ledger.service.ts"
   }
 ]
