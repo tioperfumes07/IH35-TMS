@@ -390,3 +390,14 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - The 62 with no state were not run: 58 have no phone. `applists/146-1-state-fix.json` proposes a state for 23 of them from the address or city text on file (AZ 8, CA 5, TX 4, FL 4, CT 1, NY 1); 39 have nothing to go on.
 - Files: `applists/146-1.json` (4 rows), `applists/146-1-numbers.json`, `applists/146-1-state-fix.json`, `applists/146-1-payload/` (108 attempts, 1 candidate). Nothing posted by this seat.
 - 145.1 attempts were already emitted: `applists/145-1-payload/`.
+
+## ROUND 147.1 — job merged 2026-12-14 12:01Z, count NOT yet measured (waiting on a fresh queue export)
+
+147.1 PR #30823 merged 25d1e20687 · queue 449 → NOT MEASURED · decide file is a trial on the old 703-row queue (do not post) · proposal written
+
+- **LEAD, two exports needed:** (1) a fresh `applists/queue-export.json` (GET /research/candidates?decision=queued) — the one on disk is 10:06 UTC, 703 rows; (2) people in the onfile-extra.json shape for every company with a queued person_name / person_title row and a named person. The job lists the exact ids under `people_needed` in `applists/147-1-numbers.json` once the fresh queue is read; the people file today holds 188 companies and not the Texas registry ones.
+- Run: `python3 -I scripts/perfume-research/reconcile_ledger.py applists/queue-export.json applists/146-2-companies-records.json applists/onfile-extra.json applists/147-1-decide.json`
+- Rule: company field equal to the value on file (sameFieldValue; phone also against other_phones) → applied, ledger_only, "written by the lead <date>; ledger reconciled". person_name → a person with that name key on the company. person_title → that person with that title. Merged → rejected "company merged into <survivor id>"; archived → rejected "company archived". People file missing or behind the profile's count → not judged, listed.
+- Trial on the old queue: applied 65 (phone 55, address 5, city 3, country 1, state 1), rejected 3 (merged); 21 rows of 11 companies are not in the 11:39 company export and stay queued.
+- Known limit: a person replaced or renamed since the people export is not detected by the count check.
+- Proposal (item 4): `applists/147-1-proposal.md` — updateCompanyDetails() (company-details.service.ts:83) and addPerson() (company-people.service.ts:75) call the re-decide rules of research-ledger.service.ts (:301, :312, :320) for that one company in the same transaction.
