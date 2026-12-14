@@ -89,7 +89,7 @@ class RegistryLane(unittest.TestCase):
         self.assertEqual([res[A]["outcome"], res[B]["outcome"]], ["matched", "not_found"])
         self.assertEqual(len(calls), 3)   # search, detail, search
         row = rl.row_of(todo[0], res[A])
-        self.assertEqual(row["address"], {"street": "13507 AUBURN OAKS", "city": "SAN ANTONIO", "state": "TX", "zip": "78247", "evidence_file": f"{A}/02.txt", "looks_residential": False})
+        self.assertEqual(row["address"], {"street": "13507 AUBURN OAKS", "city": "SAN ANTONIO", "state": "TX", "zip": "78247", "evidence_file": f"{A}/02.txt", "looks_residential": False, "kind": "mailing address"})
         self.assertEqual([(p["name"], p["title"]) for p in row["people"]], [("MARIA E REYNA", "OWNER")])   # once; the registered agent (JOHN AGENT) is not a contact
         self.assertNotIn("JOHN AGENT", json.dumps(row.get("people")))
         self.assertIsNone(rl.row_of(todo[1], res[B]))
@@ -136,7 +136,7 @@ class RegistryLane(unittest.TestCase):
         self.assertEqual((r["outcome"], r["listed"], r["key"]), ("matched", 2, "the registry city is the city on file"))
         self.assertIn("VILLAGE%20COIFFURES%25", r["query"])
         row = rl.row_of(company, r)
-        self.assertEqual(row["address"], {"street": "3 KLARIDES VILLAGE DR", "city": "SEYMOUR", "state": "CT", "zip": "06483", "evidence_file": f"{A}/01.txt", "looks_residential": True})
+        self.assertEqual(row["address"], {"street": "3 KLARIDES VILLAGE DR", "city": "SEYMOUR", "state": "CT", "zip": "06483", "evidence_file": f"{A}/01.txt", "looks_residential": True, "kind": "mailing address"})
         self.assertNotIn("people", row)   # an open-data record carries only its registered agent, and an agent is never a contact
         co = rl.open_record("CO", {"entityname": "MOD Consulting LLC", "entitystatus": "Good Standing", "principaladdress1": "1227 E 30th Ave", "principalcity": "Denver",
                                    "agentfirstname": "AMANDA", "agentlastname": "POND"}, "e.txt", "u")
@@ -160,6 +160,34 @@ class RegistryLane(unittest.TestCase):
         self.assertFalse(rl.looks_residential("930 W Southern Ave Ste 3"))
         self.assertFalse(rl.looks_residential("1090 S Gilbert Rd # 106-174"))
         self.assertFalse(rl.looks_residential("5870 E Broadway Blvd"))
+
+    def test_new_york_open_data_record(self):
+        ny = {"dos_id": "1", "current_entity_name": "ROSA PERFUMES INC.", "initial_dos_filing_date": "2008-10-22T00:00:00.000", "dos_process_name": "ROSA PERFUMES INC.",
+              "dos_process_address_1": "10 SUNNY HILL COURT", "dos_process_city": "BROOKLYN", "dos_process_state": "NY", "dos_process_zip": "11201",
+              "chairman_name": "ANA ROSA", "registered_agent_name": "C T CORPORATION SYSTEM", "registered_agent_address_1": "28 LIBERTY ST.",
+              "location_address_1": "28 LIBERTY ST.", "location_city": "NEW YORK", "location_state": "NY", "location_zip": "10005"}
+        d = rl.open_record("NY", ny, "e.txt", "u")     # the location is the agent service's office: the company's own process address is used
+        self.assertEqual((d["mailingAddressStreet"], d["mailingAddressCity"], d["_address_kind"]), ("10 SUNNY HILL COURT", "BROOKLYN", "address for service of process, in the company's name"))
+        self.assertEqual(d["officerInfo"], [{"AGNT_NM": "ANA ROSA", "AGNT_TITL_TX": "Chairman"}])
+        co = {"id": A, "name": "Rosa Perfumes", "city": "Brooklyn", "emails": []}
+        self.assertEqual(rl.decide_open(co, [d])["outcome"], "matched")
+        self.assertEqual(rl.decide_open({**co, "city": "New York"}, [d])["outcome"], "name_only")    # the agent's city is not a key
+        held = rl.open_record("NY", {**ny, "dos_process_name": "C T CORPORATION SYSTEM", "chairman_name": "C T CORPORATION SYSTEM"}, "e.txt", "u")
+        self.assertEqual((held["mailingAddressStreet"], held["officerInfo"]), ("", []))               # an agent service: no address, no contact
+        own = rl.open_record("NY", {**ny, "registered_agent_name": None, "registered_agent_address_1": None}, "e.txt", "u")
+        self.assertEqual((own["mailingAddressStreet"], own["_address_kind"]), ("28 LIBERTY ST.", "location"))
+        row = rl.row_of(co, {"outcome": "matched", "key": "k", "record": d, "query": "q", "urls": ["u"], "registry": "r", "at": "t"})
+        self.assertEqual((row["address"]["kind"], row["people"][0]["title"]), ("address for service of process, in the company's name", "Chairman"))
+
+    def test_new_york_reads_the_open_data_set_only_when_asked(self):
+        before, was_open = rl.REGISTRIES["NY"], "NY" in rl.OPEN_DATA
+        try:
+            self.assertIn("apps.dos.ny.gov", before[1]); self.assertFalse(was_open)
+            rl.use_open_data("NY")
+            self.assertIn("data.ny.gov/resource/n9v6-gdp6.json", rl.REGISTRIES["NY"][1]); self.assertIn("NY", rl.OPEN_DATA)
+            self.assertIsNone(rl.blocked_reason("NY", "[]"))
+        finally:
+            rl.REGISTRIES["NY"] = before; rl.OPEN_DATA.discard("NY")
 
     def test_the_lane_sends_nothing(self):
         src = open(rl.__file__).read()
