@@ -36,6 +36,7 @@ import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.
 import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
 import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
 import { namePeople } from "./name-people.service.js";
+import { MergeOneError, mergeOneBody, mergePeopleOne } from "./people-merge-one.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -500,6 +501,16 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const b = mergePeopleSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => mergePeoplePair(c, uid, b.data.keep_id, b.data.archive_id)); }
     catch (e) { const m = (e as Error).message; if (m === "person_not_found" || m === "different_companies") return reply.code(400).send({ error: m }); throw e; }
+  });
+
+  // ROUND 167.1b (owner 12-14 16:55 CT): merge people of one company into one — every phone, email, title and the history kept;
+  // merged people are archived, never deleted. people-merge-one.service.ts; guard scripts/verify-people-merge-one.mjs.
+  app.post("/api/v1/perfume/people/merge-one", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = mergeOneBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => mergePeopleOne(c, uid, b.data.keep, b.data.ids)); }
+    catch (e) { if (e instanceof MergeOneError) return reply.code(e.code === "person_not_found" ? 404 : 400).send({ error: e.code, message: e.message }); throw e; }
   });
 
   // L.105.2: bulk-assign 115 strict company suggestions through the app route.
