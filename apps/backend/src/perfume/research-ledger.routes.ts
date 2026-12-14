@@ -10,7 +10,7 @@ import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
-  QueueDecideError } from "./research-ledger.service.js";
+  QueueDecideError, redecideBody, redecideQueue } from "./research-ledger.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -57,6 +57,14 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
     const q = queueListQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => listQueue(c, q.data));
+  });
+  // ROUND 140.3: look at every queued value again against what is on file now. Decision and reason only — no profile field
+  // is written. dry_run (the default) returns the counts and changes nothing.
+  app.post("/api/v1/perfume/research/redecide", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = redecideBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => redecideQueue(c, uid, b.data));
   });
   // The owner's decision on one candidate: apply (fill-blank; 409 with the value on file when the field is not blank), reject, or re-open.
   app.post("/api/v1/perfume/research/candidates/:id/decide", RL_WRITE, async (req, reply) => {
