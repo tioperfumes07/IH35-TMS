@@ -16451,6 +16451,16 @@
     "claimed_by": "cc-3",
     "purpose": "verify-research-ledger-append-only — no route or service can UPDATE value/source_url or DELETE from perfume.research_candidates / research_attempts (ROUND 133.3)"
   },
+  "20345": {
+    "claimed_by": "claude",
+    "claimed_at": "2026-12-14",
+    "purpose": "verify-research-decide-fill-blank"
+  },
+  "20347": {
+    "claimed_at": "2026-12-14T04:05:00Z",
+    "claimed_by": "cc-2",
+    "purpose": "verify-research-runners-evidence-only (ROUND 134.2 contact match engine PR-C)"
+  },
   "10517-DUPLICATE-RENUMBERED-TO-10533": {
     "claimed_at": "2026-09-06",
     "claimed_by": "claude",
@@ -18455,10 +18465,5 @@
       "1445-verify-expense-category-picker-canonical.mjs"
     ]
   },
-  "total_claimed": 1112,
-  "20347": {
-    "claimed_at": "2026-12-14T04:05:00Z",
-    "claimed_by": "cc-2",
-    "purpose": "verify-research-runners-evidence-only (ROUND 134.2 contact match engine PR-C)"
-  }
+  "total_claimed": 1112
 }
