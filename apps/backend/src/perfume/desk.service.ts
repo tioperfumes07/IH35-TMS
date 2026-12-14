@@ -1245,14 +1245,17 @@ export async function confirmRow(c: PoolClient, userId: string, rowId: string, t
     }
   }
   // This line is relinked even when it was matched (a wrong match is corrected here); other lines with the same
-  // text / SKU follow only when they are not matched yet.
+  // text / SKU follow only when they are not matched yet. Only a real product code pulls other lines: HAZ files the
+  // gender ("M" / "W") in its SKU column, and confirming one HAZ line on 12-14 pulled 3 unrelated HAZ "M" lines
+  // (Althair, Curve Sport, Curve Wave) onto Clinique Happy. isProductCode needs a digit, as the alias insert above.
+  const followSku = row.sku && isProductCode(row.sku) ? String(row.sku) : null;
   const applied = await c.query(
     `UPDATE perfume.price_list_rows r SET item_id = $1, match_method = 'confirmed', match_status = 'matched', suggestions = '[]'::jsonb
        FROM perfume.price_lists l
       WHERE l.id = r.list_id AND l.vendor_id = $2
         AND (r.id = $3 OR r.match_status <> 'matched') AND (r.id = $3 OR (upper(regexp_replace(concat_ws(' ', coalesce(r.brand,''), r.description, coalesce(r.size_text,'')), '\\s+', ' ', 'g')) = $4)
              OR ($5::text IS NOT NULL AND r.sku = $5))`,
-    [itemId, row.vendor_id, rowId, textKey, row.sku]);
+    [itemId, row.vendor_id, rowId, textKey, followSku]);
   return { action: "linked", item_id: itemId, rows_linked: applied.rowCount ?? 0, ...(upcKeptOn ? { upc_kept_on: upcKeptOn } : {}) };
 }
 

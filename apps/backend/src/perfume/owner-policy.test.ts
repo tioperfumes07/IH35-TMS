@@ -32,10 +32,28 @@ describeIntegration("perfume owner policy (app role, rolled back)", () => {
     await db?.end().catch(() => {});
   });
 
+  // ROUND 152.3 (owner decision 12-14-2026): the research engine has policies of its own beside the owner's, on five tables, plus the
+  // read of its own switch row. They are named here one by one — a policy that is neither the owner's form nor on this list fails.
+  const ENGINE_POLICIES = ["contact_companies_engine_fill", "contact_companies_engine_read", "contact_people_engine_add", "contact_people_engine_read",
+    "engine_switch_self_read", "lead_events_engine_insert", "research_attempts_engine_insert", "research_candidates_engine_decide",
+    "research_candidates_engine_insert", "research_candidates_engine_read"];
   it("the policies are in the once-per-query form", async () => {
-    const r = await db.query<{ qual: string; n: number }>(`SELECT qual, count(*)::int AS n FROM pg_policies WHERE schemaname = 'perfume' AND tablename NOT IN ('desk_users', 'integrity_snapshots') GROUP BY 1`);
+    const r = await db.query<{ qual: string; n: number }>(
+      `SELECT coalesce(qual, with_check) AS qual, count(*)::int AS n FROM pg_policies
+        WHERE schemaname = 'perfume' AND tablename NOT IN ('desk_users', 'integrity_snapshots') AND policyname <> ALL($1::text[]) GROUP BY 1`, [ENGINE_POLICIES]);
     expect(r.rows.map((x) => x.qual)).toEqual(["( SELECT perfume.is_owner() AS is_owner)"]);
     expect(r.rows[0]!.n).toBeGreaterThanOrEqual(57);
+  });
+  it("the research engine's policies are exactly the ten named, each asks is_research_engine() or the caller's own id, none deletes", async () => {
+    const r = await db.query<{ policyname: string; cmd: string; body: string }>(
+      `SELECT policyname, cmd, coalesce(qual, '') || ' ' || coalesce(with_check, '') AS body FROM pg_policies
+        WHERE schemaname = 'perfume' AND (policyname = ANY($1::text[]) OR coalesce(qual, '') || coalesce(with_check, '') LIKE '%is_research_engine%') ORDER BY 1`, [ENGINE_POLICIES]);
+    expect(r.rows.map((x) => x.policyname)).toEqual(ENGINE_POLICIES);
+    for (const p of r.rows) {
+      expect(["SELECT", "INSERT", "UPDATE"], p.policyname).toContain(p.cmd);
+      expect(p.body, p.policyname).toMatch(p.policyname === "engine_switch_self_read" ? /current_user_id\(\)/ : /is_research_engine\(\)/);
+      expect(p.body, p.policyname).not.toMatch(/bypass/);
+    }
   });
   it("not the desk owner: sees nothing, writes nothing; the desk owner sees the row", async () => {
     await db.query(`SELECT set_config('app.current_user_id', $1, true)`, [OTHER]);
