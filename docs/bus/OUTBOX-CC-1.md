@@ -286,3 +286,13 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - List is 92, not the expected hundreds: `applists/audit-view.json` carries no city/state/country field. 28 rows have a phone on file; 64 more were admitted with the country read from the email domain's country code. 423 of the 754 "none" rows have an email as their name and were excluded by the order's rule (a).
 - Key 4 (name + city) could not be applied to any row: no city or state is on file.
 - Files (outside the repo): `~/Downloads/_claude-work/applists/box-134-name-place.json`, `~/Downloads/_claude-work/applists/134-1.json`.
+
+## ROUND 136.1 (PR-D) — done 2026-12-14 05:45Z
+
+136.1 PR #30785 merged 1c839e34cd · routes candidates(list)+decide live (curl without login: GET /api/v1/perfume/research/candidates?decision=queued 401 · POST /research/candidates/:id/decide 401 · GET /research/summary 401 · a path that does not exist 404) · tabs 'Needs your eye' and 'Rejected' + research strip in production (https://app.ih35dispatch.com/perfume?tab=contacts&sub=needseye · &sub=rejectedfinds · strip on the Leads home) · 15 tests pass (9 service, 6 frontend) · guard exit 0
+
+- First state is 0 rows: `perfume.research_candidates` and `perfume.research_attempts` have never had an insert in production (pg_stat n_tup_ins = 0 at 05:46Z). The tabs show "No values waiting for your review." / "No rejected values." and the strip shows zeros until the backfill is loaded.
+- Not checked: the screens were not opened in a logged-in browser. The production bundle (PerfumeDeskPage chunk) contains both tabs and the strip.
+- Guard: `scripts/verify-research-decide-fill-blank.mjs`, verify-step 20345 (reserved in PR #30781), LAW R136-1-RESEARCH-DECIDE-FILL-BLANK.
+- Limits: person / title / company-name / belongs-to candidates are listed but Apply is disabled for them (not company fields). Four strip tiles (applied, companies found / not public / not finished) are counts with no list behind them.
+- Main is red independent of this PR, same on #30782 and #30784: `verify-perfume-our-items-live.mjs` is not wired (commit d6dc0fe3c6), 20 backend test files fail in build-typecheck-heavy, the live Faro guard fails, and `verify-sortable-columns-and-void-visibility` is at 385 against baseline 381.
