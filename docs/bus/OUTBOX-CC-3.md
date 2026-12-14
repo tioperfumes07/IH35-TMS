@@ -1129,3 +1129,62 @@ DONE. ~/Downloads/_claude-work/applists/123-3.json written — 420 entries, 8 wi
 412 none:true: free-mail / personal names (36+ chunk 1), no own-site found in search, search budget exhausted before reaching.
 
 Do NOT write to app — Lead applies.
+
+
+---
+
+## ROUND 140.3 (updated) — payload files for the Lead to post · 12-14-2026 UTC
+
+DONE: `140.3 payload: 10 candidate files (4839 rows) + 26 attempt files (12601 rows), manifest written · plan: applied=1600 queued=910 (different 361 · person not on file 168 · title, no export yet 254 · never applied 81 · archived 7 · merged 1 · facebook, no export yet 36 · instagram, no export yet 2) rejected=2329 · contacts?q= excludes archived companies and hidden research leads at apps/backend/src/perfume/contacts.service.ts:113 and :127`
+
+Nothing was sent to production from this seat.
+
+### 1. Files
+- Folder: `~/Downloads/_claude-work/applists/backfill-payload/`
+- `candidates-001.json` … `candidates-010.json` — body of `POST /api/v1/perfume/research/candidates`, at most 500 rows each.
+- `attempts-001.json` … `attempts-026.json` — body of `POST /api/v1/perfume/research/attempts`, at most 500 rows each.
+- `manifest.json` — `send_in_this_order` [{file, method, path, rows}], `expected_summary_after_all`, `queue_by_reason`.
+- Send candidates first, then attempts. Each answer: `unknown_company` must be `[]`. A second send of the same files must answer `inserted 0`.
+- Made by: `python3 -I scripts/perfume-research/backfill_ledger.py --emit <dir> --plan`.
+
+### 2. The totals moved since the 137.3 plan (4,822 = 1,498 / 995 / 2,329; attempts 12,571)
+| | 137.3 plan | now |
+|---|---|---|
+| candidates | 4,822 | 4,839 |
+| applied | 1,498 | 1,600 |
+| queued | 995 | 910 |
+| rejected | 2,329 | 2,329 |
+| attempts | 12,571 | 12,601 |
+
+- +17 candidates and +30 attempts: `134-1.checked.json` was rewritten at 06:40 UTC (CC-1's updated round), after the 137.3 plan.
+- 96 values moved queued → applied (address 42, phone 33, city 6, website 5, state 5, country 5). Two causes, not separated here: the on-file export `leaked-status-final.json` was refreshed at 06:28 UTC, and the shared rule `sameFieldValue()` now decides the values my strict comparison left different.
+- No row left the set; rejected is unchanged.
+
+### 3. Re-decide rules applied before emitting
+- c. "found X; on file Y": 361 remain different after `sameFieldValue()` (395 in the 137.3 plan).
+- d. not written: 81 values + 168 people never applied, 7 on archived companies, 1 on a merged company. None failed the judge: the loader only reads rows that already passed it. List for the Lead: `applists/140-3-not-written.json` (123 companies, 249 values), in the 132-1.json row format, made from this plan.
+- a. titles (254) and b. facebook (36) / instagram (2): NOT compared. The local export has no such fields. The reason on those rows says so.
+
+### 4. What I still lack — `applists/onfile-extra.json`
+```json
+{ "companies": [ { "id": "<company uuid>", "facebook": "<or null>", "instagram": "<or null>", "linkedin": "<or null>" } ],
+  "people":    [ { "company_id": "<company uuid>", "name": "<person name>", "title": "<or null>" } ] }
+```
+- `companies`: the companies with a facebook or instagram candidate (and the record they were merged into, if any).
+- `people`: every non-archived person of the companies with a person_title candidate.
+- With the file in the folder, run `--emit` again: equal → applied "confirms …"; blank title → queued "title found for <name>, blank on file"; person absent → queued "person not on file"; different → queued with both values.
+- Alternative after the rows exist: `POST /api/v1/perfume/research/redecide` (PR #30791) does a–d inside the database; dry run by default.
+
+### 5. What `GET /api/v1/perfume/contacts?q=` excludes (read from code; no production call)
+The search text is only one more AND on the default list. `contactWhere()` in `apps/backend/src/perfume/contacts.service.ts`:
+- line 113 — `co.archived_at IS NULL` unless `stage=deleted`. Archived companies are left out. A merged company is archived too (`company-merge.service.ts:190` sets `archived_at` with `merged_into_id`), and `stage=deleted` asks for `merged_into_id IS NULL`, so a merged company is in no list at all.
+- line 127 — `NOT (co.approved_at IS NULL AND <research origin>)` unless `origin=research` or `stage=deleted` (`include_research` is set only by the campaigns audience, not by a URL parameter). A lead that is not approved and has nothing of the owner's own (no phone-contact, mail, leaked/shared-list or trade-show origin; rule L.177, line 71) is hidden.
+- lines 151-156 — the text is matched on company name, domain, city, phone, and its non-archived people's name / email.
+- Role and number of people do NOT exclude: no role filter unless `role=` is sent; a company with zero people is listed.
+
+The import matches against every company, archived and hidden included: `ContactMatcher.load()` reads `perfume.contact_companies` with no WHERE (`apps/backend/src/perfume/contacts.matcher.ts:49-50`). So `{"inserted":0,"matched":1,"by":{"name":1}}` with `?q=` returning `[]` means the matched company is archived / merged (line 113) or a hidden research lead (line 127). Which of the two for each of the two companies is NOT checked — it needs these reads: `?q=<name>&origin=research` (hidden research lead), `?q=<name>&stage=deleted` (archived, not merged); found in neither → merged into another company.
+
+### Not checked
+- Production: nothing posted, nothing read.
+- Titles and social links (section 3).
+- Two address pairs the shared rule calls equal look loose to me (same street and zip, different town name; an on-file "address" that is a signature line). I applied CC-2's rule as ordered.
