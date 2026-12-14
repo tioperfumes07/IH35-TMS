@@ -32,7 +32,7 @@ Usage:
   python3 scripts/perfume-research/backfill_ledger.py --out /tmp/ledger-payload.json
   IH35_SESSION_COOKIE='...' python3 scripts/perfume-research/backfill_ledger.py --post --base-url https://<host>
 """
-import argparse, glob, json, os, re, sys, unicodedata, urllib.error, urllib.request
+import argparse, glob, json, os, re, subprocess, sys, unicodedata, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from runners.extract import DIRECTORY, PEOPLE_SEARCH, PRESS, REGISTRY  # noqa: E402  (one host list for runners and loader)
@@ -40,6 +40,10 @@ from runners.extract import DIRECTORY, PEOPLE_SEARCH, PRESS, REGISTRY  # noqa: E
 BACKFILL_AT = "2026-12-14T00:00:00Z"   # one fixed moment for every backfilled attempt: makes a re-run a no-op
 BATCH = 500
 ON_FILE = "leaked-status-final.json"
+ON_FILE_EXTRA = "onfile-extra.json"   # optional, exported by the lead from the Owner tab: person titles and social links
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SAME_CACHE: dict[tuple, bool] = {}    # (kind, found, on file) -> sameFieldValue() of contact-match.rules.ts, asked once per run
+PENDING: set[tuple] = set()           # pairs that differ by the loader's own strict comparison: the shared rule decides them
 PEOPLE_ON_FILE = "audit-view.json"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 SOCIAL = (("facebook.com", "facebook"), ("instagram.com", "instagram"), ("linkedin.com", "linkedin"))
@@ -109,6 +113,8 @@ def on_file_equal(kind: str, found: str, on_file) -> bool:
     for v in (on_file if isinstance(on_file, list) else [on_file]):
         if not v:
             continue
+        if SAME_CACHE.get((kind, str(found), str(v))):     # the shared rule sameFieldValue() said: the same value
+            return True
         if kind == "phone":
             if last10(found) and last10(found) == last10(v):
                 return True
@@ -116,7 +122,7 @@ def on_file_equal(kind: str, found: str, on_file) -> bool:
             if host_of(found) and host_of(found) == host_of(v):
                 return True
         elif kind in ("facebook", "instagram", "linkedin"):   # a social link is the same only when host AND page match
-            page = lambda u: host_of(u) + "/" + squash(re.sub(r"^https?://[^/]+", "", str(u or "")).split("?")[0])
+            page = lambda u: host_of(u) + "/" + squash(re.sub(r"^(https?://)?[^/]+", "", str(u or "")).split("?")[0])
             if page(found) == page(v):
                 return True
         elif kind == "country":
@@ -139,9 +145,10 @@ def decision_for(kind: str, found: str, on_file, compare: str = "") -> tuple[str
     """(decision, reason). The ONLY place a candidate can become applied, and only through on_file_equal()."""
     values = [v for v in (on_file if isinstance(on_file, list) else [on_file]) if v]
     if on_file_equal(kind, found, on_file) or (bool(compare) and on_file_equal(kind, compare, on_file)):
-        return "applied", None
+        return "applied", "confirms the value on file"
     if not values or kind == "person_name":      # another person on file is not a conflict: this person is not written yet
         return "queued", "found, not yet written"
+    PENDING.update((kind, str(found), str(v)) for v in values)
     return "queued", f"found {found}; on file {'; '.join(str(v) for v in values[:3])}"[:1900]
 
 
@@ -169,6 +176,44 @@ def load_on_file(root: str) -> tuple[dict, dict, dict]:
         if k and not r.get("_merged_into"):
             names[k] = cid if names.get(k, cid) == cid else None
     return recs, people, names
+
+
+def ask_shared_rule(pairs: set[tuple]) -> None:
+    """One call to the rules bridge: sameFieldValue(kind, found, on file) for every pair the strict comparison left different."""
+    todo = sorted(p for p in pairs if p not in SAME_CACHE)
+    if not todo:
+        return
+    ops = [{"fn": "sameFieldValue", "args": list(p)} for p in todo]
+    r = subprocess.run(["npx", "tsx", "scripts/perfume-research/rules_bridge.ts"], input=json.dumps(ops), capture_output=True, text=True, cwd=REPO)
+    if r.returncode != 0:
+        sys.exit(f"rules bridge failed (sameFieldValue): {r.stderr.strip()[-300:]}")
+    for p, same in zip(todo, json.loads(r.stdout)):
+        SAME_CACHE[p] = bool(same)
+
+
+def load_extra(root: str) -> tuple[dict, dict]:
+    """onfile-extra.json -> (company_id -> {facebook, instagram, linkedin}, company_id -> [{name, title}]). Both empty when absent."""
+    path = os.path.join(root, ON_FILE_EXTRA)
+    if not os.path.exists(path):
+        return {}, {}
+    d = json.load(open(path))
+    cos = d.get("companies") or []
+    cos = [{"id": k, **v} for k, v in cos.items()] if isinstance(cos, dict) else cos
+    social = {str(c.get("id") or c.get("company_id")).lower(): c for c in cos}
+    titled: dict[str, list] = {}
+    for p in d.get("people") or []:
+        if p.get("company_id"):
+            titled.setdefault(str(p["company_id"]).lower(), []).append(p)
+    return social, titled
+
+
+def not_written_reason(rec: dict) -> str:
+    """Why a found value is still not on the profile."""
+    if rec.get("_merged_into"):
+        return "found, not written: the company was merged and the field is blank on the record it was merged into"
+    if rec.get("archived"):
+        return "found, not written: the company is archived"
+    return "found, not yet written: never applied"
 
 
 def on_file_value(kind: str, rec: dict, people: list):
@@ -297,13 +342,25 @@ def raw_reasons(checked_file: str) -> dict[str, str]:
 
 
 # ── build ──────────────────────────────────────────────────────────────────────────────────────────────────────
-def build(root: str) -> tuple[list[dict], list[dict], dict]:
+def build(root: str, shared_rule: bool = False) -> tuple[list[dict], list[dict], dict]:
+    """shared_rule=True: values the strict comparison leaves different are put to sameFieldValue() and the build is done again."""
+    PENDING.clear()
+    out = _build(root)
+    if shared_rule and PENDING:
+        ask_shared_rule(set(PENDING))
+        out = _build(root)
+    return out
+
+
+def _build(root: str) -> tuple[list[dict], list[dict], dict]:
     recs, people_by_co, names = load_on_file(root)
+    social, titled = load_extra(root)
     touched, conflict_lines = apply_logs(root)
     cands: dict[tuple, dict] = {}
     atts: dict[tuple, dict] = {}
     skipped: list[dict] = []
-    stats = {"files_read": [os.path.basename(f) for f in sorted(glob.glob(os.path.join(root, "apply-*.log.json")))] + [ON_FILE, PEOPLE_ON_FILE],
+    stats = {"files_read": [os.path.basename(f) for f in sorted(glob.glob(os.path.join(root, "apply-*.log.json")))] + [ON_FILE, PEOPLE_ON_FILE]
+                           + ([ON_FILE_EXTRA] if social or titled else []),
              "rows": 0, "rows_none": 0, "on_file_records": len(recs), "apply_log_companies": len(touched), "rows_skipped_with_reason": skipped}
     no_record: set[str] = set()
 
@@ -326,13 +383,30 @@ def build(root: str) -> tuple[list[dict], list[dict], dict]:
                 no_record.add(cid)
                 skipped.append({"file": src_file, "company_id": cid, "reason": f"company not in {ON_FILE}; its found values are kept as queued, none marked as written"})
         else:
+            tid = rec.get("_merged_into") or cid
             on_file = on_file_value(kind, rec, people_of(cid, rec))
-            if on_file is None:
-                decision, reason = "queued", f"found; the on-file sources carry no {kind.replace('_', ' ')} field to compare with"
+            if kind == "person_title":                      # a. "Name — Title" against the people on file (onfile-extra.json)
+                name, _, title = value.partition(" — ")
+                known = titled.get(tid)
+                person = next((p for p in known or [] if squash(p.get("name")) == squash(name)), None)
+                if known is None and tid not in social:
+                    decision, reason = "queued", f"title found for {name}; person titles on file not exported yet ({ON_FILE_EXTRA})"
+                elif person is None:
+                    decision, reason = "queued", "person not on file"
+                elif not person.get("title"):
+                    decision, reason = "queued", f"title found for {name}, blank on file"
+                else:
+                    decision, reason = decision_for(kind, title, person["title"])
+                    reason = "confirms the title on file" if decision != "queued" else f"found title {title} for {name}; on file {person['title']}"
+            elif on_file is None and tid not in social:     # b. social link, but the export with social links is not there yet
+                decision, reason = "queued", f"found; {kind} on file not exported yet ({ON_FILE_EXTRA})"
             else:
+                if on_file is None:
+                    on_file = social[tid].get(kind) or ""
                 decision, reason = decision_for(kind, value, on_file, compare)
-                if reason == "found, not yet written" and cid in touched:
-                    reason = "found, not yet written (company is in an apply log, but this field is blank on file now)"
+                if reason == "found, not yet written":      # d. say why it is not written
+                    reason = "person not on file: never applied" if kind == "person_name" and not rec.get("_merged_into") and not rec.get("archived") else \
+                             "found, not yet written" if kind in ("facebook", "instagram", "linkedin") and not rec.get("_merged_into") and not rec.get("archived") else not_written_reason(rec)
         row = {"company_id": cid, "kind": kind, "value": value[:2000], "source_type": source_type_for(source_url, evidence_file, method),
                "source_url": source_url[:2000], "evidence_file": evidence_file or None, "found_by": found_by, "decision": decision}
         if reason:
@@ -465,7 +539,9 @@ def make_plan(cands: list[dict], atts: list[dict], stats: dict) -> dict:
     for c in cands:
         if c["decision"] == "queued":
             r = c.get("reason") or ""
-            k = "found <value>; on file <value>" if r.startswith("found ") and "; on file " in r else re.sub(r" in leaked-status.*| \(company.*", "", r)
+            k = ("found title <x> for <name>; on file <y>" if r.startswith("found title ") and "; on file " in r else
+                 "found <value>; on file <value>" if r.startswith("found ") and "; on file " in r else
+                 re.sub(r"^title found for .*?(, blank on file|; person titles)", r"title found for <name>\1", re.sub(r" in leaked-status.*", "", r)))
             reasons[k] = reasons.get(k, 0) + 1
     written = [c for c in cands if c["decision"] == "applied"]   # counting only: decisions are made in decision_for()
     return {"candidates_total": len(cands), "by_decision": by_decision, "queued_by_reason": reasons, "by_found_by": by(cands, "found_by"),
@@ -475,20 +551,50 @@ def make_plan(cands: list[dict], atts: list[dict], stats: dict) -> dict:
             "rows_skipped_with_reason": stats["rows_skipped_with_reason"]}
 
 
+def emit(out_dir: str, cands: list[dict], atts: list[dict], plan: dict) -> dict:
+    """Numbered request bodies, one file per call (at most 500 rows), and manifest.json: the order to send them and the summary to expect."""
+    os.makedirs(out_dir, exist_ok=True)
+    for old in glob.glob(os.path.join(out_dir, "candidates-*.json")) + glob.glob(os.path.join(out_dir, "attempts-*.json")):
+        os.remove(old)
+    calls = []
+    for key, rows, path in (("candidates", cands, "/api/v1/perfume/research/candidates"), ("attempts", atts, "/api/v1/perfume/research/attempts")):
+        for n, i in enumerate(range(0, len(rows), BATCH), 1):
+            name = f"{key}-{n:03d}.json"
+            json.dump({key: rows[i:i + BATCH]}, open(os.path.join(out_dir, name), "w"), ensure_ascii=False)
+            calls.append({"file": name, "method": "POST", "path": path, "rows": len(rows[i:i + BATCH])})
+    d = plan["by_decision"]
+    manifest = {"send_in_this_order": calls,
+                "headers": {"Content-Type": "application/json"},
+                "each_answer": "{received, inserted, duplicates, unknown_company, unknown_person} — unknown_company must be []",
+                "expected_summary_after_all": {"path": "GET /api/v1/perfume/research/summary", "candidates": len(cands), "by_decision": d,
+                                               "by_found_by": plan["by_found_by"], "by_kind": plan["by_kind"], "attempts": len(atts), "by_method": plan["by_method"]},
+                "second_send_of_the_same_files": "every answer must say inserted 0 and duplicates = rows",
+                "queue_by_reason": plan["queued_by_reason"]}
+    json.dump(manifest, open(os.path.join(out_dir, "manifest.json"), "w"), indent=1, ensure_ascii=False)
+    return manifest
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dir", default=os.path.expanduser("~/Downloads/_claude-work/applists"))
     ap.add_argument("--out", help="write the payload (candidates + attempts) to this JSON file")
     ap.add_argument("--plan", nargs="?", const="", metavar="FILE",
                     help="write the counts to FILE (default <dir>/backfill-plan.json) and send nothing")
+    ap.add_argument("--emit", metavar="DIR", help="write one request-body file per call and manifest.json into DIR; sends nothing")
+    ap.add_argument("--no-shared-rule", action="store_true", help="skip sameFieldValue() (contact-match.rules.ts) on values the strict comparison leaves different")
     ap.add_argument("--post", action="store_true", help="send to the app (default: dry run)")
     ap.add_argument("--base-url", help="app origin, e.g. https://<host> (required with --post)")
     a = ap.parse_args()
 
-    if a.plan is not None and a.post:
-        sys.exit("--plan sends nothing; it cannot be combined with --post")
-    cands, atts, stats = build(a.dir)
+    if (a.plan is not None or a.emit) and a.post:
+        sys.exit("--plan and --emit send nothing; they cannot be combined with --post")
+    cands, atts, stats = build(a.dir, shared_rule=not a.no_shared_rule)
     plan = make_plan(cands, atts, stats)
+    if a.emit:
+        m = emit(os.path.expanduser(a.emit), cands, atts, plan)
+        files = m["send_in_this_order"]
+        print(f"EMIT ONLY — nothing sent. {sum(1 for f in files if f['file'].startswith('candidates'))} candidate files ({len(cands)} rows) + "
+              f"{sum(1 for f in files if f['file'].startswith('attempts'))} attempt files ({len(atts)} rows), manifest.json -> {a.emit}")
     if a.out:
         json.dump({"candidates": cands, "attempts": atts}, open(a.out, "w"), indent=1)
         print(f"payload written to {a.out}")

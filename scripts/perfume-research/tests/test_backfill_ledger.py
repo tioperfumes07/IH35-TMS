@@ -74,7 +74,7 @@ class BackfillRules(unittest.TestCase):
     def test_rule_1_applied_only_when_equal_to_the_value_on_file(self):
         got = {c["kind"]: c["decision"] for c in self.of(A)}
         self.assertEqual(got, {"company_name": "applied", "phone": "applied", "website": "applied", "city": "applied", "person_name": "applied"})
-        self.assertTrue(all("reason" not in c for c in self.of(A)))
+        self.assertEqual({c["reason"] for c in self.of(A)}, {"confirms the value on file"})
         self.assertTrue(bl.on_file_equal("phone", "+52 (55) 5359-1212", ["5553591212"]))      # last 10 digits
         self.assertFalse(bl.on_file_equal("phone", "714-827-6168", "(714) 827-6186"))          # two digits swapped
         self.assertTrue(bl.on_file_equal("website", "https://WWW.Shop.com/about", "shop.com"))  # host
@@ -97,7 +97,43 @@ class BackfillRules(unittest.TestCase):
 
     def test_rule_3_blank_on_file_is_queued_not_yet_written(self):
         (c,) = self.of(C, "phone")
-        self.assertEqual((c["decision"], c["reason"]), ("queued", "found, not yet written"))
+        self.assertEqual((c["decision"], c["reason"]), ("queued", "found, not yet written: never applied"))
+
+    def test_shared_rule_and_extra_file(self):
+        # c. a pair the strict comparison leaves different becomes applied only when the shared rule says it is the same value
+        self.assertEqual(bl.decision_for("address", "2319 NW 20 ST", "2319 NW 20th St")[0], "queued")
+        bl.SAME_CACHE[("address", "2319 NW 20 ST", "2319 NW 20th St")] = True
+        try:
+            self.assertEqual(bl.decision_for("address", "2319 NW 20 ST", "2319 NW 20th St"), ("applied", "confirms the value on file"))
+        finally:
+            bl.SAME_CACHE.clear()
+        # a + b. titles and social links are compared only when the lead's export (onfile-extra.json) is there
+        with tempfile.TemporaryDirectory() as tmp:
+            folder(tmp)
+            rows = json.load(open(os.path.join(tmp, "130-1.checked.json")))
+            rows[0]["people"] = [{"name": "Jose Perez", "title": "purchasing manager", "evidence_file": ""}, {"name": "Ana Ruiz", "title": "Owner", "evidence_file": ""}]
+            json.dump(rows, open(os.path.join(tmp, "130-1.checked.json"), "w"))
+            json.dump([{"cid": A, "email": "x@y.z", "url": "https://www.facebook.com/EliteFragancias/", "file": ""}], open(os.path.join(tmp, "t3-hits-1.json"), "w"))
+            before = {c["value"]: c["reason"] for c in bl.build(tmp)[0] if c["kind"] in ("person_title", "facebook")}
+            self.assertTrue(all("not exported yet (onfile-extra.json)" in r for r in before.values()), before)
+            json.dump({"companies": [{"id": A, "facebook": "facebook.com/elitefragancias", "instagram": None}],
+                       "people": [{"company_id": A, "name": "José Pérez", "title": "Purchasing Manager"}]}, open(os.path.join(tmp, "onfile-extra.json"), "w"))
+            after = {c["value"]: (c["decision"], c["reason"]) for c in bl.build(tmp)[0] if c["kind"] in ("person_title", "facebook")}
+            self.assertEqual(after, {"Jose Perez — purchasing manager": ("applied", "confirms the title on file"),
+                                     "Ana Ruiz — Owner": ("queued", "person not on file"),
+                                     "https://www.facebook.com/EliteFragancias/": ("applied", "confirms the value on file")})
+
+    def test_emit_writes_one_body_per_call_and_a_manifest(self):
+        with tempfile.TemporaryDirectory() as out:
+            m = bl.emit(out, self.cands, self.atts, bl.make_plan(self.cands, self.atts, self.stats))
+            files = m["send_in_this_order"]
+            self.assertEqual([f["file"] for f in files], ["candidates-001.json", "attempts-001.json"])
+            self.assertEqual(files[0], {"file": "candidates-001.json", "method": "POST", "path": "/api/v1/perfume/research/candidates", "rows": 16})
+            body = json.load(open(os.path.join(out, "candidates-001.json")))
+            self.assertEqual(list(body), ["candidates"])
+            self.assertEqual(len(body["candidates"]), 16)
+            self.assertEqual(m["expected_summary_after_all"]["by_decision"], {"applied": 6, "queued": 4, "rejected": 6})
+            self.assertEqual(json.load(open(os.path.join(out, "manifest.json"))), m)
 
     def test_rule_4_pages_of_a_none_row_are_rejected_candidates(self):
         rows = self.of(D)
