@@ -1834,7 +1834,8 @@
     "202617710900",
     "202617720600",
     "202617750300",
-    "202617780100"
+    "202617780100",
+    "202617790100"
   ],
   "202617710900": {
     "claimed_at": "2026-12-10",
@@ -1895,5 +1896,10 @@
     "claimed_at": "2026-12-13",
     "claimed_by": "lead",
     "purpose": "L.168 GRANT DELETE ON perfume.item_upcs TO ih35_app - take a wrong UPC off an item (upc_removed history row)"
+  },
+  "202617790100": {
+    "claimed_at": "2026-12-13",
+    "claimed_by": "lead",
+    "purpose": "L.169e GRANT SELECT, INSERT, UPDATE ON perfume.integrity_snapshots TO ih35_app - UPC integrity panel 500s (permission denied)"
   }
 }
