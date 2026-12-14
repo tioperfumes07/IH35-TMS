@@ -425,3 +425,17 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - A details save that changes nothing does not reconcile. A company archived before this change keeps its queued rows until a decide file is posted.
 - CI: research-reconcile.test.ts 11 of 11 passed; company-details, company-merge, contact-delete, research-queue, research-ledger files passed. company-people.test.ts (4) and leads.test.ts (2) fail the same way on the previous main run (phone_keys insert) — not from this change. The append-only guard is green (4 files touch the ledger, decision columns only).
 - LEAD, to see it in production: write one waiting value from the Owner tab (a phone or a person that has a queued row) and read research/summary — the queue drops by that value's rows with no decide file.
+
+## ROUND 149.1 — done 2026-12-14 16:14Z
+
+149.1 PR #30832 merged 636d408a06 · MX companies 462 · DENUE states 15 (16 files, 3,750,413 records) · matched phone 23 email 4 name+municipality 18 · ambiguous 14 · addresses 36 phones 25 · judge values_not_in_evidence=0
+
+- By state: Tamaulipas 195, Baja California 62, Jalisco 56, Ciudad de México 41, Sonora 19, Chihuahua 5, Coahuila 4, México 4, Nuevo León 3, Quintana Roo 2, Yucatán / Sinaloa / Puebla / Querétaro / Michoacán 1 each, no state 66. Not found 403.
+- **11 of the 45 matches are HOLD** (row flag name_differs; every candidate reason starts "HOLD —"): matched on the phone or email only and the DENUE name is not the name on file. Examples: Bye bye vello ↔ a dental office, YAZ Tellez ↔ a toy shop, Greyhound Shop ↔ Greyhound Lines, Academia de Belleza Paris ↔ Lady Barber Shop, Sublime ↔ Gala Perfumería (email). A phone can be shared or passed on.
+- 5 matches are in another city than the one on file (row flag other_city, reason says "may be a branch"), e.g. Importaciones Mufel: Tijuana on file, DENUE record in Juárez.
+- 9 more official addresses start with Boulevard / Carretera / Prolongación; the judge takes those only as a note, so they are notes in 149-1.json and address candidates in the payload.
+- Ambiguous 14, nothing proposed (list in 149-1-numbers.json): Liverpool, Tous, One Price, Grupoaxo, Grupovizion, Bella Fusion, Probella and others.
+- The 66 with no state on file and no usable area code were matched by phone and email against the 15 states but carry no attempt: they stay not finished.
+- Name + municipality counts only in activity classes that can sell perfume or cosmetics and never for a common-word name. The legal name is a company_name candidate (7), never a rename; no person was made a contact.
+- Download: INEGI served every file, no robot check. The State of México is two files (denue_15_1, denue_15_2); the single name answers "page not found". Files are in ~/Downloads/_claude-work/registry-data/denue/ (about 400 MB), not in the repo.
+- Files: `applists/149-1.json` (59 rows: 45 data, 14 ambiguous), `applists/149-1-numbers.json`, `applists/149-1-payload/` (50 candidates, 396 attempts, method registry). Nothing posted by this seat.

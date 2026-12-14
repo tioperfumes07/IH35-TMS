@@ -27,7 +27,7 @@ import site_no_contact  # noqa: E402
 import verify_dead_sites as vds  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
 from runners.extract import address_in, classify, classify_page, facts, phones_in  # noqa: E402
-from runners.base import Context, EvidenceError, Lead, Page, RateLimited, Rules, candidate, finish, host_of, links_in, read_page  # noqa: E402
+from runners.base import Context, EvidenceError, Lead, Page, PagetextFetcher, RateLimited, Rules, candidate, finish, host_of, links_in, read_page  # noqa: E402
 
 FIX = os.path.join(HERE, "fixtures")
 RULES = Rules()
@@ -554,6 +554,90 @@ class LinkFetcher(FixtureFetcher):
     def status(self, url):
         self.status_calls.append(url)
         return self._statuses.get(url)
+
+
+class RedirectFetcher(LinkFetcher):
+    """A reader that can also say where a server redirects a URL, and writes the redirect into the evidence file."""
+
+    def __init__(self, root, pages, redirects):
+        super().__init__(root, pages)
+        self.redirects, self.redirect_calls = redirects, []
+
+    def redirect_of(self, url):
+        self.redirect_calls.append(url)
+        return self.redirects.get(url)
+
+    mark_redirect = PagetextFetcher.mark_redirect
+
+
+class OwnDomainRedirects(unittest.TestCase):
+    """ROUND 148.2, lead ruling 12-14-2026: the company's own email domain answers with a redirect. The target is the company's
+    own page (key company_domain) unless it is a parking / sale / hosting-default host, a marketplace or a social network home."""
+    CO = {"company_id": "dfg", "name": "Duty Free Group", "people": [{"email": "alejandro@dutyfreegroup.es"}], "missing": ["phone", "address", "website"]}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="own-domain-redirect-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def engine(self, pages, target):
+        self.fetcher = RedirectFetcher(os.path.join(self.tmp, "evidence"), pages, {"https://dutyfreegroup.es": target} if target else {})
+        ctx = Context(fetcher=self.fetcher, search=None, rules=RULES)
+        company = run_engine.prepare(self.CO, RULES)
+        cands, att = own_site.run(company, ctx)
+        return run_engine.decide(company, finish(cands, RULES), RULES, "2026-12-14T15:00:00Z"), att
+
+    def test_148_2_case_1_redirect_to_another_host_is_the_companys_own_site(self):
+        kept, att = self.engine({"https://wearedfgroup.com/": "real-wearedfgroup-home.txt"}, "https://wearedfgroup.com/")
+        phone = next(c for c in kept if c["kind"] == "phone")
+        self.assertEqual((phone["value"], phone["decision"], phone["score"], phone["source_type"]), ("+34 961 101 995", "applied", 85, "own_site"))
+        self.assertIn("dutyfreegroup.es redirects to wearedfgroup.com", phone["reason"])
+        self.assertEqual(next(c["value"] for c in kept if c["kind"] == "website"), "wearedfgroup.com")
+        head = open(phone["evidence_file"]).read().split("\n")[:3]                     # the evidence file names both hosts
+        self.assertEqual(head[0], "URL: https://wearedfgroup.com/")
+        self.assertTrue(head[2].startswith("REDIRECTED-FROM: dutyfreegroup.es "))
+        self.assertNotIn("REDIRECTED-FROM", read_page(phone["evidence_file"]).text)       # the header line is not page text
+        self.assertIn("dutyfreegroup.es redirects to wearedfgroup.com", att["note"])
+        self.assertEqual(self.fetcher.redirect_calls, ["https://dutyfreegroup.es"])       # asked once
+
+    def test_148_2_case_2_parking_sale_or_hosting_default_target_is_no_key(self):
+        for target in ("https://www.hugedomains.com/domain_profile.cfm?d=dutyfreegroup.es", "https://sedo.com/search/details/?domain=dutyfreegroup.es",
+                       "https://www.godaddy.com/forsale/dutyfreegroup.es", "https://www.ionos.es/"):
+            self.assertIsNone(own_site.redirect_kind(target), target)
+            kept, att = self.engine({target: "real-wearedfgroup-home.txt"}, target)
+            self.assertEqual((kept, att["note"]), ([], "site dead: no page returned text"), target)
+            self.assertNotIn(target, self.fetcher.calls)                                  # the target is not even read
+        # A target on an unknown host whose page is a for-sale / coming-soon notice: read, found parked, nothing taken.
+        kept, att = self.engine({"https://other-host.com/": "cozzolinogroup-in-costruzione.txt"}, "https://other-host.com/")
+        self.assertEqual(kept, [])
+        self.assertTrue(att["note"].startswith("parked"), att["note"])
+
+    def test_148_2_case_3_marketplace_or_social_network_home_is_no_key(self):
+        for target in ("https://www.amazon.es/", "https://www.amazon.com/stores/page/ABC", "https://www.ebay.com/str/dutyfree", "https://www.facebook.com/",
+                       "https://www.instagram.com/", "https://www.facebook.com/login/?next=x", "https://www.linkedin.com/company/duty-free-group", "https://www.yelp.com/biz/x"):
+            self.assertIsNone(own_site.redirect_kind(target), target)
+            kept, _ = self.engine({target: "real-wearedfgroup-home.txt"}, target)
+            self.assertEqual(kept, [], target)
+
+    def test_148_2_case_4_the_companys_page_on_a_social_network_is_own_social(self):
+        target = "https://www.facebook.com/fragrantica.perfumes"
+        self.assertEqual(own_site.redirect_kind(target), "own_social")
+        self.assertEqual(own_site.redirect_kind("https://instagram.com/dutyfreegroup"), "own_social")
+        kept, att = self.engine({target: "real-fragrantica-facebook.txt"}, target)
+        self.assertTrue(kept)
+        self.assertEqual({c["source_type"] for c in kept}, {"own_social"})
+        phone = next(c for c in kept if c["kind"] == "phone")
+        self.assertEqual((phone["decision"], phone["score"]), ("applied", 80))            # company domain 55 + own social 25
+        self.assertIn("dutyfreegroup.es redirects to facebook.com", phone["reason"])
+        self.assertNotIn("website", {c["kind"] for c in kept})                            # a social page is never the website
+
+    def test_148_2_no_redirect_and_a_redirect_from_a_domain_that_is_not_the_records_change_nothing(self):
+        kept, att = self.engine({"https://wearedfgroup.com/": "real-wearedfgroup-home.txt"}, None)
+        self.assertEqual((kept, att["note"]), ([], "site dead: no page returned text"))
+        page = read_page(os.path.join(FIX, "real-wearedfgroup-home.txt"))
+        page.redirected_from = "some-other-firm.com"                                      # not a domain of this record's emails
+        company = run_engine.prepare(self.CO, RULES)
+        kept = run_engine.decide(company, finish(facts(company, page, "own_site", ["phone"]), RULES), RULES, "2026-12-14T15:00:00Z")
+        self.assertTrue(kept and all(c["decision"] != "applied" and "redirects" not in c["reason"] for c in kept))
 
 
 class OwnSiteFollowsLinks(unittest.TestCase):
