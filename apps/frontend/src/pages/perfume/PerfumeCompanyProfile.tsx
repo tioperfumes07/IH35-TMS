@@ -132,7 +132,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
         <div className="grid gap-x-6 gap-y-0.5 text-xs text-[#1F2A44] md:grid-cols-3" data-testid="perfume-profile-contactline">
           <div>{addr ?? DASH}{cityShown ? <><br />{cityShown}</> : null}{s("country") ? <><br />{s("country")}</> : null}</div>
           <div>{mainPhone ? <a className="underline" href={`tel:${mainPhone}`}>{mainPhone}</a> : "No phone"}
-            {otherPhones.map((p) => <span key={p}>{" · "}<a className="underline" href={`tel:${p}`} data-testid="perfume-profile-other-phone">{p}</a></span>)}<br />
+            {otherPhones.map((p) => <span key={p}>{" · "}<a className="underline" href={`tel:${p.replace(/^[^+\d(]*/, "")}`} data-testid="perfume-profile-other-phone">{p}</a></span>)}<br />
             {emails[0] ? <a className="underline" href={`mailto:${emails[0].email}`}>{emails[0].email}</a> : "No email"}</div>
           <div>{website ? <a className="underline" href={website} target="_blank" rel="noreferrer">{website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : "No website"}</div>
         </div>
