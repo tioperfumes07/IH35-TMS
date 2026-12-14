@@ -329,3 +329,25 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - The same list again changes nothing and writes no history row; `[]` clears the list.
 - Company card: other phones were already shown next to the main phone and under "Other phones"; the phone link now ignores a label prefix. The edit pop-up has no input for them.
 - Deploy: at 07:43Z the service was deploying commit 02764610 (PR #30800), which contains a94bded38c. Until that deploy is live the PATCH still answers 400 for this key.
+
+## ROUND 144.1 — 2026-12-14 08:50Z — item 1 done, item 2 NOT done (needs two saved answers from the Owner tab)
+
+144.1 tabs at Perfume → Leads (opens on Sort contacts, https://app.ih35dispatch.com/perfume?tab=sort): tiles "Needs your eye" and "Values rejected" under the four count boxes; lists at /perfume?tab=contacts&sub=needseye and /perfume?tab=contacts&sub=rejectedfinds · counts on screen NOT READ by this seat (no login) · PR #30805 0ef054f556 · same-phone pairs: file NOT written from production
+
+**Item 1 — where PR #30785 put them: on no screen a person reaches.** My defect.
+- The two lists were sections of the contacts panel, but every Leads mount of that panel passed a section list without them, so `?tab=contacts&sub=needseye` opened "All contacts A–Z".
+- The research strip was on the Leads home (`?tab=leadshome`), which is in no menu since Sort contacts became the Leads screen.
+- Fixed in PR #30805 (merged 08:45Z, served bundle carries it 08:49Z): the strip is on Sort contacts; All contacts shows a "To review" row with Similar names · Needs your eye <queued> · Rejected <rejected>; both are in the Leads › All contacts hover menu ("Needs your eye", "Rejected finds").
+- Not done: the rendered text from a production page load. This seat has no login.
+
+**Item 2 — route found, file not built.**
+- Route: `GET /api/v1/perfume/contacts/companies/duplicates` (company-duplicates.service.ts:62). The screen list is the pairs it classes `related_companies`.
+- This seat cannot call it (owner-only, no login), and the local snapshots are too old: a run on them finds 14 pairs and none of the eight pairs the Lead named. That run is kept as `applists/144-1-same-phone.PROVISIONAL-old-snapshot.json` — do not merge from it.
+- Builder ready: `~/Downloads/_claude-work/tools144/same_phone_pairs.ts`. It needs only the export pages. From the Owner tab save `GET /api/v1/perfume/contacts/companies/export` (and the next page with `?cursor=<next_cursor>`) as JSON files, then from `apps/backend`: `node ../../node_modules/.bin/tsx ~/Downloads/_claude-work/tools144/same_phone_pairs.ts ~/Downloads/_claude-work/applists/144-1-same-phone.json <page1.json> <page2.json>`. It prints pairs / merge / related / none.
+- Each pair carries both records and the proposal of relateRecords(). Survivor = more people on file, then more emails and filled contact fields (the export has no order history). Liberty Perfumes ↔ RS Trading is forced to "related" with the owner ruling.
+
+**Item 3 — the list is not built from paged data; it still misses pairs.**
+- The server builds it in one query over every non-archived company, so paging loses nothing.
+- It compares only the company's main phone. It does not compare `other_phones` or the phones of the company's people, and it skips main phones under 10 digits.
+- The screen shows only pairs where both names look like businesses and the phone is the only shared key. A pair where one name looks like a person is in the "saved as a company" block above it; a pair that also shares a domain or a name is classed `duplicate` and is not shown on Sort contacts at all.
+- SQL for every pair (company phone, other_phones, people phones; merged left out): `~/Downloads/_claude-work/applists/144-1-same-phone-all.sql`. Not run — this seat's read connection cannot see these tables.
