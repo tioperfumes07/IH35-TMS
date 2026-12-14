@@ -348,26 +348,26 @@ def day(ts) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------- output
-def save_evidence(root: str, folder: str, email_addr: str, block: dict, cache: dict) -> str:
-    """The signature lines of one message, saved once. Signature lines only: no message body."""
-    key = (folder, email_addr, block["date"], "\n".join(block["sig"]))
+def save_evidence(root: str, folder: str, email_addr: str, block: dict, cache: dict, note: str = "signature lines of one message; no message body") -> str:
+    """The signature lines of one message (or, ROUND 153.2, the header lines of one attached document), saved once. Those lines only."""
+    key = (folder, email_addr, block["date"], note, "\n".join(block["sig"]))
     if key in cache:
         return cache[key]
     d = os.path.join(root, folder)
     os.makedirs(d, exist_ok=True)
     body = "\n".join(block["sig"]) + "\n"
     # Line 1 names no domain: the judge accepts a website when its host is in the first line of any file of the company.
-    head = f"FETCHED: {{}} SENDER: {email_addr} SENT: {block['date']} (signature lines of one message; no message body)"
+    tail = f" SENDER: {email_addr} SENT: {block['date']} ({note})".replace("\n", " ")
     for old in sorted(os.listdir(d)):   # a second run reuses the file it wrote before
         if "-owner-mail-" in old and old.endswith(".txt"):
             lines = open(os.path.join(d, old), encoding="utf-8").read().split("\n", 3)
-            if len(lines) == 4 and lines[3] == body and lines[1].split(" SENDER: ")[-1] == head.split(" SENDER: ")[-1]:
+            if len(lines) == 4 and lines[3] == body and lines[1].endswith(tail):
                 cache[key] = f"{folder}/{old}"
                 return cache[key]
     n = len([f for f in os.listdir(d) if f.endswith(".txt")]) + 1
     name = f"{n:02d}-owner-mail-{block['date']}.txt"
     with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
-        fh.write("URL: owner-mail\n" + head.format(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")) + "\n\n" + body)
+        fh.write("URL: owner-mail\nFETCHED: " + datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") + tail + "\n\n" + body)
     cache[key] = f"{folder}/{name}"
     return cache[key]
 

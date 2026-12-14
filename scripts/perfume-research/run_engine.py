@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import sys
 import time
@@ -238,7 +239,28 @@ def decide(company: dict, kept: list[dict], rules: Rules, at: str) -> list[dict]
             c["decision"], c["reason"] = "queued", "no profile field for this kind"
         elif on_file[i]:
             c["decision"], c["reason"] = "queued", f"different from the value on file: found {c['value']!r}, on file {on_file[i]!r} ({sc['reason']})"
+    kept.extend(derive_country(company, kept))
     return kept
+
+
+US_STATES = frozenset("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
+DERIVED_COUNTRY = "derived from the state and ZIP printed"
+
+
+def derive_country(company: dict, kept: list[dict]) -> list[dict]:
+    """Lead ruling 12-14-2026 (ROUND 153.2): a US state and a 5-digit ZIP printed with the address give the country "USA" as a
+    DERIVED value. It fills a blank country only. It is not page evidence: it never goes through valueInEvidence() or
+    scoreCandidate(), is never an identity key, and takes the decision and score of the state candidate it is derived from.
+    Nothing is derived when the page prints a country, when the record has one, or for a territory (PR is its own entry)."""
+    if company.get("country") or any(c["kind"] == "country" for c in kept):
+        return []
+    for c in kept:
+        place = c.get("place") or {}
+        if (c["kind"] == "state" and c.get("decision") in ("applied", "queued") and not c.get("confirms") and c["value"] in US_STATES
+                and place.get("state") == c["value"] and re.fullmatch(r"\d{5}", str(place.get("zip") or "")) and not place.get("country")):
+            return [{**c, "kind": "country", "value": "USA", "derived": True,
+                     "reason": f"{DERIVED_COUNTRY} ({c['value']} {place['zip']}); the state: {c['reason']}"}]
+    return []
 
 
 def run(companies: list[dict], ctx: Context, state: State, api: Api | None = None, apply: bool = False, sleep=time.sleep, log=print) -> dict:

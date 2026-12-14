@@ -1,24 +1,19 @@
 ---
-## ROUND 150.2 (trade list) — CC-2 — the 126 trade companies read first; `150-2.json` rewritten (12-14-2026 12:08 CT / 18:08 UTC)
+## ROUND 153.2 — CC-2 — derived country built (engine 88 of 91); letterheads of attached documents read (12-14-2026 14:46 CT / 20:46 UTC)
 
-`~/Downloads/_claude-work/applists/150-2.json` is rewritten: the companies of `trade-incomplete.json` are the first rows, then the rest of the 682, then the others. Judge: `rows=170 passed_rows=160 rows_with_fails=0 values_not_in_evidence=0`. Nothing written to production; mail read-only; $0.
+Nothing written to production; mail read-only; $0; dry runs only.
 
-**The trade list, said plainly: 42 of 126 companies have a row, and the signatures fill few of the fields that are missing.**
-- Missing phone: 4 filled of 59. Missing address: 1 of 110. Missing website: 1 of 62 (as `website_in_signature`). Missing named person: 0 of 4.
-- What the 42 rows do carry: 58 phones (most are further numbers for companies that already have one), 32 people with the email they write from, 15 titles.
-- Why the 55 unfilled phones are unfilled (measured): 26 have letters whose last lines print no phone at all; 20 have a signature block that prints no phone; 4 have only empty or mailing bodies; 2 print a number the reader does not take (short or unknown format); 2 print a phone once in a block without the sender's name and email (the value rule); 1 has no readable sender. The limit is what these senders print, not the reader.
+**(a) Derived country.** `derive_country()` in `run_engine.py`: a US state and a 5-digit ZIP printed with the address give country "USA" as a derived value, reason "derived from the state and ZIP printed (<state> <zip>)". Fills a blank country only; not page evidence (it does not pass through valueInEvidence or scoreCandidate); never an identity key; it takes the decision and score of the state candidate. Nothing is derived when the page prints a country, the record has one, the state was rejected, or for PR. 3 named tests (`test_153_2_*`); one older apply test now expects country among the filled fields.
+- **Engine against the 91: 88 same+apply (was 86) · 3 held · 0 different · 0 missed.** The 3 held are the record-split cases. Measured as the last full run of 40 with the two companies re-run on the new code and merged in. File: `applists/153-2-engine-vs-hand.json`.
 
-**Changed for the lead's lists (stated because it goes past "3 newest"):**
-- Senders of `trade-incomplete.json` and `real-incomplete.json` are read deeper: up to 8 signatures out of the 40 newest messages. The value rule is unchanged, so more messages can only make "printed in 2 messages" truer.
-- Their single-message senders are read too (a single message can still pass the value rule with name and email in the block).
-- With no closing word, a block is still read when it opens with the sender's own full name on a line of its own near the end.
-- A closing word with nothing under it ("GRACIAS." after a postscript) no longer hides the block above it.
+**(b) Letterheads — `applists/153-2.json`, judge `rows=9 passed_rows=8 rows_with_fails=0 values_not_in_evidence=0`.**
+- **Of 110 without an address: 2 found. Of 59 without a phone: 1 found. Of 62 without a website: 0 found.** The 9 rows also carry 11 phones for companies that already have one, and 1 website (as `website_in_letterhead`, not judged).
+- **Why so few — the files are not on this Mac.** 91 of the 126 companies have a document listed in the index, but Mail never downloaded most attachments: 2,826 listed documents are not saved on disk, 437 were opened. 80 of the 126 companies have no document on disk at all. A header was read for 40 companies; 128 opened documents have no text header (scans, or a table from row 1); 15 companies have a header that names them.
+- **Held for the lead, nothing taken: `applists/153-2-held.json` — 7 companies** whose document prints a phone or an address in a header that does not name the company (a different legal name than the one on file, or a third party's document). Each has the document name and the first header lines. Some are plainly the same business under its legal name; that is a ruling, not a reading.
+- **Wrong values caught before the file was written (trial runs, scratch folder):** the owner's own phone and street from the buyer block of an invoice with no "bill to" line; price columns read as phones. Fixed by ending the header at the document title, reading only the first run of adjacent cells in a sheet row, refusing numbers written with dots and spaces, and dropping any value two companies share.
+- **Not done:** message bodies were not read again for letterheads (150.2 read their signature blocks); attachments on the mail server were not fetched (read-only, index copy only); scanned pages are not read.
 
-**Whole run now:** senders read 808 · with a signature 568 · with a value 306 · phones 218 · titles 67 · addresses 51 · websites 82 · people named 130 · new senders not in the app 72 (`150-2-new.json`).
+Tests: 10 new in `tests/test_mail_letterheads.py`, 3 for the derived country; 213 runner tests pass; `verify-research-runners-evidence-only` and `verify-contact-match-rules` exit 0. Full `verify:local-ci` not run.
 
-22 evidence files of the earlier run are no longer referenced by a row; they hold signature lines only and were left in place.
-
-Tests: 16 in `tests/test_mail_signatures.py`, 195 runner tests pass. Full `verify:local-ci` not run. Still owed: the derived-country rule.
-
-SEAT: CC-2 | ITEM: ROUND 150.2 trade list | CT: 2026-12-14
+SEAT: CC-2 | ITEM: ROUND 153.2 | CT: 2026-12-14
 

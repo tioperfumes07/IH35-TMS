@@ -1420,5 +1420,32 @@ class SortByHardRecords(unittest.TestCase):
         self.assertNotIn("price list December", open(os.path.join(self.tmp, "146-2-sort-proposal.json"), encoding="utf-8").read())   # no subject text leaves the index
 
 
+
+class DerivedCountry(unittest.TestCase):
+    """ROUND 153.2, lead ruling: US state + ZIP printed with the address -> country "USA" as a derived value."""
+
+    def state(self, **over):
+        c = {"company_id": "c1", "kind": "state", "value": "NJ", "source_type": "own_site", "source_url": "https://example.com/contact", "evidence_file": "/tmp/x.txt",
+             "score": 85, "decision": "applied", "reason": "the page is on the company's own domain", "place": {"city": "Somerset", "state": "NJ", "zip": "08873"}}
+        return {**c, **over}
+
+    def test_153_2_state_and_zip_give_usa_with_the_decision_of_the_state(self):
+        got = run_engine.derive_country({"company_id": "c1"}, [self.state()])
+        self.assertEqual([(c["kind"], c["value"], c["decision"], c["score"], c["derived"]) for c in got], [("country", "USA", "applied", 85, True)])
+        self.assertTrue(got[0]["reason"].startswith("derived from the state and ZIP printed (NJ 08873)"))
+        self.assertEqual(run_engine.derive_country({"company_id": "c1"}, [self.state(decision="queued", score=75)])[0]["decision"], "queued")
+
+    def test_153_2_fills_a_blank_country_only(self):
+        self.assertEqual(run_engine.derive_country({"company_id": "c1", "country": "Mexico"}, [self.state()]), [])
+        printed = self.state(kind="country", value="United States")
+        self.assertEqual(run_engine.derive_country({"company_id": "c1"}, [self.state(), printed]), [])          # the page prints a country: copied, not derived
+
+    def test_153_2_nothing_is_derived_without_both_or_from_a_rejected_or_confirming_state(self):
+        for bad in (self.state(place={"state": "NJ"}), self.state(place={"state": "NJ", "zip": "0887"}), self.state(decision="rejected"), self.state(confirms=True),
+                    self.state(value="PR", place={"state": "PR", "zip": "00901"}), self.state(value="ON", place={"state": "ON", "zip": "12345"}),
+                    self.state(kind="city", value="NJ")):
+            self.assertEqual(run_engine.derive_country({"company_id": "c1"}, [bad]), [], bad)
+
+
 if __name__ == "__main__":
     unittest.main()
