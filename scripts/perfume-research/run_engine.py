@@ -185,14 +185,24 @@ def decide(company: dict, kept: list[dict], rules: Rules, at: str) -> list[dict]
     """Scores each kept candidate with scoreCandidate() and applies the engine's two holds: split first, fill-blank only."""
     rec = rule_record(company)
     scores = rules.many([{"fn": "scoreCandidate", "args": [rec, rule_candidate(c, company)]} for c in kept])
-    for c, sc in zip(kept, scores):
+    on_file = {i: company.get(FIELD_OF_KIND.get(c["kind"]) or "") for i, c in enumerate(kept)}
+    idx = [i for i, v in on_file.items() if v]
+    same = dict(zip(idx, rules.many([{"fn": "sameFieldValue", "args": [kept[i]["kind"], kept[i]["value"], on_file[i]]} for i in idx])))
+    for i, (c, sc) in enumerate(zip(kept, scores)):
         c["score"], c["decision"], c["reason"] = sc["score"], DECISION[sc["decision"]], sc["reason"]
         c["found_by"], c["decided_by"], c["decided_at"] = ACTOR, ACTOR, at  # told apart from the owner and from a coder
         field = FIELD_OF_KIND.get(c["kind"])
-        if c["decision"] == "applied" and company["_split"]["split"]:
+        if c["decision"] == "rejected":
+            continue
+        if same.get(i):
+            # ROUND 138.2: an equal value is a confirmation for the ledger, never a question for the owner. Nothing is written.
+            c["decision"], c["reason"], c["confirms"] = "applied", f"confirms the value on file ({sc['reason']})", True
+        elif c["decision"] == "applied" and company["_split"]["split"]:
             c["decision"], c["reason"] = "queued", f"record must be split first: {company['_split']['reason']}"
-        elif c["decision"] == "applied" and (not field or company.get(field)):
-            c["decision"], c["reason"] = "queued", "fill-blank only: a value is already on file" if field else "no profile field for this kind"
+        elif c["decision"] == "applied" and not field:
+            c["decision"], c["reason"] = "queued", "no profile field for this kind"
+        elif on_file[i]:
+            c["decision"], c["reason"] = "queued", f"different from the value on file: found {c['value']!r}, on file {on_file[i]!r} ({sc['reason']})"
     return kept
 
 
@@ -244,7 +254,7 @@ def run(companies: list[dict], ctx: Context, state: State, api: Api | None = Non
                     done_fields: set[str] = set()
                     for c in fresh:
                         field = FIELD_OF_KIND.get(c["kind"])
-                        if c["decision"] == "applied" and field and field not in done_fields:
+                        if c["decision"] == "applied" and not c.get("confirms") and field and field not in done_fields:
                             api.fill_blank(cid, field, c["value"])
                             done_fields.add(field)
                             company[field] = c["value"]

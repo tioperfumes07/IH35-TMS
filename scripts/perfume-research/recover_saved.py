@@ -60,14 +60,16 @@ def load_records(status_final: str | None, status_old: str | None, audit_view: s
     if status_old and os.path.isfile(status_old):
         for r in json.load(open(status_old)):
             records[r["company_id"]] = {**{k: r.get(k) for k in ("company_id", "name", "phone", "address", "city", "state", "country", "website")},
-                                        "people": [{"email": p["email"]} for p in r.get("people") or [] if p.get("email")], "_on_file_known": True}
+                                        "people": [{"email": p["email"]} for p in r.get("people") or [] if p.get("email")], "_on_file_known": True,
+                                        "_has_person": "person" not in (r.get("missing") or [])}
             source[r["company_id"]] = os.path.basename(status_old)
     if status_final and os.path.isfile(status_final):
         for r in json.load(open(status_final)):
-            records[r["id"]] = {"company_id": r["id"], **{k: r.get(k) for k in ("name", "phone", "address", "city", "state", "country", "website")},
+            records[r["id"]] = {"company_id": r["id"], **{k: r.get(k) for k in ("name", "phone", "address", "city", "state", "country", "website")}, "_has_person": r.get("person"),
                                 "people": [{"email": e} for e in r.get("emails") or []], "_on_file_known": True}
             source[r["id"]] = os.path.basename(status_final)
-    for rec in records.values():
+    for cid, rec in records.items():
+        rec["_status_file"] = source[cid]
         if rec.get("name") and "@" in rec["name"]:
             rec["name"] = None  # a record named after its email has no business name yet
     return records, source
@@ -104,7 +106,7 @@ def line_of(path: str, value: str) -> str:
 def build_row(record: dict, cands: list[dict], root: str) -> tuple[dict | None, list[dict]]:
     """The apply row for one company (fields blank on file only) and the candidates that go to the owner's queue."""
     queue = [c for c in cands if c["decision"] == "queued"]
-    applied = [c for c in cands if c["decision"] == "applied"]
+    applied = [c for c in cands if c["decision"] == "applied" and not c.get("confirms")]  # a confirmation fills nothing
     row: dict = {"company_id": record["company_id"], "name": record.get("name"), "status": "data", "found_by": "engine", "engine": {}}
     key = lambda c: (-c["score"], not c.get("contact_page"), c["evidence_file"])
     for field in FIELDS:
@@ -187,7 +189,7 @@ def recover(root: str, records: dict, rules: Rules, workers: int = 8, log=print)
                 continue
             result["pages"] += pages
             row, queue = build_row(records[cid], cands, root)
-            result["candidates"] += [{**queue_row(c, records[cid], root), "decision": c["decision"]} for c in cands]
+            result["candidates"] += [{**queue_row(c, records[cid], root), "decision": c["decision"], "confirms": bool(c.get("confirms"))} for c in cands]
             result["queue"] += [queue_row(c, records[cid], root) for c in queue]
             if row:
                 result["rows"].append(row)
@@ -208,6 +210,7 @@ def main(argv=None) -> int:
     ap.add_argument("--seat-files", default=home, help="folder holding the 13x-<seat>.json research files")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--prefix", default="137-2", help="file name prefix of the outputs")
     a = ap.parse_args(argv)
     t0 = time.time()
     records, source = load_records(a.status_final, a.status_old, a.audit_view)
@@ -219,12 +222,16 @@ def main(argv=None) -> int:
         "company_folders_read": res["folders"] - res["folders_without_a_record"], "company_folders_without_a_record": res["folders_without_a_record"], "pages_read": res["pages"],
         "companies_with_a_new_apply_value": len(res["rows"]), "apply_values_by_field": dict(by_field), "apply_values_total": sum(by_field.values()),
         "queue_values_total": len(res["queue"]), "lost_by_none_companies": len(lost),
+        "confirmed_total": sum(1 for c in res["candidates"] if c["confirms"]), "confirmed_by_field": dict(collections.Counter(c["field"] for c in res["candidates"] if c["confirms"])),
+        "different_total": sum(1 for q in res["queue"] if q["reason"].startswith("different from the value on file")),
+        "different_by_field": dict(collections.Counter(q["field"] for q in res["queue"] if q["reason"].startswith("different from the value on file"))),
+        "queue_by_reason": dict(collections.Counter(re.split(r"[:(—]", q["reason"])[0].strip() for q in res["queue"])),
         "lost_by_none_by_seat": {s: sum(1 for c in lost if s in none_by[c]) for s in ("cc1", "cc2", "cc3", "lead")},
         "records_from": dict(collections.Counter(source[r["company_id"]] for r in res["rows"])), "errors": res["errors"],
         "run_seconds": round(time.time() - t0), "spent_usd": 0.0,
     }
     os.makedirs(a.out_dir, exist_ok=True)
-    for name, data in (("137-2.json", res["rows"]), ("137-2-queue.json", res["queue"]), ("137-2-candidates.json", res["candidates"]), ("137-2-numbers.json", numbers)):
+    for name, data in ((f"{a.prefix}.json", res["rows"]), (f"{a.prefix}-queue.json", res["queue"]), (f"{a.prefix}-candidates.json", res["candidates"]), (f"{a.prefix}-numbers.json", numbers)):
         with open(os.path.join(a.out_dir, name), "w") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=1)
     print(json.dumps(numbers, ensure_ascii=False))

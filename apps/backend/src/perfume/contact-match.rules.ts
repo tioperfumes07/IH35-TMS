@@ -417,6 +417,65 @@ export function linkTypoEmail(bad: string, known: ReadonlyArray<string>): { link
   return { linkedTo: null, undeliverable: Boolean(TLD_FIX[tld]), reason: TLD_FIX[tld] ? `invalid ending .${tld}, no valid address on file` : "no near match" };
 }
 
+/**
+ * ROUND 138.2 — is a found value the SAME as the value on file? An equal value is a confirmation ("confirms the value on
+ * file"): it goes to the ledger and is never shown to the owner as a question. Only a different value is a question.
+ *   phone   — the last 10 digits are equal;
+ *   website / facebook / instagram — the host is equal (website), or host + path (social), without scheme, "www." or a final "/";
+ *   text    — equal without case, accents, spaces and punctuation; "St." = "Street", "Ste" = "Suite", "#" ignored;
+ *   address — also equal when one is the other followed by more of the line (street on the page, full line on file).
+ */
+const ADDRESS_WORDS: Readonly<Record<string, string>> = {
+  st: "street", str: "street", ave: "avenue", av: "avenue", avda: "avenue", avenida: "avenue", rd: "road", blvd: "boulevard", dr: "drive", ln: "lane", ct: "court", pl: "place",
+  hwy: "highway", pkwy: "parkway", ste: "suite", apt: "apartment", n: "north", s: "south", e: "east", w: "west", ne: "northeast", nw: "northwest", se: "southeast",
+  sw: "southwest", no: "number", num: "number", nte: "norte", ote: "oriente", pte: "poniente", col: "colonia",
+};
+const COUNTRY_NAMES: Readonly<Record<string, string>> = {
+  us: "united states", usa: "united states", "u s a": "united states", "u s": "united states", "united states of america": "united states", "estados unidos": "united states", eeuu: "united states",
+  mx: "mexico", mex: "mexico", do: "dominican republic", "republica dominicana": "dominican republic", pa: "panama", co: "colombia", ve: "venezuela", pe: "peru", cl: "chile",
+  ar: "argentina", br: "brazil", brasil: "brazil", py: "paraguay", uy: "uruguay", ec: "ecuador", gt: "guatemala", pr: "puerto rico", ca: "canada", gb: "united kingdom", uk: "united kingdom",
+  "great britain": "united kingdom", england: "united kingdom", es: "spain", espana: "spain", it: "italy", italia: "italy", fr: "france", de: "germany", deutschland: "germany",
+  nl: "netherlands", "the netherlands": "netherlands", holland: "netherlands", ae: "united arab emirates", uae: "united arab emirates", cn: "china", hk: "hong kong", tr: "turkey", turkiye: "turkey",
+};
+const UNIT_WORDS = new Set(["suite", "unit", "apartment", "local", "piso", "floor", "bldg", "building", "int", "interior"]);
+const STREET_TYPES = new Set(["street", "avenue", "road", "boulevard", "drive", "lane", "court", "place", "highway", "parkway", "way", "plaza", "terrace", "trail"]);
+const fieldTokens = (v: unknown, address: boolean): string[] =>
+  strip(v).replace(/[.,;:()'"\/\-–—_]+/g, " ").replace(/#/g, address ? " # " : " ").split(/\s+/).filter(Boolean)
+    .map((t) => (address ? (ADDRESS_WORDS[t] ?? t).replace(/^(\d+)(st|nd|rd|th)$/, "$1") : t));
+/** Street part and unit of an address: "320 roebling street # 111" -> street "320 roebling street", unit "111". */
+function addressParts(tokens: string[]): { street: string[]; unit: string | null } {
+  const u = tokens.findIndex((t) => t === "#" || UNIT_WORDS.has(t));
+  if (u < 0) return { street: tokens, unit: null };
+  const next = tokens[u + 1] ?? null;
+  return { street: [...tokens.slice(0, u), ...tokens.slice(u + (next ? 2 : 1))], unit: next };
+}
+const containsRun = (long: string[], short: string[]): boolean =>
+  short.length > 0 && long.some((_, i) => i + short.length <= long.length && short.every((t, k) => long[i + k] === t));
+export function sameFieldValue(kind: Candidate["kind"], a: unknown, b: unknown): boolean {
+  if (a == null || b == null || !strip(a) || !strip(b)) return false;
+  if (kind === "phone") { const x = phone10(a); return x !== null && x === phone10(b); }
+  if (kind === "website") return hostOf(a) !== null && hostOf(a) === hostOf(b);
+  if (kind === "facebook" || kind === "instagram" || kind === "linkedin") {
+    const path = (v: unknown) => strip(v).replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+    return path(a) === path(b);
+  }
+  if (kind !== "address") {
+    const x = fieldTokens(a, false).join(" "), y = fieldTokens(b, false).join(" ");
+    if (!x || !y) return false;
+    return kind === "country" ? (COUNTRY_NAMES[x] ?? x) === (COUNTRY_NAMES[y] ?? y) : x === y;
+  }
+  const x = addressParts(fieldTokens(a, true)), y = addressParts(fieldTokens(b, true));
+  if (!x.street.length || !y.street.length) return false;
+  if (x.unit && y.unit && x.unit !== y.unit) return false; // two suites of one building are two businesses
+  const [short, long] = x.street.length <= y.street.length ? [x.street, y.street] : [y.street, x.street];
+  if (short.join(" ") === long.join(" ")) return true;
+  // The street found on a page against the full line on file: the same run of words, starting at the house number.
+  let core = short;
+  const cut = short.findIndex((t) => STREET_TYPES.has(t));
+  if (cut > 0 && /^\d/.test(short[0]!)) core = short.slice(0, cut + 1); // "3690 nw 62 street miami" -> "3690 nw 62 street"
+  return core.length >= 2 && /^\d/.test(core[0]!) && containsRun(long, core);
+}
+
 /** A value is stored only if it is literally in the saved page text (the check_evidence.py rule, inside the engine). */
 export function valueInEvidence(kind: Candidate["kind"], value: string, pageText: string): boolean {
   if (kind === "phone") { const k = phone10(value); return k !== null && digits(pageText).includes(k); }
