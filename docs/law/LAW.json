@@ -1367,6 +1367,15 @@
     "source_file": "db/migrations/202617800900_perfume_research_ledger.sql"
   },
   {
+    "id": "R143-3-RESEARCH-STATUS-NOT-PUBLIC-NEEDS-ALL-METHODS",
+    "title": "A company's research status is not_public only when every method in METHODS has an attempt on file; a company with a method never tried (or no attempt at all) is not_finished",
+    "guard": "tools/guards/research-status-not-public-needs-all-methods.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/research-status.sql.ts"
+  },
+  {
     "id": "R136-1-RESEARCH-DECIDE-FILL-BLANK",
     "title": "Applying a research value to a company field is fill-blank only: the decide path cannot write a non-blank field without overwrite:true, and writes only through updateCompanyDetails",
     "guard": "scripts/verify-research-decide-fill-blank.mjs",

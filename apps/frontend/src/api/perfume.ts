@@ -413,7 +413,7 @@ export type PerfumeContactFacet = "country" | "state" | "city" | "category" | "r
 export type PerfumeContactList = { counts: PerfumeContactCounts; in_view?: { all: number; vendor: number; customer: number; both: number; none: number }; total: number; limit: number; offset: number; rows: PerfumeContactRow[];
   facets?: Record<PerfumeContactFacet, Array<{ value: string; count: number }>> };
 /** Several values per filter box ("|"-separated on the wire — a city name can hold a comma). */
-export type PerfumeContactPicks = Partial<Record<"countries" | "states" | "cities" | "categories" | "sources" | "hows" | "regions" | "ctypes" | "vtypes" | "segments" | "statuses" | "shows" | "reach" | "kinds" | "relationships" | "industries" | "tags" | "title_ids" | "divisions", string[]>>;
+export type PerfumeContactPicks = Partial<Record<"countries" | "states" | "cities" | "categories" | "sources" | "hows" | "regions" | "ctypes" | "vtypes" | "segments" | "statuses" | "shows" | "reach" | "research" | "kinds" | "relationships" | "industries" | "tags" | "title_ids" | "divisions", string[]>>;
 export function listPerfumeContacts(q: { role?: PerfumeContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: "mine" | "research" | "phone" | "email" | "leaked"; q?: string; source?: string; limit?: number; offset?: number } & PerfumeContactPicks) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) {
@@ -1774,4 +1774,13 @@ export const getPerfumeResearchQueue = (q: { decision: "queued" | "rejected"; q?
 export const decidePerfumeResearchCandidate = (id: string, body: { decision: "applied" | "rejected" | "queued"; reason?: string; overwrite?: boolean }) =>
   apiRequest<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }>(`/api/v1/perfume/research/candidates/${id}/decide`, { method: "POST", body });
 export type PerfumeResearchSummary = { by_decision: Record<string, number>; companies: { found: number; not_public: number; not_finished: number } };
+/** ROUND 143.3: research status per company — the same rule as the Contacts "Research" filter and the three company numbers. */
+export type PerfumeResearchStatus = "found" | "not_public" | "not_finished";
+export type PerfumeResearchStatusRow = { company_id: string; name: string; status: PerfumeResearchStatus; methods_tried: string[]; methods_pending: string[]; unmapped_methods: string[];
+  attempts: number; applied: number; queued: number; rejected: number; blank: string[] };
+export const getPerfumeResearchStatus = (q: { status?: PerfumeResearchStatus; limit?: number; cursor?: string } = {}) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
+  return apiRequest<{ total: number; rows: PerfumeResearchStatusRow[]; next_cursor: string | null }>(`/api/v1/perfume/research/status?${p.toString()}`);
+};
 export const getPerfumeResearchSummary = () => apiRequest<PerfumeResearchSummary>("/api/v1/perfume/research/summary");

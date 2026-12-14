@@ -9,6 +9,7 @@ import { z } from "zod";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
+import { listResearchStatus, statusQuery } from "./research-status.service.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
   QueueDecideError, redecideBody, redecideQueue } from "./research-ledger.service.js";
 
@@ -50,6 +51,14 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
   app.get("/api/v1/perfume/research/summary", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => ledgerSummary(c));
+  });
+  // ROUND 143.3: every company the owner works with, by research status — found / not public / not finished — with the methods
+  // tried and still owed, the counts of found values, and what is still blank.
+  app.get("/api/v1/perfume/research/status", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = statusQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => listResearchStatus(c, q.data));
   });
   // ROUND 136.1 (PR-D): the review queue — "Needs your eye" (queued) and "Rejected", highest score first.
   app.get("/api/v1/perfume/research/candidates", RL_READ, async (req, reply) => {
