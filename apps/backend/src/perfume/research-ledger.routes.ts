@@ -13,7 +13,7 @@ import { engineAllowed } from "./research-engine.routes.js";
 import { ENGINE_ACTOR, ENGINE_ROLE } from "./research-engine.service.js";
 import { listResearchStatus, statusQuery } from "./research-status.service.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
-  QueueDecideError, redecideBody, redecideQueue } from "./research-ledger.service.js";
+  QueueDecideError, ROUTE_ONLY_SOURCE_TYPES, redecideBody, redecideQueue } from "./research-ledger.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -46,6 +46,8 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
     const who = await ownerOrEngine(req, reply); if (!who) return;
     const b = candidatesBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", issues: b.error.issues.slice(0, 20) });
+    if (b.data.candidates.some((r) => ROUTE_ONLY_SOURCE_TYPES.has(r.source_type)))
+      return reply.code(400).send({ error: "route_only_source", message: "A Google business listing is stored only by POST /api/v1/perfume/research/engine/google-place, which judges it first." });
     if (who.engine && b.data.candidates.some((r) => r.found_by !== ENGINE_ACTOR || r.decision === "applied"))
       return reply.code(400).send({ error: "engine_rows_only", message: 'The engine sends its own rows (found_by "engine"), queued or rejected; a value is applied only through fill-blank.' });
     return withCurrentUser(who.uid, (c) => insertCandidates(c, b.data.candidates, who.engine ? ENGINE_ACTOR : who.uid));

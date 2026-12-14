@@ -20,7 +20,12 @@ export const APPLY_SCORE = 80;
 export const QUEUE_SCORE = 50;
 /** Candidate kind -> the company column the engine may fill. The trigger's list also has other_phones and zip; no candidate kind maps to them yet. */
 export const ENGINE_FIELD = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
-  facebook: "facebook", instagram: "instagram" } as const;
+  facebook: "facebook", instagram: "instagram", zip: "zip", google_place_id: "google_place_id", maps_uri: "maps_uri" } as const;
+/** ROUND 162.3: the two Google fields are not in the details form; their own shape check. */
+const GOOGLE_FIELD_SHAPE: Partial<Record<string, RegExp>> = {
+  google_place_id: /^[A-Za-z0-9_-]{10,300}$/,
+  maps_uri: /^https:\/\/(maps\.google\.com|www\.google\.com\/maps|maps\.app\.goo\.gl)\S{0,500}$/,
+};
 type EngineKind = keyof typeof ENGINE_FIELD;
 
 export const engineCandidateBody = z.object({ candidate_id: z.string().uuid() }).strict();
@@ -63,9 +68,26 @@ export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId
   const cand = await ownQueued(c, candidateId);
   if (!(cand.kind in ENGINE_FIELD)) throw new EngineError("not_applicable", "This kind of value is not a company field the engine may fill.");
   const field = ENGINE_FIELD[cand.kind as EngineKind];
-  const parsed = companyDetailsSchema.safeParse({ [field]: cand.value });
-  if (!parsed.success) throw new EngineError("value_not_accepted", parsed.error.issues[0]?.message ?? "This value does not fit the field.");
-  const value = String((parsed.data as Record<string, unknown>)[field] ?? "").trim();
+  let value: string;
+  const shape = GOOGLE_FIELD_SHAPE[field];
+  if (shape) {
+    value = cand.value.trim();
+    if (!shape.test(value)) throw new EngineError("value_not_accepted", `This is not a Google ${field.replace(/_/g, " ")}.`);
+    if (field === "google_place_id") {
+      // The listing is already another company's (unique on file): a duplicate for the owner to look at, never a second holder.
+      const other = (await c.query<{ name: string }>(
+        `SELECT name FROM perfume.contact_companies WHERE google_place_id = $1 AND id <> $2::uuid LIMIT 1`, [value, cand.company_id])).rows[0];
+      if (other) {
+        const reason = `this Google listing is already on "${other.name}": the owner decides whether they are one company`;
+        await decide(c, cand.id, "queued", reason);
+        return { id: cand.id, decision: "queued", wrote: false, field, reason };
+      }
+    }
+  } else {
+    const parsed = companyDetailsSchema.safeParse({ [field]: cand.value });
+    if (!parsed.success) throw new EngineError("value_not_accepted", parsed.error.issues[0]?.message ?? "This value does not fit the field.");
+    value = String((parsed.data as Record<string, unknown>)[field] ?? "").trim();
+  }
   if (!value) throw new EngineError("value_not_accepted", "This value is empty.");
   const co = (await c.query<{ on_file: string | null }>(
     `SELECT ${field} AS on_file FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.company_id])).rows[0];

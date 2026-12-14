@@ -19,12 +19,14 @@ import { researchStatusCounts } from "./research-status.service.js";
 type Db = Pick<pg.PoolClient, "query">;
 
 export const CANDIDATE_KINDS = ["phone", "address", "city", "state", "country", "website", "facebook", "instagram", "linkedin",
-  "person_name", "person_title", "company_name", "belongs_to_company"] as const;
+  "person_name", "person_title", "company_name", "belongs_to_company", "zip", "google_place_id", "maps_uri"] as const;
 import type { SourceType } from "./contact-match.rules.js";
 
 /** The same 13 values as SourceType in contact-match.rules.ts and the table's CHECK (guard: research-ledger-append-only). */
 export const SOURCE_TYPES = ["own_site", "own_social", "tenant_page", "registry", "linkedin", "owner_mail", "owner_phone_card",
-  "owner_ruling", "search_summary", "directory", "people_search", "press", "import"] as const satisfies readonly SourceType[];
+  "owner_ruling", "search_summary", "directory", "people_search", "press", "import", "google_place"] as const satisfies readonly SourceType[];
+/** ROUND 162.3: only the engine's google-place route writes these rows, after googlePlaceVerdict() judged the listing. */
+export const ROUTE_ONLY_SOURCE_TYPES: ReadonlySet<string> = new Set(["google_place"]);
 export const FOUND_BY = ["engine", "cc1", "cc2", "cc3", "lead"] as const;
 export const DECISIONS = ["applied", "queued", "rejected", "superseded"] as const;
 export const BULK_MAX = 500;

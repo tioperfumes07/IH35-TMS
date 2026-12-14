@@ -24,6 +24,10 @@ const MIGRATION = "202617840900_perfume_research_engine_identity.sql";
 const ENGINE_TABLES = ["research_candidates", "research_attempts", "contact_companies", "contact_people", "lead_events"];
 const FIELDS = ["phone", "other_phones", "address", "city", "state", "zip", "country", "website", "facebook", "instagram"];
 const stripSqlComments = (s) => s.replace(/--[^\n]*/g, "");
+/** ROUND 162.3: the one later migration allowed to widen the engine, and exactly how far (checkGooglePlaceMigration). */
+const GOOGLE_PLACE_MIGRATION = "202617850900_perfume_research_ledger_google_place.sql";
+const GOOGLE_FIELDS = ["google_place_id", "maps_uri", "google_business_status", "google_fetched_at"];
+const HISTORY_ACTIONS = ["engine_filled_blank", "engine_added_person", "engine_google_place_closed"];
 
 export function checkMigration(sqlRaw) {
   const sql = stripSqlComments(sqlRaw); const bad = [];
@@ -63,6 +67,31 @@ export function checkOtherMigration(name, sqlRaw) {
   if (/CREATE POLICY[\s\S]*?is_research_engine[\s\S]*?;/.test(sql) && /CREATE POLICY[^;]*is_research_engine/.test(sql)) bad.push(`${name} adds a policy for the research engine`);
   if (/FUNCTION perfume\.(is_research_engine|is_engine_session|engine_company_blank_only|engine_person_add_only)\(/.test(sql)) bad.push(`${name} redefines one of the engine's functions`);
   if (/DROP TRIGGER[^;]*zz_engine_/.test(sql)) bad.push(`${name} drops one of the engine's triggers`);
+  return bad;
+}
+
+/** ROUND 162.3: the trigger list grows by the four Google fields only (still blank-only), and history gains one action. Nothing else. */
+export function checkGooglePlaceMigration(sqlRaw) {
+  const sql = stripSqlComments(sqlRaw); const bad = [];
+  if (/bypass/i.test(sql)) bad.push(`${GOOGLE_PLACE_MIGRATION} mentions a bypass`);
+  if (/GRANT[^;]*\bDELETE\b/i.test(sql)) bad.push(`${GOOGLE_PLACE_MIGRATION} grants DELETE`);
+  if (/DROP TRIGGER[^;]*zz_engine_/.test(sql)) bad.push(`${GOOGLE_PLACE_MIGRATION} drops one of the engine's triggers`);
+  if (/FUNCTION perfume\.(is_research_engine|is_engine_session|engine_person_add_only)\(/.test(sql)) bad.push(`${GOOGLE_PLACE_MIGRATION} redefines an engine function other than the blank-only trigger`);
+  const policies = [...sql.matchAll(/CREATE POLICY (\w+) ON perfume\.(\w+)\s+FOR (\w+)([\s\S]*?);/g)].map((m) => ({ name: m[1], table: m[2], cmd: m[3].toUpperCase(), body: m[4] }));
+  for (const p of policies) {
+    if (p.name !== "lead_events_engine_insert" || p.table !== "lead_events" || p.cmd !== "INSERT") { bad.push(`${GOOGLE_PLACE_MIGRATION} adds policy ${p.name} on perfume.${p.table} FOR ${p.cmd}`); continue; }
+    if (!/created_by = identity\.current_user_id\(\)/.test(p.body)) bad.push(`${GOOGLE_PLACE_MIGRATION}: the history policy no longer ties created_by to the engine`);
+    const acts = p.body.match(/action IN \(([^)]*)\)/)?.[1]?.split(",").map((x) => x.trim().replace(/'/g, "")) ?? [];
+    if (acts.slice().sort().join() !== HISTORY_ACTIONS.slice().sort().join()) bad.push(`${GOOGLE_PLACE_MIGRATION}: history actions must be exactly ${HISTORY_ACTIONS.join(", ")} (found: ${acts.join(", ")})`);
+  }
+  const trig = sql.match(/FUNCTION perfume\.engine_company_blank_only\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/)?.[1];
+  if (trig) {
+    const list = trig.match(/k NOT IN \(([^)]*)\)/)?.[1]?.split(",").map((x) => x.trim().replace(/'/g, "")) ?? [];
+    const want = [...FIELDS, ...GOOGLE_FIELDS];
+    if (list.slice().sort().join() !== want.slice().sort().join()) bad.push(`${GOOGLE_PLACE_MIGRATION}: the blank-only trigger must name exactly ${want.join(", ")} (found: ${list.join(", ")})`);
+    if (!/'not verified'/.test(trig) || !/btrim\(ov #>> '\{\}'\) = ''/.test(trig) || !/jsonb_typeof\(ov\) = 'null'/.test(trig)) bad.push(`${GOOGLE_PLACE_MIGRATION}: the blank-only trigger must accept only NULL, empty or 'Not verified'`);
+    if (!/IF NOT perfume\.is_engine_session\(\) THEN RETURN NEW/.test(trig)) bad.push(`${GOOGLE_PLACE_MIGRATION}: the blank-only trigger must hold every engine session`);
+  }
   return bad;
 }
 
@@ -113,6 +142,8 @@ function selfTest() {
     ["an eleventh field", checkMigration(mig.replace("'website', 'facebook', 'instagram') THEN", "'website', 'facebook', 'instagram', 'name') THEN"))],
     ["a DELETE policy", checkMigration(mig.replace("research_attempts FOR INSERT\n  WITH CHECK ((SELECT perfume.is_research_engine()));", "research_attempts FOR DELETE\n  USING ((SELECT perfume.is_research_engine()));"))],
     ["a policy on another table", checkMigration(mig + "\nCREATE POLICY x ON perfume.mail_sends FOR SELECT USING ((SELECT perfume.is_research_engine()));")],
+    ["162.3 migration: a field beyond the Google four", checkGooglePlaceMigration(read(`db/migrations/${GOOGLE_PLACE_MIGRATION}`).replace("'google_fetched_at') THEN", "'google_fetched_at', 'name') THEN"))],
+    ["162.3 migration: a history action beyond the note", checkGooglePlaceMigration(read(`db/migrations/${GOOGLE_PLACE_MIGRATION}`).replace("'engine_google_place_closed')", "'engine_google_place_closed', 'company_archived')"))],
     ["a later migration's policy", checkOtherMigration("later.sql", "CREATE POLICY y ON perfume.items FOR SELECT USING (perfume.is_research_engine());")],
     ["a service DELETE", checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts") + "\nconst q = `DELETE FROM perfume.contact_people WHERE id = $1`;",
       ledgerRoutes: read("apps/backend/src/perfume/research-ledger.routes.ts"), middleware: read("apps/backend/src/auth/session-middleware.ts"), scope: read("apps/backend/src/auth/engine-session-scope.ts") })],
@@ -129,7 +160,8 @@ function main() {
   const bad = [...checkMigration(read(`db/migrations/${MIGRATION}`))];
   for (const f of readdirSync(path.join(ROOT, "db/migrations")).filter((f) => f.endsWith(".sql") && f !== MIGRATION)) {
     const sql = read(`db/migrations/${f}`);
-    if (/engine/.test(sql)) bad.push(...checkOtherMigration(f, sql));
+    if (f === GOOGLE_PLACE_MIGRATION) bad.push(...checkGooglePlaceMigration(sql));
+    else if (/engine/.test(sql)) bad.push(...checkOtherMigration(f, sql));
   }
   bad.push(...checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts"),
     ledgerRoutes: read("apps/backend/src/perfume/research-ledger.routes.ts"), middleware: read("apps/backend/src/auth/session-middleware.ts"), scope: read("apps/backend/src/auth/engine-session-scope.ts") }));

@@ -149,10 +149,12 @@ function nameRelation(a: unknown, b: unknown): NameRelation {
 
 // ---------------------------------------------------------------------------------------------------- scoring
 export type SourceType = "own_site" | "own_social" | "tenant_page" | "registry" | "linkedin" | "owner_mail" | "owner_phone_card" | "owner_ruling"
-  | "search_summary" | "directory" | "people_search" | "press" | "import";
+  | "search_summary" | "directory" | "people_search" | "press" | "import" | "google_place";
 export const SOURCE_WEIGHT: Readonly<Record<SourceType, number>> = {
   own_site: 30, owner_mail: 30, owner_phone_card: 30, own_social: 25, registry: 25, tenant_page: 20, linkedin: 15, owner_ruling: 100,
   search_summary: 0, directory: 0, people_search: 0, press: 0, import: 0,
+  // ROUND 162.3: a Google business listing never scores through scoreCandidate — googlePlaceVerdict() alone decides it.
+  google_place: 0,
 };
 /** Never evidence: they may only suggest where to look next. */
 const NOT_EVIDENCE: ReadonlySet<SourceType> = new Set<SourceType>(["search_summary", "directory", "people_search", "press"]);
@@ -698,4 +700,71 @@ export const jobKey = (companyId: string, method: Method): string => `${companyI
 export function spendGuard(spent: number, limit: number, nextCost: number): { allowed: boolean; reason: string } {
   const allowed = spent + nextCost <= limit;
   return { allowed, reason: allowed ? "within credit" : `stopped before the credit ends: ${spent.toFixed(2)} of ${limit.toFixed(2)} spent` };
+}
+
+// ---------------------------------------------------------------------------------------------------- Google business listing
+/**
+ * ROUND 162.3 (owner 12-14-2026 16:15 CT "use other search engines, tools, linkedin, google… find a solution"): one Google
+ * business listing for one company. The listing IS the company only when
+ *   (a) site:      its website is on the company's own website or own mail domain, OR
+ *   (b) phone:     its phone equals a phone on file (last 8 digits), OR
+ *   (c) name_city: its name equals the company's (normalised, not a trade-words-only name) AND it is in the same city
+ *                  (same state, then same country, when no city is on file) AND its type is not plainly another trade
+ *                  AND its website does not contradict the company's own domain.
+ * Everything else goes to the owner's queue with the listing shown. A listing with a different site and no phone match is
+ * never accepted (scripts/verify-google-place-accept-rule.mjs). A permanently closed listing is a note, never contact data.
+ */
+export type PlaceListing = { name: string; website?: string | null; phone?: string | null; phone_intl?: string | null; city?: string | null;
+  state?: string | null; country?: string | null; primary_type?: string | null; business_status?: string | null };
+export type PlaceCompany = { name: string; website?: string | null; domain?: string | null; emails?: ReadonlyArray<string | null>;
+  phones?: ReadonlyArray<string | null>; city?: string | null; state?: string | null; country?: string | null };
+export type PlaceVerdict = { accept: boolean; by: "site" | "phone" | "name_city" | null; closed: boolean; reason: string };
+
+/** Hosts that are a page on someone else's platform, never a business's own site. */
+const PLATFORM_HOST = /(^|\.)(facebook\.com|fb\.com|instagram\.com|linktr\.ee|wa\.me|whatsapp\.com|google\.com|business\.site|goo\.gl|g\.page|mercadolibre\.com(\.mx)?|amazon\.com|ebay\.com|etsy\.com|tiktok\.com|twitter\.com|x\.com|youtube\.com|linkedin\.com|yelp\.com|wixsite\.com|square\.site|shopify\.com|blogspot\.com)$/;
+/** primaryType values that are plainly not a perfume / cosmetics / trading business. */
+export const PLACE_OTHER_TRADE = new Set(["restaurant", "cafe", "bar", "fast_food_restaurant", "bakery", "lodging", "hotel", "motel", "hospital", "doctor",
+  "dentist", "school", "primary_school", "secondary_school", "university", "church", "place_of_worship", "bank", "atm",
+  "gas_station", "car_dealer", "car_repair", "car_wash", "real_estate_agency", "lawyer", "insurance_agency", "gym", "veterinary_care",
+  "government_office", "city_hall", "local_government_office", "police", "post_office", "parking", "storage", "moving_company", "plumber",
+  "electrician", "roofing_contractor", "general_contractor", "funeral_home", "cemetery", "tourist_attraction", "park", "apartment_building"]);
+const COUNTRY_ALIAS: Readonly<Record<string, string>> = { us: "us", usa: "us", "united states": "us", "united states of america": "us", "estados unidos": "us",
+  mx: "mx", mexico: "mx", mex: "mx", "mexico df": "mx" };
+const countryKey = (c: unknown): string => { const k = strip(c).replace(/\./g, ""); return COUNTRY_ALIAS[k] ?? k; };
+const last8 = (s: unknown): string | null => { const d = digits(s); return d.length >= 8 ? d.slice(-8) : null; };
+const ownHost = (h: string | null): string | null => (h && !isProviderDomain(h) && !PLATFORM_HOST.test(h) ? h : null);
+const sameHost = (a: string, b: string): boolean => a === b || a.endsWith("." + b) || b.endsWith("." + a);
+const blank = (v: unknown): boolean => { const t = strip(v); return !t || t === "not verified"; };
+
+export function googlePlaceVerdict(company: PlaceCompany, listing: PlaceListing): PlaceVerdict {
+  const closed = String(listing.business_status ?? "").toUpperCase() === "CLOSED_PERMANENTLY";
+  const ours = [...new Set([hostOf(company.website), hostOf(company.domain), ...(company.emails ?? []).map(domainOfEmail)]
+    .map((h) => ownHost(h)).filter((h): h is string => !!h))];
+  const theirs = ownHost(hostOf(listing.website));
+  const onFile = new Set((company.phones ?? []).map(last8).filter((p): p is string => !!p));
+  const phoneHit = [listing.phone, listing.phone_intl].map(last8).find((p) => p && onFile.has(p)) ?? null;
+  const out = (accept: boolean, by: PlaceVerdict["by"], reason: string): PlaceVerdict =>
+    ({ accept: accept && !closed, by: accept ? by : null, closed, reason: closed && accept ? `${reason}; the listing is permanently closed: a note, not contact data` : reason });
+  if (theirs && ours.some((h) => sameHost(h, theirs))) return out(true, "site", `the listing's website ${theirs} is the company's own domain`);
+  if (phoneHit) return out(true, "phone", `the listing's phone ends ${phoneHit}, a phone on file`);
+  if (theirs && ours.length) return out(false, null, `the listing's website ${theirs} is not the company's domain (${ours.join(", ")}) and no phone matches`);
+  if (!nameKey(listing.name) || nameKey(listing.name) !== nameKey(company.name)) return out(false, null, "the listing's name is not the company's name");
+  if (isCommonWordName(company.name)) return out(false, null, "the name is trade words only: it cannot match on the name alone");
+  if (listing.primary_type && PLACE_OTHER_TRADE.has(listing.primary_type)) return out(false, null, `the listing is a ${listing.primary_type.replace(/_/g, " ")}, another trade`);
+  if (!blank(company.city)) {
+    return strip(listing.city) && strip(listing.city) === strip(company.city)
+      ? out(true, "name_city", `same name and the same city (${listing.city})`)
+      : out(false, null, `same name, but the listing is in ${listing.city ?? "an unknown city"}, not ${company.city}`);
+  }
+  if (!blank(company.state)) {
+    return strip(listing.state) && strip(listing.state).replace(/\./g, "") === strip(company.state).replace(/\./g, "")
+      ? out(true, "name_city", `same name and the same state (${listing.state}); no city on file`)
+      : out(false, null, `same name, but the listing is in ${listing.state ?? "an unknown state"}, not ${company.state}`);
+  }
+  if (!blank(company.country)) {
+    return listing.country && countryKey(listing.country) === countryKey(company.country)
+      ? out(true, "name_city", `same name and the same country (${listing.country}); no city or state on file`)
+      : out(false, null, `same name, but the listing is in ${listing.country ?? "an unknown country"}, not ${company.country}`);
+  }
+  return out(false, null, "same name, but no city, state or country on file to compare");
 }

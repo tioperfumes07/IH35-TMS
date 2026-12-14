@@ -166,7 +166,7 @@ if (process.argv.includes("--selftest")) {
   const cleanTypes = checkSourceTypes(t.rules, t.service, t.migrations);
   if (cleanTypes.length) { console.error(`${LABEL} --selftest FAILED: live source-type lists should agree`, cleanTypes); process.exit(1); }
   const typePlants = [
-    ["the rules gain a source type the table refuses", t.rules.replace('| "import";', '| "import" | "trade_show";'), t.service, t.migrations],
+    ["the rules gain a source type the table refuses", t.rules.replace('| "google_place";', '| "google_place" | "trade_show";'), t.service, t.migrations],
     ["the service drops a source type", t.rules, t.service.replace('"press", ', ""), t.migrations],
     ["a later migration narrows the CHECK", t.rules, t.service, [...t.migrations, "ALTER TABLE perfume.research_candidates ADD CONSTRAINT x CHECK (source_type IN ('own_site', 'registry'));"]],
     ["the CHECK is gone", t.rules, t.service, []],
