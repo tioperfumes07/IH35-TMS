@@ -1918,5 +1918,15 @@
     "claimed_at": "2026-12-14",
     "claimed_by": "cc-3",
     "purpose": "ROUND 144.3 perfume.contact_companies gains website_status, website_checked_at, website_status_detail (nullable; a dead or parked site is marked, the website value is kept); CC-3 band HH=09"
+  },
+  "202617830900": {
+    "claimed_at": "2026-12-14",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 152.3 identity.role_enum gains the label ResearchEngine (the perfume research engine's own login); the file holds only the ALTER TYPE ... ADD VALUE; CC-3 band HH=09"
+  },
+  "202617840900": {
+    "claimed_at": "2026-12-14",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 152.3 perfume research engine identity: its identity.users row, perfume.engine_switch, perfume.is_research_engine(), the engine's policies on research_candidates / research_attempts / contact_companies / contact_people / lead_events, the blank-only and add-only triggers; CC-3 band HH=09"
   }
 }
