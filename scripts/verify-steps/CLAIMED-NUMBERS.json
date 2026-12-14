@@ -16461,6 +16461,11 @@
     "claimed_by": "cc-2",
     "purpose": "verify-research-runners-evidence-only (ROUND 134.2 contact match engine PR-C)"
   },
+  "20349": {
+    "claimed_by": "claude",
+    "claimed_at": "2026-12-14",
+    "purpose": "verify-contacts-export-owner-only"
+  },
   "10517-DUPLICATE-RENUMBERED-TO-10533": {
     "claimed_at": "2026-09-06",
     "claimed_by": "claude",
