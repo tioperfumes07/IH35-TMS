@@ -401,3 +401,14 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Trial on the old queue: applied 65 (phone 55, address 5, city 3, country 1, state 1), rejected 3 (merged); 21 rows of 11 companies are not in the 11:39 company export and stay queued.
 - Known limit: a person replaced or renamed since the people export is not detected by the count check.
 - Proposal (item 4): `applists/147-1-proposal.md` — updateCompanyDetails() (company-details.service.ts:83) and addPerson() (company-people.service.ts:75) call the re-decide rules of research-ledger.service.ts (:301, :312, :320) for that one company in the same transaction.
+
+## ROUND 147.1 — done 2026-12-14 12:41Z (rerun on the fresh queue)
+
+147.1 PR #30823 merged 25d1e20687 · queue 496 → 446 after reconcile (applied +49, rejected +1) · decide file rows=50 (`applists/147-1b-decide.json`) · proposal written
+
+- Inputs: `queue-export.json` saved 12:32 UTC (496 rows), `onfile-extra.json` + `onfile-extra-2.json` (12:35 UTC), `146-2-companies-records.json` (11:39 UTC). The earlier 68 decisions (old 703-row queue) were posted by the lead and are not repeated here.
+- Applied 49, all registry candidates: person_name 31, person_title 15, address 3. Every person row was judged this time (155 person rows in the queue, 0 not judged, people_needed empty).
+- Rejected 1: Tahir Sirajuddin, person_name, "company merged into 326ec46f-2670-41a9-b4c4-cbb0059e21fb".
+- Left queued, not judged: 8 rows of 7 companies that are not in the 11:39 company export (Goldy Breier, Saturn Beauty, Pandcdist, Montroyalmiami, Perfumes of the World, Mohan Tewani, Paris Fragrance Inc). They are probably merged or archived; the export does not say into what, so the job does not guess.
+- Company fields were compared with the 11:39 company export: a field written to a profile after 11:39 UTC still shows as queued. Rerun against a newer company export to catch those.
+- Counts and lists: `applists/147-1b-numbers.json`. Proposal: `applists/147-1-proposal.md`.
