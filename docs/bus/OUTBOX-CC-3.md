@@ -1188,3 +1188,62 @@ The import matches against every company, archived and hidden included: `Contact
 - Production: nothing posted, nothing read.
 - Titles and social links (section 3).
 - Two address pairs the shared rule calls equal look loose to me (same street and zip, different town name; an on-file "address" that is a signature line). I applied CC-2's rule as ordered.
+
+
+---
+
+## ROUND 142.3 — guard fix + payload v2 · 12-14-2026 UTC
+
+DONE: `142.3 guard fix PR #30798 merged 7d860fd8a2, verify-research-runners-evidence-only exit 0 on main · payload v2: candidates=4839 applied=1807 queued=703 rejected=2329, 0 rows 'not exported yet' · queue_by_reason: different 361 · never applied 81 + person not on file (never applied) 127 · person not on file (title) 74 · title different 27 · title blank on file 17 · social not yet written 8 · archived 7 · merged 1 · contacts?q= excludes archived companies and hidden research leads at apps/backend/src/perfume/contacts.service.ts:113 and :127`
+
+Nothing was sent to production from this seat.
+
+### 1. The red guard
+- Reproduced on origin/main before the fix: `verify-research-runners-evidence-only FAILED: scripts/perfume-research/backfill_ledger.py authenticates with a browser session (["']Cookie["']\s*:); the job must use the service token`.
+- The guard was right. The loader still carried its first sending path (`--post`, with the Owner's browser session in a request header). It was not a not-evidence source reaching a candidate.
+- Fix: the sending path is removed. The loader plans and emits files only; a test fails if a sending or login word comes back.
+
+### 2. Payload v2 — `~/Downloads/_claude-work/applists/backfill-payload/`
+Same files (10 candidate, 26 attempt) and `manifest.json`, rewritten with `onfile-extra.json` (188 companies).
+
+| | v1 | v2 |
+|---|---|---|
+| candidates | 4,839 | 4,839 |
+| applied | 1,600 | 1,807 |
+| queued | 910 | 703 |
+| rejected | 2,329 | 2,329 |
+| attempts | 12,601 | 12,601 |
+
+207 rows moved queued → applied; no row was added or removed:
+- person_title 136 — "confirms the title on file"
+- person_name 41 — the person is on file (the export lists every person; the old local export did not)
+- facebook 29, instagram 1 — "confirms the value on file"
+
+Queue by reason, v1 → v2:
+| v1 | v2 | reason |
+|---|---|---|
+| 361 | 361 | found <value>; on file <value> |
+| 254 | 0 | title … not exported yet |
+| 36 + 2 | 0 | facebook / instagram … not exported yet |
+| 0 | 74 | person not on file (a title was found for them) |
+| 0 | 27 | found title <x> for <name>; on file <y> |
+| 0 | 17 | title found for <name>, blank on file |
+| 0 | 8 | found, not yet written (7 facebook, 1 instagram) |
+| 168 | 127 | person not on file: never applied |
+| 81 | 81 | found, not yet written: never applied |
+| 7 | 7 | found, not written: the company is archived |
+| 1 | 1 | found, not written: the company was merged |
+
+`applists/140-3-not-written.json` regenerated from v2: 101 companies, 208 values.
+
+### 3. For the Lead's eye before posting (not changed by me)
+- Several of the 27 "title different" rows have a company name, or a single dot, in the on-file title field. The found title is likely right; the on-file title is the noise.
+- Several of the 8 social links still queued are a post, a reel or a group, not the company's page.
+- Posted once: candidates 001–010, then attempts 001–026. Expected summary is in the manifest. A second send must insert 0.
+
+### 4. `GET /api/v1/perfume/contacts?q=` — what it excludes
+Full answer in the ROUND 140.3 (updated) entry above, section 5. In short, `contactWhere()` in `apps/backend/src/perfume/contacts.service.ts`:
+- :113 — archived companies (merged companies are archived too and are in no list).
+- :127 — hidden research leads (not approved, nothing of the owner's own); shown only with `origin=research`.
+- Role and zero people do not exclude. The import matches every company with no filter (`contacts.matcher.ts:49-50`), which is why it answered "matched by name" while the search answered `[]`.
+- Not checked: which of the two applies to the two named companies (no production call).
