@@ -1,5 +1,6 @@
 /** ROUND 141.1 — bulk company export, the completeness count, contacts/view paging. No database: a stand-in applies the same predicates the SQL names. */
 import { describe, expect, it } from "vitest";
+import { exportArchivedCompanies, SET_ASIDE_COMPANY_SQL } from "./contacts-export.service.js";
 import { blankSql, completenessQuery, contactsCompleteness, exportCompanies, exportQuery, EXPORT_PAGE_MAX, LIVE_COMPANY_SQL, NAMED_PERSON_SQL, pageView,
   viewPageQuery, VIEW_PAGE_MAX } from "./contacts-export.service.js";
 
@@ -113,5 +114,44 @@ describe("contacts/view paging", () => {
     const seen: number[] = []; let cursor: string | undefined;
     do { const p = pageView(rows, viewPageQuery.parse({ limit: 10000, cursor })); expect(p.rows.length).toBeLessThanOrEqual(VIEW_PAGE_MAX); expect(p.total).toBe(4500); seen.push(...p.rows); cursor = p.next_cursor ?? undefined; } while (cursor);
     expect(seen).toEqual(rows);
+  });
+});
+
+describe("ROUND 144.2 — archived=1 exports the set-aside companies", () => {
+  const capture = (rows: Array<{ id: string }>) => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    return { calls, db: { query: async (sql: string, params: unknown[] = []) => { calls.push({ sql, params }); return { rows: rows.slice(0, params[2] as number) }; } } as never };
+  };
+  it("the query accepts only archived=1", () => {
+    expect(exportQuery.parse({ archived: "1" }).archived).toBe("1");
+    expect(exportQuery.parse({}).archived).toBeUndefined();
+    expect(exportQuery.safeParse({ archived: "true" }).success).toBe(false);
+  });
+  it("reads archived, un-merged companies only, never the live predicate, keyset-paged on id, and writes nothing", async () => {
+    const { db, calls } = capture([]);
+    await exportArchivedCompanies(db, exportQuery.parse({ archived: "1" }));
+    const sql = calls[0]!.sql;
+    expect(SET_ASIDE_COMPANY_SQL).toBe("co.archived_at IS NOT NULL AND co.merged_into_id IS NULL");
+    expect(sql).toContain(SET_ASIDE_COMPANY_SQL);
+    expect(sql).not.toContain(LIVE_COMPANY_SQL);
+    expect(sql).toMatch(/co\.id > \$2::uuid\)\s+ORDER BY co\.id\s+LIMIT \$3/);
+    expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE)\b/);
+    expect(calls[0]!.params).toEqual([null, null, EXPORT_PAGE_MAX + 1]);
+  });
+  it("people archived with the company are still read: no archived-people filter on emails or names", async () => {
+    const { db, calls } = capture([]);
+    await exportArchivedCompanies(db, exportQuery.parse({ archived: "1" }));
+    expect(calls[0]!.sql).not.toContain("p.archived_at IS NULL");
+    for (const col of ["emails", "people", "has_quote", "has_sales_order", "has_purchase_order", "was_sent_a_mailing", "research_applied_last_36h", "in_leaked_list",
+      "from_owner_phone_contact", "set_aside_action", "set_aside_how", "set_aside_from_upload", "set_aside_by"]) expect(calls[0]!.sql).toContain(`AS ${col}`);
+  });
+  it("pages: one extra row is asked for, and next_cursor is the last id of the page", async () => {
+    const { db, calls } = capture([{ id: id(1) }, { id: id(2) }, { id: id(3) }]);
+    const first = await exportArchivedCompanies(db, exportQuery.parse({ archived: "1", limit: 2 }));
+    expect(calls[0]!.params[2]).toBe(3);
+    expect(first.rows.map((r) => r.id)).toEqual([id(1), id(2)]);
+    expect(first.next_cursor).toBe(id(2));
+    const last = await exportArchivedCompanies(capture([{ id: id(3) }]).db, exportQuery.parse({ archived: "1", limit: 2, cursor: id(2) }));
+    expect(last.next_cursor).toBeNull();
   });
 });

@@ -137,7 +137,10 @@ def write_csv(path: str, rows: list[dict]) -> None:
 
 def load_rows(path: str) -> list[dict]:
     data = json.load(open(path, encoding="utf-8"))
-    return data["rows"] if isinstance(data, dict) else data
+    rows = data["rows"] if isinstance(data, dict) else data
+    for r in rows:  # the export route names the key id
+        r.setdefault("company_id", r.get("id"))
+    return rows
 
 
 def main(argv=None) -> int:

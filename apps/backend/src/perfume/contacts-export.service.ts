@@ -23,6 +23,8 @@ export const exportQuery = z.object({
   since: z.string().datetime({ offset: true }).optional(),
   cursor: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(EXPORT_PAGE_MAX).default(EXPORT_PAGE_MAX),
+  // ROUND 144.2: archived=1 returns the set-aside companies ("Not relevant" on Sort contacts) instead of the live ones.
+  archived: z.enum(["1"]).optional(),
 });
 export type ExportCompanyRow = {
   id: string; name: string; name_is_email: boolean; phone: string | null; other_phones: string[]; address: string | null; city: string | null; state: string | null;
@@ -46,6 +48,50 @@ export async function exportCompanies(c: Db, x: z.infer<typeof exportQuery>): Pr
           WHERE p.company_id = co.id AND p.archived_at IS NULL
        ) pp ON true
       WHERE ${LIVE_COMPANY_SQL}
+        AND ($1::timestamptz IS NULL OR co.updated_at >= $1::timestamptz)
+        AND ($2::uuid IS NULL OR co.id > $2::uuid)
+      ORDER BY co.id
+      LIMIT $3`, [x.since ?? null, x.cursor ?? null, x.limit + 1])).rows;
+  const more = rows.length > x.limit;
+  const page = more ? rows.slice(0, x.limit) : rows;
+  return { rows: page, next_cursor: more ? page[page.length - 1]!.id : null };
+}
+
+/** A set-aside company row (alias co): archived and not merged — the "Not relevant" number on Sort contacts. */
+export const SET_ASIDE_COMPANY_SQL = `co.archived_at IS NOT NULL AND co.merged_into_id IS NULL`;
+export type ArchivedCompanyRow = {
+  id: string; company_id: string; name: string; phone: string | null; source_kind: string | null; role: string | null; archived_at: string; was_approved: boolean;
+  emails: string[]; people: string[]; has_quote: boolean; has_sales_order: boolean; has_purchase_order: boolean; was_sent_a_mailing: boolean;
+  research_applied_last_36h: boolean; in_leaked_list: boolean; from_owner_phone_contact: boolean; set_aside_action: string | null; set_aside_how: string | null;
+  set_aside_from_upload: boolean; set_aside_by: string | null;
+};
+
+/**
+ * ROUND 144.2 — one page of set-aside companies in id order, with what the review needs: every email and name of their people (archived with the
+ * company, so the archived people are read), business on file, leak list, a research value applied in the last 36 hours, and the last audit event
+ * that archived it (who, how, from an upload or not). Read only.
+ */
+export async function exportArchivedCompanies(c: Db, x: z.infer<typeof exportQuery>): Promise<{ rows: ArchivedCompanyRow[]; next_cursor: string | null }> {
+  const rows = (await c.query<ArchivedCompanyRow>(
+    `SELECT co.id::text, co.id::text AS company_id, co.name, co.phone, co.source_kind, co.role, co.archived_at, (co.approved_at IS NOT NULL) AS was_approved,
+            coalesce((SELECT array_agg(DISTINCT lower(p.email)) FROM perfume.contact_people p WHERE p.company_id = co.id AND p.email IS NOT NULL), '{}') AS emails,
+            coalesce((SELECT array_agg(DISTINCT p.name) FROM perfume.contact_people p WHERE p.company_id = co.id AND p.name IS NOT NULL AND p.name NOT LIKE '%@%'), '{}') AS people,
+            EXISTS (SELECT 1 FROM perfume.quotes q WHERE q.company_id = co.id) AS has_quote,
+            EXISTS (SELECT 1 FROM perfume.sales_orders o WHERE o.company_id = co.id) AS has_sales_order,
+            EXISTS (SELECT 1 FROM perfume.vendors v JOIN perfume.purchase_orders po ON po.vendor_id = v.id WHERE v.company_id = co.id) AS has_purchase_order,
+            EXISTS (SELECT 1 FROM perfume.contact_people p JOIN perfume.mail_sends s ON s.to_email = lower(p.email) AND s.status = 'sent' WHERE p.company_id = co.id) AS was_sent_a_mailing,
+            EXISTS (SELECT 1 FROM perfume.research_candidates rc WHERE rc.company_id = co.id AND rc.decision = 'applied' AND rc.decided_at >= now() - interval '36 hours') AS research_applied_last_36h,
+            EXISTS (SELECT 1 FROM perfume.contact_origins o WHERE o.company_id = co.id AND o.source_kind IN ('Leaked email', 'Shared list (Kumar)')) AS in_leaked_list,
+            EXISTS (SELECT 1 FROM perfume.phone_contacts pc JOIN perfume.contact_people p ON p.id = pc.assigned_person_id WHERE p.company_id = co.id) AS from_owner_phone_contact,
+            ev.action AS set_aside_action, ev.how AS set_aside_how, (ev.upload_id IS NOT NULL) AS set_aside_from_upload, ev.created_by::text AS set_aside_by
+       FROM perfume.contact_companies co
+       LEFT JOIN LATERAL (
+         SELECT e.action, e.detail->>'how' AS how, e.upload_id, e.created_by
+           FROM perfume.lead_events e
+          WHERE e.entity = 'company' AND e.entity_id = co.id AND e.action IN ('deleted', 'archived_in_excel', 'archived_removed_check')
+          ORDER BY e.created_at DESC LIMIT 1
+       ) ev ON true
+      WHERE ${SET_ASIDE_COMPANY_SQL}
         AND ($1::timestamptz IS NULL OR co.updated_at >= $1::timestamptz)
         AND ($2::uuid IS NULL OR co.id > $2::uuid)
       ORDER BY co.id

@@ -28,7 +28,7 @@ import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
 import { fillFromMail, listNoCompanyName, listNoCompanyNameRecommendations, mailFillSchema } from "./mail-fill.service.js";
 import { removedLog } from "./removed-log.service.js";
 import { assignPeopleSchema, assignPeopleToCompany, listContactsView } from "./leaked-emails.service.js";
-import { completenessQuery, contactsCompleteness, exportCompanies, exportQuery, pageView, viewPageQuery } from "./contacts-export.service.js";
+import { completenessQuery, contactsCompleteness, exportCompanies, exportQuery, pageView, viewPageQuery, exportArchivedCompanies } from "./contacts-export.service.js";
 import { assignBody, assignSalesperson, companySalesperson, createSalesperson, listSalespeople, salesBySalesperson, salespersonBody, salespersonCustomers, salespersonPatch,
   SalespersonInvalid, salesRepQuery, updateSalesperson } from "./salespeople.service.js";
 import { byMonthQuery, byYearQuery, companyTier, customerRanking, historyImportSchema, importPurchaseHistory, rankingQuery, relinkPurchaseHistory, salesByCustomerByMonth, salesByCustomerByYear } from "./customer-ranking.service.js";
@@ -265,6 +265,8 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const q = exportQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    // ROUND 144.2: archived=1 = the set-aside companies ("Not relevant" on Sort contacts), same paging, read only.
+    if (q.data.archived) return withCurrentUser(uid, (c) => exportArchivedCompanies(c, q.data));
     return withCurrentUser(uid, (c) => exportCompanies(c, q.data));
   });
   // ROUND 141.1: the one completeness count (dashboard and lead read the same numbers). Blank includes the literal "Not verified".
