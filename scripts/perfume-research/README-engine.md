@@ -120,10 +120,10 @@ A page that prints a mailbox at the company's own email domain (`news@fragrantic
 
 ### Engine against the hand-checked set
 
-40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **86 of 91** as "apply" (was 53, then 80, 82, 83). The 5 it does not:
+40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **88 of 91** as "apply" (was 53, then 80, 82, 83, 86). The 3 it does not:
 
 - 3 held: the record has two company domains and must be split first (the values are found and score 90).
-- 2 countries: "USA" is not printed on the page (only "NJ 08873" / "NY 10016"). The engine copies, never composes.
+- (ROUND 153.2) the 2 countries that were missed are now filled as a DERIVED value: a US state and a 5-digit ZIP printed with the address give "USA" (`derive_country()` in `run_engine.py`). It fills a blank country only, is not page evidence, is never an identity key, and takes the decision of the state it is derived from.
 
 ## Signatures in the owner's mail (ROUND 150.2)
 
@@ -135,4 +135,14 @@ A page that prints a mailbox at the company's own email domain (`news@fragrantic
 - **Which values.** A value is taken when it is in 2 or more of the sender's messages, or in 1 message whose block also prints the sender's own name and email. Phones and addresses use the reader of `runners/extract.py`; labels office / mobile / WhatsApp in English and Spanish. A fax number is not a phone. A number under 10 digits is not taken.
 - **Files.** `150-2.json` (round-file rows; the judge `check_evidence.py` must print `values_not_in_evidence=0`), `150-2-new.json` (senders not in the app, for the lead to create), `150-2-numbers.json`. Evidence: `evidence/<company id>/NN-owner-mail-<date>.txt`. Files are rewritten after every 100 companies of the lead's list; a second run reuses its evidence files.
 - **Not judged:** a website printed in a signature is written as `website_in_signature`, never `website`: the judge takes a website only from a page that was opened. The person's title is carried on the person row; the judge checks the name.
+
+## Letterheads of attached documents (ROUND 153.2)
+
+`mail_letterheads.py` reads the first lines of the documents (pdf / xlsx / xls) a company attached to its OWN messages: the letterhead of an invoice, a price list or an offer. Source type `owner_mail`, read-only, $0.
+
+- **Header lines only.** The first 14 printed lines of page 1 or sheet 1, cut at "bill to / ship to / customer", at a table heading, and at the document title when a letterhead is already above it. In a sheet row only the first run of adjacent cells is read (the buyer block sits to the right).
+- **The header must name the company** (its name, its first two words when they are not words of the trade, its own non-free-mail domain, or one of its emails). A header that does not is written to `153-2-held.json` for the lead; nothing is taken from it.
+- **Never the owner's data.** A header that prints one of the owner's own mail domains is his own letterhead and is not read; a value printed in the headers of two different companies is dropped.
+- **Limit.** Only attachments that Mail has saved on disk can be read. Most were never downloaded (they are on the mail server); the script does not fetch them.
+- **Files.** `153-2.json` (round-file rows for the judge), `153-2-held.json`, `153-2-numbers.json`; evidence `evidence/<company id>/NN-owner-mail-<date>.txt`.
 
