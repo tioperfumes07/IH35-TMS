@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { isMailboxName, nameQuestion, personQuestion, titleQuestion, sameFieldValue,
   CONTACT_PAGE_WORDS, METHODS, SOURCE_WEIGHT, THRESHOLD, adjustSourceWeight, assignPhoneCard, attachToLocation, classifyBusiness, isCommonWordName,
   isProviderDomain, isProviderName, isWeakName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
-  placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
+  MANY_COMPANIES_DOMAINS, placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
   type Attempt, type Candidate, type CompanyInput, type CompanyRecord,
 } from "./contact-match.rules.js";
 
@@ -524,7 +524,8 @@ describe("ROUND 145.2 — the owner's queue holds only questions", () => {
 
 describe("ROUND 148.2 — lead ruling 12-14-2026: the company's own email domain redirects to the page's host", () => {
   const dfg = { id: "dfg", name: "Duty Free Group", emails: ["alejandro@dutyfreegroup.es"], phones: [] };
-  const found = { kind: "phone" as const, value: "+34 961 101 995", sourceType: "own_site" as const, sourceUrl: "https://wearedfgroup.com/", pageEmails: ["info@dutyfreegroup.es"] };
+  // The page prints no mailbox of the company here, so the redirect is the only possible key (a printed own-domain mailbox is a key of its own since 149.2).
+  const found = { kind: "phone" as const, value: "+34 961 101 995", sourceType: "own_site" as const, sourceUrl: "https://wearedfgroup.com/", pageEmails: ["press@wearedfgroup.com"] };
 
   it("case 1 — a redirect from the record's own email domain is the key company_domain, and the reason names both hosts", () => {
     expect(scoreCandidate(dfg, found)).toMatchObject({ decision: "reject", key: "none" });   // without the redirect: no identity key
@@ -548,5 +549,35 @@ describe("ROUND 148.2 — lead ruling 12-14-2026: the company's own email domain
     const r = scoreCandidate(dfg, { ...found, sourceType: "own_social", sourceUrl: "https://www.facebook.com/dutyfreegroup", pageEmails: [], redirectedFrom: "dutyfreegroup.es" });
     expect(r).toMatchObject({ decision: "apply", score: 80, key: "company_domain" });
     expect(r.reason).toContain("dutyfreegroup.es redirects to facebook.com");
+  });
+});
+
+describe("ROUND 149.2 — lead ruling 12-14-2026: a mailbox at the company's own domain printed on the page is an identity key", () => {
+  const hut = { id: "hut", name: "Perfume Hut", emails: ["owner@perfumehut.com"], phones: [] };
+  const base = { kind: "phone" as const, value: "(419) 555-0142", sourceUrl: "https://www.sanduskymall.com/stores/perfume-hut" };
+  const others = Array.from({ length: 39 }, (_, i) => `contact${i}@exhibitor${i}.com`);
+
+  it("own-domain mailbox on a mall tenant page → key company_domain (55) + tenant page (20)", () => {
+    const r = scoreCandidate(hut, { ...base, sourceType: "tenant_page", pageEmails: ["sales@perfumehut.com", "office@sanduskymall.com"] });
+    expect(r).toMatchObject({ key: "company_domain", score: 75, decision: "queue" });
+    expect(r.reason).toContain("the page prints a mailbox at perfumehut.com");
+    expect(scoreCandidate(hut, { ...base, sourceType: "own_social", sourceUrl: "https://www.facebook.com/perfumehut", pageEmails: ["sales@perfumehut.com"] }))
+      .toMatchObject({ key: "company_domain", score: 80, decision: "apply" });
+  });
+  it("same mailbox on a 40-company directory page without the name on the row → no key; with the name on the row → key", () => {
+    const listed = { ...base, sourceType: "tenant_page" as const, pageEmails: [...others, "sales@perfumehut.com"] };
+    expect(scoreCandidate(hut, listed)).toMatchObject({ key: "none", decision: "reject" });
+    expect(scoreCandidate(hut, { ...listed, mailboxRowNamesCompany: false }).key).toBe("none");
+    expect(scoreCandidate(hut, { ...listed, mailboxRowNamesCompany: true })).toMatchObject({ key: "company_domain", score: 75 });
+    expect(MANY_COMPANIES_DOMAINS).toBe(3);
+    expect(scoreCandidate(hut, { ...base, sourceType: "tenant_page", pageEmails: ["a@one.com", "b@two.com", "sales@perfumehut.com"] }).key).toBe("none");
+    // A directory is never evidence, whatever it prints.
+    expect(scoreCandidate(hut, { ...listed, sourceType: "directory", mailboxRowNamesCompany: true })).toMatchObject({ score: 0, decision: "reject" });
+  });
+  it("provider domain → no key", () => {
+    const gmail = { id: "g", name: "Perfume Hut", emails: ["perfumehut@gmail.com"], phones: [] };
+    expect(scoreCandidate(gmail, { ...base, sourceType: "tenant_page", pageEmails: ["perfumehut.sales@gmail.com"] }).key).toBe("none");
+    expect(scoreCandidate(gmail, { ...base, sourceType: "tenant_page", pageEmails: ["perfumehut.sales@gmail.com"], mailboxRowNamesCompany: true }).key).toBe("none");
+    expect(scoreCandidate(hut, { ...base, sourceType: "tenant_page", pageEmails: ["sales@some-other-firm.com"] }).key).toBe("none");
   });
 });

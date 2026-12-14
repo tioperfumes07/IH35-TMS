@@ -337,15 +337,15 @@ class RealPagesNeverRead(EngineCase):
         self.assertEqual(got["address"], ("3690 NW 62nd St Miami", "applied"))
 
     def test_facebook_page_that_prints_a_company_mailbox_is_read_and_left_to_the_rule(self):
-        # Fragrantica: the page prints news@fragrantica.com, the record holds editor@fragrantica.com. The page is now read and
-        # the phone is a candidate; the rule gives it no identity key (scoreCandidate: the record's own email is not on the
-        # page and facebook.com is not the company domain), so it is not applied. Reported in 136.2, no rule changed.
+        # Fragrantica: the page prints news@fragrantica.com, the record holds editor@fragrantica.com. Until 149.2 the rule gave it
+        # no identity key. LEAD RULING 12-14-2026: a mailbox at the company's own domain printed on the page is the key
+        # company_domain (55) + own social (25) = 80, apply.
         self.saved("Fragrantica", "fragrantica-facebook", "05-www.facebook.com.txt")
         cands = self.engine([{"company_id": "Fragrantica", "name": "Fragrantica", "people": [{"email": "editor@fragrantica.com"}], "missing": ["phone"]}],
                             {"https://fragrantica.com": "avado-home.txt"})
         phone = next(c for c in cands if c["value"] == "+1 858-876-2290")
-        self.assertEqual((phone["source_type"], phone["decision"]), ("own_social", "rejected"))
-        self.assertIn("no identity key", phone["reason"])
+        self.assertEqual((phone["source_type"], phone["decision"], phone["score"]), ("own_social", "applied", 80))
+        self.assertIn("the page prints a mailbox at fragrantica.com", phone["reason"])
 
     def test_website_is_proved_by_the_url_line_of_the_saved_page(self):
         # Notino: the page text never prints "notino.com"; the saved file's own URL line is the proof of the host.
@@ -599,6 +599,27 @@ class OwnDomainRedirects(unittest.TestCase):
         self.assertIn("dutyfreegroup.es redirects to wearedfgroup.com", att["note"])
         self.assertEqual(self.fetcher.redirect_calls, ["https://dutyfreegroup.es"])       # asked once
 
+    def test_149_2_redirect_is_followed_when_the_plain_http_try_returned_the_targets_landing_page(self):
+        """Seen live 12-14: https://dutyfreegroup.es came back empty, http://dutyfreegroup.es came back with a thin landing page
+        of the other host. Its links are on the other host and are never followed, so the phone was missed."""
+        pages = {"http://dutyfreegroup.es": "avado-home.txt", "https://wearedfgroup.com/": "real-wearedfgroup-home.txt"}
+        kept, att = self.engine(pages, "https://wearedfgroup.com/")
+        phone = next(c for c in kept if c["value"] == "+34 961 101 995")
+        self.assertEqual((phone["decision"], phone["score"]), ("applied", 85))
+        self.assertIn("dutyfreegroup.es redirects to wearedfgroup.com", att["note"])
+        # Second run: that landing page is now a SAVED page and is read again for free. The redirect is still asked about.
+        body = "\n".join(open(os.path.join(FIX, "avado-home.txt")).read().split("\n")[2:])
+        with open(os.path.join(self.tmp, "evidence", "dfg", "90-dutyfreegroup.es.txt"), "w") as fh:
+            fh.write("URL: http://dutyfreegroup.es\nFETCHED: 2026-12-14T16:25:13Z\n" + body)
+        kept, att = self.engine({"https://wearedfgroup.com/": "real-wearedfgroup-home.txt"}, "https://wearedfgroup.com/")
+        self.assertIn("http://dutyfreegroup.es", [p.url for p in Context(fetcher=self.fetcher, search=None, rules=RULES).saved_pages("dfg")])
+        self.assertNotIn("http://dutyfreegroup.es", self.fetcher.calls)                   # the saved home page was used, not fetched
+        self.assertEqual(next(c for c in kept if c["value"] == "+34 961 101 995")["decision"], "applied")
+        self.assertIn("dutyfreegroup.es redirects to wearedfgroup.com", att["note"])
+        # With no redirect named by the server, the page that did come back is read as before.
+        kept, att = self.engine({"http://dutyfreegroup.es": "avado-home.txt"}, None)
+        self.assertTrue(att["note"].startswith("read 1 pages"), att["note"])
+
     def test_148_2_case_2_parking_sale_or_hosting_default_target_is_no_key(self):
         for target in ("https://www.hugedomains.com/domain_profile.cfm?d=dutyfreegroup.es", "https://sedo.com/search/details/?domain=dutyfreegroup.es",
                        "https://www.godaddy.com/forsale/dutyfreegroup.es", "https://www.ionos.es/"):
@@ -637,7 +658,59 @@ class OwnDomainRedirects(unittest.TestCase):
         page.redirected_from = "some-other-firm.com"                                      # not a domain of this record's emails
         company = run_engine.prepare(self.CO, RULES)
         kept = run_engine.decide(company, finish(facts(company, page, "own_site", ["phone"]), RULES), RULES, "2026-12-14T15:00:00Z")
-        self.assertTrue(kept and all(c["decision"] != "applied" and "redirects" not in c["reason"] for c in kept))
+        # The redirect gives nothing here. (The page prints a mailbox at the record's own domain, which is a key of its own
+        # since 149.2; a record with no mailbox on the page gets no key at all.)
+        self.assertTrue(kept and all("redirects" not in c["reason"] for c in kept))
+        other = run_engine.prepare({**self.CO, "people": [{"email": "a@another-company.es"}]}, RULES)
+        kept = run_engine.decide(other, finish(facts(other, page, "own_site", ["phone"]), RULES), RULES, "2026-12-14T15:00:00Z")
+        self.assertTrue(kept and all(c["decision"] == "rejected" and "no identity key" in c["reason"] for c in kept))
+
+
+class OwnDomainMailboxKey(unittest.TestCase):
+    """ROUND 149.2, lead ruling 12-14-2026: a mailbox at the company's own email domain printed on a page is an identity key
+    (company_domain, 55). Not on a list of many companies (3 or more email domains) unless its row prints the company name;
+    never for a free-mail / provider domain."""
+    TAIL = "\n" + "Opening hours Monday to Saturday 10 am to 9 pm. " * 6
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="own-mailbox-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def score(self, text, emails=("owner@perfumehut.com",), source="tenant_page", url="https://www.sanduskymall.com/stores/perfume-hut"):
+        path = os.path.join(self.tmp, f"{len(os.listdir(self.tmp)) + 1:02d}.txt")
+        with open(path, "w") as fh:
+            fh.write(f"URL: {url}\nFETCHED: 2026-12-14T16:00:00Z\n\n{text}{self.TAIL}\n")
+        co = run_engine.prepare({"company_id": "hut", "name": "Perfume Hut", "people": [{"email": e} for e in emails], "missing": ["phone"]}, RULES)
+        kept = run_engine.decide(co, finish(facts(co, read_page(path), source, ["phone"]), RULES), RULES, "2026-12-14T16:00:00Z")
+        return next(c for c in kept if c["value"] == "(419) 555-0142")
+
+    def test_149_2_own_domain_mailbox_on_a_mall_tenant_page_is_a_key(self):
+        c = self.score("Sandusky Mall\nPerfume Hut\nSuite 210\nPhone (419) 555-0142\nEmail sales@perfumehut.com\nMall office: office@sanduskymall.com")
+        self.assertEqual((c["score"], c["decision"]), (75, "queued"))                    # company domain 55 + tenant page 20: a key, to the queue
+        self.assertIn("company domain + tenant page + the page prints a mailbox at perfumehut.com", c["reason"])
+        own = self.score("Perfume Hut\nPhone (419) 555-0142\nsales@perfumehut.com", source="own_social", url="https://www.facebook.com/perfumehut")
+        self.assertEqual((own["score"], own["decision"]), (80, "applied"))               # the same key on the company's own social page applies
+
+    def test_149_2_same_mailbox_on_a_40_company_directory_page_without_the_name_on_the_row_is_no_key(self):
+        rows = "\n".join(f"Exhibitor {i} | booth {100 + i} | contact{i}@exhibitor{i}.com" for i in range(39))
+        listing = f"Exhibitor index\n{rows}\nBooth 311 | sales@perfumehut.com | (419) 555-0142"
+        c = self.score(listing)
+        self.assertEqual(c["decision"], "rejected")
+        self.assertIn("no identity key", c["reason"])
+        named = self.score(f"Exhibitor index\n{rows}\nPerfume Hut | booth 311 | sales@perfumehut.com | (419) 555-0142")
+        self.assertEqual(named["score"], 75)                                             # the row itself prints the company name: a key
+        self.assertIn("the page prints a mailbox at perfumehut.com", named["reason"])
+        # Two other domains beside the company's own is already a list (3 different domains).
+        three = self.score("Tenants\na@one.com\nb@two.com\nsales@perfumehut.com (419) 555-0142")
+        self.assertIn("no identity key", three["reason"])
+
+    def test_149_2_provider_domain_mailbox_is_no_key(self):
+        c = self.score("Perfume Hut\nPhone (419) 555-0142\nEmail perfumehut.sales@gmail.com", emails=("perfumehut@gmail.com",))
+        self.assertEqual(c["decision"], "rejected")
+        self.assertIn("no identity key", c["reason"])
+        # A mailbox at some other company's domain is no key either.
+        c = self.score("Perfume Hut\nPhone (419) 555-0142\nEmail sales@some-other-firm.com")
+        self.assertIn("no identity key", c["reason"])
 
 
 class OwnSiteFollowsLinks(unittest.TestCase):

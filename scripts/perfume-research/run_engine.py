@@ -161,7 +161,7 @@ def rule_candidate(c: dict, company: dict) -> dict:
     field = FIELD_OF_KIND.get(c["kind"])
     on_file = company.get(field) if field else None
     return {"kind": c["kind"], "value": c["value"], "sourceType": c["source_type"], "sourceUrl": c["source_url"], "pageEmails": c.get("page_emails") or [],
-            "pagePhones": c.get("page_phones") or [], "pageName": c.get("page_name"), "place": c.get("place") or None, "redirectedFrom": c.get("redirected_from") or None,
+            "pagePhones": c.get("page_phones") or [], "pageName": c.get("page_name"), "place": c.get("place") or None, "redirectedFrom": c.get("redirected_from") or None, "mailboxRowNamesCompany": bool(c.get("mailbox_row_names_company")),
             "onFile": {"value": on_file, "sourceType": "import"} if on_file else None}
 
 
