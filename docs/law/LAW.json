@@ -1356,5 +1356,14 @@
     "added": "2026-12-10",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/market-price.loader.test.ts"
+  },
+  {
+    "id": "R133-3-RESEARCH-LEDGER-APPEND-ONLY",
+    "title": "perfume.research_candidates / research_attempts are append-only: no route or service may UPDATE a stored value or source, or DELETE a row; only decision, reason, decided_at, decided_by may change",
+    "guard": "tools/guards/research-ledger-append-only.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-13",
+    "type": "enforced",
+    "source_file": "db/migrations/202617800900_perfume_research_ledger.sql"
   }
 ]

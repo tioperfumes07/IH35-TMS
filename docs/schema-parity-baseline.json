@@ -12214,6 +12214,32 @@
       "updated_at",
       "valid_until"
     ],
+    "perfume.research_attempts": [
+      "at",
+      "company_id",
+      "id",
+      "method",
+      "query",
+      "result_count"
+    ],
+    "perfume.research_candidates": [
+      "company_id",
+      "created_at",
+      "decided_at",
+      "decided_by",
+      "decision",
+      "evidence_file",
+      "found_at",
+      "found_by",
+      "id",
+      "kind",
+      "person_id",
+      "reason",
+      "score",
+      "source_type",
+      "source_url",
+      "value"
+    ],
     "perfume.sales_order_events": [
       "created_at",
       "created_by",
