@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
-import { ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineCandidateBody, engineCredentialBody, engineFillBlank, engineQueued, engineQueuedQuery,
+import { ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineCandidateBody, engineCredentialBody, engineFillBlank, engineExport, engineExportQuery, engineQueued, engineQueuedQuery,
   engineSwitchBody, engineSwitchState, setEngineCredential, setEngineSwitch } from "./research-engine.service.js";
 
 /** True when this user is the engine AND its switch is on, asked of the database as that user. */
@@ -60,6 +60,13 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
     const q = engineQueuedQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => engineQueued(c, q.data.company_id));
+  });
+  // What is on file now (read only, paged): the engine decides against this, not against an old file.
+  app.get("/api/v1/perfume/research/engine/export", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const q = engineExportQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => engineExport(c, q.data));
   });
   // Who am I: lets the engine check its login and its switch before a run. Open to the engine even when switched off.
   app.get("/api/v1/perfume/research/engine/whoami", RL_READ, async (req, reply) => {

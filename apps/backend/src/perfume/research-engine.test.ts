@@ -211,7 +211,7 @@ describe("routes: who may call what", () => {
 describe("an engine session is good for its research routes only", () => {
   it("allows its inserts, its own routes, who-am-I and logout", () => {
     for (const u of ["/api/v1/perfume/research/candidates", "/api/v1/perfume/research/attempts", "/api/v1/perfume/research/engine/fill-blank",
-      "/api/v1/perfume/research/engine/queued?company_id=x", "/api/v1/auth/me", "/api/v1/auth/logout"]) expect(engineSessionMayCall(u), u).toBe(true);
+      "/api/v1/perfume/research/engine/queued?company_id=x", "/api/v1/perfume/research/engine/export?limit=500", "/api/v1/auth/me", "/api/v1/auth/logout"]) expect(engineSessionMayCall(u), u).toBe(true);
   });
   it("refuses mailings, prices, contacts, the owner's research reads and the rest of the app", () => {
     for (const u of ["/api/v1/perfume/mail/runs", "/api/v1/perfume/price-lists", "/api/v1/perfume/contacts?q=a", "/api/v1/perfume/companies/x/details",
