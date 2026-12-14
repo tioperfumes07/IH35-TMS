@@ -521,3 +521,32 @@ describe("ROUND 145.2 — the owner's queue holds only questions", () => {
     expect(titleQuestion({ name: "Gene Rosenberg", title: "President", onFile: false, sourceType: "registry" })).toMatchObject({ decision: "queued", reason: "add this person? Gene Rosenberg — President" });
   });
 });
+
+describe("ROUND 148.2 — lead ruling 12-14-2026: the company's own email domain redirects to the page's host", () => {
+  const dfg = { id: "dfg", name: "Duty Free Group", emails: ["alejandro@dutyfreegroup.es"], phones: [] };
+  const found = { kind: "phone" as const, value: "+34 961 101 995", sourceType: "own_site" as const, sourceUrl: "https://wearedfgroup.com/", pageEmails: ["info@dutyfreegroup.es"] };
+
+  it("case 1 — a redirect from the record's own email domain is the key company_domain, and the reason names both hosts", () => {
+    expect(scoreCandidate(dfg, found)).toMatchObject({ decision: "reject", key: "none" });   // without the redirect: no identity key
+    const r = scoreCandidate(dfg, { ...found, redirectedFrom: "dutyfreegroup.es" });
+    expect(r).toMatchObject({ decision: "apply", score: 85, key: "company_domain" });
+    expect(r.reason).toContain("dutyfreegroup.es redirects to wearedfgroup.com");
+    expect(scoreCandidate(dfg, { ...found, redirectedFrom: "https://www.dutyfreegroup.es/" }).key).toBe("company_domain");
+  });
+  it("case 2 — a redirect from a domain that is not one of the record's email domains is no key", () => {
+    expect(scoreCandidate(dfg, { ...found, redirectedFrom: "some-other-firm.com" })).toMatchObject({ decision: "reject", key: "none" });
+    expect(scoreCandidate(dfg, { ...found, redirectedFrom: "" }).key).toBe("none");
+  });
+  it("case 3 — a free-mail domain never carries a redirect, and a redirect to the same host adds nothing to the reason", () => {
+    const gmail = { id: "g", name: "Duty Free Group", emails: ["dutyfree@gmail.com"], phones: [] };
+    expect(scoreCandidate(gmail, { ...found, pageEmails: [], redirectedFrom: "gmail.com" }).key).toBe("none");
+    const same = scoreCandidate(dfg, { ...found, sourceUrl: "https://dutyfreegroup.es/contact", redirectedFrom: "dutyfreegroup.es" });
+    expect(same.key).toBe("company_domain");
+    expect(same.reason).not.toContain("redirects");
+  });
+  it("case 4 — the company's page on a social network reached by the redirect is own_social: 55 + 25 = apply", () => {
+    const r = scoreCandidate(dfg, { ...found, sourceType: "own_social", sourceUrl: "https://www.facebook.com/dutyfreegroup", pageEmails: [], redirectedFrom: "dutyfreegroup.es" });
+    expect(r).toMatchObject({ decision: "apply", score: 80, key: "company_domain" });
+    expect(r.reason).toContain("dutyfreegroup.es redirects to facebook.com");
+  });
+});

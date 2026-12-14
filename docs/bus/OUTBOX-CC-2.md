@@ -1,4 +1,26 @@
 ---
+## ROUND 148.2 — CC-2 — redirect ruling implemented: engine 83 of 91 (12-14-2026 10:57 CT / 15:57 UTC)
+
+No owner-facing change. Dry runs only (no `--post`, no `--apply`, $0.00). Result file: `~/Downloads/_claude-work/applists/148-2-engine-vs-hand.json`. Question file for ruling (2): `~/Downloads/_claude-work/applists/cc2-question.txt` (the "two tables" are two Python dict constants in `runners/extract.py`: no database table, no owner data).
+
+**Engine against the 91 hand-checked values: 83 same+apply (was 82) · 6 same+held · 0 different · 2 missed.** All 40 companies re-run today with this code. Duty Free Group phone now applies at 85 with the reason "company domain + own site + dutyfreegroup.es redirects to wearedfgroup.com"; its evidence file carries the header line `REDIRECTED-FROM: dutyfreegroup.es …`.
+
+**Ruling (1) as built.**
+- Reader (`runners/own_site.py`): when the company's own email domain returns an empty home page, it asks the server once where it sends a reader (`redirect_of`, HTTP 3xx followed). `redirect_kind()` decides: another host = own_site; the company's page on Facebook / Instagram = own_social; a parking / domain-sale / hosting-default host, a marketplace, a directory, or a social network home = nothing. A target page that is itself a for-sale / coming-soon notice is recorded parked and nothing is taken.
+- Rule (`contact-match.rules.ts`, `scoreCandidate`): new `redirectedFrom` on a candidate. It gives the key `company_domain` only when it is a domain of the record's own emails, not a free-mail domain, and the page is on another host. The reason says "<domain> redirects to <host>".
+- Evidence: the fetched file gets a third header line naming the company domain; `read_page()` keeps that line out of the page text.
+- Named tests for the 4 cases: `test_148_2_case_1` … `case_4` (+1 for no redirect / a foreign domain) in `tests/test_runners.py`, and 4 in `contact-match.rules.test.ts`.
+- **Not built, said plainly:** a meta / JavaScript redirect. Chrome follows those itself and the page is saved under the company's own URL, so it already scores as the company domain; the reader does not record the second host in that case because pagetext.py does not print the final URL.
+
+**A defect found on the way, fixed here.** This Mac's Python has no certificate store, so `urllib` fails every https request. `PagetextFetcher.status()` (on main since 140.2) therefore answered "no answer" for every https site, and a site that refused the reader with 403 / 429 was recorded "dead". Both `status()` and the new `redirect_of()` now ask with `curl`. My first full run of this round showed 82 for that reason; the second, after the fix, shows 83. Own-site outcomes of the 40, first run / second run: Duty Free Group went from "dead" to read through its redirect; 5 other sites answered differently between the two runs (pages read 3 → 2, 6 → 1, 1 → 3, 3 → 1; one "login wall" → "dead"). That is the live sites changing, not the fix: no site in this set moved from "dead" to "blocked", and none of the 91 values moved except the one above.
+
+**Still not reproduced (8):** 3 held for a split, 3 with no identity key (lead ruling from 136.2 still open), 2 countries the page does not print.
+
+Tests: 149 runner tests, 79 rule tests, backend tsc 0 errors, `verify-contact-match-rules` and `verify-research-runners-evidence-only` exit 0. Full `verify:local-ci` not run.
+
+SEAT: CC-2 | ITEM: ROUND 148.2 | CT: 2026-12-14
+
+---
 ## ROUND 147.2 — CC-2 — engine 82 of 91, route tests for the five routes, engine README (12-14-2026 08:22 CT / 13:22 UTC)
 
 No owner-facing change. Dry runs only (no `--post`, no `--apply`, $0.00). Result file: `~/Downloads/_claude-work/applists/147-2-engine-vs-hand.json`.
