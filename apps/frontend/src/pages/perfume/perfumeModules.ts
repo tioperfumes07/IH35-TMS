@@ -24,7 +24,7 @@ export const PERFUME_MODULES: PerfumeModule[] = [
   // Telephone contacts, Emails, Leaked emails and Research. All contacts stays for lookup, possible duplicates and Deleted (Put back).
   { id: "leads", label: "Leads", Icon: Users, tabs: ["sort", "contacts", "excel"],
     subtabs: {
-      contacts: [["allcontacts", "All contacts A–Z"], ["similar", "Similar names"], ["deleted", "Deleted"]],
+      contacts: [["allcontacts", "All contacts A–Z"], ["similar", "Similar names"], ["deleted", "Deleted"], ["needseye", "Needs your eye"], ["rejectedfinds", "Rejected finds"]],
     } },
   // Owner 2026-11-27 17:25 CT ("WE CANNOT HAVE DATA IN MULTIPLE PLACES … LETS GO"): ONE company record (Contacts) with a role,
   // shown as a Vendors center and a Customers center like QuickBooks. A vendor's price lists, payables and its profile live under

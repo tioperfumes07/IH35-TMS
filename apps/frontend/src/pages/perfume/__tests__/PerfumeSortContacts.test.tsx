@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeSortContacts } from "../PerfumeSortContacts";
@@ -23,10 +24,11 @@ beforeEach(() => {
         suggestion: { kind: "company", reason: "Broadway contact (your rule)", company_id: "c-bw", company_name: "Broadway Perfumes", role: "both" } },
     ] };
     if (path === "/api/v1/perfume/contacts/sort/apply") return { ok: true };
+    if (path === "/api/v1/perfume/research/summary") return { by_decision: { applied: 5, queued: 703, rejected: 2329 }, companies: { found: 1, not_public: 2, not_finished: 3 } };
     return { rows: [], people: [], phone: [], sections: [] };
   });
 });
-const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><PerfumeSortContacts /></ToastProvider></QueryClientProvider>);
+const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><ToastProvider><PerfumeSortContacts /></ToastProvider></MemoryRouter></QueryClientProvider>);
 const applied = () => calls.filter(([p]) => p === "/api/v1/perfume/contacts/sort/apply").map(([, , b]) => b);
 
 describe("Sort contacts — the mockup: click a contact, decide on the right", () => {
@@ -142,5 +144,17 @@ describe("Sort contacts — same person in the phone book (owner 15:12 CT)", () 
     expect(await screen.findByTestId("perfume-sort-matches")).toHaveTextContent("Gerardo R");
     fireEvent.click(screen.getByTestId("perfume-sort-link-00000000-0000-4000-8000-0000000000dd"));
     await waitFor(() => expect(applied()[0]).toEqual({ action: "approve", items: [{ kind: "phone_card", id: "00000000-0000-4000-8000-0000000000dd" }], role: "customer", person_id: A }));
+  });
+});
+
+describe("Sort contacts — research review entry (ROUND 144.1)", () => {
+  it("shows Needs your eye and Values rejected with their live counts, each a link to its list", async () => {
+    mount();
+    const strip = await screen.findByTestId("perfume-research-strip");
+    await waitFor(() => expect(strip.textContent).toContain("703"));
+    expect(strip.textContent).toContain("2,329");
+    const hrefs = Array.from(strip.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("/perfume?tab=contacts&sub=needseye");
+    expect(hrefs).toContain("/perfume?tab=contacts&sub=rejectedfinds");
   });
 });

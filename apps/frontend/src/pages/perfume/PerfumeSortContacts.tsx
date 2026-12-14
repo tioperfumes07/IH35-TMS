@@ -11,6 +11,7 @@ import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { applyPerfumeSort, getCompanyDuplicates, getPerfumeContact, getPerfumeSortQueue, listPerfumeContacts, mergeSortDuplicate, movePersonCompany, type CompanyDupPair, type PerfumeSortApply, type PerfumeSortRow } from "../../api/perfume";
 import { AssignAsFields, type AssignAs } from "./PerfumeAssignCompany";
+import { ResearchStrip } from "./PerfumeResearchQueue";
 
 type Role = "customer" | "vendor" | "both";
 /** L.179 (owner 12-13 13:35 CT "add one more role, trader … approve as customer"): Trader = a customer whose type is Trader. */
@@ -428,6 +429,9 @@ export function PerfumeSortContacts() {
         {box("Vendors", counts?.approved_vendors, "approved")}
         {box("Not relevant", counts?.deleted, "set aside · can be put back")}
       </div>
+
+      {/* ROUND 144.1: the research review lists open from here — Leads opens on this screen, and the Leads home that carried the strip is in no menu. */}
+      <ResearchStrip />
 
       <PersonAsCompanySection />
 
