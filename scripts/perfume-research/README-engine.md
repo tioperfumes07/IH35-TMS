@@ -14,7 +14,7 @@ Rules: `apps/backend/src/perfume/contact-match.rules.ts` — the runners call th
 ## Environment
 
 - `EXA_API_KEY` — search. Without it every search method is "blocked", never "done".
-- `PERFUME_API_BASE`, `PERFUME_API_COOKIE` — only with `--post`.
+- `PERFUME_API_BASE`, `SERVICE_TOKEN_SECRET` — only with `--post`. The job authenticates as a service (`Authorization: Bearer <secret>`, the pattern of `apps/backend/src/auth/service-token.middleware.ts`), never with a person's browser session. Every row it writes carries `found_by` / `decided_by` = `engine`.
 - No key is ever read from a file in this repo.
 
 ## State and resuming

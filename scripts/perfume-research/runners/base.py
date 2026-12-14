@@ -162,6 +162,15 @@ class Context:
         seen.add(url)
         return self.fetcher.fetch(company_id, url)
 
+    def saved_pages(self, company_id: str) -> list[Page]:
+        """Pages already saved for this company (earlier rounds, earlier runs). Free to read: no fetch, no search."""
+        root = getattr(self.fetcher, "root", None)
+        d = os.path.join(root, company_id) if root else ""
+        if not d or not os.path.isdir(d):
+            return []
+        pages = [read_page(os.path.join(d, n)) for n in sorted(os.listdir(d)) if n.endswith(".txt") and not n.startswith(("mail-", "card-"))]
+        return [p for p in pages if p.url and not p.dead]
+
     def paid_search(self, company_id: str, query: str, n: int = 6) -> list[Lead]:
         """One paid search. Raises SpendLimit BEFORE the call that would pass the limit; RateLimited comes from the provider."""
         if self.search is None:

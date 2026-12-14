@@ -13,7 +13,10 @@ Every rule is the one in apps/backend/src/perfume/contact-match.rules.ts (called
 - Resumable: every finished method is a row in <state-dir>/attempts.jsonl keyed by jobKey(company, method); a second
   run skips it. A refused search (rate limit, robot check) or a run stopped by the spend limit is never "done".
 - --max-usd is a hard stop: spendGuard() refuses the search that would pass it and the run ends there.
-- The search key is read from the environment (EXA_API_KEY) and nowhere else; the app session from PERFUME_API_COOKIE.
+- The search key is read from the environment (EXA_API_KEY) and nowhere else.
+- The job never uses a person's browser session. With --post it authenticates as a service, the way the backend's
+  service-to-service endpoints do (apps/backend/src/auth/service-token.middleware.ts): "Authorization: Bearer <secret>",
+  secret from the environment (SERVICE_TOKEN_SECRET). Every row it writes carries found_by / decided_by = "engine".
 """
 from __future__ import annotations
 
@@ -34,6 +37,7 @@ FIELD_OF_KIND = {"phone": "phone", "address": "address", "city": "city", "state"
                  "facebook": "facebook", "instagram": "instagram"}
 DECISION = {"apply": "applied", "queue": "queued", "reject": "rejected"}
 BACKOFF_SECONDS = (2, 8, 30)
+ACTOR = "engine"  # found_by / decided_by on every row this job writes
 
 
 class ExaSearch:
@@ -96,13 +100,22 @@ class State:
 
 
 class Api:
-    """The app's research ledger (PR-A routes) and the existing company details route. Owner session from the environment."""
+    """The app's research ledger (PR-A routes) and the existing company details route.
 
-    def __init__(self, base: str, cookie: str, sleep=time.sleep):
-        self.base, self.cookie, self.sleep = base.rstrip("/"), cookie, sleep
+    Service credential, never a person's session: the same shared-secret bearer token the backend checks in
+    apps/backend/src/auth/service-token.middleware.ts (requireServiceToken). The secret comes from the environment.
+    """
+
+    def __init__(self, base: str, service_token: str, sleep=time.sleep):
+        if not service_token:
+            raise ValueError("the engine needs a service token; it never runs on a person's session")
+        self.base, self.service_token, self.sleep = base.rstrip("/"), service_token, sleep
+
+    def headers(self) -> dict:
+        return {"Content-Type": "application/json", "Authorization": f"Bearer {self.service_token}"}
 
     def call(self, method: str, path: str, body: dict) -> dict:
-        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method=method, headers={"Content-Type": "application/json", "Cookie": self.cookie})
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method=method, headers=self.headers())
         for wait in (*BACKOFF_SECONDS, None):
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
@@ -129,7 +142,7 @@ class Api:
 
 def ledger_candidate(c: dict) -> dict:
     """The columns of perfume.research_candidates (design section 3)."""
-    keys = ("company_id", "kind", "value", "source_type", "source_url", "evidence_file", "found_at", "found_by", "score", "decision", "reason")
+    keys = ("company_id", "kind", "value", "source_type", "source_url", "evidence_file", "found_at", "found_by", "score", "decision", "reason", "decided_at", "decided_by")
     return {k: c.get(k) for k in keys}
 
 
@@ -199,13 +212,14 @@ def run(companies: list[dict], ctx: Context, state: State, api: Api | None = Non
                 break
             except EvidenceError as e:
                 att = attempt(cid, method, "", 0, outcome="error", note=f"runner emitted a fact without evidence: {e}")
-            att["job_key"] = key
+            att["job_key"], att["found_by"] = key, ACTOR
             kept = finish(cands, rules) if cands else []
             att["result_count"] = len(kept)
             rec = rule_record(company)
             scores = rules.many([{"fn": "scoreCandidate", "args": [rec, rule_candidate(c, company)]} for c in kept])
             for c, sc in zip(kept, scores):
                 c["score"], c["decision"], c["reason"] = sc["score"], DECISION[sc["decision"]], sc["reason"]
+                c["found_by"], c["decided_by"], c["decided_at"] = ACTOR, ACTOR, att["at"]  # told apart from the owner and from a coder
                 field = FIELD_OF_KIND.get(c["kind"])
                 if c["decision"] == "applied" and company["_split"]["split"]:
                     c["decision"], c["reason"] = "queued", f"record must be split first: {company['_split']['reason']}"
@@ -263,10 +277,10 @@ def main(argv: list[str] | None = None) -> int:
     ctx = Context(fetcher=PagetextFetcher(), search=ExaSearch(key) if key else None, rules=Rules(), max_usd=a.max_usd)
     api = None
     if a.post:
-        cookie = os.environ.get("PERFUME_API_COOKIE")
-        if not a.api_base or not cookie:
-            ap.error("--post needs --api-base (or PERFUME_API_BASE) and PERFUME_API_COOKIE in the environment")
-        api = Api(a.api_base, cookie)
+        token = os.environ.get("SERVICE_TOKEN_SECRET")
+        if not a.api_base or not token:
+            ap.error("--post needs --api-base (or PERFUME_API_BASE) and the service token (SERVICE_TOKEN_SECRET) in the environment")
+        api = Api(a.api_base, token)
     s = run(companies, ctx, State(a.state_dir), api=api, apply=a.apply)
     print(("DRY RUN " if not a.post else "") + summary_line(s))
     return 0

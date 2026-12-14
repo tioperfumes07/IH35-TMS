@@ -13,6 +13,9 @@
  *  - base.candidate() stops refusing a missing evidence file or a NOT_EVIDENCE source, or finish() stops calling
  *    valueInEvidence;
  *  - the LinkedIn runner gains fetching code, or the engine reads the search key from anywhere but the environment;
+ *  - the job authenticates with a person's browser session: the string PERFUME_API_COOKIE or a Cookie header anywhere
+ *    under scripts/perfume-research/ (ROUND 135.2: a nightly job cannot depend on a session that expires and that makes
+ *    every write look like the owner clicked it);
  *  - (when python3 is present) candidate() actually accepts a fact with no evidence file or from a directory.
  */
 import fs from "node:fs";
@@ -25,6 +28,9 @@ const ENGINE = "scripts/perfume-research/run_engine.py";
 const METHODS = ["owner_data", "own_site", "exact_email_search", "name_place_search", "tenant_pages", "registry", "linkedin"];
 const NOT_EVIDENCE = ["search_summary", "directory", "people_search", "press"];
 const HELPERS = new Set(["base.py", "extract.py", "__init__.py"]);
+const ROOT = "scripts/perfume-research";
+// Built from parts so this guard file never contains the strings it forbids.
+const SESSION_AUTH = [new RegExp(["PERFUME", "API", "COOKIE"].join("_")), new RegExp(`["']Coo${"kie"}["']\\s*:`, "i"), new RegExp(`\\bCoo${"kie"}:\\s`, "i")];
 
 /** Text of every call to one of the candidate-producing helpers, up to its closing parenthesis. */
 export function calls(src, names) {
@@ -37,8 +43,12 @@ export function calls(src, names) {
   return out;
 }
 
-export function check({ files, engine }) {
+export function check({ files, engine, tree = {} }) {
   const f = [];
+  for (const [name, src] of Object.entries(tree)) for (const re of SESSION_AUTH)
+    if (re.test(src)) { f.push(`${ROOT}/${name} authenticates with a browser session (${re.source}); the job must use the service token`); break; }
+  if (!/Authorization": f"Bearer \{self\.service_token\}"/.test(engine)) f.push(`${ENGINE} must send the service token as "Authorization: Bearer"`);
+  if (!/ACTOR = "engine"/.test(engine) || !/c\["found_by"\], c\["decided_by"\], c\["decided_at"\] = ACTOR, ACTOR/.test(engine)) f.push(`${ENGINE} must stamp found_by / decided_by = "engine" on every candidate`);
   for (const m of METHODS) if (!files[`${m}.py`]) f.push(`${DIR}/${m}.py is missing (one runner per source)`);
   const base = files["base.py"] ?? "";
   const cand = base.slice(base.indexOf("def candidate("), base.indexOf("def attempt("));
@@ -65,7 +75,16 @@ export function check({ files, engine }) {
   return f;
 }
 
+function walk(dir, out = {}) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== "__pycache__") walk(p, out); }
+    else if (/\.(py|ts|mjs|md|json|sh|txt)$/.test(e.name) && !p.includes(`${path.sep}fixtures${path.sep}`)) out[path.relative(ROOT, p)] = fs.readFileSync(p, "utf8");
+  }
+  return out;
+}
 const live = () => ({
+  tree: walk(ROOT),
   files: Object.fromEntries(fs.readdirSync(DIR).filter((n) => n.endsWith(".py")).map((n) => [n, fs.readFileSync(path.join(DIR, n), "utf8")])),
   engine: fs.readFileSync(ENGINE, "utf8"),
 });
@@ -102,6 +121,9 @@ if (process.argv.includes("--selftest")) {
     ["the LinkedIn runner starts fetching", edit("linkedin.py", "return [], attempt(", "ctx.fetch(company['company_id'], 'https://www.linkedin.com')\n    return [], attempt(")],
     ["the engine scores unchecked candidates", { ...good, engine: good.engine.replace("kept = finish(cands, rules) if cands else []", "kept = cands") }],
     ["a runner file is deleted", { ...good, files: Object.fromEntries(Object.entries(good.files).filter(([n]) => n !== "registry.py")) }],
+    ["the engine goes back to a browser session", { ...good, tree: { ...good.tree, "run_engine.py": good.tree["run_engine.py"] + `\nos.environ.get("${["PERFUME", "API", "COOKIE"].join("_")}")\n` } }],
+    ["a runner sends a session header", { ...good, tree: { ...good.tree, "runners/base.py": good.tree["runners/base.py"] + `\nheaders = {"Coo${"kie"}": "session=x"}\n` } }],
+    ["the engine stops stamping found_by=engine", { ...good, engine: good.engine.replace('ACTOR = "engine"', 'ACTOR = "owner"') }],
     ["the engine posts by default", { ...good, engine: good.engine.replace('ap.add_argument("--post", action="store_true"', 'ap.add_argument("--post", action="store_false"') }],
   ];
   for (const [what, planted] of plants) {
