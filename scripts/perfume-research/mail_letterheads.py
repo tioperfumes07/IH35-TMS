@@ -53,6 +53,10 @@ TITLE_LINE = re.compile(r"^\W*(?:commercial |pro-?forma |sales |tax |purchase )?
                         r"quote|quotation|cotizaci[oó]n|offer|oferta|packing ?list|receipt|recibo|remisi[oó]n)(?: ?(?:no\.?|#|n[uú]m\.?)? ?[\w-]*)?\W*$", re.I)
 GENERIC = re.compile(r"perfum\w*|parfum\w*|fragranc\w*|fraganc\w*|cosmetic\w*|beauty|trading|international|internacional|group|grupo|global|world|duty|free|"
                      r"distribu\w*|wholesale|import\w*|export\w*|the|and|inc|llc|ltd|corp|company|usa|new|san|los|las|del", re.I)
+# A letter: under the sender's block comes the date, then the ADDRESSEE (the owner) and the salutation. The header ends at the date.
+DATE_LINE = re.compile(r"^\W*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|ene|abr|ago|dic)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (?:de )?[a-z]{3,10}\.? (?:de )?\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\W*$", re.I)
+SALUTATION = re.compile(r"^\W*(?:dear|estimad[oa]s?|apreciable|a quien corresponda|to whom it may concern|hello|hi|hola)\b", re.I)
+ADDRESS_WITHIN = 6      # an address is a letterhead address only in the first lines of the header
 WEBSITE = ms.WEBSITE
 NOT_A_SITE = ms.NOT_A_SITE
 
@@ -112,7 +116,7 @@ def header(lines: list[str], skip: tuple[str, ...] = ()) -> list[str]:
             continue
         if any(s in line.lower() for s in skip):
             return []
-        if STOP.match(line) or len(TABLE.findall(line)) >= 2 or (len(out) >= 2 and TITLE_LINE.match(line)):
+        if STOP.match(line) or SALUTATION.match(line) or len(TABLE.findall(line)) >= 2 or (len(out) >= 2 and (TITLE_LINE.match(line) or DATE_LINE.match(line))):
             break
         if len(line) <= 160:
             out.append(line)
@@ -155,7 +159,7 @@ def read_header(head: list[str], company: dict) -> dict:
     for line in head:
         for p in letterhead_phones(line):
             out["phones"].append({"value": p, "label": ms.label_of(line, p)})
-    addr = address_in("\n".join(head))
+    addr = address_in("\n".join(head[:ADDRESS_WITHIN]))   # further down it is somebody else's (ROUND 156.2: an insurance letter printed the addressee's home address on line 10)
     if addr and ms.JUDGE_STREET.match(addr[0].lower()):
         out["address"] = {"street": addr[0], **addr[1], "full_line_as_printed": next((x for x in head if addr[0] in x), addr[0])}
     domains = {e.lower().split("@")[1] for e in company.get("emails") or [] if "@" in e}

@@ -35,6 +35,17 @@ class Header(unittest.TestCase):
         lines = ["Owner Shop LLC", "1 Owner St.", "+19565550100", "acct@owner-shop.com", "INVOICE", "Example Trading LLC"]
         self.assertEqual(ml.header(lines, ("owner-shop.com",)), [])
 
+    def test_156_2_a_letter_ends_at_its_date_so_the_addressee_is_never_read(self):
+        """Seen live: an agency's welcome letter printed the agency, the date, then the ADDRESSEE'S name and home address."""
+        letter = ["INS WELCOME", "EXAMPLE AGENCY", "5517 EXAMPLE # 17", "LAREDO, TX 78041", "August 3, 2023", "A PRIVATE PERSON", "77 Home Ct", "LAREDO, TX 78045", "Dear A PRIVATE PERSON,"]
+        head = ml.header(letter)
+        self.assertEqual(head[-1], "LAREDO, TX 78041")
+        self.assertIsNone(ml.read_header(head, {"id": "c", "name": "Example Agency", "emails": ["a@example-agency.com"]})["address"])
+        self.assertEqual(ml.header(["Example Trading LLC", "Dear customer,", "77 Home Ct"]), ["Example Trading LLC"])
+        # Without a date line the addressee can still sit lower down: an address is read only in the first lines of a header.
+        low = ["A", "B", "C", "D", "E", "F", "77 Home Ct", "Laredo, TX 78045"]
+        self.assertIsNone(ml.read_header(low, {"id": "c", "name": "x", "emails": []})["address"])
+
     def test_sheet_row_keeps_the_first_run_of_adjacent_cells_only(self):
         self.assertEqual(ml.row_line(["EXAMPLE TRADING LLC", None, None, "BUYER SHOP INC", "INVOICE # 6726"]), "EXAMPLE TRADING LLC")
         self.assertEqual(ml.row_line([None, "Tel:", "305-555-0142", None, "956-555-0199"]), "Tel:  305-555-0142")
