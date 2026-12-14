@@ -1,4 +1,34 @@
 ---
+## ROUND 142.2 — CC-2 — display names from the owner's mail index, read-only (12-14-2026 01:49 CT / 07:49 UTC)
+
+The Apple Mail index was opened read-only (`mode=ro` plus `query_only`); nothing was written under `~/Library/Mail`, no message body was read, nothing left this Mac, $0.00. Files in `~/Downloads/_claude-work/applists/`: `142-2-names.json`, `142-2-numbers.json`. No mail data is in the repo; the tests build their own small database.
+
+**The source gives nothing for the 419 email-named companies.** Their 423 emails never sent the owner a message: 0 messages as sender. 349 of them are in the index, but only as recipients (1,203 recipient rows). The order rules recipient names out, and rightly: they are what someone else typed. So this source cannot name those companies.
+
+Numbers:
+- emails checked: **1,993** (1,201 live companies that have an email)
+- with at least one sender display name: **528**
+- person proposals: **360** — 349 are the same as the name already on file, **11 differ**, 0 fill an empty name
+- business proposals: **69** — 28 are the same as the company name on file, **41 differ**
+- conflicts (two different person names on one address; nothing proposed): **6**, listed in `142-2-numbers.json`
+- display names by class: person 393, business 132, unusable 98, other 68, mailbox 5
+
+What the lead can use: the 11 differing person names and the 41 differing business names. Each row has `against_file` ("same as on file" / "different from on file") so they can be filtered. I did not judge which side is right.
+
+Rules as built (tokens only, never the origin of a name):
+- PERSON: 2 to 4 name tokens, no business word, no mailbox word, not the local part. "Lopez, Ana" and "ANA LOPEZ" are one person; "John Smith" and "John A. Smith" are one person.
+- BUSINESS: a business word or stem, or the domain label. A business name is proposed only with 2 or more messages, or when it equals the domain label.
+- MAILBOX, UNUSABLE as ordered. A name that is the email written with a space ("maria rex.com") is unusable.
+- **A fifth class, OTHER** (68 names): no rule fits — a single given name, five or more words, a name in a script the token rule does not split. Never proposed.
+- One proposal per email: the person name when there is one. A business name seen on the same address is kept beside it in `also_business_name`, not proposed.
+
+Limits: the rule calls any two plain words a person, so a two-word department name is classed PERSON. I saw one such case in a sample; I did not hand-edit the file. The lead should read the 11 differing names before applying.
+
+**Guard:** `verify-research-runners-evidence-only` is green on main as of this branch (exit 0; CC-3's fix has landed). Nothing for me to take.
+
+**141.2 correction (files only, 07:45 UTC):** double5.com is a for-sale page (the browser is sent to a GoDaddy sale page), so it moved from "alive, nothing to read" to parked. The files now say parked 9, alive-nothing-to-read 13, website-wrong 70.
+
+---
 ## ROUND 141.2 — CC-2 — the 74 "dead" sites proved by a second method; which contact emails cannot receive mail (12-14-2026 01:39 CT / 07:39 UTC)
 
 Plain `dig` and plain `curl` (normal user agent, one request a second per host), then the page reader for the sites that answered. No search, $0.00; no record changed. Files in `~/Downloads/_claude-work/applists/`: `141-2-dead-sites.json`, `141-2-blocked.json`, `141-2-undeliverable.csv`, `141-2-website-wrong.json`, `141-2.json`, `141-2-mx-domains.json`, `141-2-numbers.json`.
