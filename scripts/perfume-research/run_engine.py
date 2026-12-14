@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""run_engine.py — Contact Match Engine, PR-C: runs the source runners for each company and scores what they find.
+
+For each company:  pendingMethods() -> runner -> valueInEvidence() -> scoreCandidate() -> ledger.
+Every rule is the one in apps/backend/src/perfume/contact-match.rules.ts (called through rules_bridge.ts).
+
+  python3 scripts/perfume-research/run_engine.py --companies companies.json --max-usd 2            # dry run (default)
+  python3 scripts/perfume-research/run_engine.py --companies companies.json --max-usd 2 --post     # write the ledger
+  python3 scripts/perfume-research/run_engine.py --companies companies.json --max-usd 2 --post --apply
+
+- DRY RUN IS THE DEFAULT. Nothing is sent to the app without --post; no profile field is written without --apply.
+- A field is written ONLY at decision=apply, fill-blank only, through PATCH /api/v1/perfume/companies/:id/details.
+- Resumable: every finished method is a row in <state-dir>/attempts.jsonl keyed by jobKey(company, method); a second
+  run skips it. A refused search (rate limit, robot check) or a run stopped by the spend limit is never "done".
+- --max-usd is a hard stop: spendGuard() refuses the search that would pass it and the run ends there.
+- The search key is read from the environment (EXA_API_KEY) and nowhere else; the app session from PERFUME_API_COOKIE.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from runners import RUNNERS  # noqa: E402
+from runners.base import (Context, EvidenceError, Lead, NoProvider, PagetextFetcher, RateLimited, Rules, SEARCH_METHODS, SpendLimit, attempt,  # noqa: E402
+                          company_emails, finish, host_of)
+
+FIELD_OF_KIND = {"phone": "phone", "address": "address", "city": "city", "state": "state", "country": "country", "website": "website",
+                 "facebook": "facebook", "instagram": "instagram"}
+DECISION = {"apply": "applied", "queue": "queued", "reject": "rejected"}
+BACKOFF_SECONDS = (2, 8, 30)
+
+
+class ExaSearch:
+    """Paid search. The key comes from the environment only; a 429 is RateLimited, never an empty result."""
+
+    def __init__(self, key: str):
+        self.key = key
+
+    def search(self, query: str, n: int = 6) -> list[Lead]:
+        body = json.dumps({"query": query, "numResults": n, "contents": {"text": {"maxCharacters": 900}}}).encode()
+        req = urllib.request.Request("https://api.exa.ai/search", data=body, headers={"x-api-key": self.key, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                data = json.loads(r.read().decode("utf8", "ignore"))
+        except urllib.error.HTTPError as e:
+            if e.code in (402, 429):
+                raise RateLimited(f"search provider refused the call (HTTP {e.code})") from None
+            raise
+        if data.get("error"):
+            raise RateLimited(f"search provider error: {str(data['error'])[:120]}")
+        return [Lead(url=x.get("url") or "", title=x.get("title") or "", text=x.get("text") or "") for x in data.get("results", []) if x.get("url")]
+
+
+class State:
+    """Local, append-only run state. It is also the dry-run output: attempts.jsonl and candidates.jsonl."""
+
+    def __init__(self, directory: str):
+        os.makedirs(directory, exist_ok=True)
+        self.attempts_path = os.path.join(directory, "attempts.jsonl")
+        self.candidates_path = os.path.join(directory, "candidates.jsonl")
+        self.attempts: dict[str, list[dict]] = {}
+        for row in self._read(self.attempts_path):
+            self.attempts.setdefault(row["company_id"], []).append(row)
+        self.candidate_keys = {self.key(c) for c in self._read(self.candidates_path)}
+
+    @staticmethod
+    def _read(path: str) -> list[dict]:
+        if not os.path.exists(path):
+            return []
+        with open(path) as fh:
+            return [json.loads(l) for l in fh if l.strip()]
+
+    @staticmethod
+    def key(c: dict) -> tuple:
+        return (c["company_id"], c["kind"], c["value"], c["source_url"])
+
+    def add_attempt(self, row: dict) -> None:
+        self.attempts.setdefault(row["company_id"], []).append(row)
+        with open(self.attempts_path, "a") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    def add_candidates(self, rows: list[dict]) -> list[dict]:
+        """Same company + kind + value + source url is stored once, so a repeated run adds nothing."""
+        fresh = [r for r in rows if self.key(r) not in self.candidate_keys]
+        with open(self.candidates_path, "a") as fh:
+            for r in fresh:
+                self.candidate_keys.add(self.key(r))
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        return fresh
+
+
+class Api:
+    """The app's research ledger (PR-A routes) and the existing company details route. Owner session from the environment."""
+
+    def __init__(self, base: str, cookie: str, sleep=time.sleep):
+        self.base, self.cookie, self.sleep = base.rstrip("/"), cookie, sleep
+
+    def call(self, method: str, path: str, body: dict) -> dict:
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method=method, headers={"Content-Type": "application/json", "Cookie": self.cookie})
+        for wait in (*BACKOFF_SECONDS, None):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return json.loads(r.read().decode() or "{}")
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and wait is not None:
+                    self.sleep(wait)
+                    continue
+                raise
+        return {}
+
+    def post_candidates(self, rows: list[dict]) -> None:
+        for i in range(0, len(rows), 500):
+            self.call("POST", "/api/v1/perfume/research/candidates", {"candidates": [ledger_candidate(r) for r in rows[i:i + 500]]})
+
+    def post_attempts(self, rows: list[dict]) -> None:
+        done = [ledger_attempt(r) for r in rows if r["outcome"] == "done"]  # a blocked attempt is not an attempt row
+        for i in range(0, len(done), 500):
+            self.call("POST", "/api/v1/perfume/research/attempts", {"attempts": done[i:i + 500]})
+
+    def fill_blank(self, company_id: str, field: str, value: str) -> None:
+        self.call("PATCH", f"/api/v1/perfume/companies/{company_id}/details", {field: value})
+
+
+def ledger_candidate(c: dict) -> dict:
+    """The columns of perfume.research_candidates (design section 3)."""
+    keys = ("company_id", "kind", "value", "source_type", "source_url", "evidence_file", "found_at", "found_by", "score", "decision", "reason")
+    return {k: c.get(k) for k in keys}
+
+
+def ledger_attempt(a: dict) -> dict:
+    """The columns of perfume.research_attempts (design section 3)."""
+    return {k: a.get(k) for k in ("company_id", "method", "query", "result_count", "at")}
+
+
+def rule_record(company: dict) -> dict:
+    phones = [p for p in [company.get("phone"), *(company.get("phones") or [])] if p]
+    return {"id": company["company_id"], "name": company.get("name"), "address": company.get("address"), "city": company.get("city"), "state": company.get("state"),
+            "country": company.get("country"), "phones": phones, "emails": company.get("_emails", []), "website": company.get("website")}
+
+
+def rule_candidate(c: dict, company: dict) -> dict:
+    field = FIELD_OF_KIND.get(c["kind"])
+    on_file = company.get(field) if field else None
+    return {"kind": c["kind"], "value": c["value"], "sourceType": c["source_type"], "sourceUrl": c["source_url"], "pageEmails": c.get("page_emails") or [],
+            "pagePhones": c.get("page_phones") or [], "pageName": c.get("page_name"), "place": c.get("place") or None,
+            "onFile": {"value": on_file, "sourceType": "import"} if on_file else None}
+
+
+def prepare(company: dict, rules: Rules) -> dict:
+    """Adds the facts the runners need that only the rules can give (place, provider domains, split proposal)."""
+    c = dict(company)
+    c["_emails"] = company_emails(company)
+    domains = list(dict.fromkeys([e.split("@")[1] for e in c["_emails"] if "@" in e] + ([host_of(c["website"])] if c.get("website") else [])))
+    rec = rule_record(c)
+    ops = [{"fn": "placeOfRecord", "args": [rec]}, {"fn": "proposeSplit", "args": [rec]}, {"fn": "isProviderName", "args": [c.get("name")]}]
+    ops += [{"fn": "isProviderDomain", "args": [d]} for d in domains] + [{"fn": "mailboxOf", "args": [e]} for e in c["_emails"]]
+    res = rules.many(ops)
+    c["_place"], c["_split"], c["_provider_name"] = res[0], res[1], res[2]
+    provider = dict(zip(domains, res[3:3 + len(domains)]))
+    c["_own_hosts"] = [d for d in domains if d and not provider[d]]
+    c["_mailbox"] = dict(zip(c["_emails"], res[3 + len(domains):]))
+    return c
+
+
+def run(companies: list[dict], ctx: Context, state: State, api: Api | None = None, apply: bool = False, sleep=time.sleep, log=print) -> dict:
+    """Runs every owed method for every company. Returns the one-line summary numbers."""
+    s = {"companies": 0, "searched": 0, "applied": 0, "queued": 0, "rejected": 0, "blocked": 0, "cost": 0.0, "stopped": None}
+    rules = ctx.rules
+    for raw in companies:
+        company = prepare(raw, rules)
+        cid = company["company_id"]
+        pending = rules.one("pendingMethods", state.attempts.get(cid, []))
+        if not pending:
+            continue
+        s["companies"] += 1
+        ran: list[str] = []
+        while pending and not s["stopped"]:
+            method = pending.pop(0)
+            key = rules.one("jobKey", cid, method)
+            cands: list[dict] = []
+            try:
+                for wait in (*BACKOFF_SECONDS, None):
+                    try:
+                        cands, att = RUNNERS[method](company, ctx)
+                        break
+                    except RateLimited as e:
+                        if wait is None or isinstance(e, NoProvider):
+                            att = attempt(cid, method, "", 0, outcome="blocked", note=f"blocked: {e}")
+                            break
+                        sleep(wait)  # backoff, then try the same method again
+            except SpendLimit as e:
+                s["stopped"] = str(e)  # nothing is recorded: the method stays owed
+                break
+            except EvidenceError as e:
+                att = attempt(cid, method, "", 0, outcome="error", note=f"runner emitted a fact without evidence: {e}")
+            att["job_key"] = key
+            kept = finish(cands, rules) if cands else []
+            att["result_count"] = len(kept)
+            rec = rule_record(company)
+            scores = rules.many([{"fn": "scoreCandidate", "args": [rec, rule_candidate(c, company)]} for c in kept])
+            for c, sc in zip(kept, scores):
+                c["score"], c["decision"], c["reason"] = sc["score"], DECISION[sc["decision"]], sc["reason"]
+                field = FIELD_OF_KIND.get(c["kind"])
+                if c["decision"] == "applied" and company["_split"]["split"]:
+                    c["decision"], c["reason"] = "queued", f"record must be split first: {company['_split']['reason']}"
+                elif c["decision"] == "applied" and (not field or company.get(field)):
+                    c["decision"], c["reason"] = "queued", "fill-blank only: a value is already on file" if field else "no profile field for this kind"
+            fresh = state.add_candidates(kept)
+            state.add_attempt(att)
+            ran.append(method)
+            for c in fresh:
+                s[c["decision"]] += 1
+            s["blocked"] += att["outcome"] == "blocked"
+            if api:
+                api.post_candidates(fresh)
+                api.post_attempts([att])
+                if apply:
+                    done_fields: set[str] = set()
+                    for c in fresh:
+                        field = FIELD_OF_KIND.get(c["kind"])
+                        if c["decision"] == "applied" and field and field not in done_fields:
+                            api.fill_blank(cid, field, c["value"])
+                            done_fields.add(field)
+                            company[field] = c["value"]
+            if method == "own_site" and cid in ctx.site_dead:
+                first = [m for m in rules.one("nextSourcesAfter", "site_dead") if m in pending]
+                pending = first + [m for m in pending if m not in first]  # dead site: registry and social sources go next
+        log(f"{cid} {company.get('name')!r}: ran {', '.join(ran) or 'nothing'}")
+        if s["stopped"]:
+            break
+    s["searched"], s["cost"] = ctx.searches, round(ctx.spent, 4)
+    return s
+
+
+def summary_line(s: dict) -> str:
+    line = f"searched={s['searched']} applied={s['applied']} queued={s['queued']} rejected={s['rejected']} blocked={s['blocked']} cost=${s['cost']:.3f}"
+    return line + (f" STOPPED: {s['stopped']}" if s["stopped"] else "")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--companies", required=True, help="JSON list: company_id, name, phone, address, city, state, country, website, people[{email}], missing[]")
+    ap.add_argument("--max-usd", type=float, required=True, help="hard spend limit for this run")
+    ap.add_argument("--state-dir", default=os.path.expanduser("~/Downloads/_claude-work/research-engine"))
+    ap.add_argument("--limit", type=int, default=0, help="stop after N companies (0 = all)")
+    ap.add_argument("--post", action="store_true", help="send candidates and attempts to the app's research ledger (default: dry run)")
+    ap.add_argument("--apply", action="store_true", help="with --post: write applied values to blank profile fields")
+    ap.add_argument("--api-base", default=os.environ.get("PERFUME_API_BASE", ""))
+    a = ap.parse_args(argv)
+    if a.apply and not a.post:
+        ap.error("--apply needs --post")
+    with open(os.path.expanduser(a.companies)) as fh:
+        companies = json.load(fh)
+    if a.limit:
+        companies = companies[:a.limit]
+    key = os.environ.get("EXA_API_KEY")
+    ctx = Context(fetcher=PagetextFetcher(), search=ExaSearch(key) if key else None, rules=Rules(), max_usd=a.max_usd)
+    api = None
+    if a.post:
+        cookie = os.environ.get("PERFUME_API_COOKIE")
+        if not a.api_base or not cookie:
+            ap.error("--post needs --api-base (or PERFUME_API_BASE) and PERFUME_API_COOKIE in the environment")
+        api = Api(a.api_base, cookie)
+    s = run(companies, ctx, State(a.state_dir), api=api, apply=a.apply)
+    print(("DRY RUN " if not a.post else "") + summary_line(s))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

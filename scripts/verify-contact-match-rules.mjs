@@ -20,6 +20,9 @@ export const CASES = [
   'Duty Free Group vs Vida Duty Free Group → reject "common-word name"', "Bellsouth / Eim provider grouping → reject",
   "Perfume Hut NY on file vs email on Sandusky OH mall page → tenant page wins", "Harish at RS Trading + Liberty → both allowed",
   "Katie Forget 2017/2019/2025 → current = latest", "info@/sales@ → mailbox not person", "typo email .con / proo → linked to valid",
+  // Lead review fixes, ROUND 134.2.
+  "F1 person-named company of another person is never merged away", "F2 common-word name + country only is queued, not applied",
+  "F2 common-word name + same state is applied", "F2 distinctive name + country only is applied (Avado)",
 ];
 export const SCENARIOS = [
   "§11.01 same name, different companies", "§11.02 one record holds two companies", "§11.03 one company spread over several records",

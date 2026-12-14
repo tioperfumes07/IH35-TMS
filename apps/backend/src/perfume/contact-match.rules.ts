@@ -133,6 +133,11 @@ export const nameTokens = (name: unknown): string[] => strip(name).replace(/&/g,
 export const nameKey = (name: unknown): string => nameTokens(name).join(" ");
 /** A name made only of trade words ("Duty Free Group", "Perfume Outlet"): it can never match on the name alone. */
 export function isCommonWordName(name: unknown): boolean { const t = nameTokens(name); return t.length > 0 && t.every((w) => COMMON.has(w)); }
+/** Common-word name, or a name whose distinctive part (its words that are not trade words) is shorter than 8 letters. */
+export function isWeakName(name: unknown): boolean {
+  const t = nameTokens(name);
+  return isCommonWordName(name) || t.join(" ").length < 8 || t.filter((w) => !COMMON.has(w)).join("").length < 8;
+}
 type NameRelation = "equal" | "contains" | "none";
 function nameRelation(a: unknown, b: unknown): NameRelation {
   const x = nameTokens(a), y = nameTokens(b);
@@ -230,8 +235,16 @@ export function scoreCandidate(record: CompanyRecord, cand: Candidate): Score {
     const named = nameRelation(record.name, head) !== "none" || nameTokens(record.name).every((w) => nameTokens(head).includes(w));
     const role = LINKEDIN_ROLE.test(`${cand.linkedin.role ?? ""} ${head}`);
     // A blank country on the record is NOT a refusal: the record's place then comes from its phones (Avado rule).
-    if (named && role && agreement === "agree") { score = Math.max(score, KEY_WEIGHT.name_and_place + SOURCE_WEIGHT.linkedin + 30); notes.push("headline names the company, role and place agree"); }
-    else if (!named) return { score: 0, decision: "reject", reason: "LinkedIn headline does not name the company", key };
+    if (!named) return { score: 0, decision: "reject", reason: "LinkedIn headline does not name the company", key };
+    if (role && agreement === "agree") {
+      // F2 (lead review 2026-12-14): a name that is common words, or whose distinctive part is shorter than 8 letters
+      // ("Duty Free Group", "Perfume World", "Alex Perfumes"), is shared by many companies in one country. It applies
+      // only with region agreement (state / city) or a key match; country-only agreement goes to the queue.
+      const regionAgrees = recPlace.region !== null && recPlace.region === candPlace.region;
+      const keyMatch = key === "email_on_page" || key === "company_domain" || key === "phone_equal";
+      if (!isWeakName(record.name) || regionAgrees || keyMatch) { score = Math.max(score, KEY_WEIGHT.name_and_place + SOURCE_WEIGHT.linkedin + 30); notes.push("headline names the company, role and place agree"); }
+      else { score = KEY_WEIGHT.name_and_place + SOURCE_WEIGHT.linkedin + 15; notes.push("common or short name with country-only agreement: needs your eye"); }
+    }
   }
   score = Math.max(0, Math.min(100, score));
   const decision = decide(score);
@@ -307,7 +320,13 @@ export function personBelongs(person: PersonInput, companies: ReadonlyArray<Comp
     for (const l of links) l.status = !dated || l === newest ? "current" : "former";
   }
   const myKey = nameKey(person.name);
-  const mergeAway = links.length ? companies.filter((c) => (c.personNamed || (myKey && nameKey(c.name) === myKey)) && !links.some((l) => l.companyId === c.id)).map((c) => c.id) : [];
+  // F1 (lead review 2026-12-14): a company is merged away only when it is person-named AND named after THIS person,
+  // or when it holds nothing but this person's emails. A company named after another person is never touched.
+  const myEmails = new Set(emails.map((e) => strip(e.email)));
+  const onlyMine = (c: CompanyInput): boolean => { const ce = (c.emails ?? []).map(strip); return ce.length > 0 && ce.every((e) => myEmails.has(e)); };
+  const mergeAway = links.length
+    ? companies.filter((c) => !links.some((l) => l.companyId === c.id) && ((c.personNamed === true && myKey !== "" && nameKey(c.name) === myKey) || onlyMine(c))).map((c) => c.id)
+    : [];
   return { kind: "person", department: null, links, mergeAway, reason: links.length ? links.map((l) => `${l.companyId}: ${l.via}`).join("; ") : "no company link: stays as is" };
 }
 
