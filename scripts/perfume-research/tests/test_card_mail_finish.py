@@ -20,6 +20,8 @@ class Side(unittest.TestCase):
         self.assertEqual(cf.side("Ruiz Abogados", "a@gmail.com")[0], "not_perfume")
         self.assertEqual(cf.side("Example Co", "x@gmail.com", "Ernesto Santillana")[0], "own")
         self.assertEqual(cf.side("Perfume Logistics Inc", "a@pl.example")[0], "perfume")
+        self.assertEqual(cf.side("TIO PERFUMES MÉXICO S.A DE C.V", "x@gmail.com")[0], "own")
+        self.assertEqual(cf.side("", "eric@allianz-trade.com")[0], "not_perfume")
         self.assertEqual(cf.side("Example Trading", "a@example-trading.example")[0], "perfume")
 
 
@@ -41,11 +43,29 @@ class Finish(unittest.TestCase):
         self.assertEqual([r["card_id"] for r in out["no_company"]], ["3"])
         self.assertEqual([r["card_id"] for r in out["not_perfume"]], ["4"])
 
+    def test_with_subjects_a_create_needs_a_perfume_signal_and_a_trucker_is_left_out_and_silence_is_held(self):
+        rows = [CREATE("1", "Intertrade Europe", "laura@intertrade.example"), CREATE("2", "Exo", "a@exo.example"), CREATE("3", "Quiet Co", "q@quiet.example")]
+        subs = {"laura@intertrade.example": ["Offer: Versace EDT testers"], "a@exo.example": ["Carta porte caja seca 53"], "q@quiet.example": ["hello"]}
+        out = cf.finish([], rows, [], subs)
+        self.assertEqual([r["company"]["name"] for r in out["create"]["records"]], ["Intertrade Europe"])
+        self.assertEqual([r["card_id"] for r in out["not_perfume"]], ["2"])
+        self.assertEqual([r["card_id"] for r in out["held"]], ["3"])
+
+    def test_country_is_read_from_the_phone(self):
+        self.assertEqual(cf.country_of({"where": "+52 lada 81 (Monterrey)"}), "MX")
+        self.assertEqual(cf.country_of({"where": "US area 516 (NY)"}), "US")
+        self.assertEqual(cf.country_of({"where": "+54 (AR)"}), "AR")
+        self.assertEqual(cf.country_of({"country": "+39 (IT)"}), "IT")
+
     def test_the_owner_known_group_is_marked_on_a_shared_number(self):
-        shared = [{"card_id": "9", "companies": [{"company": "RS Trading"}, {"company": "Liberty Perfumes"}]}, {"card_id": "8", "companies": [{"company": "A"}, {"company": "B"}]}]
+        shared = [{"card_id": "9", "companies": [{"company": "RS Trading"}, {"company": "Liberty Perfumes Inc."}, {"company": "Seven Star Dist Inc."}]}, {"card_id": "8", "companies": [{"company": "A"}, {"company": "B"}]}]
         out = cf.finish([], [], shared)
         self.assertIn("Harish Rajwani", out["shared"][0]["owner_known_group"])
         self.assertIsNone(out["shared"][1]["owner_known_group"])
+
+    def test_initials_of_another_company_are_read_as_one_company(self):
+        out = cf.finish([], [], [{"card_id": "7", "companies": [{"company_id": "p", "company": "PBG LLC"}, {"company_id": "q", "company": "Prestige Beauty Group"}]}])
+        self.assertTrue(any("initials" in n for n in out["shared"][0]["readings"]))
 
 
 if __name__ == "__main__":

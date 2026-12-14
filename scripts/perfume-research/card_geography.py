@@ -203,7 +203,11 @@ def main(argv=None) -> int:
     ap.add_argument("--senders", default=os.path.join(home, "151-1-senders.json"))
     ap.add_argument("--evidence-root", default=os.path.join(home, "evidence"))
     ap.add_argument("--out-dir", default=home)
+    ap.add_argument("--mail-index", default="", help="a COPY of Envelope Index (law: never the live file); message files are still read under ~/Library/Mail")
     a = ap.parse_args(argv)
+    if not a.mail_index or "Library/Mail" in os.path.realpath(a.mail_index):
+        print("refused: pass --mail-index <a copy of Envelope Index in /tmp>; the live index is never opened", file=sys.stderr)
+        return 2
     records = cl.rows_of(a.records)
     senders = json.load(open(a.senders, encoding="utf-8"))
     live = cl.companies_of(records, cl.rows_of(a.contacts), senders)
@@ -214,7 +218,7 @@ def main(argv=None) -> int:
     mail_companies = [{"id": c["company_id"], "emails": [e.lower() for e in c.get("emails") or []]} for c in senders.get("companies", []) if c["company_id"] in rec and not c.get("not_business")]
     wanted = {d[-10:] for c in cards for d in [re.sub(r"\D", "", str(p)) for p in c["phones"]] if len(d) >= 10}
     index = next(iter(sorted(glob.glob(os.path.expanduser("~/Library/Mail/V*/MailData/Envelope Index")), reverse=True)))
-    con = open_read_only(index)
+    con = open_read_only(a.mail_index)
     try:
         printed = printed_numbers(con, ms.Store(index), mail_companies, wanted)
         mail_names = {frozenset(words(c)) for (c,) in con.execute("SELECT DISTINCT comment FROM addresses WHERE comment IS NOT NULL AND comment != ''")}
