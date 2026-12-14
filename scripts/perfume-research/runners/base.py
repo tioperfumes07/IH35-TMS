@@ -10,7 +10,11 @@ from __future__ import annotations
 
 import datetime
 import json
+import html
+import time
 import os
+import urllib.request
+import urllib.error
 import re
 import subprocess
 import urllib.parse
@@ -119,17 +123,68 @@ class Rules:
         return self._words
 
 
+def links_in(dom: str) -> list[tuple[str, str]]:
+    """(link text, href) for every <a href> of a page's HTML."""
+    out = []
+    for href, inner in re.findall(r"""(?is)<a\b[^>]*?href=["']([^"']+)["'][^>]*>(.*?)</a>""", dom):
+        text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", inner))).strip()
+        out.append((text[:80], html.unescape(href).strip()))
+    return out
+
+
 class PagetextFetcher:
     """Reads a page with the tools pagetext.py (real headless Chrome) and returns the saved evidence file."""
 
-    def __init__(self, tool: str | None = None, evidence_root: str | None = None):
+    def __init__(self, tool: str | None = None, evidence_root: str | None = None, profile_dir: str | None = None):
         tools = os.path.expanduser("~/Downloads/_claude-work/tools/pagetext.py")
-        self.tool = tool or os.environ.get("PERFUME_PAGETEXT") or (tools if os.path.exists(tools) else os.path.join(REPO, "scripts", "perfume-research", "pagetext.py"))
+        repo_tool = os.path.join(REPO, "scripts", "perfume-research", "pagetext.py")
+        # profile_dir: this reader's own Chrome profile, needed when several readers run side by side. Only the repo copy of
+        # pagetext.py takes it (same reader, same text; it adds the profile flag).
+        self.profile_dir = profile_dir
+        self.tool = tool or os.environ.get("PERFUME_PAGETEXT") or (repo_tool if profile_dir else tools if os.path.exists(tools) else repo_tool)
         self.root = evidence_root or os.path.expanduser("~/Downloads/_claude-work/applists/evidence")
 
-    def fetch(self, company_id: str, url: str) -> Page | None:
+    CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    GAP_SECONDS = 1.0  # polite reading: at most one page a second from one host
+    _last: dict = {}
+
+    def _wait(self, url: str) -> None:
+        host = host_of(url)
+        gap = self.GAP_SECONDS - (time.time() - self._last.get(host, 0))
+        if gap > 0:
+            time.sleep(gap)
+        self._last[host] = time.time()
+
+    def status(self, url: str) -> int | None:
+        """The HTTP status the server gives for the URL (None: no answer). Asked once, only after a page came back empty,
+        to tell a refusal (403 / 429) from a dead site. The body is not read."""
+        self._wait(url)
         try:
-            out = subprocess.run(["python3", self.tool, company_id, url], capture_output=True, text=True, timeout=150).stdout
+            req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except Exception:
+            return None
+
+    def links(self, url: str) -> list[tuple[str, str]]:
+        """(link text, href) of every link on the page, read with the same Chrome. Only tells the runner WHICH page to read
+        next; a link is never evidence. An unreadable page gives no links."""
+        self._wait(url)
+        try:
+            profile = [f"--user-data-dir={self.profile_dir}"] if self.profile_dir else []
+            dom = subprocess.run([self.CHROME, "--headless=new", "--disable-gpu", *profile, "--virtual-time-budget=10000", "--timeout=25000", "--dump-dom", url],
+                                 capture_output=True, text=True, timeout=60).stdout or ""
+        except (subprocess.TimeoutExpired, OSError):
+            return []
+        return links_in(dom)
+
+    def fetch(self, company_id: str, url: str) -> Page | None:
+        self._wait(url)
+        try:
+            env = {**os.environ, "PAGETEXT_PROFILE_DIR": self.profile_dir} if self.profile_dir else None
+            out = subprocess.run(["python3", self.tool, company_id, url], capture_output=True, text=True, timeout=150, env=env).stdout
         except subprocess.TimeoutExpired:
             return None
         m = re.search(r"^(/.+\.txt)$", out, re.M)
@@ -159,6 +214,7 @@ class Context:
     leads: dict = field(default_factory=dict)      # company_id -> [Lead]
     opened: dict = field(default_factory=dict)     # company_id -> {url}
     site_dead: set = field(default_factory=set)    # company ids whose own site returned no text
+    site_state: dict = field(default_factory=dict)  # company_id -> {"state": ok | dead | parked | blocked | login wall, "pages": [url]}
     searched_ok: dict = field(default_factory=dict)  # company_id -> number of searches that returned
 
     def fetch(self, company_id: str, url: str) -> Page | None:

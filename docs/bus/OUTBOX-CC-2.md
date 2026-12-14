@@ -1,4 +1,40 @@
 ---
+## ROUND 140.2 — CC-2 — 184 companies with a website and no phone / address: their own sites read (12-14-2026 01:10 CT / 07:10 UTC)
+
+Free page reads only (`pagetext.py`, one page a second per host, at most 8 pages a company); no search, $0.00; no record changed. Files in `~/Downloads/_claude-work/applists/`: `box-140-site-no-contact.json`, `140-2.json`, `140-2-queue.json`, `140-2-attempts.json`, `140-2-site-has-no-contact.json`, `140-2-numbers.json`. On-file source: `leaked-status-final.json` (1,229 rows).
+
+**The yield is small: 8 apply values in 6 companies.** Most of these sites do not answer, and most of the ones that answer print no phone and no address.
+
+1. **List = 184** (the order measured 182 at 05:58 UTC; not merged, not archived, phone and address blank or "Not verified", website filled).
+2. **What the 184 sites did:**
+
+| outcome | companies |
+|---|---|
+| site read (home page answered with text) | 60 |
+| dead (no answer, refused connection, bad certificate, or a page with under 200 characters) | 74 |
+| parked (for sale, under construction, store unavailable, hosting default page) | 24 |
+| blocked (403 / 429 / robot check; not retried) | 16 |
+| login wall | 2 |
+| not read: the "website" on file is a mail service or internet provider (rogers.com, libero.it, eim.ae, rr.com, tutanota.com, indo.net.id, adinet.com.uy, singnet.com.sg) | 8 |
+
+   131 pages were read on the 60 live sites. One attempt row per company is in `140-2-attempts.json`.
+3. **Apply file `140-2.json`: 6 rows** — phone 6, address 2 (city 1, state 1, zip 1), other_phones 4, facebook 0, instagram 0, people 0. Judge: `rows=6 passed_rows=6 rows_with_fails=0 values_not_in_evidence=0`. Companies: Per Scent, Almacenadorasaiver, Best Wholesale Company, Six Scents Perfume, Skapts, Kaelis Group. I read every phone's printed line by eye.
+   - Queue (`140-2-queue.json`, 17 rows): 11 values of Eastern Perfume at score 75 (key "handle or host", under 80; the page lists offices in several countries), 4 second phones (the same 4 that are in other_phones), 2 of Paco Perfumerias held because the record must be split first.
+   - People: 0 new. The four the run found (H1 International, Wefiltr, Smartcom, Aspen Ltd) are already in the 138.2 file and are left out.
+   - Facebook / Instagram: 0. Few of these home pages link a social page, and none of the linked pages passed the score.
+4. **`140-2-site-has-no-contact.json`: 43 companies** whose site is alive and prints no phone and no address on any page read. **Limit:** for 31 of the 60 live sites only the home page could be read (it links no contact, legal or social page, or every linked page gave the same text). So "not public" here means "not on the pages the site links from its home page".
+5. **Runner fixes from this run, each with a real saved page as fixture and a named test:**
+   - `own_site`: reads the home page, then the contact / legal pages and the Facebook / Instagram page the home page itself links to (before: guessed paths only). Tries `www.` and `http://` before calling a site dead. Names dead, parked, blocked and login-wall sites in the attempt row. An empty page gets one status request to tell a 403 / 429 from a dead site; a refusal is never retried.
+   - Robot-check page, "This store is unavailable", "sito in costruzione", the host's "403 - FORBIDDEN" page and "Domain Default page" are not company pages.
+   - **Three wrong values caught by eye before they left:** a legal clause "4.2 The place of jurisdiction" read as the street "2 The place" (2 companies); a Polish tax number (NIP) read as a phone (2 companies); a mail provider's own phone put on a customer's record (Tutanota, Indo). All three are fixed and tested. No scoring rule was loosened.
+   - Readers that run side by side now each get their own Chrome profile (repo copy of `pagetext.py`, env `PAGETEXT_PROFILE_DIR`; the lead's tools copy is unchanged).
+6. **Known misses:** a phone printed with 9 digits and no country code (Makeupmania "888 471 598") is not read as a phone; the extractor needs 10. Not changed in this round.
+
+**Check on 139.2:** the split domains were read on https only. I asked all 23 "dead" ones again on http: 3 answered, and each gives a login page or no text. The 17 "unclear: domain dead" stand.
+
+**Guard:** the order asks for `verify-research-runners-evidence-only` green. It is RED on main, from one line only: `scripts/perfume-research/backfill_ledger.py` (CC-3, PR #30786) sends a Cookie header. Nothing in this PR trips it. I did not edit CC-3's file and did not relax the guard. **Lead to rule.**
+
+---
 ## ROUND 139.2 — CC-2 — the 354 different values classified, other phones, final splits, wider people read (12-14-2026 00:16 CT / 06:16 UTC)
 
 Saved pages, plus 31 free page reads with `pagetext.py` for the split domains; no paid search ($0.00); no record changed. Files in `~/Downloads/_claude-work/applists/`: `139-2-different.json`, `139-2.json`, `139-2-judge-view.json`, `139-2-splits.json`, `139-2-people.json`. On-file source for every number: `leaked-status-final.json` (1,229 rows). The 354 rows are the "different" rows of `138-2-queue.json`.

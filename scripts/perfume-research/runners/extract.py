@@ -11,7 +11,7 @@ PHONE = re.compile(r"(?<![\w+])(\(?\+?\(?\d[\d \t\u00a0().\-]{5,24}\d)(?!\w)")
 PHONE_LABEL = re.compile(r"(tel[eé]?fono|t[eé]l[eé]phone|telefon|\btel\b|\bt[eé]l\b|phone|whatsapp|m[oó]vil|mobile|celular|\bcel\b|llama|\bcall\b|hotline|тел|전화)", re.I)
 FAX = re.compile(r"(?:fax|telefax|(?<![\w])f)\W{0,4}$", re.I)
 # A number printed after a registration / tax label is a company number, not a phone.
-ID_LABEL = re.compile(r"(?:reg(?:istration|istro|\.)?(?: ?(?:no|number|#))?|vat|tax(?: ?id)?|n\.?i\.?f|c\.?i\.?f|n\.?i\.?t|r\.?f\.?c|cnpj|e\.?i\.?n|iban|siret|siren|p\.? ?iva|kvk|"
+ID_LABEL = re.compile(r"(?:reg(?:istration|istro|\.)?(?: ?(?:no|number|#))?|vat|nip|regon|krs|tax(?: ?id)?|n\.?i\.?f|c\.?i\.?f|n\.?i\.?t|r\.?f\.?c|cnpj|e\.?i\.?n|iban|siret|siren|p\.? ?iva|kvk|"
                       r"company (?:no|number)|license|licen[cs]ia|사업자등록번호|등록번호)\W{0,6}$", re.I)
 NOT_A_PHONE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")  # an IP address
 PLACEHOLDER = re.compile(r"12345678|(\d)\1{7}")  # 912 345 678, 0000000000: a sample number, not a phone
@@ -20,7 +20,8 @@ EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]*[A-Za-z]")
 STREET_WORD = r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Parkway|Pkwy|Highway|Hwy|Way|Lane|Ln|Court|Ct|Place|Pl|Plaza|Terrace|Trail)"
 # House number first (US / UK form). Spaces only: a street line never runs over a line break.
 STREET = re.compile(
-    r"\b(\d{1,6}[A-Za-z]?[ \t]+(?:(?!bis\b|ter\b)[A-Za-z0-9.'#-]+[ \t]+){1,5}?" + STREET_WORD + r"\b\.?"
+    # Not a clause number ("4.2 The place of jurisdiction ...") and not "Place of / Court of / Way to ...": those are sentences.
+    r"(?<![\w.,])(\d{1,6}[A-Za-z]?[ \t]+(?:(?!bis\b|ter\b)[A-Za-z0-9.'#-]+[ \t]+){1,5}?" + STREET_WORD + r"\b(?![ \t]+(?:of|to|for|in|that|is)\b)\.?"
     r"(?:[ ,]+(?:Suite|Ste|Unit|#)\.?[ \t]*[A-Za-z0-9-]+)?)", re.I)
 # Street word first (Spanish, Italian, French, Portuguese form): "Av. Insurgentes Nte. 259", "Calle Pedro Antonio Bobea ... No. 487".
 STREET_FIRST = re.compile(r"^(?:Calle|C/|Av\.|Avda\.?|Avenida|Blvd\.?|Boulevard|Carrera|Cra\.?|Paseo|Calzada|Carretera|Camino|Via|Viale|Piazza|Corso|Rue|Rua|Chemin)[ \t]+\S.*\d", re.I)

@@ -5,6 +5,7 @@ The rules are the real ones, called through rules_bridge.ts, so these tests also
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -18,9 +19,10 @@ import classify_different as cd  # noqa: E402
 import recover_people_splits as rps  # noqa: E402
 import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
+import site_no_contact  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
 from runners.extract import address_in, classify, classify_page, facts, phones_in  # noqa: E402
-from runners.base import Context, EvidenceError, Lead, Page, RateLimited, Rules, candidate, finish, host_of, read_page  # noqa: E402
+from runners.base import Context, EvidenceError, Lead, Page, RateLimited, Rules, candidate, finish, host_of, links_in, read_page  # noqa: E402
 
 FIX = os.path.join(HERE, "fixtures")
 RULES = Rules()
@@ -483,6 +485,118 @@ class DifferentValues(unittest.TestCase):
         branches = "Stores\n100 Main St, Miami\n200 Ocean Dr, Tampa\n300 Park Ave, Orlando\nTel (305) 633-6260"
         self.assertIn("multi-branch", self.cls("address", "200 Ocean Dr", "1 Broadway", text=branches)["why"])
         self.assertIn("broken read", self.cls("address", "Line 2 (Optional)", "55 Water St", text="Address\nLine 2 (Optional)")["why"])
+
+
+class LinkFetcher(FixtureFetcher):
+    """A reader that also gives the links of a page and the server's status, as PagetextFetcher does."""
+
+    def __init__(self, root, pages, links=None, statuses=None):
+        super().__init__(root, pages)
+        self._links, self._statuses, self.status_calls = links or {}, statuses or {}, []
+
+    def links(self, url):
+        return self._links.get(url, [])
+
+    def status(self, url):
+        self.status_calls.append(url)
+        return self._statuses.get(url)
+
+
+class OwnSiteFollowsLinks(unittest.TestCase):
+    """ROUND 140.2: the own-site runner reads the home page, then the pages the home page links to."""
+    CO = {"company_id": "avado", "name": "Avado", "website": "https://avado.com", "people": [{"email": "info@avado.com"}]}
+    LINKS = [("Shop", "/collections/all"), ("Contáctanos", "/pages/contactanos"), ("Aviso legal", "https://avado.com/aviso-legal"), ("Catalog", "/catalog.pdf"),
+             ("", "https://www.facebook.com/avadofragrances/?ref=site"), ("Share", "https://www.facebook.com/sharer/sharer.php?u=x"), ("Partner", "https://other-firm.com/contact"),
+             ("Call us", "tel:+13055550110"), ("Instagram", "https://instagram.com/avado.fragrances")]
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="own-site-links-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def run_site(self, pages, links=None, statuses=None, company=None):
+        self.fetcher = LinkFetcher(os.path.join(self.tmp, "evidence"), pages, links, statuses)
+        self.ctx = Context(fetcher=self.fetcher, search=None, rules=RULES)
+        return own_site.run(run_engine.prepare(company or self.CO, RULES), self.ctx)
+
+    def test_links_in_reads_text_and_href(self):
+        self.assertEqual(links_in('<a class="x" href="/contact-us"><span>Contact&nbsp;us</span></a> <a href=\'https://a.com/b?x=1&amp;y=2\'>B</a>'),
+                         [("Contact us", "/contact-us"), ("B", "https://a.com/b?x=1&y=2")])
+
+    def test_targets_are_contact_then_legal_then_the_linked_social_page(self):
+        words = RULES.contact_page_words()
+        self.assertEqual(own_site.link_targets("https://avado.com", self.LINKS, words, "avado.com"),
+                         [("https://avado.com/pages/contactanos", "own_site"), ("https://avado.com/aviso-legal", "own_site"),
+                          ("https://www.facebook.com/avadofragrances", "own_social"), ("https://instagram.com/avado.fragrances", "own_social")])
+
+    def test_home_then_linked_pages_are_read_and_another_site_is_never_opened(self):
+        pages = {"https://avado.com": "avado-home.txt", "https://avado.com/pages/contactanos": "real-kasamasaryk-contact.txt"}
+        cands, att = self.run_site(pages, {"https://avado.com": self.LINKS})
+        self.assertEqual(self.fetcher.calls[:2], ["https://avado.com", "https://avado.com/pages/contactanos"])
+        self.assertFalse([u for u in self.fetcher.calls if "other-firm" in u or "sharer" in u or u.endswith(".pdf")])
+        self.assertLessEqual(len(self.fetcher.calls), own_site.MAX_FETCHES)
+        self.assertEqual(att["outcome"], "done")
+        self.assertEqual(self.ctx.site_state["avado"]["state"], "ok")
+        self.assertIn("8300 NW 53rd Street Suite 350", [c["value"] for c in cands if c["kind"] == "address"])
+
+    def test_robot_check_page_is_blocked_and_not_tried_again(self):
+        cands, att = self.run_site({"https://avado.com": "wholesale55-robot-check.txt"})
+        self.assertEqual((cands, att["outcome"], self.fetcher.calls), ([], "blocked", ["https://avado.com"]))
+        self.assertIn("blocked", att["note"])
+
+    def test_store_unavailable_page_is_parked_not_a_site(self):
+        cands, att = self.run_site({"https://avado.com": "arperfume-store-unavailable.txt"})
+        self.assertEqual((cands, self.ctx.site_state["avado"]["state"], self.fetcher.calls), ([], "parked", ["https://avado.com"]))
+        self.assertIn("parked domain", att["note"])
+
+    def test_hosting_refusal_and_default_pages_are_not_the_company_site(self):
+        self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "real-corpofragancias-default-page.txt"))), "blocked")  # the host's long "403 - FORBIDDEN" page
+        self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "real-clovergroup-plesk-default.txt"))), "parked")  # "Domain Default page"
+
+    def test_a_legal_clause_is_not_a_street(self):
+        self.assertIsNone(address_in(read_page(os.path.join(FIX, "real-h1-terms-jurisdiction.txt")).text))
+        self.assertIsNone(address_in("15.2 The place of jurisdiction for demands is Hannover.\nThe Court of appeal sits at 3 pm"))
+        self.assertEqual(address_in("Visit us: 80 Mosley Road, Manchester")[0], "80 Mosley Road")
+        self.assertEqual(address_in("7619 King Arthurs Ct\nLaredo, TX 78041")[0], "7619 King Arthurs Ct")
+
+    def test_a_polish_tax_number_is_not_a_phone(self):
+        self.assertEqual(phones_in(read_page(os.path.join(FIX, "real-polish-nip-lines.txt")).text), [])
+        self.assertEqual(phones_in("NIP: 725-191-32-33\nREGON 100 234 567 89\nTel. +48 503 886 251"), ["+48 503 886 251"])
+
+    def test_website_of_a_mail_service_is_not_read(self):
+        r = site_no_contact.one_company({"company_id": "t", "name": "Tutanota", "website": "https://tutanota.com", "people": [{"email": "ywsc@tutanota.com"}]}, RULES, self.tmp)
+        self.assertEqual((r["state"], r["row"]), ("not read", None))
+        self.assertIn("mail service", r["attempt"]["note"])
+
+    def test_site_under_construction_in_italian_is_parked(self):
+        self.assertEqual(own_site.page_state(read_page(os.path.join(FIX, "cozzolinogroup-in-costruzione.txt"))), "parked")
+
+    def test_empty_page_with_status_403_is_blocked_and_never_retried(self):
+        cands, att = self.run_site({}, statuses={"https://avado.com": 403})
+        self.assertEqual((att["outcome"], self.fetcher.calls, self.fetcher.status_calls), ("blocked", ["https://avado.com"], ["https://avado.com"]))
+
+    def test_dead_site_tries_www_and_http_then_says_dead(self):
+        cands, att = self.run_site({})
+        self.assertEqual(self.fetcher.calls, ["https://avado.com", "https://www.avado.com", "http://avado.com"])
+        self.assertEqual((cands, att["outcome"], self.ctx.site_state["avado"]["state"]), ([], "done", "dead"))
+        self.assertIn("site dead", att["note"])
+
+    def test_login_wall_is_named(self):
+        with open(os.path.join(FIX, "login-wall.txt"), "w") as fh:
+            fh.write("URL: https://avado.com\nFETCHED: 2026-12-14T00:00:00Z\n\nAvado wholesale portal\nThis store is password protected. Enter the store password to continue.\n" + "Members only area. " * 12)
+        self.addCleanup(os.remove, os.path.join(FIX, "login-wall.txt"))
+        cands, att = self.run_site({"https://avado.com": "login-wall.txt"})
+        self.assertEqual((cands, self.ctx.site_state["avado"]["state"]), ([], "login wall"))
+
+    def test_box_list_is_live_companies_with_a_website_and_no_phone_or_address(self):
+        rows = [{"id": "a", "name": "A", "website": "a.com", "phone": "Not verified", "address": "", "emails": []},
+                {"id": "b", "name": "B", "website": "b.com", "phone": "305-555-0110", "address": "", "emails": []},
+                {"id": "c", "name": "C", "website": "", "phone": "", "address": "", "emails": []},
+                {"id": "d", "name": "D", "website": "d.com", "phone": "", "address": None, "emails": [], "archived": True},
+                {"id": "e", "name": "E", "website": "e.com", "phone": None, "address": "Not verified", "emails": [], "merged": True}]
+        path = os.path.join(self.tmp, "status.json")
+        with open(path, "w") as fh:
+            json.dump(rows, fh)
+        self.assertEqual([r["company_id"] for r in site_no_contact.build_list(path)], ["a"])
 
 
 class EvidenceOnly(EngineCase):

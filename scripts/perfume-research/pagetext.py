@@ -20,7 +20,10 @@ EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]+")
 
 
 def dump(url: str) -> str:
-    out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--virtual-time-budget=10000", "--timeout=25000", "--dump-dom", url],
+    # PAGETEXT_PROFILE_DIR: a Chrome profile folder of this run's own. Two Chromes that share the default profile hand the
+    # page to each other and print nothing, so pages read side by side need one profile each.
+    profile = [f"--user-data-dir={os.environ['PAGETEXT_PROFILE_DIR']}"] if os.environ.get("PAGETEXT_PROFILE_DIR") else []
+    out = subprocess.run([CHROME, "--headless=new", "--disable-gpu", *profile, "--virtual-time-budget=10000", "--timeout=25000", "--dump-dom", url],
                          capture_output=True, text=True, timeout=60)
     return out.stdout or ""
 
