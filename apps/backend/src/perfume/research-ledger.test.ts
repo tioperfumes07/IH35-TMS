@@ -6,7 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
-import {
+import { SAME_AS_ON_FILE,
   AppendOnlyViolation, attemptsBody, BULK_MAX, candidatesBody, SOURCE_TYPES, decideCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany,
   type AttemptInput, type CandidateInput,
 } from "./research-ledger.service.js";
@@ -55,6 +55,20 @@ describe("research ledger service (no database)", () => {
     const ins = calls.find((c) => /INSERT INTO perfume\.research_candidates/.test(c.sql))!;
     expect(ins.sql).toMatch(/ON CONFLICT DO NOTHING/);
     expect(ins.sql).not.toMatch(/DO UPDATE/);
+  });
+
+  it("ROUND 167.1: a queued value equal to the one on file is stored as a confirmation, never queued", async () => {
+    let stored: Array<Record<string, unknown>> = [];
+    const db = { query: async (sql: string, params: unknown[] = []) => {
+      if (/SELECT id::text, name, phone/.test(sql)) return { rows: [{ id: CO, name: "Rosa", phone: "+1 (787) 269-2656", other_phones: [], address: "1 Wall Street", city: "New York" }], rowCount: 1 };
+      if (/FROM perfume\.contact_companies WHERE id = ANY/.test(sql)) return { rows: [{ id: CO }], rowCount: 1 };
+      if (/INSERT INTO perfume\.research_candidates/.test(sql)) { stored = JSON.parse(params[0] as string); return { rows: [], rowCount: stored.length }; }
+      return { rows: [], rowCount: 0 };
+    } } as never;
+    const r = await insertCandidates(db, [phone(), phone({ kind: "address", value: "125 New Field Ave, Edison NJ" }), phone({ kind: "city", value: "NEW YORK" })], "u1");
+    expect(r.confirmed).toBe(2);
+    expect(stored.map((x) => [x.kind, x.decision])).toEqual([["phone", "applied"], ["address", "queued"], ["city", "applied"]]);
+    expect(stored[0]!.reason).toBe(SAME_AS_ON_FILE);
   });
 
   it("skips a fact already stored: the second run of the same batch inserts nothing", async () => {

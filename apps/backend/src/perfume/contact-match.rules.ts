@@ -501,7 +501,7 @@ export function linkTypoEmail(bad: string, known: ReadonlyArray<string>): { link
  */
 const ADDRESS_WORDS: Readonly<Record<string, string>> = {
   st: "street", str: "street", ave: "avenue", av: "avenue", avda: "avenue", avenida: "avenue", rd: "road", blvd: "boulevard", dr: "drive", ln: "lane", ct: "court", pl: "place",
-  hwy: "highway", pkwy: "parkway", ste: "suite", apt: "apartment", n: "north", s: "south", e: "east", w: "west", ne: "northeast", nw: "northwest", se: "southeast",
+  hwy: "highway", pkwy: "parkway", ste: "suite", fl: "floor", flr: "floor", apt: "apartment", n: "north", s: "south", e: "east", w: "west", ne: "northeast", nw: "northwest", se: "southeast",
   sw: "southwest", no: "number", num: "number", nte: "norte", ote: "oriente", pte: "poniente", col: "colonia",
 };
 const COUNTRY_NAMES: Readonly<Record<string, string>> = {
@@ -571,6 +571,16 @@ export function sameFieldValue(kind: Candidate["kind"], a: unknown, b: unknown):
   const cut = short.findIndex((t) => STREET_TYPES.has(t));
   if (cut > 0 && /^\d/.test(short[0]!)) core = short.slice(0, cut + 1); // "3690 nw 62 street miami" -> "3690 nw 62 street"
   return core.length >= 2 && /^\d/.test(core[0]!) && containsRun(long, core);
+}
+
+/**
+ * ROUND 167.1 (owner 12-14: "732-515-9357" was queued against "+1 (732) 515-9357"): is a found value one of the values on file,
+ * written another way? Phone: last 10 digits. Address parts: lower-case, accents and punctuation out, street/st, avenue/ave,
+ * road/rd, suite/ste, blvd, drive/dr, floor/fl, unit normalised. Website: host only. Names: accent- and case-blind.
+ * Same -> it is never a question for the owner: the ledger records it as a confirmation. A DIFFERENT value stays a question.
+ */
+export function sameAsOnFile(kind: string, value: unknown, onFile: ReadonlyArray<unknown>): boolean {
+  return onFile.some((v) => v != null && String(v).trim() !== "" && sameFieldValue(kind as Candidate["kind"], value, v));
 }
 
 // ------------------------------------------------------------------ the owner's queue holds only questions (ROUND 145.2)
