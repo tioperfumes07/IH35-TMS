@@ -7,7 +7,9 @@ Exit 1 if any invented value is found (a value whose evidence file does not cont
 
 A value PASSES only when:
   phone   — its digits appear in the digits of its evidence file (the file pagetext.py saved);
-  address — the street line (number + first word) appears in its evidence file, case-insensitive;
+  address — the street line's first two words appear together in its evidence file, case-insensitive, and the line is
+            a street with a number (number first, or a street name first with its house number printed in the file);
+            a PO box, a city alone or a building name with no number is not a street;
   person  — every word of the name appears in its evidence file, OR (LinkedIn via WebSearch) its search_result_title
             contains the full name AND the company name, and its url is a linkedin.com/in/ profile;
   website — its host is the URL line of one of the company's evidence files;
@@ -29,6 +31,32 @@ def read(path: str) -> str:
     # Only the page text counts: drop the "URL:" and "FETCHED:" header lines pagetext.py writes (a date is never a phone).
     lines = open(p, errors="ignore").read().split("\n")
     return "\n".join(lines[2:]) if lines and lines[0].startswith("URL:") else "\n".join(lines)
+
+
+STREET_START = re.compile(r"^\d|^(calle|av|avenida|carrera|cra|rua)\b")
+PO_BOX = re.compile(r"\b(p\.?\s?o\.?\s?box|apartado( postal)?|apdo|casilla|bo[iî]te postale|postfach)\b")
+
+
+def street_ok(street: str, ev: str) -> bool:
+    """A street line passes when its first two words stand together in the page text AND it is a street with a number.
+    Where the number comes first, or after calle / av / rua, that was always enough. Most of the world prints the street
+    name first ("Via Roma 12", "Weegschaalstraat 4", "Bulevar Clío #1207", "C/ Peña Redonda 18"): such a line passes
+    when it carries a house number and that number is printed in the same page text. A PO box, a city alone or a
+    building name with no number is not a street and stays a note."""
+    street, ev = norm(street), norm(ev)
+    head = " ".join(street.split()[:2])
+    if not (ev and head and head in ev):
+        return False
+    if STREET_START.match(street):
+        return True
+    if PO_BOX.search(street):
+        return False
+    if re.search(r"\(\d{2,4}\)\s*\d{3}|\d{3}[ .\-]\d{3}[ .\-]\d{4}", street):   # a phone number is not a house number
+        return False
+    # The house number: a token that begins with a digit (a postal code such as "L6Y" or "LV-1039" does not), among the
+    # first eight words of the line, and printed in the page text.
+    number = next((t.strip("#.,;:") for t in street.split()[:8] if re.match(r"#?\d", t)), "")
+    return bool(number) and re.search(r"(?<![\w])" + re.escape(number) + r"(?![\w])", ev) is not None
 
 
 def check(row: dict) -> tuple[dict, list[str]]:
@@ -56,8 +84,7 @@ def check(row: dict) -> tuple[dict, list[str]]:
     a = row.get("address") or None
     if a:
         ev = read(a.get("evidence_file", "")); street = norm(a.get("street"))
-        head = " ".join(street.split()[:2])
-        if ev and head and head in norm(ev) and re.match(r"^\d|^(calle|av|avenida|carrera|cra|rua)\b", street): keep["address"] = a
+        if street_ok(street, ev): keep["address"] = a
         else: fails.append(f"address '{a.get('street')}' not in {a.get('evidence_file') or 'NO EVIDENCE FILE'}")
     if row.get("website"):
         host = re.sub(r"^https?://(www\.)?", "", row["website"]).split("/")[0].lower()

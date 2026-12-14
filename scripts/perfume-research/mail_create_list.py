@@ -37,11 +37,11 @@ WEAK = {"printing / software / office / other services", "trade fair / associati
 COMPANY_WORD = re.compile(r"\b(inc|llc|ltd|corp|co|company|group|grupo|s\.?a\.?|sa de cv|gmbh|trading|distribut\w*|wholesale|perfum\w*|parfum\w*|fragranc\w*|cosmetic\w*|beauty|international|intl|enterprises?|imports?|exports?|sales|ventas|pedidos|info)\b", re.I)
 
 
-def verdict(email: str, names: list[str], subjects: list[str], bulk_list: bool = False) -> dict:
+def verdict(email: str, names: list[str], subjects: list[str], bulk_list: bool = False, named_staff: set[str] | None = None) -> dict:
     """{"side", "why"} from the address, the names the sender used as a label of the business, and every subject line."""
     text = " \n ".join(subjects)
     where = f"{email} {' '.join(names)}"
-    if OWN.search(where):
+    if OWN.search(where) or ms.is_staff(email, named_staff):
         return {"side": "own", "why": "the owner's own address, staff or shop"}
     hit = PERFUME.search(ms.domain_of(email)) or PERFUME.search(email.split("@")[0]) or PERFUME.search(" ".join(names))
     OWNER_NAME = r"t[ií]o perfumes?( de m[eé]xico)?( 2| 3)?|jorges-perfumes"
