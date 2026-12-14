@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildPgClientConfig } from "../lib/pg-connection-options.js";
 import { ensureIntegrationPrerequisites } from "../../test-helpers/db-fixture.js";
 import {
-  AppendOnlyViolation, attemptsBody, BULK_MAX, candidatesBody, decideCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany,
+  AppendOnlyViolation, attemptsBody, BULK_MAX, candidatesBody, SOURCE_TYPES, decideCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany,
   type AttemptInput, type CandidateInput,
 } from "./research-ledger.service.js";
 
@@ -99,7 +99,9 @@ describe("research ledger service (no database)", () => {
     await expect(insertCandidates(db, Array.from({ length: BULK_MAX + 1 }, (_, i) => phone({ value: `55500${i}` })), "u1")).rejects.toThrow(/at most 500/);
     expect(candidatesBody.safeParse({ candidates: Array.from({ length: BULK_MAX + 1 }, () => phone()) }).success).toBe(false);
     expect(candidatesBody.safeParse({ candidates: [phone({ kind: "fax" as never })] }).success).toBe(false);
-    expect(candidatesBody.safeParse({ candidates: [phone({ source_type: "people_search" as never })] }).success).toBe(false);
+    expect(candidatesBody.safeParse({ candidates: [phone({ source_type: "billboard" as never })] }).success).toBe(false);
+    expect(SOURCE_TYPES).toHaveLength(13);
+    for (const source_type of SOURCE_TYPES) expect(candidatesBody.safeParse({ candidates: [phone({ source_type })] }).success).toBe(true);
     expect(candidatesBody.safeParse({ candidates: [phone({ company_id: null })] }).success).toBe(false);
     expect(candidatesBody.safeParse({ candidates: [phone({ value: "   " })] }).success).toBe(false);
     expect(candidatesBody.safeParse({ candidates: [phone()] }).success).toBe(true);
@@ -142,6 +144,17 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true" && process.env.RESEARCH_LE
     expect(s.by_decision.applied).toBeGreaterThanOrEqual(1); expect(s.by_method.exa_exact_email).toBeGreaterThanOrEqual(1);
   });
 
+  it("stores one candidate for each of the 13 source types, and the database refuses a 14th", async () => {
+    const rows: CandidateInput[] = SOURCE_TYPES.map((source_type) => ({
+      company_id: co, kind: "phone", value: `source-type ${source_type}`, source_type, source_url: `https://zzledger.test/${source_type}`, found_by: "cc3",
+      decision: "rejected", reason: "one row per source type",
+    }));
+    expect(await insertCandidates(db, rows, "tester")).toMatchObject({ received: 13, inserted: 13, duplicates: 0 });
+    const stored = (await db.query<{ source_type: string }>(`SELECT DISTINCT source_type FROM perfume.research_candidates WHERE company_id = $1::uuid AND value LIKE 'source-type %'`, [co])).rows.map((r) => r.source_type).sort();
+    expect(stored).toEqual([...SOURCE_TYPES].sort());
+    expect(await refused(`INSERT INTO perfume.research_candidates (company_id, kind, value, source_type, found_by) VALUES ($1::uuid, 'phone', 'x', 'billboard', 'cc3')`, [co])).toMatch(/source_type_check/);
+  });
+
   it("the database refuses a changed value, a changed source, and any delete; a decision is allowed", async () => {
     const id = (await db.query<{ id: string }>(`SELECT id::text FROM perfume.research_candidates WHERE company_id = $1::uuid AND kind = 'phone'`, [co])).rows[0]!.id;
     expect(await refused(`UPDATE perfume.research_candidates SET value = '000' WHERE id = $1::uuid`, [id])).toMatch(/append-only/);
@@ -160,7 +173,7 @@ describe("research-ledger-append-only (static guard)", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const run = (args: string[]): string => execFileSync("node", ["tools/guards/research-ledger-append-only.mjs", ...args], { cwd: root, encoding: "utf8" });
   it("catches every planted violation and passes on the live tree", () => {
-    expect(run(["--selftest"])).toMatch(/selftest OK \(10 plants caught\)/);
+    expect(run(["--selftest"])).toMatch(/selftest OK \(10 plants caught, 4 source-type plants caught\)/);
     expect(run([])).toMatch(/research-ledger-append-only OK/);
   });
 });
