@@ -13,6 +13,7 @@ A value PASSES only when:
   person  — every word of the name appears in its evidence file, OR (LinkedIn via WebSearch) its search_result_title
             contains the full name AND the company name, and its url is a linkedin.com/in/ profile;
   website — its host is the URL line of one of the company's evidence files;
+  email   — the address itself appears in its evidence file (ROUND 170.2);
   none    — at least 6 queries and the evidence folder or urls_opened show the ladder was run.
 """
 import json, os, re, sys
@@ -103,6 +104,12 @@ def check(row: dict) -> tuple[dict, list[str]]:
         elif t and name in t and co and co.split()[0] in t and "linkedin.com/in/" in (pp.get("url") or ""): people.append(pp)
         else: fails.append(f"person '{pp.get('name')}' has no evidence tying them to this company")
     if people: keep["people"] = people
+    emails = []   # ROUND 170.2: an email PASSES only when the address itself is in its evidence file
+    for e in row.get("email") or []:
+        v = (e.get("value") or "").strip().lower(); ev = read(e.get("evidence_file", "")).lower()
+        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", v) and ev and v in ev: emails.append(e)
+        else: fails.append(f"email {e.get('value')} not found in {e.get('evidence_file') or 'NO EVIDENCE FILE'}")
+    if emails: keep["email"] = emails
     return keep, fails
 
 
@@ -114,7 +121,7 @@ def main() -> int:
         if f:
             report.append(f"{r.get('company_id')}: " + " | ".join(f))
             invented += sum(1 for x in f if "not found in" in x or "not in" in x or "no evidence" in x or "never opened" in x)
-        if any(f in k for f in ("phone", "address", "people", "website", "company_name_found", "none")): good.append(k)
+        if any(f in k for f in ("phone", "address", "people", "website", "company_name_found", "none", "email")): good.append(k)
     json.dump(good, open(path.replace(".json", ".checked.json"), "w"), indent=1)
     open(path.replace(".json", ".report.txt"), "w").write("\n".join(report) + "\n")
     print(f"rows={len(rows)} passed_rows={len(good)} rows_with_fails={len(report)} values_not_in_evidence={invented}")
