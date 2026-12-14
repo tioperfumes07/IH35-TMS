@@ -319,3 +319,13 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - C: `GET /contacts/completeness?source_kind=<optional>` → total_live, complete, missing_phone, missing_address, missing_website, no_named_person, email_named. Blank includes "Not verified". A named person is not archived, has a non-blank name, and the name is not an email.
 - Not done: timings on production data (the read connection cannot see these tables under row security); a real-Postgres integration test (the existing perfume ones are red on main); the routes were not called with a login.
 - Guard: `scripts/verify-contacts-export-owner-only.mjs`, verify-step 20349 (reserved in PR #30792), LAW R141-1-CONTACTS-EXPORT-OWNER-ONLY.
+
+## ROUND 141.1 item D — merged 2026-12-14 07:36Z
+
+141.1-D PR #30797 merged a94bded38c · other_phones writable in PATCH /companies/:id/details (not called against production from this seat — no login, and a real PATCH writes owner data) · 8 tests
+
+- Separate PR: #30793 was already merged when the addendum arrived.
+- Rule: array, max 12, each trimmed, non-empty, at most 60 characters; a label prefix is allowed. De-duplicated on the last 10 digits against the main phone (the one sent in the same save, else the one on file) and inside the list; order kept. Sending the field replaces the list. Same `details_edited` history row as the other fields, with from and to.
+- The same list again changes nothing and writes no history row; `[]` clears the list.
+- Company card: other phones were already shown next to the main phone and under "Other phones"; the phone link now ignores a label prefix. The edit pop-up has no input for them.
+- Deploy: at 07:43Z the service was deploying commit 02764610 (PR #30800), which contains a94bded38c. Until that deploy is live the PATCH still answers 400 for this key.
