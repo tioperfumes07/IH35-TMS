@@ -198,6 +198,9 @@ export type PerfumeSavedList = { key: string; vendor_id: string; vendor_name: st
 export const listPerfumeSavedLists = () => apiRequest<{ saved: PerfumeSavedList[] }>("/api/v1/perfume/mine/saved-lists");
 export const activatePerfumeSavedList = (vendorId: string, key: string | null) =>
   apiRequest<{ ok: true; in_use: number }>("/api/v1/perfume/mine/saved-lists/use", { method: "POST", body: { vendor_id: vendorId, key } });
+/** L.158 — ONE list of mine: puts the list of that name in use on both sides (my prices and my costs). */
+export const activatePerfumeMyList = (key: string | null) =>
+  apiRequest<{ ok: true; price_in_use: number; cost_in_use: number }>("/api/v1/perfume/mine/my-list/use", { method: "POST", body: { key } });
 /** The owner's locations register (owner 2026-11-20 20:38 CT): store / bodega number + name. */
 export type PerfumeLocation = { code: string; name: string; sort_order: number; active: boolean; updated_at: string };
 export const listPerfumeLocations = () => apiRequest<{ locations: PerfumeLocation[] }>("/api/v1/perfume/locations");

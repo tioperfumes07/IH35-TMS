@@ -1003,6 +1003,57 @@ export async function useSavedList(c: PoolClient, vendorId: string, key: string 
   return { in_use: r.rows.filter((x: { is_current: boolean }) => x.is_current).length };
 }
 
+/** L.158 — ONE list of mine (owner 2026-12-14 16:18 CT: "all lists should be merged into jsut one … i need updated
+ *  inventory quantities. costs etc, if costs change then we need to adjust margins"). One file, one name: every line
+ *  carries its cost AND my selling price. The cost side is stored on my inventory vendor (avg cost, qty, stock by
+ *  location) and the price side on my offer vendor (cash price, credit kept in the line), both under the SAME name, so
+ *  every engine keeps reading cost and price where it reads them today, margins follow the new cost, and the picker
+ *  shows ONE list. Lines without my price are on the cost side only (they still show stock and cost). */
+export type MyListRowIn = { row_no: number; raw?: unknown; upc?: string | null; sku?: string | null; brand?: string | null; description: string;
+  size_text?: string | null; gender?: string | null; type?: string | null; section?: string | null;
+  cost: number | string | null; cash: number | string | null; qty?: number | string | null; qty_by_location?: Record<string, unknown> | null };
+export type MyListIn = { list_date: string; label: string; file_name: string; rows: MyListRowIn[] };
+export async function ownListVendors(c: PoolClient): Promise<{ offer: string; inventory: string }> {
+  const r = (await c.query<{ id: string; kind: string }>(
+    `SELECT id::text, kind FROM perfume.vendors WHERE kind IN ('offer', 'inventory') AND archived_at IS NULL`)).rows;
+  const offer = r.filter((v) => v.kind === "offer"), inventory = r.filter((v) => v.kind === "inventory");
+  if (offer.length !== 1 || inventory.length !== 1)
+    throw new SavedListError(`my list needs one offer and one inventory vendor (found ${offer.length} offer, ${inventory.length} inventory)`);
+  return { offer: offer[0]!.id, inventory: inventory[0]!.id };
+}
+export async function importMyList(c: PoolClient, userId: string, b: MyListIn): Promise<{ label: string; cost: { list_id: string; check: ImportCheck }; price: { list_id: string; check: ImportCheck } | null }> {
+  const v = await ownListVendors(c);
+  const line = (r: MyListRowIn) => ({ sheet: b.label, row_no: r.row_no, raw: r.raw ?? { ...r }, upc: r.upc ?? null, sku: r.sku ?? null, brand: r.brand ?? null,
+    description: r.description, size_text: r.size_text ?? null, gender: r.gender ?? null, type: r.type ?? null, section: r.section ?? null,
+    qty: r.qty ?? null, qty_by_location: r.qty_by_location ?? null });
+  const body = (vendor_id: string, rows: ImportIn["rows"]): ImportIn => {
+    const draft: ImportIn = { vendor_id, list_date: b.list_date, label: b.label, file_name: b.file_name, source_kind: "xlsx", rows_read: rows.length,
+      file_price_total_cents: 0, rows, save_as_new: true };
+    return { ...draft, file_price_total_cents: prepare(draft, true).total };
+  };
+  const costRows = b.rows.map((r) => ({ ...line(r), price: r.cost }));
+  const priceRows = b.rows.filter((r) => (toCents(r.cash) ?? 0) > 0).map((r) => ({ ...line(r), price: r.cash }));
+  const cost = await importList(c, userId, body(v.inventory, costRows));
+  const price = priceRows.length ? await importList(c, userId, body(v.offer, priceRows)) : null;
+  return { label: b.label, cost, price };
+}
+/** Puts the list of that name in use on BOTH sides (prices and costs). A side that has no list of that name keeps its
+ *  list in use; key null = none in use on either side. Nothing is deleted. */
+export async function useMyList(c: PoolClient, key: string | null): Promise<{ price_in_use: number; cost_in_use: number }> {
+  const v = await ownListVendors(c);
+  const one = async (vendorId: string) => {
+    if (key != null) {
+      const has = await c.query(`SELECT 1 FROM perfume.price_lists WHERE vendor_id = $1 AND voided_at IS NULL AND COALESCE(label, id::text) = $2 LIMIT 1`, [vendorId, key]);
+      if (!has.rowCount) return (await c.query(`SELECT 1 FROM perfume.price_lists WHERE vendor_id = $1 AND voided_at IS NULL AND is_current`, [vendorId])).rowCount ?? 0;
+    }
+    return (await useSavedList(c, vendorId, key)).in_use;
+  };
+  const known = await c.query(`SELECT 1 FROM perfume.price_lists WHERE vendor_id = ANY($1::uuid[]) AND voided_at IS NULL AND COALESCE(label, id::text) = $2 LIMIT 1`,
+    [[v.offer, v.inventory], key ?? ""]);
+  if (key != null && !known.rowCount) throw new SavedListError("saved list not found");
+  return { price_in_use: await one(v.offer), cost_in_use: await one(v.inventory) };
+}
+
 /** Owner switch: count this list in the grid (current) or not. Voided lists cannot be switched. */
 export async function setListCurrent(c: PoolClient, listId: string, current: boolean) {
   const r = await c.query(`UPDATE perfume.price_lists SET is_current = $2 WHERE id = $1 AND voided_at IS NULL`, [listId, current]);
