@@ -452,3 +452,26 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - 364 tried, not the 310 the order counted: the job also tries 36 cards whose number is a bare 10 digits starting with a Mexican area code (flagged no_country_code — 818 and the like are also US). None of those 36 matched. 378 numbers in all.
 - Item 4: 72 Mexican companies have a blank address; only 5 have a person with a phone on file; 0 matched. applists/150-1.json is therefore empty and the judge line (rows=0) proves only that nothing was proposed. The payload folder holds an empty candidates file.
 - Files: `applists/150-1-cards.json` (378 rows, one per card and number), `applists/150-1.json`, `applists/150-1-numbers.json`. Nothing posted or assigned by this seat.
+
+## ROUND 151.1 + 151.1b — done 2026-12-14 19:48Z
+
+151.1 PR #30840 merged ed7f7b568d (script) · accounts 8 (missing: operaciones, compras, ventas) · messages matched 23,971 · real senders 1,502 · in app complete 493 / incomplete 41 / person missing 16 / not in app 952 · bulk senders set apart 326
+
+151.1b PR #30843 merged d57b2b0d44 · trade senders not in the app 307 · perfume 8 · own 13 · not perfume 201 · undetermined 85 (12 probable customers, goods not named)
+
+- compras@ and ventas@tioperfumes.com are seen only as recipients (173 and 5,403 messages); operaciones@ not at all.
+- Per company: 688 companies in the app have direct mail with a perfume mailbox (lead counted 958: 306 of the 682 incomplete ones have none, 240 of those are only co-recipients on someone else's mail). Not-a-business flag caught 7 (own staff 5, carrier 1, accountant 1) — it reads names and addresses only. Role signal of the 681 left: vendor 157, customer 117, both 63, unclear 344.
+- Of the 952 senders not in the app only 307 have a trade subject; the rest are invoice / payment only.
+- Michel Germain reads "customer" from subject words and is a perfume house: check the direction.
+- Subjects, addresses, display names and dates only; no body read. The 6.5 GB index copy is in ~/Downloads/_claude-work/mail-index-copy/.
+- Files: `applists/151-1-senders.json`, `151-1-summary.md`, `151-1b-create.json`, `151-1b-others.json`. Nothing written to production.
+- A stale 147.1 file-watcher fired at 17:50Z and overwrote `147-1b-decide.json` / `147-1b-numbers.json` with a run on the 494-row queue (applied 0). The 50 accepted decisions were already posted; the on-disk copy is gone.
+
+## ROUND 153.1 — done 2026-12-14 20:56Z
+
+153.1 PR #30846 merged 7cce028e96 · leaked with mail 240 of 1,202 · complete 114 · missing phone 69 / address 112 / website 64 / person 39
+
+- 391 leaked emails with direct mail either way in the 8 perfume mailboxes; 179 companies wrote to the owner, 61 were only written to. Role signal: customer 70, vendor 69, both 36, unclear 65. 25 still named after their email.
+- 876 more leaked emails are only co-recipients on someone else's mail: not counted. 962 leaked companies have no direct mail here.
+- Files: `applists/153-1-leaked-mail.json`, `153-1-numbers.json`.
+- Also in this PR: the lead's doc `claude/12-14-2026-LEAD-TIO-PROFILES-OWNER-REQUESTS-72H-STATUS.md`, committed as received (read in full; no key or password in it).
