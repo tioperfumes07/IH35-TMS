@@ -1,4 +1,22 @@
 ---
+## ROUND 146.2 result — CC-2 — "To sort 3,019" with both sources (12-14-2026 06:45 CT / 11:45 UTC)
+
+Read-only, $0. Files in `~/Downloads/_claude-work/applists/`: `146-2-sort-proposal.json` (3,019 rows), `146-2-summary.md` (the owner's page, 26 lines), `146-2-numbers.json`.
+
+**3,019 → customer 9 · vendor 82 · both 24 · not a business contact 1,150 · unclear 1,754.**
+
+- Source a (app records, the lead's `export?records=1` pull, 3,167 live companies, 11:40 UTC): decides **0**. No live company has a quote, a sales order, a purchase order or a mailing sent. 41 companies hold vendor price lists (463 lists); all 41 are already approved, so none is in the sort queue.
+- Source b (mail index, read-only, counts and subject classes only): decides **115**.
+- Source c (QuickBooks): not read; no perfume-side customer / vendor link in the schema.
+- Not a business contact 1,150 = leaked list only, no app record, 0 messages either way. They are leads the owner has never dealt with; the page says so and offers "keep as leads or set aside" as one group decision.
+- Unclear 1,754 = 1,231 owner contacts, 368 with no origin on file, 120 research only, 24 leaked + research, 11 leaked only with some mail. 804 of them have no email (564 are phone cards) and cannot be read from mail.
+- Why so few: the app has no sales records yet, and the owner's SENT mail is mostly not on this Mac (75 of the 3,019 have any), so the customer direction is under-measured.
+
+The summary now states these limits in plain words and gives named examples for every class (the first draft printed blank names for records with no name).
+
+SEAT: CC-2 | ITEM: ROUND 146.2 result | CT: 2026-12-14
+
+---
 ## ROUND 146.2 — CC-2 — "To sort 3,019" by hard records: script + export option merged; app records still to pull (12-14-2026 06:02 CT / 11:02 UTC)
 
 Read-only, $0, nothing written to production, no screen changed.
