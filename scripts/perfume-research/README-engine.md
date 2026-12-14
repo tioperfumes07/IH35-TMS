@@ -102,12 +102,15 @@ All in `~/Downloads/_claude-work/applists/`. None of them is committed: they hol
 
 ### A company domain that redirects (lead ruling 12-14-2026, ROUND 148.2)
 
-When the company's own email domain returns an empty home page, the own-site runner asks the server once where it sends a reader (`redirect_of`). If the domain redirects to another host, that host is the company's own page and its values score with the key `company_domain`, unless the target is a parking / domain-sale / hosting-default host, a marketplace, a directory, or a social network's home page (`redirect_kind` in `runners/own_site.py`). The company's own page on Facebook or Instagram counts as `own_social`. The evidence file gets a third header line `REDIRECTED-FROM: <domain> …`, and the candidate's reason says `<domain> redirects to <host>`. A redirect counts only from a domain of the record's own emails (checked again in `scoreCandidate()`).
+When the company's own email domain returns an empty home page on the first try (or its home page came from the www / plain-http try or from a page saved earlier), the own-site runner asks the server once where it sends a reader (`redirect_of`). If the domain redirects to another host, that host is the company's own page and its values score with the key `company_domain`, unless the target is a parking / domain-sale / hosting-default host, a marketplace, a directory, or a social network's home page (`redirect_kind` in `runners/own_site.py`). The company's own page on Facebook or Instagram counts as `own_social`. The evidence file gets a third header line `REDIRECTED-FROM: <domain> …`, and the candidate's reason says `<domain> redirects to <host>`. A redirect counts only from a domain of the record's own emails (checked again in `scoreCandidate()`).
+
+### A mailbox at the company's own domain (lead ruling 12-14-2026, ROUND 149.2)
+
+A page that prints a mailbox at the company's own email domain (`news@fragrantica.com` for a record that holds `editor@fragrantica.com`) carries the identity key `company_domain` (55); the source weight is the page's type as usual, so an own-social page applies (80) and a mall tenant page goes to the queue (75). Limits, all in `scoreCandidate()`: the domain is one of the record's email domains and never a free-mail / provider domain; a page that prints mailboxes at 3 or more different domains is a list of companies and qualifies only when the row with that mailbox also prints the company's name (`mailbox_row_names_company` in `runners/extract.py`; the name inside the address itself does not count). A directory, a people-search site or a press page is never evidence, whatever it prints.
 
 ### Engine against the hand-checked set
 
-40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **83 of 91** as "apply" (was 53, then 80, then 82). The 8 it does not, and why none can be closed without changing a scoring rule or writing a value the page does not print:
+40 companies, 91 values a person found and applied (ROUND 132.1). The engine reproduces **86 of 91** as "apply" (was 53, then 80, 82, 83). The 5 it does not:
 
-- 3 held: the record has two company domains and must be split first.
-- 3 rejected: the page prints a mailbox at the company's domain, but not the record's own email, and its host is not the company's domain — no identity key under `scoreCandidate()`.
+- 3 held: the record has two company domains and must be split first (the values are found and score 90).
 - 2 countries: "USA" is not printed on the page (only "NJ 08873" / "NY 10016"). The engine copies, never composes.

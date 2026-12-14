@@ -262,7 +262,22 @@ def facts(company: dict, page: Page, source_type: str, want: list[str], page_nam
         path = page.url.split("?")[0].rstrip("/")
         if kind and kind in want and not re.search(r"/(login|sharer|share|posts|photos|videos|reel|p|events|groups|watch|story\.php|permalink\.php)(/|$|\.)", path) and path.count("/") >= 3:
             out.append(candidate(cid, kind, path, source_type, page, place=place, page_name=page_name))
+    if out and mailbox_row_names_company(page, company):
+        for c in out:
+            c["mailbox_row_names_company"] = True
     return out
+
+
+def mailbox_row_names_company(page: Page, company: dict) -> bool:
+    """ROUND 149.2: a printed line that holds a mailbox at the company's own domain also prints the company's name.
+    The rule asks for it only on a page that lists many companies."""
+    own = set(company.get("_own_hosts", []))
+    name = company.get("name") or ""
+    for line in page.text.split("\n"):
+        # The name must be printed beside the mailbox, not inside it: "sales@perfumehut.com" does not print "Perfume Hut".
+        if any(e.split("@")[1] in own for e in emails_in(line)) and name_printed(re.sub(r"https?://\S+|www\.\S+", " ", EMAIL.sub(" ", line)), name):
+            return True
+    return False
 
 
 def wanted(company: dict) -> list[str]:

@@ -1,4 +1,28 @@
 ---
+## ROUND 149.2 — CC-2 — own-domain mailbox is an identity key: engine 86 of 91 (12-14-2026 12:19 CT / 17:19 UTC)
+
+No owner-facing change. Dry runs only (no `--post`, no `--apply`, $0.00). Result file: `~/Downloads/_claude-work/applists/149-2-engine-vs-hand.json`. Ruling (2) noted: the two reader constants stay in `extract.py` as they are.
+
+**Engine against the 91 hand-checked values: 86 same+apply (was 83) · 3 same+held · 0 different · 2 missed.**
+
+**The last 5 misses.**
+- 3 held, found and scored 90: Île de Beauté phone and website, Paco Perfumerias website. The record has two company domains and "must be split first". They apply the moment a person splits the record; the engine never splits.
+- 2 missed: Scent Bird country and Deussenglobal country. The hand value is "USA"; the pages print only "NJ 08873" and "NY 10016". The engine copies and never composes. Closing them means a rule "a US state + ZIP printed with the address is the country USA" — a composed value. Lead to rule; I changed nothing.
+
+**The mailbox ruling as built** (`scoreCandidate()` in `contact-match.rules.ts`): a mailbox at one of the record's own email domains printed on the page gives the key `company_domain` (55); source weight by page type as usual. Never for a provider domain. A page that prints mailboxes at 3 or more different domains (`MANY_COMPANIES_DOMAINS`) is a list of companies and qualifies only when the row with that mailbox also prints the company name (`mailboxRowNamesCompany`, set by `mailbox_row_names_company()` in `runners/extract.py`). A directory is still never evidence. The reason says "the page prints a mailbox at <domain>".
+- Named tests, both sides: own-domain mailbox on a mall tenant page → key (75, queue; 80 apply on an own-social page); same on a 40-company directory page without the name on the row → no key (with the name → key); provider domain → no key. 3 in `tests/test_runners.py` (`test_149_2_*`), 3 in `contact-match.rules.test.ts`.
+- A bug the new test caught before it shipped: the "name on the row" check matched the company name inside the address itself ("sales@perfumehut.com" counted as printing "Perfume Hut"). Addresses and URLs are now taken out of the line before the name is looked for.
+- 4 older tests pinned the previous rule and were changed: the Fragrantica Facebook test now expects apply at 80; three 148.2 redirect tests no longer print the company's own mailbox on the page, so the redirect is still what they isolate.
+
+**What the ruling changed beyond the 91, in these 40 companies:** 29 candidate values in 6 companies are decided by the new key: 24 applied (17 on own sites, 7 on own-social pages), 5 queued (one mall tenant page). Values the engine applies that are not in the hand file: 203 → 230. I read the 29 by company and page; I did not check each value against its page by hand.
+
+**Duty Free Group took three runs, said plainly.** The first full run of this round gave 85: the plain-http try of the domain returned the other site's landing page under the company's own URL, so the home page counted as read and the redirect was never asked about. Fixed; the second full run still gave 85, because that landing page was by then a SAVED page and was reused. Fixed again: the redirect is asked about whenever the first https try is empty, or the home page came from another try or from a saved page. **The 86 is the second full run of 40 with that one company re-run alone on the final code and merged in** — there was no time for a third full run before the deadline. One test covers both live cases.
+
+Tests: 161 runner tests, 82 rule tests, backend tsc 0 errors, `verify-contact-match-rules` and `verify-research-runners-evidence-only` exit 0. Full `verify:local-ci` not run.
+
+SEAT: CC-2 | ITEM: ROUND 149.2 | CT: 2026-12-14
+
+---
 ## ROUND 148.2 — CC-2 — redirect ruling implemented: engine 83 of 91 (12-14-2026 10:57 CT / 15:57 UTC)
 
 No owner-facing change. Dry runs only (no `--post`, no `--apply`, $0.00). Result file: `~/Downloads/_claude-work/applists/148-2-engine-vs-hand.json`. Question file for ruling (2): `~/Downloads/_claude-work/applists/cc2-question.txt` (the "two tables" are two Python dict constants in `runners/extract.py`: no database table, no owner data).
