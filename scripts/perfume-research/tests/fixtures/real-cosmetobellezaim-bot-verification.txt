@@ -1,0 +1,8 @@
+URL: https://cosmetobellezaim.com/contact-us
+FETCHED: 2026-12-14T03:11:30Z
+
+Bot Verification
+Verifying that you are not a robot...
+
+--- FRAME https://www.recaptcha.net/recaptcha/api2/anchor?ar=1&amp;k=6LewU34UAAAAAHvXqFOcQlm8z1MP1xpGAZCYEeZY&amp;co=aHR0cHM6Ly9pbW5hdHVyYWwubXg6NDQz&amp;hl=en&amp;v=iIMlVqyIGPIhVKfa-y7tyNNN&amp;size=normal&amp;anchor-ms=20000&amp;execute-ms=30000&amp;ovv=CADq00gF&amp;cb=27zueepl83uv ---
+

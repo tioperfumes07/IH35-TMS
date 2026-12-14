@@ -1,4 +1,37 @@
 ---
+## ROUND 141.2 — CC-2 — the 74 "dead" sites proved by a second method; which contact emails cannot receive mail (12-14-2026 01:39 CT / 07:39 UTC)
+
+Plain `dig` and plain `curl` (normal user agent, one request a second per host), then the page reader for the sites that answered. No search, $0.00; no record changed. Files in `~/Downloads/_claude-work/applists/`: `141-2-dead-sites.json`, `141-2-blocked.json`, `141-2-undeliverable.csv`, `141-2-website-wrong.json`, `141-2.json`, `141-2-mx-domains.json`, `141-2-numbers.json`.
+
+**The other 34 of the 184 in 140.2** were: parked 24, login wall 2, not read 8 (the website on file is a mail service). 60 + 74 + 16 + 34 = 184.
+
+1. **The 74 "dead" sites — 6 were our reader's fault, 68 are confirmed not usable.**
+
+| class | sites |
+|---|---|
+| NXDOMAIN (the domain does not exist) | 15 |
+| no web server (DNS answers; refused, timed out or broken certificate) | 22 |
+| parked / hosting default page | 8 |
+| HTTP error (403 ×2, 404 ×3, 406, 429, 500, 503) | 9 |
+| alive, nothing to read (HTTP 200, but the browser gets an empty or title-only page, a robot check or a sign-in page) | 14 |
+| **ALIVE — our reader failed** | **6** |
+
+   - The order has five classes. I added a sixth, "alive, nothing to read", because 14 sites answer 200 to curl and still give the browser no company text. Putting them under "alive — fetcher failed" would be false, and none of the other four fits.
+   - 54 of the 74 domains still have an MX record: the site is gone but mail may still arrive.
+2. **Runner defect (fixed, fixture + named test):** headless Chrome refuses a plain `http://` page (ERR_BLOCKED_BY_CLIENT, its HTTPS-first mode) and prints nothing. 140.2 added an http fallback, but the fallback could never read anything. The repo copy of `pagetext.py` now switches the upgrade off for `http://` URLs, and the fetcher uses that copy for them. **The lead's `tools/pagetext.py` still has the fault** — copy the repo file over it. The 6 sites: zakintl.ca, minaglobal.co.kr, gmc.tm.fr, kornworth.com.hk, europarfum.com, sixscents.ae.
+3. **New apply values: 3 in 2 companies** (`141-2.json`): Zakintl phone; Europarfum phone and address (city, state, zip), plus 1 named person (purchasing manager). Judge: `rows=2 passed_rows=2 rows_with_fails=0 values_not_in_evidence=0`. The other 4 re-read sites print no phone or address that passed the score.
+   - **Europarfum needs the lead's eye:** `http://europarfum.com` redirects to europerfumes.com, and the page calls itself "Europerfumes" (Englewood, NJ). The email on file is at europarfum.com. The engine scored it "company domain" because the address it asked for was the company's. It is probably the same firm under a newer name, but that is my reading, not a printed fact.
+4. **The 16 blocked:** one plain retry each, none answers. Codes: 403 ×15, 202 ×1 (a robot challenge page). Product named by the response: Cloudflare 10, nginx 2, AWS CloudFront 1, not named 3. Left as blocked.
+5. **Undeliverable (`141-2-undeliverable.csv`): 55 contacts on 47 domains.** MX was checked for all 640 non-free-mail domains of the 1,993 contact emails of the 1,202 live companies; 23 free-mail domains were skipped.
+   - 33 domains do not exist (NXDOMAIN): **39 contacts. These cannot receive mail.**
+   - 14 domains exist and have no MX record: 16 contacts. **Softer:** mail servers may fall back to the domain's address, so some of these can still arrive. The reason column says which case each row is.
+   - 2 domains gave no clean DNS answer (florescent.co.ke, tx.rr.com): listed as unknown, not as undeliverable.
+   - Some NXDOMAIN rows are typos of a real address (gmail.con, hotail.com): the fix there is the address, not the contact.
+6. **`141-2-website-wrong.json`: 69 records**, proposed action "clear website, keep in notes": 15 NXDOMAIN, 22 no web server, 32 parked (8 from this check, 24 from 140.2). HTTP-error, blocked and "nothing to read" sites are not in it: the site may come back.
+
+**Guard:** at 07:39 UTC `verify-research-runners-evidence-only` was still red on main from `backfill_ledger.py`. Per the order I did not touch it; I check again at 08:00 UTC.
+
+---
 ## ROUND 140.2 — CC-2 — 184 companies with a website and no phone / address: their own sites read (12-14-2026 01:10 CT / 07:10 UTC)
 
 Free page reads only (`pagetext.py`, one page a second per host, at most 8 pages a company); no search, $0.00; no record changed. Files in `~/Downloads/_claude-work/applists/`: `box-140-site-no-contact.json`, `140-2.json`, `140-2-queue.json`, `140-2-attempts.json`, `140-2-site-has-no-contact.json`, `140-2-numbers.json`. On-file source: `leaked-status-final.json` (1,229 rows).

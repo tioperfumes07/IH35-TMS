@@ -141,6 +141,7 @@ class PagetextFetcher:
         # profile_dir: this reader's own Chrome profile, needed when several readers run side by side. Only the repo copy of
         # pagetext.py takes it (same reader, same text; it adds the profile flag).
         self.profile_dir = profile_dir
+        self.http_tool = repo_tool  # the repo copy reads plain http:// pages (ROUND 141.2); the tools copy may not yet
         self.tool = tool or os.environ.get("PERFUME_PAGETEXT") or (repo_tool if profile_dir else tools if os.path.exists(tools) else repo_tool)
         self.root = evidence_root or os.path.expanduser("~/Downloads/_claude-work/applists/evidence")
 
@@ -174,17 +175,21 @@ class PagetextFetcher:
         self._wait(url)
         try:
             profile = [f"--user-data-dir={self.profile_dir}"] if self.profile_dir else []
+            profile += ["--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2"] if url.lower().startswith("http://") else []
             dom = subprocess.run([self.CHROME, "--headless=new", "--disable-gpu", *profile, "--virtual-time-budget=10000", "--timeout=25000", "--dump-dom", url],
                                  capture_output=True, text=True, timeout=60).stdout or ""
         except (subprocess.TimeoutExpired, OSError):
             return []
         return links_in(dom)
 
+    def tool_for(self, url: str) -> str:
+        return self.http_tool if url.lower().startswith("http://") and os.path.exists(self.http_tool) else self.tool
+
     def fetch(self, company_id: str, url: str) -> Page | None:
         self._wait(url)
         try:
             env = {**os.environ, "PAGETEXT_PROFILE_DIR": self.profile_dir} if self.profile_dir else None
-            out = subprocess.run(["python3", self.tool, company_id, url], capture_output=True, text=True, timeout=150, env=env).stdout
+            out = subprocess.run(["python3", self.tool_for(url), company_id, url], capture_output=True, text=True, timeout=150, env=env).stdout
         except subprocess.TimeoutExpired:
             return None
         m = re.search(r"^(/.+\.txt)$", out, re.M)

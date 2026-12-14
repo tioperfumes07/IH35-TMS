@@ -21,11 +21,11 @@ ENGLISH = ("contact", "contact us", "about", "about us", "legal")
 
 
 BLOCKED = re.compile(r"\b403\b|\b429\b|forbidden|too many requests|access denied|just a moment|attention required|verify(?:ing)? (?:that )?you are (?:a )?human|"
-                     r"are you a robot|robot challenge|checking (?:the site connection|your browser)|captcha|request (?:was )?blocked|security check|unusual traffic", re.I)
+                     r"are you a robot|not a robot|bot verification|robot challenge|checking (?:the site connection|your browser)|captcha|request (?:was )?blocked|security check|unusual traffic", re.I)
 LOGIN = re.compile(r"password|contrase[nñ]a|passwort|mot de passe|log ?in to|sign ?in to|iniciar sesi[oó]n|you must (?:log|sign) in|members? only|store is password protected", re.I)
 PARKED = re.compile(r"domain (?:name )?(?:is |may be )?for sale|buy this domain|is parked|parked (?:free|domain)|reconnect your domain|coming soon|under construction|"
-                    r"en construcci[oó]n|in costruzione|log in to plesk|plesk|domain default page|why am i seeing this page|web server.s default page|apache2? (?:ubuntu |debian )?default page|cpanel|en construction|im aufbau|default web ?site page|account (?:has been )?suspended|hugedomains|sedo\.com|this domain (?:is|has) (?:expired|registered)|"
-                    r"website (?:is )?(?:expired|not available)|this store is unavailable|store (?:is )?(?:closed|unavailable)|dan\.com|afternic", re.I)
+                    r"en construcci[oó]n|in costruzione|log in to plesk|plesk|domain default page|default page for new sites|^(?:iis )?windows server$|internet information services|why am i seeing this page|web server.s default page|apache2? (?:ubuntu |debian )?default page|cpanel|en construction|im aufbau|default web ?site page|account (?:has been )?suspended|hugedomains|sedo\.com|this domain (?:is|has) (?:expired|registered)|"
+                    r"website (?:is )?(?:expired|not available)|this store is unavailable|store (?:is )?(?:closed|unavailable)|dan\.com|afternic", re.I | re.M)
 LEGAL = re.compile(r"legal|impressum|imprint|mentions|terms|privacy|privacidad|datenschutz|aviso|condiciones|conditions|rechtlich", re.I)
 NOT_A_PAGE_LINK = re.compile(r"^(?:mailto:|tel:|javascript:|whatsapp:|#)|\.(?:pdf|jpe?g|png|gif|zip|docx?|xlsx?|mp4)(?:\?|$)", re.I)
 SOCIAL_LINK = re.compile(r"^https?://(?:[\w-]+\.)?(facebook|instagram)\.com/(?!sharer|share\b|dialog|tr\b|plugins|login|policies|privacy|help|explore|p/|reel|hashtag|events)[^/?#]+", re.I)
