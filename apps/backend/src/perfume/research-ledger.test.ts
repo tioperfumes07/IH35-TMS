@@ -1,5 +1,5 @@
 /** Contact Match Engine ledger (ROUND 133.3): insert, duplicate skip, append-only refusal. */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -173,7 +173,18 @@ describe("research-ledger-append-only (static guard)", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const run = (args: string[]): string => execFileSync("node", ["tools/guards/research-ledger-append-only.mjs", ...args], { cwd: root, encoding: "utf8" });
   it("catches every planted violation and passes on the live tree", () => {
-    expect(run(["--selftest"])).toMatch(/selftest OK \(10 plants caught, 4 source-type plants caught\)/);
+    expect(run(["--selftest"])).toMatch(/selftest OK \(10 plants caught, 4 source-type plants caught, 5 backfill plants caught\)/);
     expect(run([])).toMatch(/research-ledger-append-only OK/);
+  });
+});
+
+// ROUND 137.3 — the backfill loader's six decision rules (Python unit tests; skipped where python3 is not installed).
+const hasPython = (() => { try { execFileSync("python3", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+describe.skipIf(!hasPython)("backfill_ledger.py decision rules", () => {
+  it("applied only when the value is on file; conflicts queued; rejected pages kept", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+    const r = spawnSync("python3", ["-I", "scripts/perfume-research/tests/test_backfill_ledger.py"], { cwd: root, encoding: "utf8" });
+    expect(`${r.stderr}`).toMatch(/Ran 7 tests[\s\S]*OK/);
+    expect(r.status).toBe(0);
   });
 });
