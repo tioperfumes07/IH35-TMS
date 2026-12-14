@@ -14,6 +14,7 @@ function fakeDb(cur: Record<string, unknown>) {
       for (const set of s.slice("UPDATE perfume.contact_companies SET ".length).split(", updated_at")[0]!.split(", ")) { const m = /^(\w+) = \$(\d+)/.exec(set)!; row[m[1]!] = params[Number(m[2]) - 1]; }
       return { rows: [], rowCount: 1 };
     }
+    if (/^SELECT id::text, kind, value FROM perfume\.research_candidates/.test(s)) return { rows: [], rowCount: 0 }; // ROUND 148.1: no research waiting on this company
     if (/^INSERT INTO perfume\.lead_events/.test(s)) { events.push({ action: params[3], detail: JSON.parse(String(params[4])) }); return { rows: [], rowCount: 1 }; }
     throw new Error(`unexpected statement: ${s.slice(0, 100)}`);
   };

@@ -20,6 +20,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { logEvents } from "./leads.events.js";
+import { goneMerged, reconcileCompanyOnWrite, rejectCandidatesOfGone } from "./research-reconcile.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -188,6 +189,9 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
     // name / title filled, email counts added; the other person row is archived with a history row — never deleted.
     await mergeSamePeople(c, uid, keep);
     await c.query(`UPDATE perfume.contact_companies SET archived_at = now(), merged_into_id = $1::uuid, merged_at = now(), updated_at = now() WHERE id = ANY($2::uuid[])`, [keep, dupIds2]);
+    // ROUND 148.1: the merged records are asked nothing more; the survivor's own queued rows are checked against what the merge gave it.
+    await rejectCandidatesOfGone(c, uid, dupIds2, goneMerged(keep));
+    await reconcileCompanyOnWrite(c, uid, keep);
     await logEvents(c, uid, [
       ...dups.map((m) => ({ entity: "company" as const, entity_id: m.id, company_id: keep, action: "merged_into",
         detail: { into: keep, name: keepName, city: m.city, people: peopleByCompany.get(m.id) ?? [], ...(reason ? { reason } : {}) } })),

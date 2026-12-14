@@ -24,6 +24,7 @@ import { emptyTally, findCompany, FREE_MAIL, importRecords, importRecordSchema, 
 import { ContactMatcher, nameKeys, phone10 } from "./contacts.matcher.js";
 import { contactWhere, type ContactListQuery } from "./contacts.service.js";
 import { logEvent, logEvents, type LeadEvent } from "./leads.events.js";
+import { GONE_ARCHIVED, rejectCandidatesOfGone } from "./research-reconcile.service.js";
 
 /* ------------------------------------------------------------------ catalogs */
 
@@ -914,6 +915,7 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
   if (plan.remove_companies.length) {
     const gone = await c.query<{ id: string }>(`UPDATE perfume.contact_companies SET archived_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND archived_at IS NULL RETURNING id`, [plan.remove_companies]);
     result.companies_removed = gone.rowCount ?? 0;
+    await rejectCandidatesOfGone(c, uid, gone.rows.map((g) => g.id), GONE_ARCHIVED);   // ROUND 148.1
     for (const g of gone.rows) events.push({ entity: "company", entity_id: g.id, company_id: g.id, action: "archived_in_excel", upload_id: uploadId });
     await c.query(`UPDATE perfume.contact_people SET archived_at = now(), updated_at = now() WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [plan.remove_companies]);
   }
@@ -922,6 +924,7 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
     if (rc.companies.length) {
       const gone = await c.query<{ id: string }>(`UPDATE perfume.contact_companies SET archived_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND archived_at IS NULL RETURNING id`, [rc.companies]);
       result.companies_removed += gone.rowCount ?? 0;
+      await rejectCandidatesOfGone(c, uid, gone.rows.map((g) => g.id), GONE_ARCHIVED);   // ROUND 148.1
       for (const g of gone.rows) events.push({ entity: "company", entity_id: g.id, company_id: g.id, action: "archived_removed_check", upload_id: uploadId });
       await c.query(`UPDATE perfume.contact_people SET archived_at = now(), updated_at = now() WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [rc.companies]);
     }
