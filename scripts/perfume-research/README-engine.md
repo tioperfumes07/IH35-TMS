@@ -8,7 +8,8 @@ Rules: `apps/backend/src/perfume/contact-match.rules.ts` — the runners call th
 | `runners/base.py` | `candidate()` refuses a fact with no saved evidence file or from a source that is never evidence. `finish()` keeps a value only if `valueInEvidence()` is true. `Context` holds the page reader and the paid search behind `spendGuard()`. |
 | `runners/owner_data.py` … `linkedin.py` | One runner per source, in the order of design section 5. `linkedin.py` is an interface only: it records "blocked: needs the owner's signed-in browser". |
 | `run_engine.py` | Per company: `pendingMethods()` → runner → `scoreCandidate()` → ledger. **Dry run unless `--post`.** It writes a blank profile field only with `--post --apply` and decision `applied`. |
-| `nightly.py` | The one nightly entry: companies whose `researchStatus()` is `not_finished`, at most $2, one summary line. `npm run perfume:research:nightly -- --companies <file>` |
+| `nightly.py` | The one nightly entry: companies the ledger export calls `not_finished`, at most $2. **It never sends and holds no login.** `--emit <new folder>` writes request files and `manifest.json` (sha256 per file). |
+| `sender.py`, `sender.md` | The checks every sender of a night's folder makes: checksum, stale-decide refusal, stop on the first non-200, result file, resume. No connection of its own. |
 | `tests/` | `python3 -m unittest discover -s scripts/perfume-research/tests` — saved page fixtures, no network, no paid search. |
 
 ## Environment
@@ -81,9 +82,18 @@ All in `~/Downloads/_claude-work/applists/`. None of them is committed: they hol
 | `mail_display_names.py`, `set_aside_review.py`, `sort_by_hard_records.py` | Read the owner's mail index **read-only** (counts and display names only; never a body). |
 | `backfill_ledger.py`, `reconcile_ledger.py` | Load earlier result files into the ledger; make the ledger follow what was written. |
 
+### The morning procedure (ROUND 150.3)
+
+1. In the owner's tab, save three exports into `~/Downloads/_claude-work/applists/`: companies, research status, and the queue ("Needs your eye").
+2. Run `npm run perfume:research:nightly -- --companies <companies> --ledger-export <status> --queue-export <queue> --emit <new folder>`.
+3. Read the one summary line: companies run, files written, cost. `manifest.json` lists the files in sending order with a sha256 each.
+4. Send the folder from the owner's tab with a loop that follows `sender.md`. It refuses a changed file and a decide file older than the live queue.
+5. If it stops, read `results.json`, fix the cause, and run the same loop again: it starts at the first file without a result and sends nothing twice.
+6. Compare `GET /research/summary` with `expected_summary_delta` in the manifest. A second send of a finished folder must answer `inserted 0`.
+
 ### What the nightly job cannot do yet, and why
 
-- **It cannot write.** `--post` sends a service token, but every route stops at `ownerOnly()` (a signed-in Owner session) and the tables' policies need `perfume.is_owner()`. A service identity is refused at both (tested locally, ROUND 136.2). Until the owner allows a service identity, a night is a dry run and the lead posts its output from the Owner tab.
+- **It cannot write.** Every perfume route needs a signed-in Owner session and the tables' policies need `perfume.is_owner()`. The job has no login and never uses a service secret; it writes files, and a sender posts them (procedure above). Whether it gets a login of its own is the owner's decision (`docs/perfume/12-14-2026-ENGINE-NIGHT-IDENTITY-OPTIONS.md`).
 - **It cannot search** without `EXA_API_KEY` in the environment: `exact_email_search` and `name_place_search` are recorded "blocked", so `tenant_pages` and `registry` have no leads either.
 - **It cannot read LinkedIn**: that needs the owner's signed-in browser, which the job never uses.
 - **It is not scheduled.** Nothing starts it; that is the owner's or the lead's step.
