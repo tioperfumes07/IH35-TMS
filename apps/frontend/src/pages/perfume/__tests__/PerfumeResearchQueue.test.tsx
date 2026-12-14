@@ -34,36 +34,58 @@ beforeEach(() => {
 const mount = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><MemoryRouter>{ui}</MemoryRouter></ToastProvider></QueryClientProvider>);
 const tr = (panel: HTMLElement, text: string) => within(panel).getAllByText(text).map((el) => el.closest("tr")).find(Boolean)!;
 
-describe("research queue — Needs your eye", () => {
-  it("renders the queued rows and applies one", async () => {
-    mount(<PerfumeResearchQueue mode="queued" />);
-    const panel = await screen.findByTestId("perfume-research-queued");
-    await waitFor(() => expect(within(panel).getByText("Rosa Perfumes")).toBeTruthy());
-    expect(within(tr(panel, "Rosa Perfumes")).getByText("787-269-2656")).toBeTruthy();
-    expect(within(tr(panel, "Zeta Scents")).getByText("https://old.zeta.test")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("perfume-research-apply-c1"));
-    await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/research/candidates/c1/decide", { decision: "applied" }]));
+// ROUND 167.1: "Needs your eye" is one card per company — Vanity Trading's five values are ONE card with ONE address line.
+const line = (over: Record<string, unknown>) => ({ group: "phone", kinds: ["phone"], found: "x", on_file: null, conflict: false, can_apply: true, candidate_ids: ["x"], score: 70,
+  sources: [{ source_type: "own_site", source_url: "https://vanity.test" }], reasons: [], ...over });
+const vanity = { company_id: "v1", company: "Vanity Trading Inc.", score: 70, missing: ["website"], values: 4, lines: [
+  line({ group: "address", kinds: ["address", "city", "state", "country"], found: "125 NEW FIELD AVE, EDISON, NJ, USA", on_file: "1 Wall Street, New York", conflict: true, candidate_ids: ["a1", "a2", "a3", "a4"] }),
+] };
+const zeta = { company_id: "z1", company: "Zeta Scents", score: 55, missing: [], values: 2, lines: [
+  line({ group: "website", kinds: ["website"], found: "https://zeta.test", candidate_ids: ["w1"] }),
+  line({ group: "people", kinds: ["person_name"], found: "Ana Ruiz", can_apply: false, candidate_ids: ["p1"] }),
+] };
+
+describe("research queue — Needs your eye (cards)", () => {
+  beforeEach(() => {
+    const base = vi.mocked(clientApi.apiRequest).getMockImplementation()!;
+    vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) =>
+      (path.startsWith("/api/v1/perfume/research/candidates/cards") ? { cards_total: queued.length ? 2 : 0, values_total: queued.length ? 6 : 0, same_as_on_file_hidden: 1, cards: queued.length ? [vanity, zeta] : [] } : base(path, opts)));
   });
 
-  it("a filled field shows both values and replaces only after the owner confirms", async () => {
+  it("one card per company, the address parts on one line, the header counts companies and values", async () => {
     mount(<PerfumeResearchQueue mode="queued" />);
-    await screen.findByTestId("perfume-research-apply-c2");
-    refuseOnce = true;
-    fireEvent.click(screen.getByTestId("perfume-research-apply-c2"));
+    const card = await screen.findByTestId("perfume-research-card-v1");
+    expect(within(card).getAllByTestId("perfume-research-line-address")).toHaveLength(1);
+    expect(within(card).getByText("125 NEW FIELD AVE, EDISON, NJ, USA")).toBeTruthy();
+    expect(within(card).getByText("1 Wall Street, New York")).toBeTruthy();
+    expect(screen.getAllByText("Vanity Trading Inc.")).toHaveLength(1);
+    expect(screen.getByTestId("perfume-research-cards-count").textContent).toBe("2 companies (6 values)");
+  });
+
+  it("Accept all with a value on file asks first, then posts every candidate behind the card", async () => {
+    mount(<PerfumeResearchQueue mode="queued" />);
+    fireEvent.click(await screen.findByTestId("perfume-research-accept-all-v1"));
     const modal = await screen.findByTestId("perfume-research-replace-modal");
-    expect(within(modal).getByText("https://old.zeta.test")).toBeTruthy();
-    expect(posts).toHaveLength(1);
+    expect(within(modal).getByText("1 Wall Street, New York")).toBeTruthy();
+    expect(posts).toHaveLength(0);
     fireEvent.click(screen.getByTestId("perfume-research-replace-confirm"));
-    await waitFor(() => expect(posts[1]).toEqual(["/api/v1/perfume/research/candidates/c2/decide", { decision: "applied", overwrite: true }]));
+    await waitFor(() => expect(posts.map((p) => p[0])).toEqual(["a1", "a2", "a3", "a4"].map((id) => `/api/v1/perfume/research/candidates/${id}/decide`)));
+    expect(posts[0]![1]).toEqual({ decision: "applied", overwrite: true });
   });
 
-  it("rejects with a reason, asked in the page", async () => {
+  it("Accept all on a card with blank fields applies the company fields; Reject all rejects every value", async () => {
     mount(<PerfumeResearchQueue mode="queued" />);
-    fireEvent.click(await screen.findByTestId("perfume-research-reject-c1"));
-    expect(posts).toHaveLength(0);
-    fireEvent.change(await screen.findByTestId("perfume-research-reject-reason"), { target: { value: "wrong company" } });
-    fireEvent.click(screen.getByTestId("perfume-research-reject-confirm"));
-    await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/research/candidates/c1/decide", { decision: "rejected", reason: "wrong company" }]));
+    fireEvent.click(await screen.findByTestId("perfume-research-accept-all-z1"));
+    await waitFor(() => expect(posts).toEqual([["/api/v1/perfume/research/candidates/w1/decide", { decision: "applied" }]]));
+    posts.length = 0;
+    fireEvent.click(screen.getByTestId("perfume-research-reject-all-z1"));
+    await waitFor(() => expect(posts.map((p) => p[0])).toEqual(["w1", "p1"].map((id) => `/api/v1/perfume/research/candidates/${id}/decide`)));
+  });
+
+  it("a single line can be rejected alone", async () => {
+    mount(<PerfumeResearchQueue mode="queued" />);
+    fireEvent.click(await screen.findByTestId("perfume-research-line-reject-p1"));
+    await waitFor(() => expect(posts).toEqual([["/api/v1/perfume/research/candidates/p1/decide", { decision: "rejected", reason: "rejected by the owner on the card" }]]));
   });
 
   it("says so in a sentence when nothing is waiting", async () => {

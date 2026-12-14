@@ -12,6 +12,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { engineAllowed } from "./research-engine.routes.js";
 import { ENGINE_ACTOR, ENGINE_ROLE } from "./research-engine.service.js";
 import { listResearchStatus, statusQuery } from "./research-status.service.js";
+import { cardsQuery, listQueueCards } from "./research-queue-cards.service.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
   QueueDecideError, ROUTE_ONLY_SOURCE_TYPES, redecideBody, redecideQueue } from "./research-ledger.service.js";
 
@@ -84,6 +85,13 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
     const q = queueListQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => listQueue(c, q.data));
+  });
+  // ROUND 167.1: "Needs your eye" as one card per company — one address line, same-as-on-file values never shown.
+  app.get("/api/v1/perfume/research/candidates/cards", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = cardsQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => listQueueCards(c, q.data));
   });
   // ROUND 140.3: look at every queued value again against what is on file now. Decision and reason only — no profile field
   // is written. dry_run (the default) returns the counts and changes nothing.

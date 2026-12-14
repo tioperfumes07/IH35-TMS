@@ -19,13 +19,13 @@
  * and the table's trigger). No value, source or row is changed or removed, and no profile field is written here.
  */
 import type pg from "pg";
-import { nameKey, sameFieldValue } from "./contact-match.rules.js";
+import { nameKey, sameAsOnFile, sameFieldValue } from "./contact-match.rules.js";
 
 type Db = Pick<pg.PoolClient, "query">;
 type Kind = Parameters<typeof sameFieldValue>[0];
 
 /** The company columns a candidate kind is compared with. */
-const FIELD_COLUMN = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
+const FIELD_COLUMN = { phone: "phone", address: "address", city: "city", state: "state", zip: "zip", country: "country", website: "website",
   facebook: "facebook", instagram: "instagram", linkedin: "linkedin", company_name: "name" } as const;
 export const GONE_ARCHIVED = "company archived";
 export const goneMerged = (into: string): string => `company merged into ${into}`;
@@ -48,7 +48,7 @@ export function isWritten(row: QueuedRow, on: OnProfile): boolean {
   if (row.kind in FIELD_COLUMN) {
     const column = FIELD_COLUMN[row.kind as keyof typeof FIELD_COLUMN];
     const values = [on.fields[column], ...(row.kind === "phone" ? on.other_phones : [])].filter((v) => !blank(v));
-    return values.some((v) => sameFieldValue(row.kind as Kind, row.value, v));
+    return sameAsOnFile(row.kind as Kind, row.value, values);
   }
   if (row.kind !== "person_name" && row.kind !== "person_title") return false;
   const { name, title } = row.kind === "person_title" ? splitTitle(row.value) : { name: row.value.trim(), title: "" };
@@ -61,6 +61,21 @@ export function isWritten(row: QueuedRow, on: OnProfile): boolean {
  * After a write on one company: mark its queued candidates that the profile now holds. One SELECT when the company has no
  * queued candidate; nothing else is read or written then.
  */
+/** ROUND 167.1: what is on the profile of each company, for isWritten(). Archived companies are left out. */
+export async function loadOnProfiles(c: Db, companyIds: ReadonlyArray<string>): Promise<Map<string, OnProfile & { name: string | null }>> {
+  const ids = [...new Set(companyIds)];
+  const out = new Map<string, OnProfile & { name: string | null }>();
+  if (!ids.length) return out;
+  const cos = (await c.query<Record<string, unknown> & { id: string }>(
+    `SELECT id::text, name, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin
+       FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [ids])).rows;
+  const people = (await c.query<{ company_id: string; name: string | null; title: string | null }>(
+    `SELECT company_id::text, name, title FROM perfume.contact_people WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [ids])).rows;
+  for (const co of cos) out.set(co.id, { name: (co.name as string | null) ?? null, fields: co, other_phones: Array.isArray(co.other_phones) ? (co.other_phones as string[]) : [], people: [] });
+  for (const p of people) out.get(p.company_id)?.people.push({ name: p.name, title: p.title });
+  return out;
+}
+
 export async function reconcileCompanyOnWrite(c: Db, uid: string, companyId: string): Promise<{ applied: number }> {
   const queued = (await c.query<QueuedRow>(
     `SELECT id::text, kind, value FROM perfume.research_candidates WHERE company_id = $1::uuid AND decision = 'queued' ORDER BY id FOR UPDATE`, [companyId])).rows;
