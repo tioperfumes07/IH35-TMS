@@ -26,6 +26,7 @@ type EngineKind = keyof typeof ENGINE_FIELD;
 export const engineCandidateBody = z.object({ candidate_id: z.string().uuid() }).strict();
 export const engineSwitchBody = z.object({ enabled: z.boolean() }).strict();
 export const engineQueuedQuery = z.object({ company_id: z.string().uuid() }).strict();
+export const engineExportQuery = z.object({ after: z.string().uuid().optional(), limit: z.coerce.number().int().min(1).max(500).default(500) }).strict();
 /** The owner stores the engine's password as an argon2id hash made on the job host; the password itself is never sent here. */
 export const engineCredentialBody = z.object({ password_hash: z.string().regex(/^\$argon2id\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/).max(300) }).strict();
 
@@ -130,6 +131,23 @@ export async function engineQueued(c: pg.PoolClient, companyId: string) {
     `SELECT id::text, kind, value, score, source_url FROM perfume.research_candidates
       WHERE company_id = $1::uuid AND found_by = $2 AND decision = 'queued' ORDER BY score DESC NULLS LAST, found_at`, [companyId, ENGINE_ACTOR])).rows;
   return { company_id: companyId, rows };
+}
+
+/**
+ * ROUND 157.3: what is on file NOW, for the engine to decide against — live companies in id order, a page at a time, with their
+ * live people. Read only; the engine's SELECT policies (contact_companies_engine_read, contact_people_engine_read) are what
+ * lets it see these rows. Only the fields the engine compares or fills, and who the people are.
+ */
+export async function engineExport(c: pg.PoolClient, q: { after?: string; limit: number }) {
+  const companies = (await c.query<{ id: string }>(
+    `SELECT id::text, name, role, domain, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin,
+            (approved_at IS NOT NULL) AS approved, source_kind
+       FROM perfume.contact_companies
+      WHERE archived_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`, [q.after ?? null, q.limit])).rows;
+  const people = companies.length === 0 ? [] : (await c.query(
+    `SELECT company_id::text, name, title, email, other_emails, phones FROM perfume.contact_people
+      WHERE archived_at IS NULL AND company_id = ANY($1::uuid[]) ORDER BY company_id, created_at`, [companies.map((r) => r.id)])).rows;
+  return { companies, people, next_after: companies.length === q.limit ? companies[companies.length - 1]!.id : null };
 }
 
 // ------------------------------------------------------------------------------------------------------------ the owner's side

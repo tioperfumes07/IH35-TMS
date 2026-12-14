@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Redis } from "ioredis";
-import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
+import { RateLimiterMemory, RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 import * as Sentry from "@sentry/node";
 import { withLuciaBypass } from "../auth/db.js";
+import { resolveClientIp, type IpResolvable } from "../config/client-ip.js";
 
 let sharedRedis: Redis | null = null;
 
@@ -12,6 +13,8 @@ export function getRateLimiterRedis(): Redis | null {
   if (!url) return null;
   if (!sharedRedis) {
     sharedRedis = new Redis(url, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
+    // An unhandled "error" event of the client would end the process; the limiters below fall back to memory instead.
+    sharedRedis.on("error", () => undefined);
   }
   return sharedRedis;
 }
@@ -20,8 +23,12 @@ function hashKey(parts: string[]): string {
   return crypto.createHash("sha256").update(parts.join("|"), "utf8").digest("hex");
 }
 
+/**
+ * The REAL caller (CF-Connecting-IP), the same key the per-route limits use. `req.ip` here is Render's internal proxy
+ * (10.x): keyed on it, every caller in the world shared a handful of buckets (audit rows 12-14-2026, three 10.x keys).
+ */
 function clientIp(req: FastifyRequest): string {
-  return req.ip || "unknown";
+  return resolveClientIp(req as unknown as IpResolvable);
 }
 
 async function auditRateLimitExceeded(payload: Record<string, unknown>) {
@@ -59,13 +66,15 @@ async function send429(reply: FastifyReply, retrySeconds: number, payload: Recor
 function buildLimiter(args: { keyPrefix: string; points: number; durationSec: number; blockDurationSec?: number }) {
   const redis = getRateLimiterRedis();
   if (!redis) return null;
-  return new RateLimiterRedis({
-    storeClient: redis,
-    keyPrefix: args.keyPrefix,
-    points: args.points,
-    duration: args.durationSec,
-    blockDuration: args.blockDurationSec ?? 0,
-  });
+  const limits = { keyPrefix: args.keyPrefix, points: args.points, duration: args.durationSec, blockDuration: args.blockDurationSec ?? 0 };
+  // When Redis cannot be reached the SAME limit is held in this instance's memory. Never "no limit", and never "everyone is
+  // refused": before this, any Redis error was answered 429 and nobody could sign in (12-14-2026).
+  return new RateLimiterRedis({ storeClient: redis, ...limits, insuranceLimiter: new RateLimiterMemory(limits) });
+}
+
+/** A limit that was reached, as opposed to a limiter that failed. Only the first is "rate limited". */
+export function isLimitReached(error: unknown): error is RateLimiterRes {
+  return error instanceof RateLimiterRes || (typeof error === "object" && error !== null && typeof (error as { msBeforeNext?: unknown }).msBeforeNext === "number");
 }
 
 let memoLoginIp: RateLimiterRedis | null | undefined;
@@ -151,8 +160,14 @@ async function consumeOr429(
     await limiter.consume(key);
     return true;
   } catch (error) {
-    const rlRes = error as RateLimiterRes;
-    const secs = Math.ceil((rlRes.msBeforeNext ?? 1000) / 1000);
+    if (!isLimitReached(error)) {
+      // The limiter itself failed (store and memory fallback both). That is an outage, not the caller's doing: say so, and
+      // refuse — an auth route never runs unlimited.
+      if (isSentryConfigured()) Sentry.captureException(error, { tags: { subsystem: "rate-limit" }, extra: auditPayload });
+      void reply.header("Retry-After", "30").code(503).send({ error: "rate_limiter_unavailable" });
+      return false;
+    }
+    const secs = Math.ceil((error.msBeforeNext ?? 1000) / 1000);
     await send429(reply, secs, auditPayload);
     return false;
   }

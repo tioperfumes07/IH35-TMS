@@ -94,6 +94,40 @@ class SavedRun(unittest.TestCase):
         again = esr.send(by, Api(), run_engine.State(os.path.join(self.tmp, "state")), apply=True, sleep=lambda s: None, log=lambda *_: None)
         self.assertEqual(again["posted"], 0)  # a second run sends nothing twice
 
+    def test_judged_rows_are_read_again_and_extra_numbers_are_listed_not_sent(self):
+        with open(os.path.join(self.root, CID, "02-owner-mail-2024-04-01.txt"), "w") as fh:
+            fh.write(SIG.replace("(305) 555-0142", "(305) 555-0199").replace("2024-03-02", "2024-04-01"))
+        rows = {CID: [{"company_id": CID, "phone": [{"value": "(305) 555-0142", "label": "office", "evidence_file": f"{CID}/01-owner-mail-2024-03-02.txt"},
+                                                     {"value": "(305) 555-0199", "label": "mobile", "evidence_file": f"{CID}/02-owner-mail-2024-04-01.txt"},
+                                                     {"value": "(212) 555-0100", "label": "office", "evidence_file": f"{CID}/01-owner-mail-2024-03-02.txt"},
+                                                     {"value": "(305) 555-0142", "evidence_file": f"{CID}/missing.txt"}],
+                       "address": {"street": "7801 NW 37th Street", "city": "Doral", "state": "FL", "evidence_file": f"{CID}/01-owner-mail-2024-03-02.txt"}}]}
+        extras = []
+        by, read = esr.collect(self.companies, self.records, {}, self.root, self.rules, log=lambda *_: None, batch_rows=rows, extras=extras)
+        cands = by[CID]
+        self.assertFalse([c for c in cands if c["value"] == "(212) 555-0100"])  # not in its file: dropped, judged or not
+        self.assertEqual(read["judged_values_without_a_usable_evidence_file"], 1)
+        to_write = [c for c in cands if c["kind"] == "phone" and c["decision"] == "applied"]
+        self.assertEqual([c["value"] for c in to_write], ["(305) 555-0142"])  # one number for the phone field
+        self.assertEqual([e["value"] for e in extras], ["(305) 555-0199"])
+        self.assertEqual(len({(c["kind"], c["value"], c["source_url"]) for c in cands}), len(cands))  # a fact found twice is one row
+
+    def test_export_pages_until_the_end_and_becomes_the_record(self):
+        pages = [{"companies": [{"id": "a", "name": "A", "phone": "1"}], "people": [{"company_id": "a", "email": "x@a.example"}], "next_after": "a"},
+                 {"companies": [{"id": "b", "name": "B", "phone": None}], "people": [], "next_after": None}]
+        asked = []
+
+        class Api:
+            def call(self, method, path, body=None):
+                asked.append((method, path))
+                return pages[len(asked) - 1]
+
+        exp = esr.fresh_export(Api(), sleep=lambda s: None)
+        self.assertEqual([m for m, _ in asked], ["GET", "GET"])
+        self.assertTrue(asked[1][1].endswith("&after=a") and all("/research/engine/export" in p for _, p in asked))
+        rec = esr.records_from(exp)
+        self.assertEqual((rec["a"]["phone"], rec["a"]["people"][0]["email"], rec["b"]["people"]), ("1", "x@a.example", []))
+
     def test_dry_run_opens_no_login(self):
         out = os.path.join(self.tmp, "n.json")
         comp, rec, sig = (os.path.join(self.tmp, n) for n in ("c.json", "r.json", "s.json"))
