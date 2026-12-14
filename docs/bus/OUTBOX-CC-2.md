@@ -1,4 +1,25 @@
 ---
+## ROUND 147.2 — CC-2 — engine 82 of 91, route tests for the five routes, engine README (12-14-2026 08:22 CT / 13:22 UTC)
+
+No owner-facing change. Dry runs only (no `--post`, no `--apply`, $0.00). Result file: `~/Downloads/_claude-work/applists/147-2-engine-vs-hand.json`.
+
+**1. Engine against the 91 hand-checked values: 82 same+apply (was 80) · 6 same+held · 0 different · 3 missed.** Measured today: all 40 companies re-run on main's engine (80, the same 11 as 136.2), then the two changed companies re-run with the fix.
+- Fixed, each with a fixture and named tests (`test_147_2_*` in `tests/test_runners.py`), both by copying text the page prints:
+  - Kasamasaryk city: the capital that closes the street line, read only when that country is printed with the address ("Dominican Republic" above "… No. 487 Bella vista Santo Domingo").
+  - Mundoleparfum country: a country printed on a line of its own, read only on the company's own site, only when it is the one country printed that way and it is the country of the site's ending (.mx).
+- Not fixable without a rule change or a value the page does not print (9): 3 held for a split (Île de Beauté phone and website, Paco Perfumerias website); 3 with no identity key (Bhpcworld, Fragrantica, Olfactif: the page prints another mailbox at the company domain; still waiting for the lead's ruling asked in 136.2); 2 countries not printed (Scent Bird, Deussenglobal: only "NJ 08873" / "NY 10016"); Duty Free Group phone.
+- New fact on Duty Free Group: its own domain answers with a redirect to the host the hand value came from (3 hops). The engine reads the domain as dead. Even if it followed the redirect, `scoreCandidate()` has no key tying the other host to the record. **Lead to rule:** is "the company's own domain redirects there" a key? I changed nothing.
+- **My judgment, lead to confirm:** the two new readings use two small tables in `runners/extract.py` (country of a site ending; capital of a country). Both only accept text printed on the page.
+
+**2. Route tests.** None of the five had an HTTP-level test on main; only their services were tested. Added `apps/backend/src/perfume/research-routes-http.test.ts`, 11 tests: `GET research/status`, `GET contacts/companies/export` (plain, `records=1`, `archived=1`), `GET contacts/completeness`, `POST companies/:id/website-status`, `POST research/candidates/:id/decide` with `ledger_only`. Each: 401 with no session, 403 for a non-Owner, 403 without the desk grant, 400 on a bad request, the checked arguments handed to the service, and the status code of each refusal. Services are replaced by spies; no database.
+
+**3. README.** `scripts/perfume-research/README-engine.md` now lists the live routes, the files the lead pulls and posts, the Owner-session rule, the scripts added since PR-C, what the nightly job cannot do yet and why, and the 82 of 91.
+
+Tests: 144 runner tests pass, the 4 related backend files pass (48 tests), backend tsc 0 errors, `verify-research-runners-evidence-only` and `verify-contact-match-rules` exit 0. Full `verify:local-ci` not run.
+
+SEAT: CC-2 | ITEM: ROUND 147.2 | CT: 2026-12-14
+
+---
 ## ROUND 146.2 result — CC-2 — "To sort 3,019" with both sources (12-14-2026 06:45 CT / 11:45 UTC)
 
 Read-only, $0. Files in `~/Downloads/_claude-work/applists/`: `146-2-sort-proposal.json` (3,019 rows), `146-2-summary.md` (the owner's page, 26 lines), `146-2-numbers.json`.

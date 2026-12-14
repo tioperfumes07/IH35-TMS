@@ -235,7 +235,39 @@ class RealPageAddresses(unittest.TestCase):
     def test_spanish_street_word_first_and_country_on_the_line_above(self):
         street, place = address_in(real("kasamasaryk-contact").text)
         self.assertEqual(street, "Calle Pedro Antonio Bobea Edificio curvo No. 487 Bella vista Santo Domingo")
-        self.assertEqual(place, {"country": "Dominican Republic"})
+        self.assertEqual(place, {"country": "Dominican Republic", "city": "Santo Domingo"})
+
+    def test_147_2_capital_that_closes_the_street_line_is_the_city(self):
+        """Kasamasaryk city (1 of the 11): "... No. 487 Bella vista Santo Domingo" under the heading "Dominican Republic"."""
+        self.assertEqual(address_in(real("kasamasaryk-contact").text)[1]["city"], "Santo Domingo")
+        page = "Dominican Republic\nCalle Pedro Antonio Bobea No. 487 Bella vista Santo Domingo\n"
+        self.assertEqual(address_in(page)[1], {"country": "Dominican Republic", "city": "Santo Domingo"})
+        # No country printed with the address: the same words are not read as a city.
+        self.assertEqual(address_in("Calle Pedro Antonio Bobea No. 487 Bella vista Santo Domingo\n")[1], {})
+        # Another country's capital, or the capital as the street's own name, is not the city.
+        self.assertNotIn("city", address_in("Mexico\nCalle Pedro Antonio Bobea No. 487 Bella vista Santo Domingo\n")[1])
+        self.assertNotIn("city", address_in("Dominican Republic\nAvenida Santo Domingo 12\n")[1])
+
+    def test_147_2_country_printed_alone_on_a_site_with_that_countrys_ending(self):
+        """Mundoleparfum country (1 of the 11): the home page prints "México" on a line of its own; the site ends in .mx."""
+        text = real("mundoleparfum-home-footer").text
+        self.assertEqual(address_in(text, "mundoleparfum.com.mx"), ("Av. Insurgentes Nte. 259", {"zip": "06350", "city": "Ciudad de México", "country": "México"}))
+        self.assertNotIn("country", address_in(text)[1])                          # no host known: not read
+        self.assertNotIn("country", address_in(text, "mundoleparfum.com")[1])     # an ending that names no country: not read
+        self.assertNotIn("country", address_in(text, "mundoleparfum.es")[1])      # another country's ending: not read
+        menu = "Av. Insurgentes Nte. 259, Buenavista, 06350 Ciudad de México\nSaber más\nContacto\nMéxico\nEspaña\nColombia\n"
+        self.assertNotIn("country", address_in(menu, "mundoleparfum.com.mx")[1])  # a country menu prints several: not read
+
+    def test_147_2_the_two_values_reach_the_engine_as_candidates_from_the_own_site_only(self):
+        mx = {"company_id": "c-mx", "name": "Mundoleparfum", "_emails": ["a@mundoleparfum.com.mx"], "_own_hosts": ["mundoleparfum.com.mx"], "missing": ["address"]}
+        home = real("mundoleparfum-home-footer")
+        home.url = "https://www.mundoleparfum.com.mx/"
+        got = {c["kind"]: c["value"] for c in facts(mx, home, "own_site", ["address"])}
+        self.assertEqual((got["country"], got["city"]), ("México", "Ciudad de México"))
+        self.assertNotIn("country", {c["kind"] for c in facts(mx, home, "tenant_page", ["address"])})
+        do = {"company_id": "c-do", "name": "Kasamasaryk", "_emails": ["a@kasamasaryk.com"], "_own_hosts": ["kasamasaryk.com"], "missing": ["address"]}
+        got = {c["kind"]: c["value"] for c in facts(do, real("kasamasaryk-contact"), "own_site", ["address"])}
+        self.assertEqual((got["city"], got["country"]), ("Santo Domingo", "Dominican Republic"))
 
     def test_house_number_with_a_letter_and_postcode_before_the_city(self):
         self.assertEqual(address_in(real("platinumtrading-home").text), ("602A Vouliagmenis Avenue", {"zip": "16452", "city": "Athens", "country": "Greece"}))
