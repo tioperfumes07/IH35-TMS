@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getPerfumeIntegritySnapshots, type PerfumeIntegritySnapshot } from "../../api/perfume";
 import { ListErrorState } from "../../components/ListErrorState";
+import { ParityTable } from "../../components/parity/ParityTable";
 import { formatDateUS } from "../../lib/formatDate";
 
 const COL = ["Date", "Total", "Verified", "Not linked", "Wrong check", "Attr wrong", "Twins", "Alerts"] as const;
@@ -54,43 +55,19 @@ export function PerfumeUpcIntegrityPanel() {
         <p className="text-xs text-gray-400 mt-0.5">{SUBTITLE}</p>
       </div>
 
-      <div className="overflow-x-auto rounded border border-gray-200">
-        <table className="w-full text-xs border-collapse">
-          <thead>
-            <tr className="bg-gray-50 text-gray-500 uppercase text-xs font-semibold">
-              {COL.map((h) => (
-                <th key={h} className="px-3 py-2 text-center border-b border-gray-200">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((snap) => (
-              <tr key={snap.run_date} className="border-b border-gray-100 hover:bg-gray-50">
-                <td className="px-3 py-2 text-center text-gray-700">{formatDateUS(snap.run_date)}</td>
-                <td className="px-3 py-2 text-center text-gray-600">{snap.total_items.toLocaleString()}</td>
-                <td className={`px-3 py-2 text-center ${cls(snap.upc_verified, true)}`}>
-                  {snap.upc_verified.toLocaleString()}
-                </td>
-                <td className={`px-3 py-2 text-center ${cls(snap.not_linked)}`}>
-                  {snap.not_linked.toLocaleString()}
-                </td>
-                <td className={`px-3 py-2 text-center ${cls(snap.wrong_check)}`}>
-                  {snap.wrong_check.toLocaleString()}
-                </td>
-                <td className={`px-3 py-2 text-center ${cls(snap.attribute_wrong)}`}>
-                  {snap.attribute_wrong.toLocaleString()}
-                </td>
-                <td className={`px-3 py-2 text-center ${cls(snap.twin)}`}>
-                  {snap.twin.toLocaleString()}
-                </td>
-                <td className="px-3 py-2 text-center">
-                  <BellRow snap={snap} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ParityTable<PerfumeIntegritySnapshot>
+        rows={data} rowKey={(s) => s.run_date} storageKey="perfume-upc-integrity-v1" density="compact" suppressToolbar
+        columns={[
+          { key: "run_date", label: COL[0], render: (s) => formatDateUS(s.run_date), exportValue: (s) => s.run_date },
+          { key: "total_items", label: COL[1], cellClass: "text-center tabular-nums", render: (s) => s.total_items.toLocaleString() },
+          { key: "upc_verified", label: COL[2], cellClass: "text-center tabular-nums", render: (s) => <span className={cls(s.upc_verified, true)}>{s.upc_verified.toLocaleString()}</span> },
+          { key: "not_linked", label: COL[3], cellClass: "text-center tabular-nums", render: (s) => <span className={cls(s.not_linked)}>{s.not_linked.toLocaleString()}</span> },
+          { key: "wrong_check", label: COL[4], cellClass: "text-center tabular-nums", render: (s) => <span className={cls(s.wrong_check)}>{s.wrong_check.toLocaleString()}</span> },
+          { key: "attribute_wrong", label: COL[5], cellClass: "text-center tabular-nums", render: (s) => <span className={cls(s.attribute_wrong)}>{s.attribute_wrong.toLocaleString()}</span> },
+          { key: "twin", label: COL[6], cellClass: "text-center tabular-nums", render: (s) => <span className={cls(s.twin)}>{s.twin.toLocaleString()}</span> },
+          { key: "alerts", label: COL[7], sortable: false, allowWrap: true, render: (s) => <BellRow snap={s} /> },
+        ]}
+      />
 
       <p className="mt-2 text-xs text-gray-400">{LEGEND}</p>
     </div>
