@@ -339,7 +339,7 @@ export function consolidate(
   return result;
 }
 
-interface ConsolidatedLine {
+export interface ConsolidatedLine {
   item_number: string;
   site: string;
   qty: number;
@@ -367,6 +367,32 @@ export const importD365Schema = z.object({
   source_file: z.string().trim().max(300).nullable().optional(),
 });
 
+/** L.158 (12-14-2026): HK's short "On Hand MMDDYYYY" export has no "Last received date" column, so every line would show no
+ *  aging (owner 12-09: every report carries the last received date and the aging). A line the file gives no date takes the
+ *  date the item last had in the newest earlier HK report — same warehouse first, else the item's latest anywhere — and its
+ *  aging is counted to this report's date. A date the file does give always wins. */
+export async function carryLastReceived(c: Q, lines: ConsolidatedLine[], asOf: string): Promise<number> {
+  const need = lines.filter((l) => !l.last_received_date);
+  if (!need.length) return 0;
+  const prev = await c.query<{ item_number: string; site: string; d: string }>(
+    `WITH s AS (SELECT id FROM perfume.inventory_snapshots WHERE voided_at IS NULL AND as_of < $1::date ORDER BY as_of DESC, id LIMIT 3)
+     SELECT x.item_number, x.site, max(x.last_received_date)::text AS d FROM perfume.inventory_snapshot_lines x
+      WHERE x.snapshot_id IN (SELECT id FROM s) AND x.last_received_date IS NOT NULL AND x.item_number = ANY($2::text[])
+      GROUP BY 1, 2`, [asOf, [...new Set(need.map((l) => l.item_number))]]);
+  const bySite = new Map(prev.rows.map((r) => [`${r.item_number}:${r.site}`, r.d]));
+  const byItem = new Map<string, string>();
+  for (const r of prev.rows) if (!byItem.has(r.item_number) || r.d > byItem.get(r.item_number)!) byItem.set(r.item_number, r.d);
+  let n = 0;
+  for (const l of need) {
+    const d = bySite.get(`${l.item_number}:${l.site}`) ?? byItem.get(l.item_number);
+    if (!d) continue;
+    l.last_received_date = d.slice(0, 10);
+    l.aging_days = Math.max(0, Math.round((new Date(asOf).getTime() - new Date(l.last_received_date).getTime()) / 86400000));
+    n++;
+  }
+  return n;
+}
+
 export async function importD365Onhand(
   c: Q,
   uid: string,
@@ -375,6 +401,7 @@ export async function importD365Onhand(
 ): Promise<D365ImportResult> {
   const { onhand, barcodes, purchRecMaxDate } = parseD365Buffer(buf);
   const lines = consolidate(onhand, barcodes, purchRecMaxDate, meta.as_of);
+  await carryLastReceived(c, lines, meta.as_of);
 
   // Count 008 items + qty for verification
   const lines008 = lines.filter((l) => l.site === SITE_008);
