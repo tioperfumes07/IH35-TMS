@@ -214,7 +214,11 @@ export const queueDecideBody = z.object({
   decision: z.enum(["applied", "rejected", "queued"]),
   reason: z.string().trim().max(1500).nullish(),
   overwrite: z.boolean().optional(),
-}).strict();
+  // ROUND 145.2: ledger_only = change the decision and reason of the ledger row and nothing else. With "applied" it is a confirmation
+  // (the value, or an equal one, is already on the profile) and no profile field is written; with "queued" it re-words a queued question.
+  ledger_only: z.boolean().optional(),
+}).strict().refine((b) => !b.ledger_only || !!b.reason?.trim(), { message: "ledger_only needs a reason" })
+  .refine((b) => !(b.ledger_only && b.overwrite), { message: "ledger_only never writes: overwrite cannot be sent with it" });
 export class QueueDecideError extends Error {
   constructor(public readonly code: "not_found" | "field_not_blank" | "not_applicable" | "bad_state" | "value_not_accepted", message: string, public readonly on_file: string | null = null) { super(message); }
 }
@@ -238,7 +242,11 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
   if (!cand) throw new QueueDecideError("not_found", "That research value is not on file.");
   let reason = body.reason?.trim() || null;
   let wrote = false; let replaced: string | null = null;
-  if (body.decision === "queued") {
+  if (body.ledger_only) {
+    // No profile field is read or written: the ledger row alone changes. A row that was already applied is never re-decided here.
+    if (cand.decision === "applied" || cand.decision === "superseded") throw new QueueDecideError("bad_state", "This value was already applied.");
+    if (body.decision === "queued" && cand.decision !== "queued" && cand.decision !== "rejected") throw new QueueDecideError("bad_state", "Only a queued or rejected value can be queued.");
+  } else if (body.decision === "queued") {
     if (cand.decision !== "rejected") throw new QueueDecideError("bad_state", "Only a rejected value can be re-opened.");
   } else if (body.decision === "applied") {
     if (cand.decision === "applied") throw new QueueDecideError("bad_state", "This value was already applied.");

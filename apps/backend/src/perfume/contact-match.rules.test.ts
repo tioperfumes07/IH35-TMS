@@ -5,7 +5,7 @@
  * scripts/verify-contact-match-rules.mjs fails if any of these names is removed.
  */
 import { describe, expect, it } from "vitest";
-import { sameFieldValue,
+import { isMailboxName, nameQuestion, personQuestion, titleQuestion, sameFieldValue,
   CONTACT_PAGE_WORDS, METHODS, SOURCE_WEIGHT, THRESHOLD, adjustSourceWeight, assignPhoneCard, attachToLocation, classifyBusiness, isCommonWordName,
   isProviderDomain, isProviderName, isWeakName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
   placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
@@ -451,3 +451,73 @@ describe("sameFieldValue — an equal value is a confirmation, never a question 
   });
 });
 
+
+describe("ROUND 145.2 — the owner's queue holds only questions", () => {
+  it("R1 a host found as the company name is not a question: Hermosa Beauty Boutique", () => {
+    expect(nameQuestion("hermosabeautyboutique.com", "Hermosa Beauty Boutique")).toMatchObject({ decision: "rejected", reason: "name on file is more specific", rule: "name:host" });
+    expect(nameQuestion("https://www.rex-trading.com/", "Rex Trading").rule).toBe("name:host");
+  });
+  it("R1 an email found as the company name is not a question", () => {
+    expect(nameQuestion("sales@rex-trading.com", "Rex Trading")).toMatchObject({ decision: "rejected", rule: "name:email" });
+  });
+  it("R1 the name on file with a parenthesised place is more specific: Perfume Plus (Manchester CT)", () => {
+    expect(nameQuestion("Perfume Plus", "Perfume Plus (Manchester CT)")).toMatchObject({ decision: "rejected", reason: "name on file is more specific", rule: "name:equal" });
+    expect(nameQuestion("Fragrance Depot", "Fragrance Depot (Dallas)").decision).toBe("rejected");
+  });
+  it("R1 equal after punctuation and legal suffix is not a question: B & S Fragrances", () => {
+    expect(nameQuestion("La Esperanza Fragrances LLC", "La Esperanza Fragrances, L.L.C.").decision).toBe("rejected");
+    expect(nameQuestion("Sun Moon Perfumes Inc", "Sun Moon Perfumes")).toMatchObject({ decision: "rejected", rule: "name:equal" });
+    expect(nameQuestion("Avado Global Trading LLC", "Avado Global Trading").decision).toBe("rejected");
+  });
+  it("R1 the same letters spaced differently: the name on file in words is kept, a run-together name on file is a question", () => {
+    expect(nameQuestion("MinMaxDeals LLC", "Min Max Deals")).toMatchObject({ decision: "rejected", reason: "name on file is more specific", rule: "name:equal-unspaced" });
+    expect(nameQuestion("HARRYARTHURSUPPLIES LTD", "Harry Arthur Supplies").decision).toBe("rejected");
+    expect(nameQuestion("Mont Royal Miami LLC", "Montroyalmiami")).toMatchObject({ decision: "queued", reason: "same name, written as separate words: Mont Royal Miami LLC", rule: "name:spaced" });
+  });
+  it("R1 a prefix or a part of the name on file is not a question: Perfuroma", () => {
+    expect(nameQuestion("Perfuroma", "Perfuroma Designer fragrance")).toMatchObject({ decision: "rejected", rule: "name:prefix" });
+    expect(nameQuestion("Designer fragrance", "Perfuroma Designer fragrance")).toMatchObject({ decision: "rejected", rule: "name:substring" });
+  });
+  it("R1 a longer name that contains the name on file stays a question: fuller legal name found", () => {
+    const v = nameQuestion("Parfumerie Versailles, S. de R.L. de C.V.", "Versailles");
+    expect(v).toMatchObject({ decision: "queued", rule: "name:fuller" });
+    expect(v.reason).toBe("fuller legal name found: Parfumerie Versailles, S. de R.L. de C.V.");
+  });
+  it("R1 a different name stays the question it was: Prime Wholesale vs Prime Corner", () => {
+    expect(nameQuestion("Prime Wholesale", "Prime Corner")).toMatchObject({ decision: "queued", reason: "found Prime Wholesale; on file Prime Corner", rule: "name:different" });
+    expect(nameQuestion("Posh Perfumes & Cosmetics Inc", "Goldy Breier").decision).toBe("queued");
+  });
+  it("R3 a person printed with a role on the company's own page stays a question: add this person?", () => {
+    for (const sourceType of ["own_site", "own_social", "registry"])
+      expect(personQuestion({ name: "Ana Lopez", role: "Purchasing Manager", sourceType })).toMatchObject({ decision: "queued", reason: "add this person? Ana Lopez — Purchasing Manager", rule: "person:with-role" });
+  });
+  it("R3 a name with no role is not a question", () => {
+    expect(personQuestion({ name: "Ana Lopez", sourceType: "own_site" })).toMatchObject({ decision: "rejected", reason: "name printed with no role", rule: "person:no-role" });
+    expect(personQuestion({ name: "Ana Lopez", role: "  ", sourceType: "registry" }).decision).toBe("rejected");
+  });
+  it("R3 a LinkedIn profile is not the company's own page", () => {
+    expect(personQuestion({ name: "Ana Lopez", role: "CEO", sourceType: "linkedin" })).toMatchObject({ decision: "rejected", rule: "person:linkedin" });
+  });
+  it("R3 a mailbox word is not a person", () => {
+    expect(isMailboxName("Info")).toBe(true);
+    expect(isMailboxName("Sales Department")).toBe(true);
+    expect(isMailboxName("Customer Service")).toBe(true);
+    expect(isMailboxName("Ana Lopez")).toBe(false);
+    expect(personQuestion({ name: "Sales Department", role: "Sales", sourceType: "own_site" })).toMatchObject({ decision: "rejected", reason: "mailbox word, not a person", rule: "person:mailbox" });
+  });
+  it("R3 a person from the owner's own mail is left as it was", () => {
+    expect(personQuestion({ name: "Ana Lopez", sourceType: "owner_mail" })).toMatchObject({ decision: "queued", reason: "person not on file: never applied", rule: "person:other-source" });
+  });
+  it("R4 a person on file with a blank title is the question: title for <name>", () => {
+    expect(titleQuestion({ name: "Ana Lopez", title: "Buyer", onFile: true, titleOnFile: " ", sourceType: "linkedin" })).toMatchObject({ decision: "queued", reason: "title for Ana Lopez: Buyer", rule: "title:blank" });
+  });
+  it("R4 a different title is a question with both; the same title is a confirmation", () => {
+    expect(titleQuestion({ name: "Ana Lopez", title: "Export Dept", onFile: true, titleOnFile: "Export Assistant", sourceType: "linkedin" }))
+      .toMatchObject({ decision: "queued", reason: "found title Export Dept for Ana Lopez; on file Export Assistant", rule: "title:different" });
+    expect(titleQuestion({ name: "Ana Lopez", title: "purchasing manager", onFile: true, titleOnFile: "Purchasing  Manager", sourceType: "own_site" })).toMatchObject({ decision: "applied", rule: "title:same" });
+  });
+  it("R4 a title for a person who is not on file follows the person rule", () => {
+    expect(titleQuestion({ name: "Gene Rosenberg", title: "President", onFile: false, sourceType: "linkedin" }).rule).toBe("person:linkedin");
+    expect(titleQuestion({ name: "Gene Rosenberg", title: "President", onFile: false, sourceType: "registry" })).toMatchObject({ decision: "queued", reason: "add this person? Gene Rosenberg — President" });
+  });
+});
