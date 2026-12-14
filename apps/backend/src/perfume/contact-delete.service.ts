@@ -10,6 +10,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
+import { GONE_ARCHIVED, rejectCandidatesOfGone, reopenCandidatesOfBack } from "./research-reconcile.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -53,6 +54,7 @@ export async function deleteContacts(c: Q, uid: string, ids: string[]) {
     people = p.rows.reduce((s, x) => s + x.n, 0);
     await c.query(`UPDATE perfume.vendors SET archived_at = now(), updated_at = now() WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [del]);
     await c.query(`UPDATE perfume.contact_companies SET archived_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [del]);
+    await rejectCandidatesOfGone(c, uid, del, GONE_ARCHIVED);   // ROUND 148.1
     await c.query(
       `INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by)
        SELECT 'company', x, x, 'deleted', jsonb_build_object('people', coalesce((($2::jsonb) ->> x::text)::int, 0), 'how', 'owner deleted from the list (not for the business)'), $3::uuid
@@ -72,6 +74,7 @@ export async function restoreContacts(c: Q, uid: string, ids: string[]) {
   await c.query(`UPDATE perfume.vendors v SET archived_at = NULL, updated_at = now() FROM perfume.contact_companies co
                   WHERE co.id = ANY($1::uuid[]) AND v.company_id = co.id AND v.archived_at BETWEEN co.archived_at - interval '5 seconds' AND co.archived_at + interval '5 seconds'`, [cos]);
   await c.query(`UPDATE perfume.contact_companies SET archived_at = NULL, updated_at = now() WHERE id = ANY($1::uuid[])`, [cos]);
+  await reopenCandidatesOfBack(c, uid, cos);   // ROUND 148.1: the questions come back with the company
   await c.query(`INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by) SELECT 'company', x, x, 'restored', '{}'::jsonb, $2::uuid FROM unnest($1::uuid[]) AS x`, [cos, uid]);
   return { restored: cos.length };
 }
@@ -102,6 +105,7 @@ export async function deleteNoCompanyNameEntries(c: Q, uid: string, entries: Arr
   if (companyIds.length) {
     await c.query(`UPDATE perfume.contact_people SET archived_at = now() WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [companyIds]);
     await c.query(`UPDATE perfume.contact_companies SET archived_at = now(), updated_at = now() WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [companyIds]);
+    await rejectCandidatesOfGone(c, uid, companyIds, GONE_ARCHIVED);   // ROUND 148.1
     await c.query(
       `INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by)
        SELECT 'company', x, x, 'deleted', jsonb_build_object('how', 'owner deleted from emails without a company name'), $2::uuid

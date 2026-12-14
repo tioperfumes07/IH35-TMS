@@ -10,6 +10,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { logEvent, logEvents } from "./leads.events.js";
 import { markPhoneContactAssigned } from "./phone-contacts.service.js";
+import { reconcileCompanyOnWrite } from "./research-reconcile.service.js";
 import type { howStartedBulkSchema } from "./how-started.js";
 
 type Q = pg.PoolClient;
@@ -78,6 +79,7 @@ export async function addPerson(c: Q, uid: string, companyId: string, input: z.i
   if (input.phone_contact_id) await markPhoneContactAssigned(c, uid, input.phone_contact_id, r.id, companyId);
   await logEvent(c, uid, { entity: "person", entity_id: r.id, company_id: companyId, action: "person_added",
     detail: { name: r.name, email: r.email, ...(input.phone_contact_id ? { from: "phone contacts" } : {}) } });
+  await reconcileCompanyOnWrite(c, uid, companyId);   // ROUND 148.1: the person (and title) just added answers its queued research rows
   return { person: r };
 }
 
@@ -105,6 +107,7 @@ export async function updatePerson(c: Q, uid: string, personId: string, input: z
     if (JSON.stringify(before[k] ?? null) !== JSON.stringify(r[k] ?? null)) changed[k] = { from: before[k] ?? null, to: r[k] ?? null };
   }
   if (Object.keys(changed).length) await logEvent(c, uid, { entity: "person", entity_id: personId, company_id: r.company_id, action: "person_changed", detail: changed });
+  if (changed.name || changed.title) await reconcileCompanyOnWrite(c, uid, r.company_id);   // ROUND 148.1
   return { person: r, changed: Object.keys(changed) };
 }
 

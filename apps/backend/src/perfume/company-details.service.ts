@@ -9,6 +9,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
+import { reconcileCompanyOnWrite } from "./research-reconcile.service.js";
 
 // Omitted stays omitted (undefined = not touched); "" or null clears.
 const txt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v === undefined ? undefined : v == null || v === "" ? null : v));
@@ -82,5 +83,7 @@ export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: st
   if (!sets.length) return { changed: 0 };
   await c.query(`UPDATE perfume.contact_companies SET ${sets.join(", ")}, updated_at = now() WHERE id = $1::uuid`, args);
   await logEvent(c, uid, { entity: "company", entity_id: id, company_id: id, action: "details_edited", detail: changes });
-  return { changed: Object.keys(changes).length };
+  // ROUND 148.1: a queued research value that this save just wrote is answered — marked in the same transaction.
+  const ledger = await reconcileCompanyOnWrite(c, uid, id);
+  return { changed: Object.keys(changes).length, ...(ledger.applied ? { research_reconciled: ledger.applied } : {}) };
 }

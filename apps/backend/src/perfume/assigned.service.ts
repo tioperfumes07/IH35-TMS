@@ -20,6 +20,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { removePerson, movePerson } from "./company-people.service.js";
+import { reopenCandidatesOfBack } from "./research-reconcile.service.js";
 
 type Q = Pick<pg.PoolClient, "query">;
 
@@ -95,6 +96,7 @@ export async function unassignEmailPlacements(c: pg.PoolClient, uid: string, eve
     await c.query(
       `UPDATE perfume.contact_companies SET archived_at = NULL, merged_into_id = NULL, merged_at = NULL, updated_at = now() WHERE id = $1::uuid`,
       [ev.email_company_id]);
+    await reopenCandidatesOfBack(c, uid, [ev.email_company_id]);   // ROUND 148.1: un-merged, so its research questions are open again
     // Move each person back
     for (const personId of ev.people) {
       await movePerson(c, uid, personId, ev.email_company_id);
