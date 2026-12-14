@@ -114,3 +114,15 @@ A page that prints a mailbox at the company's own email domain (`news@fragrantic
 
 - 3 held: the record has two company domains and must be split first (the values are found and score 90).
 - 2 countries: "USA" is not printed on the page (only "NJ 08873" / "NY 10016"). The engine copies, never composes.
+
+## Signatures in the owner's mail (ROUND 150.2)
+
+`mail_signatures.py` completes profiles from what the correspondents wrote themselves: the signature under their own messages. Source type `owner_mail`, $0, nothing leaves the machine.
+
+- **Read-only.** The Mail index is opened `mode=ro` with `query_only`; message files are opened for reading. Nothing is written under `~/Library/Mail`.
+- **Signature lines only.** The block is the lines after the last closing line (regards / saludos / atentamente / thanks / `--`) of the sender's own text, up to the legal footer. The quoted reply is cut first (plain text and HTML), so another person's signature is never read. A message with no closing line has no signature; a mailing (unsubscribe link, list headers) is not read.
+- **Which senders.** The lead's list first (`real-incomplete.json`, in its order), then `151-1-senders.json`, then every other sender with 2 or more messages who is on an email of a live company, or is not in the app and the owner has written to them. The 3 newest messages with a signature are read, out of the 10 newest.
+- **Which values.** A value is taken when it is in 2 or more of the sender's messages, or in 1 message whose block also prints the sender's own name and email. Phones and addresses use the reader of `runners/extract.py`; labels office / mobile / WhatsApp in English and Spanish. A fax number is not a phone. A number under 10 digits is not taken.
+- **Files.** `150-2.json` (round-file rows; the judge `check_evidence.py` must print `values_not_in_evidence=0`), `150-2-new.json` (senders not in the app, for the lead to create), `150-2-numbers.json`. Evidence: `evidence/<company id>/NN-owner-mail-<date>.txt`. Files are rewritten after every 100 companies of the lead's list; a second run reuses its evidence files.
+- **Not judged:** a website printed in a signature is written as `website_in_signature`, never `website`: the judge takes a website only from a page that was opened. The person's title is carried on the person row; the judge checks the name.
+
