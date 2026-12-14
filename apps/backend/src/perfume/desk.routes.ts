@@ -18,7 +18,7 @@ import { listTesters, setTesterPctOverride, setTesterPctSchema } from "./desk.te
 import { listIntegritySnapshots } from "./integrity-snapshot.service.js";
 import { runIntegrityChecks, summarize, repairK5, repairK7LinkVendor } from "./company-integrity.service.js";
 import { deskListRows,
-  buildGrid, bulkReview, consolidateVendorLists, auditMatches, withUpcColumns, mySavedLists, useSavedList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
+  buildGrid, bulkReview, consolidateVendorLists, auditMatches, withUpcColumns, mySavedLists, useSavedList, importMyList, useMyList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
   canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
 } from "./desk.service.js";
 
@@ -380,6 +380,42 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
     const body = z.object({ vendor_id: z.string().uuid(), key: z.string().min(1).max(300).nullable() }).safeParse(req.body); if (!body.success) return bad(reply, body.error);
     try {
       const r = await withCurrentUser(uid, (c) => useSavedList(c, body.data.vendor_id, body.data.key));
+      dataChanged();
+      return { ok: true, ...r };
+    } catch (e) {
+      if (e instanceof SavedListError) return reply.code(422).send({ error: "saved_list", message: e.message });
+      throw e;
+    }
+  });
+
+  // L.158 — ONE list of mine: one file with cost and my price per line; stored on both sides under one name (desk.service importMyList).
+  const myListRow = z.object({
+    row_no: z.number().int().min(1), raw: z.unknown().optional(), upc: z.string().max(40).nullable().optional(), sku: z.string().max(80).nullable().optional(),
+    brand: z.string().max(120).nullable().optional(), description: z.string().max(400), size_text: z.string().max(60).nullable().optional(),
+    gender: z.string().max(30).nullable().optional(), type: z.string().max(40).nullable().optional(), section: z.string().max(120).nullable().optional(),
+    cost: z.union([z.number(), z.string().max(30)]).nullable(), cash: z.union([z.number(), z.string().max(30)]).nullable(),
+    qty: z.union([z.number(), z.string().max(30)]).nullable().optional(),
+    qty_by_location: z.record(z.string().max(10), z.union([z.number(), z.string().max(30)])).nullable().optional(),
+  });
+  app.post("/api/v1/perfume/mine/my-list", RL_IMPORT, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = z.object({ list_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), label: z.string().trim().min(3).max(200), file_name: z.string().min(1).max(300),
+      rows: z.array(myListRow).min(1).max(100_000) }).safeParse(req.body); if (!p.success) return bad(reply, p.error);
+    try {
+      const r = await withCurrentUser(uid, (c) => importMyList(c, uid, p.data));
+      dataChanged();
+      return r;
+    } catch (e) {
+      if (e instanceof ImportCheckFailed) return reply.code(422).send({ error: "import_check_failed", check: e.check });
+      if (e instanceof SavedListError) return reply.code(422).send({ error: "saved_list", message: e.message });
+      throw e;
+    }
+  });
+  app.post("/api/v1/perfume/mine/my-list/use", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const body = z.object({ key: z.string().min(1).max(300).nullable() }).safeParse(req.body); if (!body.success) return bad(reply, body.error);
+    try {
+      const r = await withCurrentUser(uid, (c) => useMyList(c, body.data.key));
       dataChanged();
       return { ok: true, ...r };
     } catch (e) {
