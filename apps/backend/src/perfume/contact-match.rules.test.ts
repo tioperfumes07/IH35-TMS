@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CONTACT_PAGE_WORDS, METHODS, SOURCE_WEIGHT, THRESHOLD, adjustSourceWeight, assignPhoneCard, attachToLocation, classifyBusiness, isCommonWordName,
-  isProviderDomain, isProviderName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
+  isProviderDomain, isProviderName, isWeakName, jobKey, linkTypoEmail, mailboxOf, nextSourcesAfter, normalizePhone, pageState, pendingMethods, personBelongs,
   placeOfPhone, placeOfRecord, proposeSplit, rankSources, relateRecords, rescoreAll, researchStatus, scoreCandidate, spendGuard, undoWrite, valueInEvidence,
   type Attempt, type Candidate, type CompanyInput, type CompanyRecord,
 } from "./contact-match.rules.js";
@@ -182,7 +182,7 @@ describe("contact match rules — design section 11, every scenario", () => {
   it("§11.04 person stored as a company", () => {
     const r = personBelongs(
       { name: "Raman Mehta", emails: ["ramanmehta@yahoo.com"], place: { state: "NJ" } },
-      [{ id: "perfume-plus", name: "Perfume Plus", state: "NJ", contacts: [{ name: "Raman Mehta" }] }, { id: "raman-mehta", name: "Raman Mehta" }],
+      [{ id: "perfume-plus", name: "Perfume Plus", state: "NJ", contacts: [{ name: "Raman Mehta" }] }, { id: "raman-mehta", name: "Raman Mehta", personNamed: true }],
     );
     expect(r.links).toEqual([expect.objectContaining({ companyId: "perfume-plus", via: "full name + place" })]);
     expect(r.mergeAway).toEqual(["raman-mehta"]);
@@ -324,5 +324,56 @@ describe("contact match rules — design section 11, every scenario", () => {
     expect(undoWrite({ field: "city", value: "Sandusky", previous: null, sourceType: "tenant_page" }).value).toBeNull();
     expect(adjustSourceWeight(SOURCE_WEIGHT.tenant_page, 1)).toBe(15);
     expect(adjustSourceWeight(SOURCE_WEIGHT.linkedin, 9)).toBe(0);
+  });
+});
+
+describe("contact match rules — lead review fixes (ROUND 134.2)", () => {
+  const perfumePerfect: CompanyInput = { id: "perfume-perfect", name: "Perfume Perfect", domains: ["perfumeperfect.com"], contacts: [{ name: "Sunny Malhotra", phones: ["(305) 555-0142"] }] };
+  const sunny = { name: "Sunny Malhotra", emails: ["sunny.malhotra@gmail.com"], phones: ["305-555-0142"] };
+
+  it("F1 person-named company of another person is never merged away", () => {
+    const r = personBelongs(sunny, [perfumePerfect, { id: "sunny-malhotra", name: "Sunny Malhotra", personNamed: true }, { id: "denis-bottger", name: "Denis Bottger", personNamed: true }]);
+    expect(r.links.map((l) => l.companyId)).toEqual(["perfume-perfect"]);
+    expect(r.mergeAway).toEqual(["sunny-malhotra"]);
+  });
+
+  it("F1 a company holding only this person's emails is merged away; a real company with the same name is not", () => {
+    const r = personBelongs(sunny, [perfumePerfect, { id: "gmail-record", name: "sunny.malhotra@gmail.com", emails: ["Sunny.Malhotra@gmail.com"] }, { id: "other", name: "Other Person", personNamed: true, emails: ["other@gmail.com"] }]);
+    expect(r.mergeAway).toEqual(["gmail-record"]);
+    expect(personBelongs(sunny, [perfumePerfect, { id: "sunny-malhotra-llc", name: "Sunny Malhotra" }]).mergeAway).toEqual([]);
+  });
+
+  const linkedIn = (company: string, place: { city?: string; state?: string; country?: string }): Candidate => (
+    { kind: "person_name", value: "Maria Lopez", sourceType: "linkedin", sourceUrl: "https://www.linkedin.com/in/maria-lopez", linkedin: { headline: `Sales Director at ${company}`, role: "Sales Director" }, place });
+
+  it("F2 common-word name + country only is queued, not applied", () => {
+    for (const name of ["Duty Free Group", "Perfume World", "Alex Perfumes"]) {
+      expect(isWeakName(name)).toBe(true);
+      const r = scoreCandidate({ name, country: "United States" }, linkedIn(name, { country: "USA" }));
+      expect(r.decision).toBe("queue");
+      expect(r.score).toBeGreaterThanOrEqual(50);
+      expect(r.score).toBeLessThan(80);
+    }
+  });
+
+  it("F2 common-word name + same state is applied", () => {
+    expect(scoreCandidate({ name: "Duty Free Group", state: "TX" }, linkedIn("Duty Free Group", { city: "Laredo" }))).toMatchObject({ decision: "apply", score: 80 });
+    expect(scoreCandidate({ name: "Alex Perfumes", city: "El Paso", state: "TX" }, linkedIn("Alex Perfumes", { state: "Texas" }))).toMatchObject({ decision: "apply", score: 80 });
+    expect(scoreCandidate({ name: "Alex Perfumes", city: "El Paso", state: "TX" }, linkedIn("Alex Perfumes", { state: "NY" })).decision).toBe("reject");
+  });
+
+  it("F2 distinctive name + country only is applied (Avado)", () => {
+    // A distinctive name of 8+ letters applies on country agreement alone.
+    expect(isWeakName("Nandansons")).toBe(false);
+    expect(scoreCandidate({ name: "Nandansons", country: "US" }, linkedIn("Nandansons", { country: "United States" }))).toMatchObject({ decision: "apply", score: 80 });
+    // Avado itself is 5 letters: it applies because 305 and Miami agree on the STATE, the real case of 2026-12-13 ...
+    expect(scoreCandidate(avado, avadoLinkedIn)).toMatchObject({ decision: "apply", score: 80 });
+    // ... and with country-only agreement the 8-letter rule sends it to the queue (flagged to the lead in the PR).
+    expect(scoreCandidate({ name: "Avado", country: "US" }, linkedIn("Avado", { country: "US" })).decision).toBe("queue");
+  });
+
+  it("F2 a key match applies a common-word name without a region", () => {
+    const r = scoreCandidate({ name: "Perfume World", country: "US", phones: ["305-555-0166"] }, { ...linkedIn("Perfume World", { country: "US" }), pagePhones: ["(305) 555-0166"] });
+    expect(r).toMatchObject({ decision: "apply", key: "phone_equal" });
   });
 });

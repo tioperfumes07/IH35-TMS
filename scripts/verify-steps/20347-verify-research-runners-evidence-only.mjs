@@ -1,0 +1,1 @@
+export default { name: "verify:verify-research-runners-evidence-only", run(ctx) { ctx.run("node", ["scripts/verify-research-runners-evidence-only.mjs", "--selftest"]); ctx.run("node", ["scripts/verify-research-runners-evidence-only.mjs"]); } };
