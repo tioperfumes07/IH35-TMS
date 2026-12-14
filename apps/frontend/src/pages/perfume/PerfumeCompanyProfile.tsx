@@ -134,7 +134,12 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
           <div>{mainPhone ? <a className="underline" href={`tel:${mainPhone}`}>{mainPhone}</a> : "No phone"}
             {otherPhones.map((p) => <span key={p}>{" · "}<a className="underline" href={`tel:${p.replace(/^[^+\d(]*/, "")}`} data-testid="perfume-profile-other-phone">{p}</a></span>)}<br />
             {emails[0] ? <a className="underline" href={`mailto:${emails[0].email}`}>{emails[0].email}</a> : "No email"}</div>
-          <div>{website ? <a className="underline" href={website} target="_blank" rel="noreferrer">{website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : "No website"}</div>
+          <div>{website ? <a className="underline" href={website} target="_blank" rel="noreferrer">{website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a> : "No website"}
+            {website && (s("website_status") === "dead" || s("website_status") === "parked") ? (
+              <div className="text-xs text-[#64748B]" data-testid="perfume-profile-website-status" title={s("website_status_detail") ?? undefined}>
+                {`${s("website_status") === "parked" ? "Site parked (for sale)" : "Site not answering"} since ${usDate(s("website_checked_at")?.slice(0, 10))}`}
+              </div>
+            ) : null}</div>
         </div>
         {(s("customer_type") || s("vendor_type") || s("region") || co?.["first_contact_on"]) ? (
           <div className="mt-2 border-t border-[#E8EDF2] pt-2" data-testid="perfume-profile-quick-details">

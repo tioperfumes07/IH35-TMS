@@ -161,6 +161,13 @@ def run(company: dict, ctx) -> tuple[list[dict], dict]:
     if not hosts:
         if live:
             return out, attempt(cid, METHOD, "saved pages that print the company's email", len(out))
+        if company.get("_site_marked"):   # ROUND 144.3: the record says the site is dead / parked — it is not read
+            state = company["_site_marked"]
+            ctx.site_state[cid] = {"state": state, "pages": []}
+            if state == "dead":
+                ctx.site_dead.add(cid)
+            return [], attempt(cid, METHOD, f"website on file marked {state}", 0,
+                               note=f"{'site dead' if state == 'dead' else 'parked'}: the website on file is marked {state} on the company record; not read")
         return [], attempt(cid, METHOD, "no own domain on file", 0, note="no company domain or website on file")
     site = (company.get("website") or "").strip()
     host = next((h for h in hosts if site and h in site.lower()), hosts[0])  # the website on file is the site to read

@@ -16,7 +16,10 @@ export type ContactRole = "vendor" | "customer" | "both";
 
 /* ------------------------------------------------------------------ list / profile */
 
-export type ContactListQuery = { include_research?: boolean; role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
+export type ContactListQuery = { include_research?: boolean;
+  /** ROUND 144.3: a search by text finds every company that exists — deleted, merged and hidden research leads too — and each
+   *  row says which (record_state). Set by the Contacts list route when `q` is sent; never by a mailing audience. */
+  any_state?: boolean; role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
   /** Owner 2026-11-26 15:56 CT: "the boxes are not drop down filter combobox so i can typ city etc." — each one any of several values. */
   countries?: string[]; states?: string[]; cities?: string[]; categories?: string[]; sources?: string[]; hows?: string[];
   /** Owner 2026-11-26 16:59 CT "get this all completely done" — the rest of the designed boxes: region, customer type (Duty
@@ -73,6 +76,12 @@ export const RESEARCH_SQL = `NOT (${MINE_SQL} OR ${ORIGIN_SQL.email})`;
  *  and an approved customer / vendor is never hidden whatever its origin. */
 export const HIDDEN_RESEARCH_SQL = `(co.approved_at IS NULL AND ${RESEARCH_SQL})`;
 
+/** What a list row is: a live company, or one the lists normally leave out (shown only by a text search — ROUND 144.3). */
+export const RECORD_STATE_SQL = `CASE WHEN co.merged_into_id IS NOT NULL THEN 'merged into ' || coalesce((SELECT t.name FROM perfume.contact_companies t WHERE t.id = co.merged_into_id), 'another company')
+            WHEN co.archived_at IS NOT NULL THEN 'deleted'
+            WHEN ${HIDDEN_RESEARCH_SQL} THEN 'research lead (hidden from lists)'
+            ELSE 'live' END`;
+
 export async function contactCounts(c: pg.PoolClient) {
   const r = await c.query(
     `SELECT count(*)::int AS companies,
@@ -113,7 +122,8 @@ export async function roleCountsInView(c: pg.PoolClient, q: Pick<ContactListQuer
 
 export function contactWhere(q: ContactListQuery): { where: string[]; args: unknown[] } {
   // Owner 2026-11-28 15:45 CT "add in another tab named deleted": the Deleted tab lists archived companies (restorable).
-  const where: string[] = [q.stage === "deleted" ? "co.archived_at IS NOT NULL AND co.merged_into_id IS NULL" : "co.archived_at IS NULL"];
+  const anyState = Boolean(q.any_state && q.q && q.q.trim() && q.stage !== "deleted");
+  const where: string[] = [q.stage === "deleted" ? "co.archived_at IS NOT NULL AND co.merged_into_id IS NULL" : anyState ? "true" : "co.archived_at IS NULL"];
   const args: unknown[] = [];
   const add = (sql: string, v: unknown) => { args.push(v); where.push(sql.replace("?", `$${args.length}`)); };
   if (q.role && q.role !== "all") {
@@ -127,7 +137,7 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.stage === "approved") where.push("co.approved_at IS NOT NULL");
   if (q.origin === "mine") where.push(MINE_SQL);
   if (q.origin === "research") where.push(RESEARCH_SQL);
-  else if (q.stage !== "deleted" && !q.include_research) where.push(`NOT ${HIDDEN_RESEARCH_SQL}`);
+  else if (q.stage !== "deleted" && !q.include_research && !anyState) where.push(`NOT ${HIDDEN_RESEARCH_SQL}`);
   if (q.origin === "phone" || q.origin === "email" || q.origin === "leaked") where.push(ORIGIN_SQL[q.origin]);
   if (q.source) add("co.source = ?", q.source);
   if (q.country) add("co.country = ?", q.country);
@@ -170,7 +180,7 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
   const rows = (await c.query(
     `SELECT co.id, co.name, co.domain, co.role, co.vendor_type, co.customer_type, co.main_category, co.categories, co.city, co.state, co.country,
             co.phone, co.website, co.maps_uri, co.google_rating, co.google_rating_count, co.status, co.source,
-            co.first_contact_on, co.last_email_on, co.is_individual,
+            co.first_contact_on, co.last_email_on, co.is_individual, ${RECORD_STATE_SQL} AS record_state,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL) AS people,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL AND p.email IS NOT NULL) AS with_email,
             ${howStartedSql()} AS how_started,

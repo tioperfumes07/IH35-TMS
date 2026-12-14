@@ -123,6 +123,23 @@ class RunnerFixtures(EngineCase):
         address = next(c for c in cands if c["kind"] == "address")
         self.assertEqual((address["value"], address["source_type"], address["decision"]), ("17100 Collins Avenue Suite 210", "registry", "queued"))
 
+    def test_website_marked_dead_on_the_record_is_not_read_and_is_not_own_site_evidence(self):
+        # ROUND 144.3: the same company, but the record says the site is dead. Even a page that WOULD answer is not opened.
+        marked = {**SUNNY_ISLES, "website_status": "dead"}
+        self.engine([marked], {"https://sunnyislesfragrances.com": "sunbiz-sunny-isles.txt", SUNBIZ: "sunbiz-sunny-isles.txt"}, FakeSearch(refuse=True))
+        self.assertFalse([u for u in self.fetcher.calls if "sunnyislesfragrances.com" in u], "a host marked dead must not be opened")
+        own = next(a for a in self.state.attempts["sunny-isles"] if a["method"] == "own_site")
+        self.assertEqual(own["query"], "website on file marked dead")
+        self.assertTrue(own["note"].startswith("site dead: the website on file is marked dead"))
+        order = self.methods("sunny-isles")
+        self.assertEqual(order[:3], ["owner_data", "own_site", "registry"])
+        prepared = run_engine.prepare(marked, RULES)
+        self.assertEqual((prepared["_own_hosts"], prepared["_site_marked"], prepared["website"]), ([], "dead", SUNNY_ISLES["website"]))   # the website stays on file
+        # parked is skipped the same way; "ok" and no status are read as before
+        self.assertEqual(run_engine.prepare({**SUNNY_ISLES, "website_status": "parked"}, RULES)["_own_hosts"], [])
+        for status in ("ok", None, ""):
+            self.assertEqual(run_engine.prepare({**SUNNY_ISLES, "website_status": status}, RULES)["_own_hosts"], ["sunnyislesfragrances.com"])
+
     def test_rate_limited_search_is_not_marked_done(self):
         search = FakeSearch(refuse=True)
         self.engine([PERFUME_HUT], {}, search)

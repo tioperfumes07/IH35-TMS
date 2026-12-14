@@ -408,7 +408,9 @@ export type PerfumeContactRow = { id: string; name: string; domain: string | nul
   phone: string | null; website: string | null; maps_uri: string | null; google_rating: string | null; google_rating_count: number | null;
   status: string; source: string; first_contact_on: string | null; last_email_on: string | null; people: number; with_email: number; how_started: string | null;
   /** The main person of the company (most emails exchanged) — owner 2026-11-28 14:05 CT "which contact is it, the email or telephone". */
-  main_contact?: string | null; main_email?: string | null; main_phone?: string | null };
+  main_contact?: string | null; main_email?: string | null; main_phone?: string | null;
+  /** ROUND 144.3: "live", or why the lists normally leave it out — "deleted", "merged into <name>", "research lead (hidden from lists)". A text search shows these. */
+  record_state?: string };
 export type PerfumeContactFacet = "country" | "state" | "city" | "category" | "relationship" | "industry" | "tag" | "source" | "how" | "region" | "ctype" | "vtype" | "segment" | "status" | "show" | "reach" | "kind";
 export type PerfumeContactList = { counts: PerfumeContactCounts; in_view?: { all: number; vendor: number; customer: number; both: number; none: number }; total: number; limit: number; offset: number; rows: PerfumeContactRow[];
   facets?: Record<PerfumeContactFacet, Array<{ value: string; count: number }>> };
@@ -1783,4 +1785,8 @@ export const getPerfumeResearchStatus = (q: { status?: PerfumeResearchStatus; li
   for (const [k, v] of Object.entries(q)) if (v != null && v !== "") p.set(k, String(v));
   return apiRequest<{ total: number; rows: PerfumeResearchStatusRow[]; next_cursor: string | null }>(`/api/v1/perfume/research/status?${p.toString()}`);
 };
+/** ROUND 144.3: what a check of the company's website found; stored beside the website, which is kept. */
+export const setPerfumeWebsiteStatus = (id: string, body: { status: "ok" | "dead" | "parked"; checked_at?: string; detail?: string }) =>
+  apiRequest<{ company_id: string; website: string; website_status: string; website_checked_at: string; website_status_detail: string | null; changed: boolean }>(
+    `/api/v1/perfume/companies/${encodeURIComponent(id)}/website-status`, { method: "POST", body: JSON.stringify(body) });
 export const getPerfumeResearchSummary = () => apiRequest<PerfumeResearchSummary>("/api/v1/perfume/research/summary");
