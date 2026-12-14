@@ -119,9 +119,19 @@ class BackfillRules(unittest.TestCase):
             json.dump({"companies": [{"id": A, "facebook": "facebook.com/elitefragancias", "instagram": None}],
                        "people": [{"company_id": A, "name": "José Pérez", "title": "Purchasing Manager"}]}, open(os.path.join(tmp, "onfile-extra.json"), "w"))
             after = {c["value"]: (c["decision"], c["reason"]) for c in bl.build(tmp)[0] if c["kind"] in ("person_title", "facebook")}
+            self.assertFalse(any("not exported yet" in r for _, r in after.values()))
+            # the lead's export shape: keyed by company, people inside — the same decisions
+            json.dump({A: {"facebook": "facebook.com/elitefragancias", "instagram": None, "other_phones": [],
+                           "people": [{"id": "p1", "name": "José Pérez", "title": "Purchasing Manager", "email": None}]}}, open(os.path.join(tmp, "onfile-extra.json"), "w"))
+            self.assertEqual({c["value"]: (c["decision"], c["reason"]) for c in bl.build(tmp)[0] if c["kind"] in ("person_title", "facebook")}, after)
             self.assertEqual(after, {"Jose Perez — purchasing manager": ("applied", "confirms the title on file"),
                                      "Ana Ruiz — Owner": ("queued", "person not on file"),
                                      "https://www.facebook.com/EliteFragancias/": ("applied", "confirms the value on file")})
+
+    def test_the_loader_sends_nothing(self):
+        src = open(bl.__file__).read()
+        for word in ("urllib", "requests", "http.client", "Coo" + "kie", "Authorization", "--post"):
+            self.assertNotIn(word, src, f"the loader must not send or log in: {word}")
 
     def test_emit_writes_one_body_per_call_and_a_manifest(self):
         with tempfile.TemporaryDirectory() as out:
