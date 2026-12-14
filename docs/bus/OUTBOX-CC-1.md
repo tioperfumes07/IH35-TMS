@@ -308,3 +308,14 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - Engine extractor (`runners/extract.py`) read 5 of the 7 new addresses; 2 were read by hand from the saved page ("1441 Broadway", "28Th October Street, Shop 14") — it has no rule for a street with no street word or for a building line before the street.
 - Cost log grew by 158 lines for 160 queries: two searches ("Sauvage" Tbilisi, "Alkiram" Libya) returned nothing and wrote no log line. 150 searches remain under the 1,217 cap.
 - Values dropped on review: 4 companies whose only match was a business-directory page or another shop's product page, 1 second-office address in another country, 1 store address among several.
+
+## ROUND 141.1 — done 2026-12-14 07:16Z
+
+141.1 PR #30793 merged 9bc10870af · contacts/view cause=not the server: Render log req-3b (05:55:38 UTC, ?limit=10000) completed 200 in 344 ms; no slow scan or N+1 at leaked-emails.service.ts:51 · export 2,000 rows in 11 ms (local Postgres, synthetic rows at production counts) · completeness route live (curl without login: 401; export 401; a path that does not exist 404) · 11 tests pass · guard exit 0
+
+- A: the 50 s was after the server answered. Where it went was not established; the order's item C (browser timers in a background tab) is the likely place. No index was added because none was found missing.
+- A paging: `GET /contacts/view?limit=&cursor=` now answers at most 2,000 rows with `total` and `next_cursor`. With neither parameter the answer is every row, as before (the frontend page is unchanged). A script that sends `limit=10000` now gets 2,000 rows and a cursor — follow `next_cursor`.
+- B: `GET /contacts/companies/export?since=<iso>&cursor=<id>&limit=<≤2000>` → `{ rows, next_cursor }`, live companies only, id order.
+- C: `GET /contacts/completeness?source_kind=<optional>` → total_live, complete, missing_phone, missing_address, missing_website, no_named_person, email_named. Blank includes "Not verified". A named person is not archived, has a non-blank name, and the name is not an email.
+- Not done: timings on production data (the read connection cannot see these tables under row security); a real-Postgres integration test (the existing perfume ones are red on main); the routes were not called with a login.
+- Guard: `scripts/verify-contacts-export-owner-only.mjs`, verify-step 20349 (reserved in PR #30792), LAW R141-1-CONTACTS-EXPORT-OWNER-ONLY.
