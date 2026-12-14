@@ -19,6 +19,7 @@ import classify_different as cd  # noqa: E402
 import recover_people_splits as rps  # noqa: E402
 import recover_saved  # noqa: E402
 import run_engine  # noqa: E402
+import mail_display_names as mdn  # noqa: E402
 import site_no_contact  # noqa: E402
 import verify_dead_sites as vds  # noqa: E402
 from runners import RUNNERS, linkedin, own_site  # noqa: E402
@@ -680,6 +681,91 @@ class DeadSitesSecondMethod(unittest.TestCase):
         for d in ("gmail.com", "yahoo.com.mx", "hotmail.es", "aol.com", "outlook.com"):
             self.assertTrue(vds.FREE_MAIL.match(d), d)
         self.assertFalse(vds.FREE_MAIL.match("gmailperfumes.com"))
+
+
+class MailDisplayNames(unittest.TestCase):
+    """ROUND 142.2: display names a correspondent's own mail client sent, from a mail index opened read-only.
+    The fixture database is built here; no real mail data is in the repo."""
+
+    def setUp(self):
+        import sqlite3
+        self.tmp = tempfile.mkdtemp(prefix="mail-index-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.db = os.path.join(self.tmp, "Envelope Index")
+        con = sqlite3.connect(self.db)
+        con.executescript("CREATE TABLE addresses (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, address TEXT COLLATE NOCASE NOT NULL, comment TEXT NOT NULL, UNIQUE(address, comment));"
+                          "CREATE TABLE messages (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, sender INTEGER, date_sent INTEGER);"
+                          "CREATE TABLE recipients (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, message INTEGER, address INTEGER);")
+        addr = [("ana@rex-trading.com", "Ana Lopez"), ("Ana@Rex-Trading.com", "LOPEZ, ANA"), ("ana@rex-trading.com", "Rex Trading Inc"), ("info@rex-trading.com", "Info"),
+                ("two@firm.com", "John Smith"), ("two@firm.com", "Mary Jones"), ("only-recipient@quiet.com", "Typed By Someone Else"), ("biz@gmail.com", "Broadway Fragrance LLC"),
+                ("x@once.com", "Once Perfumes")]
+        con.executemany("INSERT INTO addresses (address, comment) VALUES (?, ?)", addr)
+        sent = [(1, 1700000000), (1, 1750000000), (2, 1760000000), (3, 1700000001), (3, 1700000002), (4, 1700000003), (5, 1700000004), (6, 1700000005), (8, 1700000006), (8, 1700000007), (9, 1700000008)]
+        con.executemany("INSERT INTO messages (sender, date_sent) VALUES (?, ?)", sent)
+        con.execute("INSERT INTO recipients (message, address) VALUES (1, 7)")  # address 7 only ever RECEIVED mail
+        con.commit()
+        con.close()
+        self.contacts = {e: {"company_id": cid, "name_on_file": name, "has_person": False, "person_on_file": person} for e, cid, name, person in (
+            ("ana@rex-trading.com", "c1", "ana@rex-trading.com", None), ("info@rex-trading.com", "c1", "ana@rex-trading.com", None), ("two@firm.com", "c2", "Firm", None),
+            ("only-recipient@quiet.com", "c3", "only-recipient@quiet.com", None), ("biz@gmail.com", "c4", "biz@gmail.com", None), ("x@once.com", "c5", "Once", "Someone Else"))}
+
+    def rows(self):
+        con = mdn.open_read_only(self.db)
+        self.addCleanup(con.close)
+        rows, numbers = mdn.build(con, self.contacts)
+        return {r["email"]: r for r in rows}, numbers
+
+    def test_the_index_is_opened_read_only(self):
+        import sqlite3
+        con = mdn.open_read_only(self.db)
+        self.addCleanup(con.close)
+        with self.assertRaises(sqlite3.OperationalError):
+            con.execute("INSERT INTO addresses (address, comment) VALUES ('a@b.com', 'x')")
+        with self.assertRaises(sqlite3.OperationalError):
+            con.execute("DELETE FROM messages")
+
+    def test_class_person(self):
+        for name in ("Ana Lopez", "LOPEZ, ANA", "Jean-Luc O'Neil", "María José Fernández Ruiz"):
+            self.assertEqual(mdn.classify(name, "ana@rex-trading.com"), "PERSON", name)
+
+    def test_class_business(self):
+        for name in ("Rex Trading Inc", "Broadway Fragrance LLC", "Duty Free Americas", "Elegance Distributors", "rex-trading", "S.A. de C.V. Zaki", "NICHE BRANDS"):
+            self.assertEqual(mdn.classify(name, "ana@rex-trading.com"), "BUSINESS", name)
+
+    def test_class_mailbox(self):
+        for name in ("Info", "Customer Service", "ventas", "No-Reply"):
+            self.assertEqual(mdn.classify(name, "info@rex-trading.com"), "MAILBOX", name)
+
+    def test_class_unusable(self):
+        for name in ("", "ana@rex-trading.com", "+1 (305) 555-0110", "ana rex-trading.com", '"ana@rex-trading.com"'):
+            self.assertEqual(mdn.classify(name, "ana@rex-trading.com"), "UNUSABLE", name)
+
+    def test_no_rule_fits_is_other_and_never_a_person(self):
+        for name in ("ana", "MONICA", "Maria Reynalda Mirey Serrano Urias", "王婧", "Ana 2"):
+            self.assertEqual(mdn.classify(name, "ana@rex-trading.com"), "OTHER", name)
+
+    def test_only_sender_names_are_read_never_a_recipient_name(self):
+        rows, _ = self.rows()
+        self.assertEqual(rows["only-recipient@quiet.com"]["display_names"], [])
+        self.assertEqual(rows["only-recipient@quiet.com"]["proposal"], "none")
+
+    def test_one_proposal_per_email_person_first_with_counts_and_dates(self):
+        rows, _ = self.rows()
+        r = rows["ana@rex-trading.com"]
+        self.assertEqual((r["proposal"], r["also_business_name"], r["against_file"]), ("person name → Ana Lopez", "Rex Trading Inc", "nothing on file"))
+        ana = next(d for d in r["display_names"] if d["name"] == "Ana Lopez")
+        self.assertEqual((ana["messages"], ana["first_seen"], ana["last_seen"]), (2, "2023-11-14", "2025-06-15"))
+
+    def test_two_different_person_names_is_a_conflict_and_proposes_nothing(self):
+        rows, numbers = self.rows()
+        self.assertEqual((rows["two@firm.com"]["proposal"], sorted(rows["two@firm.com"]["conflict"])), ("none", ["John Smith", "Mary Jones"]))
+        self.assertEqual(numbers["conflicts"], 1)
+
+    def test_business_name_needs_two_messages_or_the_domain_label(self):
+        rows, _ = self.rows()
+        self.assertEqual(rows["biz@gmail.com"]["proposal"], "company name → Broadway Fragrance LLC")  # 2 messages
+        self.assertEqual(rows["x@once.com"]["proposal"], "none")  # 1 message, and not the domain label
+        self.assertEqual(rows["info@rex-trading.com"]["proposal"], "none")  # a mailbox word is no name
 
 
 class EvidenceOnly(EngineCase):
