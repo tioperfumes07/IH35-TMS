@@ -1,4 +1,24 @@
 ---
+## ROUND 159.2 — CC-2 — invoices in the mail read (saved documents) + to-fetch list; phone-card name rule in the rules file (12-14-2026 16:05 CT / 22:05 UTC)
+
+Nothing written to production; mail read-only (documents read in place, no copy made); $0.
+
+**A. Invoices (`mail_invoices.py`).** 323 companies with a trade subject (151.1 list, not-a-business rows left out).
+- **Why 153.2 found so few:** Mail never downloaded most attachments. PDF / XLS attached to these companies' own messages: 27,055 — **9,654 saved on this Mac, 17,401 only listed in the index.** invoice_to_us: 6,648 attachments in 4,993 messages, 2,516 saved / 4,132 not. they_offer_us: 7,570 in 5,580 messages, 4,537 saved / 3,033 not. Other subjects: 12,837, 2,601 saved / 10,236 not. 201 companies have a PDF / XLS; 136 have one saved; 65 have none saved.
+- **Read:** 1,694 saved documents opened, 626 with no text header (scans), 60 companies whose header names them.
+- **`157-2-b08.json` (37 rows; judge `rows=37 passed_rows=35 rows_with_fails=0 values_not_in_evidence=0`)**: 38 phones, 29 addresses, 8 websites printed in a letterhead (`website_in_letterhead`, not judged), 14 fax, 28 legal-name lines, 0 tax-id lines. Almost all of it CONFIRMS companies that already have the field: of the missing fields, 1 address and 0 phones were filled.
+- Refused after the first run (tests added): the fax printed again as a phone (1), an address under "Bank Address:" (1), number runs that are not phones (3).
+- `159-2-held.json`: 17 companies whose document header does not name them. `159-2-to-fetch.json`: 268 documents of 116 companies (newest 3 each, invoices first) for the Gmail connector or the owner.
+
+**B. Phone cards (`linkCardByName` in `contact-match.rules.ts`, two named tests, registered in `verify-contact-match-rules.mjs`; `card_links.py` calls it through the bridge).**
+- 794 unassigned cards against 2,709 live companies: **tier 1 = 27, tier 2 (queue) = 67** → `applists/159-2-cards.json`.
+- Added to the lead's rule after reading the first output: a company word that is a person's name on other companies (a company named after a person) is weak — with a person match it is queued, alone it links nothing (292 cards); generic words are checked in singular and plural.
+
+Also in this PR: the 157.2 lane refuses a "website" that is not a host name (one such row was produced and corrected in `157-2-b01.json`).
+
+SEAT: CC-2 | ITEM: ROUND-159.2 | CT: 2026-12-14
+
+---
 ## ROUNDS 154.2 / 155.2 / 156.2 / 157.2 — CC-2 — paid name search lane, queue decisions, profiles from all mail, own-site lane (12-14-2026 15:45 CT / 21:45 UTC)
 
 Nothing written to production; mail read-only; nothing posted or applied from this seat.

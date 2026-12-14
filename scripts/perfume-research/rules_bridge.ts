@@ -14,6 +14,7 @@ const ALLOWED = new Set([
   "personBelongs", "proposeSplit", "valueInEvidence", "pendingMethods", "researchStatus", "nextSourcesAfter", "jobKey", "spendGuard", "mailboxOf",
   "classifyBusiness", "nameKey", "hostOf", "domainOfEmail", "CONTACT_PAGE_WORDS", "sameFieldValue",
   "nameQuestion", "personQuestion", "titleQuestion", "isMailboxName",
+  "linkCardByName", "linkCardsByName",
 ]);
 
 const ops = JSON.parse(readFileSync(0, "utf8")) as Op[];

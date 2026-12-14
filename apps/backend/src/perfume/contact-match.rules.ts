@@ -390,6 +390,54 @@ export function relateRecords(a: Mergeable, b: Mergeable): Relation {
   return { action: "none", reason: "no shared key" };
 }
 
+// ROUND 159.2 (owner order 2026-12-14) — a phone card is linked by its NAME: "Edge-Manoj" → Edge Perfume (Manoj).
+const CARD_GENERIC = new Set([...COMMON, ...LEGAL, "center", "centro", "perfumes", "perfumerias", "fragancia", "fragancias", "cosmeticos", "cosmetics", "tienda",
+  "comercial", "comercializadora", "distribuidora", "importadora", "exportadora", "servicios", "service", "services", "grupo", "casa", "oficina", "office", "home",
+  "mobile", "movil", "cell", "celular", "work", "trabajo", "nuevo", "nueva", "main", "sales", "ventas", "store", "plaza", "mall", "city", "america", "mexico",
+  "laredo", "miami", "york", "texas", "china", "india", "dubai", "panama"]);
+const cardWords = (s: unknown): string[] => strip(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean);
+export type CardCompany = { id: string; name?: string | null; people?: ReadonlyArray<string | null | undefined> };
+export type CardLink = { tier: 1 | 2 | null; companyId: string | null; companyWord: string | null; personWord: string | null; reason: string };
+/**
+ * Tier 1 (linked): the card name carries a word of the company's name (4 or more letters, not a generic word) AND a word
+ * equal to a word of a person's name on that company. Tier 2 (queued, never automatic): the company word only, and exactly
+ * one live company carries it. A card that fits two companies on the same tier is linked to neither.
+ * A company word that is also a word of people's names on OTHER companies ("Daniel", "Flores": a company named after a
+ * person) is weak: with a person match it is queued (tier 2), without one it links nothing.
+ */
+const generic = (w: string): boolean => CARD_GENERIC.has(w) || CARD_GENERIC.has(singular(w));
+const ownWords = (c: CardCompany): string[] => cardWords(c.name);
+const peopleWords = (c: CardCompany): string[] => { const own = ownWords(c); return (c.people ?? []).flatMap((p) => cardWords(p)).filter((w) => w.length >= 3 && !generic(w) && !own.includes(w)); };
+/** Words of people's names over all companies (a company's own name words are not counted for its own people). */
+export const cardPersonWords = (companies: ReadonlyArray<CardCompany>): Set<string> => new Set(companies.flatMap(peopleWords));
+export function linkCardByName(cardName: unknown, companies: ReadonlyArray<CardCompany>, personWords: ReadonlySet<string> = cardPersonWords(companies)): CardLink {
+  const card = new Set(cardWords(cardName));
+  const none = (reason: string): CardLink => ({ tier: null, companyId: null, companyWord: null, personWord: null, reason });
+  const withWord: { c: CardCompany; word: string; person: string | null; weak: boolean }[] = [];
+  for (const c of companies) {
+    const word = ownWords(c).find((w) => w.length >= 4 && !/^\d+$/.test(w) && !generic(w) && card.has(w));
+    if (!word) continue;
+    const people = new Set(peopleWords(c));
+    withWord.push({ c, word, person: [...card].find((w) => w !== word && people.has(w)) ?? null, weak: personWords.has(word) });
+  }
+  const t1 = withWord.filter((x) => x.person);
+  if (t1.length > 1) return none(`fits ${t1.length} companies by company word + person: linked to none`);
+  if (t1.length === 1) {
+    const x = t1[0]!;
+    if (x.weak) return { tier: 2, companyId: x.c.id, companyWord: x.word, personWord: x.person, reason: `card name carries "${x.word}" and "${x.person}", a person on that company, but "${x.word}" is also a person's name elsewhere: queued for review` };
+    return { tier: 1, companyId: x.c.id, companyWord: x.word, personWord: x.person, reason: `card name carries the company word "${x.word}" and "${x.person}", a person on that company` };
+  }
+  const strong = withWord.filter((x) => !x.weak);
+  if (withWord.length === 1 && strong.length === 1) { const x = strong[0]!; return { tier: 2, companyId: x.c.id, companyWord: x.word, personWord: null, reason: `card name carries "${x.word}", a word of exactly one live company: queued for review` }; }
+  if (withWord.length && !strong.length) return none("the only company word in the card name is a person's name: linked to none");
+  return none(withWord.length ? `the company word fits ${withWord.length} companies: linked to none` : "no company word in the card name");
+}
+/** The same rule over a list of cards in one call (the bridge sends the company list once). */
+export function linkCardsByName(cardNames: ReadonlyArray<unknown>, companies: ReadonlyArray<CardCompany>): CardLink[] {
+  const personWords = cardPersonWords(companies);
+  return cardNames.map((n) => linkCardByName(n, companies, personWords));
+}
+
 /** A phone card mixing two companies: each number is placed on its own; the card goes to the company holding most. */
 export function assignPhoneCard(cardPhones: ReadonlyArray<string>, companies: ReadonlyArray<CompanyInput>): { companyId: string | null; flagged: string[]; reason: string } {
   const votes = new Map<string, string[]>();

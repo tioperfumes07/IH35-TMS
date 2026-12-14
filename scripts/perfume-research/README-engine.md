@@ -176,3 +176,18 @@ Guards added after wrong values were seen live:
 
 Measured on the 126 incomplete companies: 9,264 messages, 7,009 signature blocks, 1,402 refused as somebody else's; missing
 phones filled 1 of 69, addresses 0 of 112, websites 0 of 64, people 0 of 39. The mail does not print what is missing.
+
+## Vendor data from the invoices in the mail; phone cards linked by name (ROUND 159.2)
+
+`mail_invoices.py`: for every company with a trade subject in the mail, counts its PDF / XLS attachments by subject class
+and by "saved on this Mac" / "only listed in the index", reads the header of each saved document through
+`mail_letterheads.py`, and writes the newest 3 not-saved documents per company to `159-2-to-fetch.json`. The fax, tax-id
+line and legal-name line of the same saved header ride along unjudged. Refused after the first run: the fax printed again
+as a phone, an address under "Bank Address:", number runs with a 5-digit group and no "+".
+
+`card_links.py`: asks the rule `linkCardByName` (rules file, through the bridge) for every unassigned card. Tier 1 = a
+company word (4+ letters, not generic) and a word of a person on that company. Tier 2 = queue only. A company word that is
+a person's name on other companies never links on its own.
+
+    python3 scripts/perfume-research/mail_invoices.py
+    python3 scripts/perfume-research/card_links.py --cards <cards.json> --records <export.json> --contacts <contacts-view.json> --senders <151-1-senders.json> --out <159-2-cards.json>
