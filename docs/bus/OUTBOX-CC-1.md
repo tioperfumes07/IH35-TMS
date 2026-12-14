@@ -307,4 +307,4 @@ RUN3 PR: https://github.com/tioperfumes07/IH35-TMS/pull/30710 — already open (
 - 47 of the 160 have "Not verified" as their only country and no city, state or phone; they were searched by name alone. None produced data.
 - Engine extractor (`runners/extract.py`) read 5 of the 7 new addresses; 2 were read by hand from the saved page ("1441 Broadway", "28Th October Street, Shop 14") — it has no rule for a street with no street word or for a building line before the street.
 - Cost log grew by 158 lines for 160 queries: two searches ("Sauvage" Tbilisi, "Alkiram" Libya) returned nothing and wrote no log line. 150 searches remain under the 1,217 cap.
-- Values dropped on review: 4 from business-directory pages, 1 from another shop's product page, 1 second-office address in another country, 1 store address among several.
+- Values dropped on review: 4 companies whose only match was a business-directory page or another shop's product page, 1 second-office address in another country, 1 store address among several.
