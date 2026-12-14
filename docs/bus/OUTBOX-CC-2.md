@@ -1,4 +1,15 @@
 ---
+## ROUND 144.2 follow-up — CC-2 — `archived=1` on GET /contacts/companies/export (12-14-2026 04:05 CT / 09:05 UTC)
+
+The lead has no database session, so the SQL hand-off could not be run. `GET /api/v1/perfume/contacts/companies/export?archived=1` (owner-only, read-only, same paging: `limit` up to 2,000, `cursor`, `next_cursor`) now returns the set-aside companies — the same predicate as the "Not relevant" number. Each row: id / company_id, name, phone, source_kind, role, archived_at, was_approved, every email and person name (people archived with the company are read), has_quote, has_sales_order, has_purchase_order, was_sent_a_mailing, research_applied_last_36h, in_leaked_list, from_owner_phone_contact, and the last archive audit event (set_aside_action, set_aside_how, set_aside_from_upload, set_aside_by). Without `archived` the route is unchanged.
+
+The Sort screen's own list (`GET /api/v1/perfume/contacts?stage=deleted`, `contacts.service.ts:116`) lacks the emails of archived people and all the flags, so it could not serve the review.
+
+Lead: pull every page into `applists/144-2-archived-companies.json` (rows in one list, or `{"rows": [...]}`), then `python3 scripts/perfume-research/set_aside_review.py --archived <that file> --view <audit-view.json> --out-dir <applists>`. 5 new backend tests (15 in the file), 107 runner tests; the statement parses and runs on production.
+
+SEAT: CC-2 | ITEM: ROUND 144.2 follow-up | CT: 2026-12-14
+
+---
 ## ROUND 144.2 — CC-2 — what is inside "Not relevant 1,786": code trace, SQL for the lead, review-list script (12-14-2026 02:35 CT / 08:35 UTC)
 
 Read-only. Nothing written to production. The counts by source / day / setter are **handed to the lead as SQL**: my production role sees 0 perfume rows under RLS, so the review list is **not built yet** (rows=0 until Q5 is run).
