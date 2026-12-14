@@ -1428,5 +1428,14 @@
     "added": "2026-12-14",
     "type": "enforced",
     "source_file": "apps/frontend/src/pages/perfume/PerfumeSortContacts.tsx"
+  },
+  {
+    "id": "R167-1B-PEOPLE-MERGE-ONE",
+    "title": "POST /api/v1/perfume/people/merge-one merges people of one company into one person keeping every phone, email, title and the history; merged people are archived, never deleted; owner only",
+    "guard": "scripts/verify-people-merge-one.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-14",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/people-merge-one.service.ts"
   }
 ]

@@ -49,7 +49,7 @@ describe("research queue — Needs your eye (cards)", () => {
   beforeEach(() => {
     const base = vi.mocked(clientApi.apiRequest).getMockImplementation()!;
     vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) =>
-      (path.startsWith("/api/v1/perfume/research/candidates/cards") ? { cards_total: queued.length ? 2 : 0, values_total: queued.length ? 6 : 0, same_as_on_file_hidden: 1, cards: queued.length ? [vanity, zeta] : [] } : base(path, opts)));
+      (path.startsWith("/api/v1/perfume/research/candidates/cards") && !path.includes("decision=rejected") ? { cards_total: queued.length ? 2 : 0, values_total: queued.length ? 6 : 0, same_as_on_file_hidden: 1, cards: queued.length ? [vanity, zeta] : [] } : base(path, opts)));
   });
 
   it("one card per company, the address parts on one line, the header counts companies and values", async () => {
@@ -60,6 +60,7 @@ describe("research queue — Needs your eye (cards)", () => {
     expect(within(card).getByText("1 Wall Street, New York")).toBeTruthy();
     expect(screen.getAllByText("Vanity Trading Inc.")).toHaveLength(1);
     expect(screen.getByTestId("perfume-research-cards-count").textContent).toBe("2 companies (6 values)");
+    expect(within(card).getByTestId("perfume-research-card-note").textContent).toBe("Vanity Trading Inc. — already in your list. These values are proposed for it.");
   });
 
   it("Accept all with a value on file asks first, then posts every candidate behind the card", async () => {
@@ -95,15 +96,26 @@ describe("research queue — Needs your eye (cards)", () => {
   });
 });
 
-describe("research queue — Rejected", () => {
-  it("renders the rejected rows with the reason and re-opens one", async () => {
+describe("research queue — Rejected (history, one card per company)", () => {
+  beforeEach(() => {
+    const base = vi.mocked(clientApi.apiRequest).getMockImplementation()!;
+    vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
+      if (path.startsWith("/api/v1/perfume/research/candidates/cards")) {
+        expect(path).toContain("decision=rejected");
+        return { cards_total: 1, values_total: 1, same_as_on_file_hidden: 0, cards: [{ company_id: "o1", company: "Old Aromas", score: 30, missing: [], values: 1,
+          lines: [line({ group: "phone", found: "305 555 0199", candidate_ids: ["c9"], reasons: ["country mismatch"] })] }] };
+      }
+      return base(path, opts);
+    });
+  });
+  it("renders the rejected company once, read-only, and re-opens a value", async () => {
     mount(<PerfumeResearchQueue mode="rejected" />);
     const panel = await screen.findByTestId("perfume-research-rejected");
-    await waitFor(() => expect(within(panel).getByText("Old Aromas")).toBeTruthy());
-    expect(within(tr(panel, "Old Aromas")).getByText("country mismatch")).toBeTruthy();
-    expect(screen.queryByTestId("perfume-research-apply-c9")).toBeNull();
-    fireEvent.click(screen.getByTestId("perfume-research-reopen-c9"));
-    await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/research/candidates/c9/decide", { decision: "queued", reason: "country mismatch" }]));
+    await waitFor(() => expect(within(panel).getAllByText("Old Aromas")).toHaveLength(1));
+    expect(screen.queryByTestId("perfume-research-accept-all-o1")).toBeNull();
+    expect(screen.getByTestId("perfume-research-line-reopen-c9").getAttribute("title")).toBe("country mismatch");
+    fireEvent.click(screen.getByTestId("perfume-research-line-reopen-c9"));
+    await waitFor(() => expect(posts[0]).toEqual(["/api/v1/perfume/research/candidates/c9/decide", { decision: "queued", reason: "re-opened by the owner" }]));
   });
 });
 

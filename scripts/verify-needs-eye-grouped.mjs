@@ -90,7 +90,12 @@ export function staticChecks(read = (p) => fs.readFileSync(path.join(ROOT, p), "
   has(CARDS, /export async function listQueueCards[\s\S]*buildCards\(/, "the cards route no longer goes through buildCards");
   has(LEDGER_ROUTES, /\/api\/v1\/perfume\/research\/candidates\/cards"[\s\S]{0,400}listQueueCards/, "the cards route is gone");
   has(LEDGER_SERVICE, /isWritten\(\{[^}]*\}, on\)[\s\S]{0,400}SAME_AS_ON_FILE/, "insertCandidates no longer stores same-as-on-file values as confirmations");
-  has(SCREEN, /mode === "queued"\) return <PerfumeResearchCards/, "the Needs-your-eye tab is no longer the company cards");
+  has(SCREEN, /return <PerfumeResearchCards mode=\{mode\}/, "Needs your eye / Rejected are no longer the company cards");
+  // D5 (owner 12-14 16:52 CT): a company once, in one tab; dead companies drop off; every card says it is already in the list.
+  has(CARDS, /LIVE_COMPANY_SQL = `\(rc\.company_id IS NULL OR \(co\.id IS NOT NULL AND co\.archived_at IS NULL AND co\.merged_into_id IS NULL\)\)`/, "values of archived / merged / deleted companies are no longer dropped");
+  has(CARDS, /rc\.decision = \$1 AND \$\{LIVE_COMPANY_SQL\}/, "the cards query no longer applies the live-company filter");
+  has(CARDS, /x\.decision === "rejected" \? ` AND \(rc\.company_id IS NULL OR \$\{NOT_QUEUED_SQL\}\)`/, "Rejected can list a company that is also under Needs your eye");
+  has(SCREEN, /already in your list\. These values are proposed for it\./, "the card no longer says the company is already in the list");
   has(SCREEN, /Accept all[\s\S]*Reject all/, "the card's Accept all / Reject all are gone");
   return f;
 }

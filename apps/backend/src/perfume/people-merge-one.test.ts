@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { allTitles, betterName, MergeOneError, mergeOneBody, mergePeopleOne } from "./people-merge-one.service.js";
+
+// ROUND 167.1b — owner 12-14-2026: "Nithin" + "Nithin Muktesh", "Acme Zach" + "Zach Shifflett" are one person each.
+type P = { id: string; name: string | null; title: string | null; company_id: string; email: string | null; other_emails: string[]; phones: string[];
+  role: string | null; email_count: number | null; first_contact_on: string | null; last_email_on: string | null; archived_at?: string | null };
+const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222", C = "33333333-3333-4333-8333-333333333333";
+
+function fakeDb(people: P[]) {
+  const sql: string[] = [];
+  const query = async (text: string, params: unknown[] = []) => {
+    sql.push(text);
+    const live = people.filter((p) => !p.archived_at);
+    if (/FROM perfume\.contact_people\s+WHERE id = ANY/.test(text)) return { rows: live.filter((p) => (params[0] as string[]).includes(p.id)), rowCount: 0 };
+    if (/SET archived_at = now\(\)/.test(text)) { people.find((p) => p.id === params[0])!.archived_at = "now"; return { rows: [], rowCount: 1 }; }
+    if (/SET name = coalesce/.test(text)) {
+      const k = people.find((p) => p.id === params[0])!;
+      Object.assign(k, { name: k.name || params[1], title: k.title || params[2], email: params[3], other_emails: params[4], phones: params[5] });
+      return { rows: [], rowCount: 1 };
+    }
+    if (/SET name = \$2, title = \$3/.test(text)) { Object.assign(people.find((p) => p.id === params[0])!, { name: params[1], title: params[2] }); return { rows: [], rowCount: 1 }; }
+    return { rows: [], rowCount: 0 };
+  };
+  return { db: { query } as never, sql };
+}
+const person = (id: string, over: Partial<P>): P => ({ id, name: null, title: null, company_id: "co1", email: null, other_emails: [], phones: [], role: null,
+  email_count: null, first_contact_on: null, last_email_on: null, ...over });
+
+describe("people merge-one", () => {
+  it("Nithin + Nithin Muktesh: one person, the full name, every phone, email and title, the other archived not deleted", async () => {
+    const people = [person(A, { name: "Nithin", title: "Sales", email: "nithin@acme.test", phones: ["+1 (305) 555-0100"] }),
+      person(B, { name: "Nithin Muktesh", title: "Director", email: "n.muktesh@acme.test", phones: ["305-555-0100", "+91 98450 12345"] })];
+    const { db, sql } = fakeDb(people);
+    const r = await mergePeopleOne(db, "u1", A, [B]);
+    expect(r).toEqual({ kept: A, merged: [B], name: "Nithin Muktesh", title: "Sales / Director" });
+    const k = people[0]!;
+    expect(k.phones).toEqual(["+1 (305) 555-0100", "+91 98450 12345"]);
+    expect([k.email, ...k.other_emails]).toEqual(["nithin@acme.test", "n.muktesh@acme.test"]);
+    expect(people[1]!.archived_at).toBe("now");
+    expect(sql.some((s) => /\bDELETE\b/i.test(s))).toBe(false);
+    expect(sql.filter((s) => /INSERT INTO perfume\.(lead_events|events)|logEvents|INSERT INTO/.test(s)).length).toBeGreaterThan(0);
+  });
+
+  it("Acme Zach + Zach Shifflett: the real name wins only when it holds every word", () => {
+    expect(betterName("Zach", "Zach Shifflett")).toBe("Zach Shifflett");
+    expect(betterName("Acme Zach", "Zach Shifflett")).toBe("Acme Zach"); // not inside: kept as is, the owner picks keep
+    expect(betterName("Zach Shifflett", "Acme Zach")).toBe("Zach Shifflett");
+    expect(betterName("zach@acme.test", "Zach Shifflett")).toBe("Zach Shifflett");
+    expect(betterName(null, "José Pérez")).toBe("José Pérez");
+    expect(allTitles(["Sales", "sales", null, "Director"])).toBe("Sales / Director");
+  });
+
+  it("refuses people of two companies, a person not live, keep inside ids", async () => {
+    const { db } = fakeDb([person(A, { name: "A" }), person(B, { name: "B", company_id: "co2" })]);
+    await expect(mergePeopleOne(db, "u1", A, [B])).rejects.toMatchObject({ code: "different_companies" });
+    await expect(mergePeopleOne(db, "u1", A, [C])).rejects.toBeInstanceOf(MergeOneError);
+    expect(mergeOneBody.safeParse({ keep: A, ids: [A] }).success).toBe(false);
+    expect(mergeOneBody.safeParse({ keep: A, ids: [B, B] }).success).toBe(false);
+    expect(mergeOneBody.safeParse({ keep: A, ids: [B, C] }).success).toBe(true);
+  });
+});

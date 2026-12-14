@@ -105,17 +105,24 @@ export function buildCards(rows: ReadonlyArray<CardRow>, profiles: ReadonlyMap<s
 }
 
 export const cardsQuery = z.object({
+  decision: z.enum(["queued", "rejected"]).default("queued"),
   limit: z.coerce.number().int().min(1).max(500).default(200),
   offset: z.coerce.number().int().min(0).default(0),
   q: z.string().trim().max(200).optional(),
 });
 const MAX_ROWS = 20000;
 
-/** The queued candidates as company cards (owner only; read only). */
+/**
+ * The queued (or rejected) candidates as company cards (owner only; read only).
+ * D5 (owner 12-14 16:52 CT): a company appears ONCE, in ONE tab. Values of an archived, merged or deleted company drop off.
+ * Rejected is a history: a company that still has a queued value is shown under Needs your eye only, never also under Rejected.
+ */
+export const LIVE_COMPANY_SQL = `(rc.company_id IS NULL OR (co.id IS NOT NULL AND co.archived_at IS NULL AND co.merged_into_id IS NULL))`;
+export const NOT_QUEUED_SQL = `NOT EXISTS (SELECT 1 FROM perfume.research_candidates q WHERE q.company_id = rc.company_id AND q.decision = 'queued')`;
 export async function listQueueCards(c: Db, x: z.infer<typeof cardsQuery>): Promise<CardsResult> {
-  const args: unknown[] = [];
-  let where = `rc.decision = 'queued'`;
-  if (x.q) { args.push(`%${x.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`); where += ` AND (co.name ILIKE $1 OR rc.value ILIKE $1)`; }
+  const args: unknown[] = [x.decision];
+  let where = `rc.decision = $1 AND ${LIVE_COMPANY_SQL}${x.decision === "rejected" ? ` AND (rc.company_id IS NULL OR ${NOT_QUEUED_SQL})` : ""}`;
+  if (x.q) { args.push(`%${x.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`); where += ` AND (co.name ILIKE $2 OR rc.value ILIKE $2)`; }
   args.push(MAX_ROWS);
   const rows = (await c.query<CardRow>(
     `SELECT rc.id::text, rc.company_id::text, co.name AS company, rc.kind, rc.value, rc.source_type, rc.source_url, rc.score, rc.reason

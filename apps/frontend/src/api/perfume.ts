@@ -1781,8 +1781,9 @@ export const getPerfumeResearchQueue = (q: { decision: "queued" | "rejected"; q?
 export type PerfumeResearchCardLine = { group: string; kinds: string[]; found: string; on_file: string | null; conflict: boolean; can_apply: boolean;
   candidate_ids: string[]; score: number | null; sources: Array<{ source_type: string; source_url: string }>; reasons: string[] };
 export type PerfumeResearchCard = { company_id: string | null; company: string | null; score: number | null; missing: string[]; values: number; lines: PerfumeResearchCardLine[] };
-export const getPerfumeResearchCards = (q: { q?: string; limit?: number; offset?: number }) => {
+export const getPerfumeResearchCards = (q: { decision?: "queued" | "rejected"; q?: string; limit?: number; offset?: number }) => {
   const p = new URLSearchParams();
+  if (q.decision) p.set("decision", q.decision);
   if (q.q) p.set("q", q.q);
   if (q.limit != null) p.set("limit", String(q.limit));
   if (q.offset != null) p.set("offset", String(q.offset));

@@ -26,7 +26,7 @@ import {
   deletePerfumeContacts, restorePerfumeContacts, mergeOnePerfumeDuplicate, approvePerfumeContacts, unapprovePerfumeContacts, type PerfumeContactDeleteResult,
   getPerfumeGooglePlan, importPerfumeContacts, listPerfumeContacts, perfumeGoogleSearch, startPerfumeGoogleRun, stopPerfumeGoogleRun,
   type PerfumeContactFacet, type PerfumeContactImportTally, type PerfumeContactPicks, type PerfumeContactRole, type PerfumeContactRow, type PerfumeGoogleResult, type PerfumeGoogleRun,
-  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeResearchSummary, getPerfumeDupRecommendations, getPerfumeContact, getPerfumeCustomerRanking,
+  getPerfumeNoCompanyName, getPerfumePhoneReview, getPerfumeResearchCards, getPerfumeResearchSummary, getPerfumeDupRecommendations, getPerfumeContact, getPerfumeCustomerRanking,
 } from "../../api/perfume";
 import { createScentsxCustomer, linkScentsxCustomer, type EligibleScentsxContact, getScentsxKycDesk } from "../../api/scentsx";
 import { tr } from "./perfumeI18n";
@@ -143,6 +143,10 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   // Owner 2026-11-28 17:17 / 17:24 CT: every review lives in Leads, one tab each, with its real count (no 500 cap).
   const phoneCounts = useQuery({ queryKey: ["perfume", "phone-review", "counts"], queryFn: () => getPerfumePhoneReview({ status: "unassigned", limit: 1 }), enabled: isLeads });
   const research = useQuery({ queryKey: ["perfume", "research-summary"], queryFn: getPerfumeResearchSummary, enabled: isLeads && (!sections || sections.includes("needseye")) });
+  // ROUND 167.1 D5: the two research tabs count COMPANIES, with the number of values beside — never the value count alone.
+  const eyeCards = useQuery({ queryKey: ["perfume", "research-cards", "queued", "count"], queryFn: () => getPerfumeResearchCards({ decision: "queued", limit: 1 }), enabled: isLeads && (!sections || sections.includes("needseye")) });
+  const rejCards = useQuery({ queryKey: ["perfume", "research-cards", "rejected", "count"], queryFn: () => getPerfumeResearchCards({ decision: "rejected", limit: 1 }), enabled: isLeads && (!sections || sections.includes("rejectedfinds")) });
+  const valuesBeside: Record<string, number | undefined> = { needseye: eyeCards.data?.values_total, rejectedfinds: rejCards.data?.values_total };
   // ROUND 143.3: the three company numbers (GET /research/summary, the same rule as GET /research/status) label the Research filter.
   const researchCounts = useQuery({ queryKey: ["perfume", "research-summary"], queryFn: getPerfumeResearchSummary, staleTime: 60_000 });
   const similar = useQuery({ queryKey: ["perfume", "dup-recs", "count"], queryFn: async () => (await getPerfumeDupRecommendations()).open, enabled: isLeads });
@@ -309,8 +313,8 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
                              ["noname", "Emails without a company", noName.data?.total, "Emails with no company name — add each to a company on file, or create the company"],
                              ["similar", "Similar names", similar.data, "Companies that may be the same — merge (keeps all data) or mark not the same"],
                              ["assigned", "Assigned", phoneCounts.data?.counts.assigned, "Everything already placed on a company — phone contacts, emails, people — with the company, date and how; Undo a phone contact"],
-                             ["needseye", "Needs your eye", research.data?.by_decision.queued, "Values research found that need your decision — apply to the company or reject"],
-                             ["rejectedfinds", "Rejected", research.data?.by_decision.rejected, "Research values set aside, each with its reason — re-open any of them"]]],
+                             ["needseye", "Needs your eye", eyeCards.data?.cards_total, "Companies with values research found that need your decision — accept or reject them on the company's card"],
+                             ["rejectedfinds", "Rejected", rejCards.data?.cards_total, "History of research values set aside, one card per company, each with its reason — re-open any of them"]]],
               ["More", [["tools", "Import & research tools", undefined, "Import contacts, Google search, name format, purchase-history import, find contact info"],
                         ["deleted", "Deleted", c?.deleted, "Contacts you deleted — select and Put back"]]],
             ] as const).map(([group, all]) => [group, all.filter(([k]) => !sections || sections.includes(k))] as const).filter(([, tabs]) => tabs.length > 1 || (!sections && tabs.length > 0)).map(([group, tabs]) => (
@@ -319,7 +323,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
                 {tabs.map(([k, label, count, hint]) => (
                   <button key={k} type="button" role="tab" aria-selected={section === k} title={hint} onClick={() => { setSection(k); setChecked([]); }} data-testid={`perfume-leads-section-${k}`}
                     className={`h-[30px] border-b-2 px-3 text-xs ${section === k ? "border-[#14314F] font-semibold text-[#14314F]" : "border-transparent bg-[var(--surface-unselected)] text-[#475569] hover:bg-[var(--surface-hover)]"}`}>
-                    {label} {count == null ? "" : count.toLocaleString("en-US")}
+                    {label} {count == null ? "" : count.toLocaleString("en-US")}{valuesBeside[k] == null ? "" : ` (${valuesBeside[k]!.toLocaleString("en-US")} values)`}
                   </button>
                 ))}
               </div>
@@ -331,7 +335,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
           <PerfumeContactsView key={section} mode={section === "leakedemails" ? "leaked" : "all"} onOpenCompany={(id) => setSelected(id)} onChanged={() => void list.refetch()} />
         ) : isLeads && section === "noname" ? <PerfumeNoCompanyName onChanged={() => { void list.refetch(); void noName.refetch(); }} />
           : isLeads && section === "phones" ? <PerfumePhoneContactsReview onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
-          : isLeads && (section === "needseye" || section === "rejectedfinds") ? <PerfumeResearchQueue key={section} mode={section === "needseye" ? "queued" : "rejected"} onChanged={() => { void list.refetch(); void research.refetch(); }} />
+          : isLeads && (section === "needseye" || section === "rejectedfinds") ? <PerfumeResearchQueue key={section} mode={section === "needseye" ? "queued" : "rejected"} onChanged={() => { void list.refetch(); void research.refetch(); void eyeCards.refetch(); void rejCards.refetch(); }} />
           : isLeads && section === "assigned" ? <PerfumeAssignedList onChanged={() => { void list.refetch(); void phoneCounts.refetch(); }} />
           : isLeads && section === "similar" ? (
             <div className="space-y-3" data-testid="perfume-leads-similar">
