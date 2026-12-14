@@ -1,0 +1,26 @@
+/** ROUND 152.3 — the saved-evidence run of the research engine (scripts/perfume-research/engine_saved_run.py) and the runners guard, run with the backend tests. */
+import { execFileSync, spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+const hasPython = (() => { try { execFileSync("python3", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+
+describe.skipIf(!hasPython)("engine_saved_run.py", () => {
+  it("reads only saved evidence, sends only as the engine, writes only through the engine's routes", () => {
+    const r = spawnSync("python3", ["-I", "scripts/perfume-research/tests/test_engine_saved_run.py"], { cwd: root, encoding: "utf8" });
+    expect(`${r.stderr}`).toMatch(/Ran \d+ tests[\s\S]*OK/);
+    expect(r.status).toBe(0);
+  }, 120_000);
+});
+
+describe("verify-research-runners-evidence-only", () => {
+  it("passes on the tree and refuses every planted regression (own login, no shared secret, no person's session)", () => {
+    for (const args of [[], ["--selftest"]]) {
+      const r = spawnSync("node", ["scripts/verify-research-runners-evidence-only.mjs", ...args], { cwd: root, encoding: "utf8" });
+      expect(`${r.stdout}${r.stderr}`).not.toMatch(/FAILED/);
+      expect(r.status).toBe(0);
+    }
+  }, 120_000);
+});
