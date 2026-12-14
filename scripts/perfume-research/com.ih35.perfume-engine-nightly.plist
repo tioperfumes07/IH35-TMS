@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- ROUND 165.3: the Contact Match Engine's night at 02:00 local, on the engine's own login. Installed to
+     ~/Library/LaunchAgents/com.ih35.perfume-engine-nightly.plist, with nightly_engine.sh copied to ~/Downloads/_claude-work/; off: launchctl bootout gui/$(id -u)/com.ih35.perfume-engine-nightly
+     (or the owner's engine switch, which stops it at its next statement). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.ih35.perfume-engine-nightly</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>-c</string><string>exec $HOME/Downloads/_claude-work/nightly_engine.sh</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/tmp/com.ih35.perfume-engine-nightly.out</string>
+  <key>StandardErrorPath</key><string>/tmp/com.ih35.perfume-engine-nightly.err</string>
+</dict>
+</plist>
