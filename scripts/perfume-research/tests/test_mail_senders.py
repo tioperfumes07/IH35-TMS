@@ -109,5 +109,21 @@ class MailSenders(unittest.TestCase):
             self.assertIsNone(ms.not_business(name, emails), name)
 
 
+    def test_staff_the_owner_named_on_private_mail(self):
+        """An employee on free mail read as a vendor until the owner said so: the named list makes it own staff."""
+        import json, tempfile
+        self.assertIsNone(ms.not_business("Vendor Inc", ["someone@gmail.example"], named_staff=set()))
+        self.assertEqual(ms.not_business("Vendor Inc", ["Someone@Gmail.example"], named_staff={"someone@gmail.example"})["kind"], "own staff")
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "own-staff.json")
+            json.dump(["A@x.example", {"email": "b@x.example", "why": "owner"}, {"email": None}], open(f, "w"))
+            self.assertEqual(ms.staff_addresses(f), {"a@x.example", "b@x.example"})
+            self.assertEqual(ms.staff_addresses(os.path.join(d, "absent.json")), set())
+            open(f, "w").write("not json")
+            self.assertEqual(ms.staff_addresses(f), set())
+        self.assertTrue(ms.is_staff("ana@tioperfumes.com", set()))
+        self.assertFalse(ms.is_staff("", {""}))
+
+
 if __name__ == "__main__":
     unittest.main()

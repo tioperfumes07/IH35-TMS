@@ -158,11 +158,32 @@ NOT_BUSINESS = [   # whole words, on the company name and on the words of its ow
 GOV_DOMAIN = re.compile(r"\.gob\.mx$|\.gov$|\.gov\.[a-z]{2}$", re.I)
 
 
-def not_business(name: str, emails: list[str], names: list[str] = ()) -> dict | None:
+# Staff who write from a private address (owner 12-14: an employee on free mail was read as a vendor). The addresses are
+# personal data, so they live in a file outside the repo: a JSON list of addresses, or of {"email": ...} rows.
+STAFF_FILE = os.environ.get("PERFUME_STAFF_FILE", os.path.expanduser("~/Downloads/_claude-work/applists/own-staff.json"))
+
+
+def staff_addresses(path: str | None = None) -> set[str]:
+    """The addresses the owner named as his own staff, lower-cased. A missing or unreadable file is an empty set."""
+    try:
+        rows = json.load(open(path or STAFF_FILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {(r.get("email") if isinstance(r, dict) else r or "").strip().lower() for r in rows if (r.get("email") if isinstance(r, dict) else r)}
+
+
+def is_staff(email: str, named: set[str] | None = None) -> bool:
+    """True for an address at the owner's own names / domains, or one the owner named as staff."""
+    e = (email or "").strip().lower()
+    return bool(e) and (bool(STAFF.search(e)) or e in (staff_addresses() if named is None else named))
+
+
+def not_business(name: str, emails: list[str], names: list[str] = (), named_staff: set[str] | None = None) -> dict | None:
     """{"kind", "seen_in"} when the company looks like the owner's own staff or a service, else None. A flag, never a deletion.
     A name that says perfume / fragrance / cosmetics is never flagged as a service."""
+    named = staff_addresses() if named_staff is None else named_staff
     for e in emails:
-        if STAFF.search(e):
+        if is_staff(e, named):
             return {"kind": "own staff", "seen_in": f"the address {e}"}
     if STAFF.search(name or ""):
         return {"kind": "own staff", "seen_in": "the company name"}

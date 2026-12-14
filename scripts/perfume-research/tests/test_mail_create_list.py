@@ -24,6 +24,11 @@ class CreateList(unittest.TestCase):
             self.assertEqual(mc.verdict(email, names, subjects)["side"], side, email)
         self.assertEqual(mc.verdict("n@x.example", ["News"], ["hello"], bulk_list=True)["side"], "not_perfume")
 
+    def test_named_staff_is_own_not_a_counterpart(self):
+        subj = ["Cotizacion perfumes Dior"]
+        self.assertNotEqual(mc.verdict("someone@gmail.example", ["Someone"], subj, named_staff=set())["side"], "own")
+        self.assertEqual(mc.verdict("someone@gmail.example", ["Someone"], subj, named_staff={"someone@gmail.example"})["side"], "own")
+
     def test_names_and_record(self):
         self.assertEqual(mc.split_name(["Gonzalez, Fernando"], "f@mx.estee.com"), ("Gonzalez, Fernando", "Estee"))
         self.assertEqual(mc.split_name(["Climax Beauty Group"], "climaxbeautygroup@gmail.com"), (None, "Climax Beauty Group"))
