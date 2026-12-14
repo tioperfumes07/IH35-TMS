@@ -348,9 +348,11 @@ def day(ts) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------- output
-def save_evidence(root: str, folder: str, email_addr: str, block: dict, cache: dict, note: str = "signature lines of one message; no message body") -> str:
+def save_evidence(root: str, folder: str, email_addr: str, block: dict, cache: dict, note: str = "signature lines of one message; no message body", prints_site: str = "") -> str:
     """The signature lines of one message (or, ROUND 153.2, the header lines of one attached document), saved once. Those lines only."""
-    key = (folder, email_addr, block["date"], note, "\n".join(block["sig"]))
+    key = (folder, email_addr, block["date"], note, prints_site, "\n".join(block["sig"]))
+    # ROUND 156.2: when the saved lines print the company's own site, line 1 says so (the judge reads a website from line 1).
+    first = "URL: owner-mail" + (f" — the saved lines print the site {prints_site}" if prints_site and prints_site.lower() in "\n".join(block["sig"]).lower() else "")
     if key in cache:
         return cache[key]
     d = os.path.join(root, folder)
@@ -361,13 +363,13 @@ def save_evidence(root: str, folder: str, email_addr: str, block: dict, cache: d
     for old in sorted(os.listdir(d)):   # a second run reuses the file it wrote before
         if "-owner-mail-" in old and old.endswith(".txt"):
             lines = open(os.path.join(d, old), encoding="utf-8").read().split("\n", 3)
-            if len(lines) == 4 and lines[3] == body and lines[1].endswith(tail):
+            if len(lines) == 4 and lines[3] == body and lines[1].endswith(tail) and lines[0] == first:
                 cache[key] = f"{folder}/{old}"
                 return cache[key]
     n = len([f for f in os.listdir(d) if f.endswith(".txt")]) + 1
     name = f"{n:02d}-owner-mail-{block['date']}.txt"
     with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
-        fh.write("URL: owner-mail\nFETCHED: " + datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") + tail + "\n\n" + body)
+        fh.write(first + "\nFETCHED: " + datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") + tail + "\n\n" + body)
     cache[key] = f"{folder}/{name}"
     return cache[key]
 

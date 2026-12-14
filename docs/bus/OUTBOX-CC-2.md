@@ -1,4 +1,23 @@
 ---
+## ROUNDS 154.2 / 155.2 / 156.2 / 157.2 — CC-2 — paid name search lane, queue decisions, profiles from all mail, own-site lane (12-14-2026 15:45 CT / 21:45 UTC)
+
+Nothing written to production; mail read-only; nothing posted or applied from this seat.
+
+**156.2 — profiles from ALL the mail of the 126 incomplete companies (`mail_profiles.py`).**
+- `156.2 · 126 of 126 read · phones 1 (of 69 missing) · addresses 0 (of 112) · websites 0 (of 64) · people 0 (of 39) · names 0 (of 25) · cards assigned 1 · judge values_not_in_evidence=0 · still incomplete after mail: 126 (156-2-still.json)`.
+- Read: 9,264 messages, 3,119 own signature blocks, 3,890 quoted in the owner's replies. 38 of the 39 companies without a person have no signature block of their own. Proof for the 10 with the most mail: `applists/156-2-proof.md` (lead accepted 21:36 UTC).
+- **Correction to the first delivery:** three "filled" addresses were false (the owner's own address in a staff signature; a third party's address; the addressee's address in an insurance letter). Guards added with tests; `156-2*.json` rewritten; `153-2.json` rewritten 9 rows → 8 (earlier file kept as `153-2.before-fix.json`).
+- Cards: the unassigned-cards file holds 200 of its 794 cards, so matching ran on 220 cards.
+
+**155.2 — review queue (494 rows).** `155-2-decide.json` 47 rows settled by rules R1–R4 (46 rejected, 1 applied, all `ledger_only`); `155-2-left.json` 447 with the reason each needs a human. The 7 held letterheads: 3 settled into `153-2b.json` (judge 3 of 3, 0 invented), 5 values left in `153-2b-left.json`.
+
+**154.2 — one paid name search per company (`name_research_lane.py`), running.** After batch 3: 180 of 345 companies · phones 11 · addresses 0 · websites 3 · 104 Exa calls of 1,100 · judge values_not_in_evidence=0 on every batch. Low yield is structural: most rows are free-mail only or named by an email.
+
+**157.2 — own site only, $0 (`--no-search`), running.** `box-157-2.json`: 344 of 684 companies have their own mail domain (340 free-mail only); 7 batches of 50.
+
+SEAT: CC-2 | ITEM: ROUND-154.2-155.2-156.2-157.2 | CT: 2026-12-14
+
+---
 ## ROUND 153.2 — CC-2 — derived country built (engine 88 of 91); letterheads of attached documents read (12-14-2026 14:46 CT / 20:46 UTC)
 
 Nothing written to production; mail read-only; $0; dry runs only.

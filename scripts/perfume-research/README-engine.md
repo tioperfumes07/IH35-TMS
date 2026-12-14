@@ -147,3 +147,32 @@ A page that prints a mailbox at the company's own email domain (`news@fragrantic
 - **Limit.** Only attachments that Mail has saved on disk can be read. Most were never downloaded (they are on the mail server); the script does not fetch them.
 - **Files.** `153-2.json` (round-file rows for the judge), `153-2-held.json`, `153-2-numbers.json`; evidence `evidence/<company id>/NN-owner-mail-<date>.txt`.
 
+## One paid name search per company, or the own site only (ROUND 154.2 / 157.2)
+
+`name_research_lane.py` runs the engine (dry run) over one batch of a company list with a worker pool and writes judge-format
+rows for the fields in `missing` only, from own site / own social page / official registry candidates the rules decided to apply.
+
+- Paid search goes through the owner's `exasearch.py` tool with `CODER=cc2`; this code never reads the key. One search per
+  company (the name search); the exact-email search is refused in this lane.
+- `--no-search` reads the company's own site only ($0). Social pages printed in the saved text of the own site are written
+  as `social_in_page_text` (not judged).
+- After each batch it runs the judge and appends a progress line to `<prefix>-progress.txt`.
+
+    python3 -W ignore scripts/perfume-research/name_research_lane.py --batch 3 --workers 6
+    python3 -W ignore scripts/perfume-research/name_research_lane.py --no-search --box <list.json> --size 50 --batch 1 --prefix 157-2 --state-root <dir>
+
+## A profile from all of a company's mail, and the phone cards (ROUND 156.2)
+
+`mail_profiles.py` reads, read-only, every message of a company in both directions: its own signature blocks, its signatures
+quoted in the owner's replies (only the quote whose header names the company's email), and the letterheads of its documents.
+A phone card is assigned when its number is printed in the company's signature or letterhead, or its name is the full name
+of a person who signs for the company; a card that fits two companies is assigned to neither.
+
+Guards added after wrong values were seen live:
+- a block that prints one of the owner's phones or mail domains, or only somebody else's email, is not the sender's signature;
+- an address at one of the owner's own mail domains is not a correspondent;
+- a letterhead ends at the date line or the salutation, and an address is read only in its first 6 lines (a letter prints
+  the addressee under the date).
+
+Measured on the 126 incomplete companies: 9,264 messages, 7,009 signature blocks, 1,402 refused as somebody else's; missing
+phones filled 1 of 69, addresses 0 of 112, websites 0 of 64, people 0 of 39. The mail does not print what is missing.
