@@ -1913,5 +1913,10 @@
     "claimed_at": "2026-12-13",
     "claimed_by": "cc-3",
     "purpose": "ROUND 133.3 follow-up: perfume.research_candidates source_type CHECK gains owner_ruling, people_search, press, import (13 values, same as contact-match.rules.ts SourceType); CC-3 band HH=09"
+  },
+  "202617820900": {
+    "claimed_at": "2026-12-14",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 144.3 perfume.contact_companies gains website_status, website_checked_at, website_status_detail (nullable; a dead or parked site is marked, the website value is kept); CC-3 band HH=09"
   }
 }
