@@ -41,6 +41,23 @@ def text_of(dom: str) -> str:
     return "\n".join(re.sub(r"[ \t]+", " ", l).strip() for l in x.splitlines() if l.strip())
 
 
+def mailtos(dom: str) -> list[str]:
+    """ROUND 172.2: the addresses in the page's own mailto: links. The visible text drops a link's target ("Email us"), so
+    they are saved as their own section of the page's copy — still the page's own content, nothing added."""
+    out = []
+    for m in re.finditer(r'mailto:([^"\'?>\s]+)', dom, re.I):
+        e = urllib.parse.unquote(html.unescape(m.group(1))).strip().strip(".,;")
+        if EMAIL.fullmatch(e) and e.lower() not in out:
+            out.append(e.lower())
+    return out
+
+
+def page_copy(dom: str) -> str:
+    txt = text_of(dom)
+    links = mailtos(dom)
+    return txt + ("\n\n--- MAILTO LINKS ON THIS PAGE ---\n" + "\n".join(links) if links else "")
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         print(__doc__); return 2
@@ -52,7 +69,7 @@ def main() -> int:
             print(f"REFUSED (not allowed by the plan): {url}"); continue
         dom = dump(url)
         frames = re.findall(r'<i?frame[^>]+src="(https?://[^"]+)"', dom, re.I)
-        txt = text_of(dom)
+        txt = page_copy(dom)
         for f in frames[:3]:
             if not REFUSE.search(f):
                 txt += f"\n\n--- FRAME {f} ---\n" + text_of(dump(f))
