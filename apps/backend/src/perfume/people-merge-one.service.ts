@@ -70,3 +70,73 @@ export async function mergePeopleOne(c: Q, uid: string, keep: string, ids: strin
       titles_before: [k.title, ...others.map((o) => o.title)], title_after: title } }]);
   return { kept: keep, merged: ids, name, title };
 }
+
+// ------------------------------------------------------------------ person dedupe across every company (ROUND 172.1b)
+/**
+ * Two people of ONE company are the same person when (owner/lead 12-14):
+ *   1. the same name, accent / case / punctuation blind;
+ *   2. one name is a single word that is the first word of the other ("Nithin" / "Nithin Muktesh") — only when that word starts ONE
+ *      fuller name on the company (with "Nithin Muktesh" and "Nithin Rao" on file, "Nithin" is left alone);
+ *   3. a phone-card name "<company word> <first name>" against "<first name> <surname>" ("Acme Zach" / "Zach Shifflett"): the first word
+ *      is a word of the company's name and the last word is the other's first word.
+ * Names with "@" or blank are never grouped. The keep is the fullest real name; mergePeopleOne() does the merge.
+ */
+export type DedupePerson = { id: string; name: string | null };
+const nameWords = (s: string | null | undefined): string[] =>
+  String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean);
+export function dedupeGroups(people: ReadonlyArray<DedupePerson>, companyName: string | null): Array<{ keep: string; ids: string[] }> {
+  const ok = people.filter((p) => (p.name ?? "").trim() && !(p.name ?? "").includes("@") && nameWords(p.name).length);
+  const coWords = new Set(nameWords(companyName).filter((w) => w.length >= 3));
+  const parent = new Map(ok.map((p) => [p.id, p.id]));
+  const find = (x: string): string => { let r = x; while (parent.get(r) !== r) r = parent.get(r)!; return r; };
+  const join = (a: string, b: string) => { const x = find(a), y = find(b); if (x !== y) parent.set(y, x); };
+  const W = new Map(ok.map((p) => [p.id, nameWords(p.name)]));
+  for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) {
+    const a = W.get(ok[i]!.id)!, b = W.get(ok[j]!.id)!;
+    if (a.join(" ") === b.join(" ")) { join(ok[i]!.id, ok[j]!.id); continue; }
+    const [s, l, sid, lid] = a.length <= b.length ? [a, b, ok[i]!.id, ok[j]!.id] : [b, a, ok[j]!.id, ok[i]!.id];
+    if (s.length === 1 && l.length >= 2 && l[0] === s[0]) {
+      const fuller = ok.filter((p) => { const w = W.get(p.id)!; return w.length >= 2 && w[0] === s[0]; });
+      const distinct = new Set(fuller.map((p) => W.get(p.id)!.join(" ")));
+      if (distinct.size === 1) join(sid, lid);
+      continue;
+    }
+    for (const [x, y, xid, yid] of [[a, b, ok[i]!.id, ok[j]!.id], [b, a, ok[j]!.id, ok[i]!.id]] as const) {
+      if (x.length === 2 && y.length >= 2 && coWords.has(x[0]!) && !coWords.has(y[0]!) && x[1] === y[0] && x[1]!.length >= 3) { join(xid, yid); break; }
+    }
+  }
+  const groups = new Map<string, DedupePerson[]>();
+  for (const p of ok) groups.set(find(p.id), [...(groups.get(find(p.id)) ?? []), p]);
+  const score = (p: DedupePerson) => { const w = W.get(p.id)!; return (coWords.has(w[0]!) ? 0 : 100) + w.length * 10 + (p.name ?? "").length / 100; };
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => {
+    const keep = [...g].sort((x, y) => score(y) - score(x) || x.id.localeCompare(y.id))[0]!;
+    return { keep: keep.id, ids: g.filter((p) => p.id !== keep.id).map((p) => p.id) };
+  });
+}
+
+export const dedupeBody = z.object({ dry_run: z.boolean().default(true) }).strict();
+export type DedupeResult = { dry_run: boolean; companies_with_2_or_more: number; groups: number; people_in_groups: number; merged: number;
+  people_live_before: number; people_live_after: number; sample: Array<{ company: string; keep: string; merged: string[] }> };
+
+export async function dedupeAllPeople(c: Q, uid: string, opts: { dry_run: boolean }): Promise<DedupeResult> {
+  const count = async () => Number((await c.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
+      WHERE p.archived_at IS NULL AND co.archived_at IS NULL AND co.merged_into_id IS NULL`)).rows[0]?.n ?? 0);
+  const before = await count();
+  const rows = (await c.query<{ id: string; name: string | null; company_id: string; company: string }>(
+    `SELECT p.id::text, p.name, p.company_id::text, co.name AS company FROM perfume.contact_people p
+       JOIN perfume.contact_companies co ON co.id = p.company_id
+      WHERE p.archived_at IS NULL AND co.archived_at IS NULL AND co.merged_into_id IS NULL
+        AND p.company_id IN (SELECT company_id FROM perfume.contact_people WHERE archived_at IS NULL GROUP BY company_id HAVING count(*) >= 2)
+      ORDER BY p.company_id, p.id`)).rows;
+  const byCo = new Map<string, typeof rows>();
+  for (const r of rows) byCo.set(r.company_id, [...(byCo.get(r.company_id) ?? []), r]);
+  const names = new Map(rows.map((r) => [r.id, r.name ?? ""]));
+  const all: Array<{ company: string; keep: string; ids: string[] }> = [];
+  for (const ps of byCo.values()) for (const g of dedupeGroups(ps, ps[0]!.company)) all.push({ company: ps[0]!.company, ...g });
+  let merged = 0;
+  if (!opts.dry_run) for (const g of all) { await mergePeopleOne(c, uid, g.keep, g.ids); merged += g.ids.length; }
+  return { dry_run: opts.dry_run, companies_with_2_or_more: byCo.size, groups: all.length, people_in_groups: all.reduce((n, g) => n + g.ids.length + 1, 0),
+    merged, people_live_before: before, people_live_after: opts.dry_run ? before : await count(),
+    sample: all.slice(0, 50).map((g) => ({ company: g.company, keep: names.get(g.keep) ?? "", merged: g.ids.map((i) => names.get(i) ?? "") })) };
+}

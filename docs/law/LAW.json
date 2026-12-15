@@ -1455,5 +1455,14 @@
     "added": "2026-12-15",
     "type": "enforced",
     "source_file": "db/migrations/202617870900_perfume_phone_source_labels.sql"
+  },
+  {
+    "id": "R172-1-OWN-DOMAIN-NEVER-QUEUED",
+    "title": "An email or phone card at ONE company's own domain (domain, website host, or host of an email already on it) is written to that company before Sort contacts builds a suggestion — never queued; a card with an unowned business email becomes a company named from the card text, never the domain; the same person twice on one company is merged through mergePeopleOne, losers archived",
+    "guard": "scripts/verify-own-domain-never-queued.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/own-domain-assign.service.ts"
   }
 ]

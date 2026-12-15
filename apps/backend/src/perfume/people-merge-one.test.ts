@@ -59,3 +59,21 @@ describe("people merge-one", () => {
     expect(mergeOneBody.safeParse({ keep: A, ids: [B, C] }).success).toBe(true);
   });
 });
+
+import { dedupeGroups } from "./people-merge-one.service.js";
+describe("dedupeGroups — ROUND 172.1b", () => {
+  const p = (id: string, name: string | null) => ({ id, name });
+  it("Nithin / Nithin Muktesh -> one, the full name kept", () => {
+    expect(dedupeGroups([p("1", "Nithin"), p("2", "Nithin Muktesh"), p("3", "Ravi Kumar")], "Kumar Trading")).toEqual([{ keep: "2", ids: ["1"] }]);
+  });
+  it("Acme Zach / Zach Shifflett -> one, when Acme is the company's word", () => {
+    expect(dedupeGroups([p("a", "Acme Zach"), p("b", "Zach Shifflett")], "Acme Lux")).toEqual([{ keep: "b", ids: ["a"] }]);
+    expect(dedupeGroups([p("a", "Maria Jose"), p("b", "Jose Perez")], "Acme Lux")).toEqual([]);
+  });
+  it("same name in another format -> one; a first name shared by two full names, emails and blanks are left", () => {
+    const g = dedupeGroups([p("1", "JOSÉ PÉREZ"), p("2", "Jose Perez"), p("3", "jose  perez.")], "X");
+    expect(g).toHaveLength(1); expect([g[0]!.keep, ...g[0]!.ids].sort()).toEqual(["1", "2", "3"]);
+    expect(dedupeGroups([p("1", "Nithin"), p("2", "Nithin Muktesh"), p("3", "Nithin Rao")], "X")).toEqual([]);
+    expect(dedupeGroups([p("1", "ana@x.com"), p("2", "Ana"), p("3", null), p("4", "")], "X")).toEqual([]);
+  });
+});

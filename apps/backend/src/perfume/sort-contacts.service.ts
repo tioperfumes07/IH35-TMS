@@ -348,7 +348,7 @@ export const sortApplySchema = z.discriminatedUnion("action", [
 ]);
 export type SortApply = z.infer<typeof sortApplySchema>;
 
-async function newCompany(c: Q, uid: string, name: string, role: "customer" | "vendor" | "both", individual: boolean): Promise<string> {
+export async function newCompany(c: Q, uid: string, name: string, role: "customer" | "vendor" | "both", individual: boolean): Promise<string> {
   let id: string | null = null;
   await importRecords(c, [{ company: { name, role, source: "Sort contacts" }, people: [] }], uid, emptyTally(), (cid) => { id = cid; });
   if (!id) throw new Error("company_not_created");

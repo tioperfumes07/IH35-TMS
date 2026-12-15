@@ -36,9 +36,10 @@ import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.
 import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
 import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
 import { namePeople } from "./name-people.service.js";
+import { autoAssignOwnDomain, ownDomainBody } from "./own-domain-assign.service.js";
 import { decideRelation, decideRelationBody, linkCandidatesAsSisters, linkCompanies, listRelations, mergesOfDay, mergesQuery, relationBody, RELATION_ERROR_STATUS,
   RelationError, voidRelation, voidRelationBody } from "./company-relations.service.js";
-import { MergeOneError, mergeOneBody, mergePeopleOne } from "./people-merge-one.service.js";
+import { dedupeAllPeople, dedupeBody, MergeOneError, mergeOneBody, mergePeopleOne } from "./people-merge-one.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -241,7 +242,16 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   // L.152 (owner 12-12-2026 14:11 CT): ONE Sort contacts screen — the queue with a suggestion per row, and one apply for many rows.
   app.get("/api/v1/perfume/contacts/sort-queue", RL_READ, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    return withCurrentUser(uid, (c) => sortQueue(c));
+    // ROUND 172.1a: an email or phone card at ONE company's own domain is certain — written before the queue is built, never asked.
+    return withCurrentUser(uid, async (c) => { const own = await autoAssignOwnDomain(c, uid, { dry_run: false }); const q = await sortQueue(c);
+      return { ...q, own_domain: { people_assigned: own.people_assigned, cards_assigned: own.cards_assigned, companies_created: own.companies_created } }; });
+  });
+  // ROUND 172.1a/c: the own-domain pass on demand. dry_run (default) returns the plan and writes nothing.
+  app.post("/api/v1/perfume/contacts/own-domain-assign", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = ownDomainBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => autoAssignOwnDomain(c, uid, b.data));
   });
   app.post("/api/v1/perfume/contacts/sort/apply", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
@@ -554,6 +564,15 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
     try { return await withCurrentUser(uid, (c) => mergePeopleOne(c, uid, b.data.keep, b.data.ids)); }
     catch (e) { if (e instanceof MergeOneError) return reply.code(e.code === "person_not_found" ? 404 : 400).send({ error: e.code, message: e.message }); throw e; }
+  });
+
+  // ROUND 172.1b: the same person twice on one company -> one, every company at once, through mergePeopleOne (the merge-one code).
+  // dry_run (default) returns the groups and writes nothing.
+  app.post("/api/v1/perfume/people/dedupe", { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = dedupeBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => dedupeAllPeople(c, uid, b.data));
   });
 
   // L.105.2: bulk-assign 115 strict company suggestions through the app route.
