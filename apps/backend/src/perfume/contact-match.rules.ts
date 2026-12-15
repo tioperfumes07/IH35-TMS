@@ -778,3 +778,32 @@ export function googlePlaceVerdict(company: PlaceCompany, listing: PlaceListing)
   }
   return out(false, null, "same name, but no city, state or country on file to compare");
 }
+
+// ------------------------------------------------------------------ own domain = certain (ROUND 172.1a)
+/**
+ * Owner law (12-14 16:45 CT, ROUND 172.1a): an email whose host is the company's OWN domain belongs to that company — it is written,
+ * never queued (11 @acme-lux.com addresses sat as suggestions). A company's own hosts: its domain, its website host, and the host of
+ * every email already on it. Free-mail / provider hosts never count. A host carried by two or more companies is NOT certain (sister
+ * companies, shared group mail): it returns null and stays for the owner.
+ */
+export type HostCompany = { id: string; domain?: string | null; website?: string | null; emails?: ReadonlyArray<string | null | undefined> };
+const companyOwnHost = (v: unknown): string | null => {
+  const h = String(v ?? "").includes("@") ? domainOfEmail(v) : hostOf(v) ?? (strip(v) || null);
+  const x = h ? h.replace(/^www\./, "").replace(/\.$/, "") : null;
+  return x && x.includes(".") && !isProviderDomain(x) && !PLATFORM_HOST.test(x) ? x : null;
+};
+/** host -> the ids of the companies that own it. */
+export function ownHostIndex(companies: ReadonlyArray<HostCompany>): Map<string, string[]> {
+  const ix = new Map<string, string[]>();
+  for (const co of companies) {
+    const hosts = new Set([companyOwnHost(co.domain), companyOwnHost(co.website), ...(co.emails ?? []).map((e) => companyOwnHost(e))].filter((h): h is string => !!h));
+    for (const h of hosts) { const ids = ix.get(h) ?? []; if (!ids.includes(co.id)) ids.push(co.id); ix.set(h, ids); }
+  }
+  return ix;
+}
+/** The one company whose own domain this email is on, or null (free mail, no company, or two companies share the host). */
+export function ownDomainCompany(email: unknown, ix: ReadonlyMap<string, ReadonlyArray<string>>): string | null {
+  const h = String(email ?? "").includes("@") ? companyOwnHost(email) : null;
+  const ids = h ? ix.get(h) : undefined;
+  return ids && ids.length === 1 ? ids[0]! : null;
+}
