@@ -36,6 +36,9 @@ export type IndexItem = {
 export type MatchIndex = {
   items: Map<string, IndexItem>;
   byUpc: Map<string, string>;
+  /** L.158: barcodes HK prints on ONE item of its current on-hand report (owner 12-12: his HK inventory is one of his most
+   *  reliable UPC sources). On these a vendor's EDT / EDP / EDC word does not refuse the barcode link. */
+  hkUpcs?: Set<string>;
   byKey: Map<string, string>;
   /** The identity key with the name's spaces removed — "LOVEME AMETHYST" = "LOVE ME AMETHYST" (owner 19:03 CT: "loveme
    *  amethyst is love me amethyst, it is a typo in their list"). Item ids; one id = an exact bottle. */
@@ -492,7 +495,7 @@ export function brandNamedEitherSide(lineBrand: string, itemBrand: string, line:
   return false;
 }
 
-function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex): boolean {
+function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex, upc = ""): boolean {
   // (1) Size >12% and not a set line (a set line may differ from each piece; we do not refuse those).
   const isSetLine = line.flags.includes("SET");
   if (!isSetLine && line.sizeMl != null && item.sizeMl != null && line.sizeMl > 0 && item.sizeMl > 0) {
@@ -504,8 +507,10 @@ function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex): bool
   const itemTester = item.flags.includes("TESTER");
   if (lineTester !== itemTester) return true;
   // (3) Concentration: EDT vs EDP (and other known pairs). Both sides must name a type for this check.
+  // Not on a barcode HK itself prints on this item: there the vendor's type word is the vendor's mistake (measured 12-15:
+  // MOD / United "CLINIQUE HAPPY … EDT" vs HK's EDC, "BLUE GRASS 3.4 EDT" vs HK's EDP went to Review on every new list).
   const knownConc = (c: string) => c && c !== "UNK" && c !== "?" && c !== "PARFUM";
-  if (knownConc(line.conc) && knownConc(item.conc) && line.conc !== item.conc) {
+  if (!(upc && ix.hkUpcs?.has(upc)) && knownConc(line.conc) && knownConc(item.conc) && line.conc !== item.conc) {
     const CONC_CLASHES = new Set([`EDT|EDP`, `EDP|EDT`, `EDT|EDC`, `EDC|EDT`, `EDP|EDC`, `EDC|EDP`]);
     if (CONC_CLASHES.has(`${line.conc}|${item.conc}`)) return true;
   }
@@ -577,7 +582,7 @@ export function matchLine(ix: MatchIndex, vendorId: string, line: LineIn, opts: 
   // identifies a DIFFERENT product. The owner resolves it in Review; the UPC item is offered first.
   // Rules (spec 12-12-2026): size >12% difference (not a set line), tester mismatch (already in kindClash
   // for TESTER|REFILL, but cover the item side too), EDT↔EDP, brand neither side names.
-  const upcContradicts = !upcKindClash && upcItem ? upcContradiction(identity, ix.items.get(upcItem)!, ix) : false;
+  const upcContradicts = !upcKindClash && upcItem ? upcContradiction(identity, ix.items.get(upcItem)!, ix, upc) : false;
   if (upcItem && !upcKindClash && !upcContradicts) return done(upcItem, "upc");
   if (upcItem && !upcKindClash && upcContradicts) {
     const upcIt = ix.items.get(upcItem)!;

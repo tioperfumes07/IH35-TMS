@@ -337,6 +337,14 @@ export async function loadIndex(c: PoolClient): Promise<MatchIndex> {
   for (const i of items.rows) addItem(ix, { id: i.id, brand: i.brand, name: i.name, sizeMl: i.size_ml == null ? null : Number(i.size_ml), conc: i.conc,
     gender: i.gender, flags: i.flags, identityKey: i.identity_key, looseKey: i.loose_key, displayName: i.display_name, recentPriceCents: pricemap.get(i.id) ?? [] });
   for (const u of (await c.query<{ upc: string; item_id: string }>(`SELECT upc, item_id FROM perfume.item_upcs`)).rows) ix.byUpc.set(u.upc, u.item_id);
+  // L.158: barcodes the current HK on-hand report prints on one item only, when that item holds the barcode.
+  ix.hkUpcs = new Set((await c.query<{ upc: string }>(
+    `SELECT u.upc FROM perfume.inventory_snapshot_lines x
+       JOIN perfume.inventory_snapshots s ON s.id = x.snapshot_id AND s.is_current AND s.voided_at IS NULL
+       CROSS JOIN LATERAL unnest(x.barcodes) b(code)
+       JOIN perfume.item_upcs u ON ltrim(u.upc, '0') = ltrim(b.code, '0') AND u.item_id = x.item_id
+      WHERE array_length(x.barcodes, 1) = 1
+      GROUP BY u.upc HAVING count(DISTINCT x.item_id) = 1`)).rows.map((r) => r.upc));
   for (const a of (await c.query<{ vendor_id: string; sku: string | null; text_key: string | null; item_id: string; method: string }>(
     `SELECT vendor_id, sku, text_key, item_id, method FROM perfume.item_aliases`)).rows) {
     if (a.sku && isProductCode(a.sku)) ix.vendorSku.set(`${a.vendor_id}|${a.sku}`, a.item_id);
