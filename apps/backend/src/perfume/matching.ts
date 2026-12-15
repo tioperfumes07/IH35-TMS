@@ -497,9 +497,14 @@ export function brandNamedEitherSide(lineBrand: string, itemBrand: string, line:
 
 function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex, upc = ""): boolean {
   // (1) Size >12% and not a set line (a set line may differ from each piece; we do not refuse those).
+  // On a barcode HK itself prints on exactly one item the barcode is the bottle's identity: the vendor's rounding of a vial
+  // (MTZ 12-15 "VIAL VERSACE YELLOW DIAMOND 1ML" vs HK's 1.2 ml) and the vendor's parent-company brand (MTZ "AROMATIC ELIXIR"
+  // under ESTEE LAUDER vs HK's CLINIQUE) are the vendor's words, not another product. Tester and >0.5 ml size still refuse.
+  const hk = !!(upc && ix.hkUpcs?.has(upc));
   const isSetLine = line.flags.includes("SET");
   if (!isSetLine && line.sizeMl != null && item.sizeMl != null && line.sizeMl > 0 && item.sizeMl > 0) {
-    if (Math.abs(line.sizeMl - item.sizeMl) / Math.max(line.sizeMl, item.sizeMl) > 0.12) return true;
+    const diff = Math.abs(line.sizeMl - item.sizeMl);
+    if (diff / Math.max(line.sizeMl, item.sizeMl) > 0.12 && !(hk && diff <= 0.5)) return true;
   }
   // (2) Tester on exactly one side (the kind-clash gate catches TESTER in distinctProductOf, but covers the
   // item side too — a plain-bottle item linked to a tester line).
@@ -510,12 +515,12 @@ function upcContradiction(line: Identity, item: IndexItem, ix: MatchIndex, upc =
   // Not on a barcode HK itself prints on this item: there the vendor's type word is the vendor's mistake (measured 12-15:
   // MOD / United "CLINIQUE HAPPY … EDT" vs HK's EDC, "BLUE GRASS 3.4 EDT" vs HK's EDP went to Review on every new list).
   const knownConc = (c: string) => c && c !== "UNK" && c !== "?" && c !== "PARFUM";
-  if (!(upc && ix.hkUpcs?.has(upc)) && knownConc(line.conc) && knownConc(item.conc) && line.conc !== item.conc) {
+  if (!hk && knownConc(line.conc) && knownConc(item.conc) && line.conc !== item.conc) {
     const CONC_CLASHES = new Set([`EDT|EDP`, `EDP|EDT`, `EDT|EDC`, `EDC|EDT`, `EDP|EDC`, `EDC|EDP`]);
     if (CONC_CLASHES.has(`${line.conc}|${item.conc}`)) return true;
   }
   // (4) Brand: both sides name a brand, they differ, and neither is an alias of the other.
-  if (line.brand && line.brandFrom !== "product" && item.brand) {
+  if (!hk && line.brand && line.brandFrom !== "product" && item.brand) {
     const normalize = (b: string) => (ix.brandAliases[b.toUpperCase()] ?? b).toUpperCase();
     const lb = normalize(line.brand);
     const ib = normalize(item.brand);
