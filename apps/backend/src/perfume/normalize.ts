@@ -1242,3 +1242,21 @@ export function categoryOf(gender: string | null | undefined, flags: readonly st
   if (f.has("TESTER")) return `Tester ${g}`;
   return g;
 }
+
+/** L.158: a GS1 barcode (8, 12, 13 or 14 digits, leading zeros may be dropped) whose last digit is its check digit.
+ *  A barcode that fails it is a typo on a vendor's list and is never learned (12-15: a rematch re-learned 3 typo UPCs
+ *  the Lead had removed on 12-13 — Chloe Nomade 3614223113447, Joop 3614206000059, Victorinox 761160127785). */
+export function upcCheckDigitOk(upc: string): boolean {
+  if (!/^[0-9]{7,14}$/.test(upc)) return false;
+  const d = upc.padStart(14, "0");
+  let sum = 0;
+  for (let k = 0; k < 13; k++) sum += Number(d[k]) * (k % 2 === 0 ? 3 : 1);
+  return (10 - (sum % 10)) % 10 === Number(d[13]);
+}
+/** SQL twin of upcCheckDigitOk for a text column. */
+export const SQL_UPC_CHECK_OK = (col: string) =>
+  `(${col} ~ '^[0-9]{7,14}$' AND (10 - (SELECT sum(substr(lpad(${col}, 14, '0'), k, 1)::int * CASE WHEN k % 2 = 1 THEN 3 ELSE 1 END) FROM generate_series(1, 13) k) % 10) % 10 = right(${col}, 1)::int)`;
+/** SQL: barcodes a person removed from an item ("UPC removed: it is not this product") — never learned again. */
+export const SQL_UPC_NOT_REMOVED = (col: string) =>
+  `NOT EXISTS (SELECT 1 FROM perfume.item_events e WHERE e.kind = 'edited' AND e.detail->>'field' = 'upc' AND e.detail->>'to' IS NULL
+     AND ltrim(e.detail->>'from', '0') = ltrim(${col}, '0'))`;
