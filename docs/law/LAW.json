@@ -1467,5 +1467,14 @@
   },
   {"id": "L7-NO-ROW-COUNT-DROP", "title": "L7 (contact research law): nothing is ever deleted — a clean-up, dedupe or normalization pass archives, merges (archive + merged_into_id) or labels; no DELETE / TRUNCATE / DELETE grant on any perfume contact table; stored rows and numbers never drop", "guard": "scripts/verify-no-row-count-drop.mjs", "owner": "CC-3", "added": "2026-12-15", "type": "enforced", "source_file": "apps/backend/src/perfume/company-merge.service.ts"},
   {"id": "L10-SISTER-LINK-NOT-MERGE", "title": "L10 (contact research law): two companies sharing an owner, group, address or phone are LINKED in perfume.company_relations, never merged; mergeCompanies refuses a linked pair and every caller skips or answers the refusal", "guard": "scripts/verify-sister-link-not-merge.mjs", "owner": "CC-3", "added": "2026-12-15", "type": "enforced", "source_file": "apps/backend/src/perfume/company-merge.service.ts"},
-  {"id": "L11-LANE-YIELD-GATE", "title": "L11 (contact research law): a research lane stops below 10% verified yield per 100 attempts unless the owner orders otherwise; lanes the owner stopped (Facebook company search, paid name/website search, Google by phone number, Google Places) run only with his written order", "guard": "scripts/verify-lane-yield-gate.mjs", "owner": "CC-3", "added": "2026-12-15", "type": "enforced", "source_file": "scripts/perfume-research/lane_gate.py"}
+  {"id": "L11-LANE-YIELD-GATE", "title": "L11 (contact research law): a research lane stops below 10% verified yield per 100 attempts unless the owner orders otherwise; lanes the owner stopped (Facebook company search, paid name/website search, Google by phone number, Google Places) run only with his written order", "guard": "scripts/verify-lane-yield-gate.mjs", "owner": "CC-3", "added": "2026-12-15", "type": "enforced", "source_file": "scripts/perfume-research/lane_gate.py"},
+  {
+    "id": "R174-1-L6-MERGE-PRESERVES-ALL-VALUES",
+    "title": "L6: a person merge carries everything — the kept person holds the union of every email, other email, phone (with its label), title and phone card of the people merged in; mergePeoplePair (via unionPersonValues) is the one merge write path",
+    "guard": "scripts/verify-merge-preserves-all-values.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/person-merge-values.ts"
+  }
 ]
