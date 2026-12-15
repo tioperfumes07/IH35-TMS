@@ -80,7 +80,9 @@ export function PerfumeCompanyRelations({ companyId, tab = "contacts" }: { compa
 export function PerfumeMergesToday() {
   const { pushToast } = useToast();
   const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ["perfume", "merges-today"], queryFn: () => getPerfumeMergesOfDay() });
+  // ROUND 172.3d: any day can be reviewed (the owner reviews 12-14 after midnight) — empty = today in Chicago.
+  const [day, setDay] = useState("");
+  const q = useQuery({ queryKey: ["perfume", "merges-today", day], queryFn: () => getPerfumeMergesOfDay(day || undefined) });
   const [busy, setBusy] = useState(false);
   const rows = q.data?.rows ?? [];
   const putBack = async (eventId: string, name: string) => {
@@ -93,7 +95,10 @@ export function PerfumeMergesToday() {
   };
   return (
     <div className="rounded-[3px] border border-[#E5E7EB] p-2 text-xs" data-testid="perfume-merges-today">
-      <button type="button" className="font-semibold text-[#14314F]" onClick={() => setOpen(!open)}>{`Merged today${q.data ? ` (${q.data.day})` : ""}: ${rows.length} — ${open ? "hide" : "review which were sister companies"}`}</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="font-semibold text-[#14314F]" onClick={() => setOpen(!open)}>{`Merged ${day ? "on" : "today"}${q.data ? ` (${q.data.day})` : ""}: ${rows.length} — ${open ? "hide" : "review which were sister companies"}`}</button>
+        <input type="date" className={`${ctl} w-[140px]`} aria-label="Day of the merges" value={day} onChange={(e) => setDay(e.target.value)} data-testid="perfume-merges-day" />
+      </div>
       {open ? (
         <table className="mt-2 w-full">
           <thead><tr className="text-section-header"><th className="text-center">Time</th><th className="text-center">Merged company</th><th className="text-center">Into</th><th className="text-center">People</th><th className="text-center">Why</th><th /></tr></thead>
