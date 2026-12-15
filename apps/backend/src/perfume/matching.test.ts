@@ -256,3 +256,14 @@ describe("HK barcode beats a vendor's type word", () => {
     expect(matchLine(ix, "mod", { ...line, description: "EA BLUE GRASS 3.4 EDP SP L TESTER" }, { allowNewItem: true }).status).toBe("review");
   });
 });
+
+describe("UPC check digit (L.158)", () => {
+  it("accepts real barcodes with or without their leading zero", async () => {
+    const { upcCheckDigitOk } = await import("./normalize.js");
+    for (const u of ["3423478509368", "085805555313", "85805555313", "20714080310", "8411061043868", "6085010090030"]) expect([u, upcCheckDigitOk(u)]).toEqual([u, true]);
+  });
+  it("refuses the typo barcodes the Lead removed on 12-13", async () => {
+    const { upcCheckDigitOk } = await import("./normalize.js");
+    for (const u of ["3614223113447", "3614206000059", "761160127785"]) expect([u, upcCheckDigitOk(u)]).toEqual([u, false]);
+  });
+});

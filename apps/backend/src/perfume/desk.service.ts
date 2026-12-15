@@ -6,7 +6,7 @@ import type { PoolClient } from "pg";
 import ExcelJS from "exceljs";
 import { addItem, compactKey, displayNameOf, distinctProductOf, emptyIndex, isProductCode, matchLine, productKind, similarity, suggest, type IndexItem, type LineIn, type MatchIndex } from "./matching.js";
 import { productHouseIndex } from "./product-house.js";
-import { BUILTIN_BRAND_ALIASES, canonicalBrand, categoryOf, identify, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses, looseKey, normalizeUpc, vendorLineTail, type Identity } from "./normalize.js";
+import { BUILTIN_BRAND_ALIASES, canonicalBrand, categoryOf, identify, nameBrandIndex, setDeskBrands, setNameBrands, setProductHouses, looseKey, normalizeUpc, upcCheckDigitOk, SQL_UPC_CHECK_OK, SQL_UPC_NOT_REMOVED, vendorLineTail, type Identity } from "./normalize.js";
 import { readCodedName } from "./mail/readers.js";
 import { auditLink, median, type AuditFlag } from "./match-audit.js";
 import { lineGender, offerCandidates, type OfferItem } from "./offer-review.js";
@@ -715,11 +715,12 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
     return r && mergedTo.has(r) ? mergedTo.get(r)! : r;
   };
   for (const o of out) o.item_id = resolve(o.item_id);
-  const upcRows = [...newUpcs].map(([upc, item]) => ({ upc, item_id: resolve(item) }));
+  const upcRows = [...newUpcs].map(([upc, item]) => ({ upc, item_id: resolve(item) })).filter((x) => upcCheckDigitOk(x.upc));
   for (let i = 0; i < upcRows.length; i += 1000) {
     await c.query(
       `INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id)
-       SELECT x.upc, x.item_id, $2 FROM jsonb_to_recordset($1::jsonb) AS x(upc text, item_id uuid) ON CONFLICT (upc) DO NOTHING`,
+       SELECT x.upc, x.item_id, $2 FROM jsonb_to_recordset($1::jsonb) AS x(upc text, item_id uuid) WHERE ${SQL_UPC_NOT_REMOVED("x.upc")}
+       ON CONFLICT (upc) DO NOTHING`,
       [JSON.stringify(upcRows.slice(i, i + 1000)), listId]);
   }
   const skuRows = [...newSkus].map(([sku, item]) => ({ sku, item_id: resolve(item) }));
@@ -865,7 +866,7 @@ export async function rememberVendorLinks(c: PoolClient, listId: string | null =
                       GROUP BY r2.list_id, r2.upc HAVING count(DISTINCT r2.identity_key) > 1)
      INSERT INTO perfume.item_upcs (upc, item_id, first_seen_list_id)
      SELECT r.upc, min(r.item_id::text)::uuid, min(r.list_id::text)::uuid FROM ${linked}
-        AND r.upc ~ '^[1-9][0-9]{7,13}$'
+        AND r.upc ~ '^[1-9][0-9]{7,13}$' AND ${SQL_UPC_CHECK_OK("r.upc")} AND ${SQL_UPC_NOT_REMOVED("r.upc")}
         AND NOT EXISTS (SELECT 1 FROM shared s WHERE s.list_id = r.list_id AND s.upc = r.upc)
       GROUP BY r.upc HAVING count(DISTINCT r.item_id) = 1
      ON CONFLICT (upc) DO NOTHING`, args);
@@ -1661,7 +1662,8 @@ export async function rematchReview(c: PoolClient, userId: string | null = null)
   for (const u of upd) u.item_id = resolve(u.item_id);
   for (const k of newCodes) {
     const item = resolve(k.tmp);
-    if (k.upc) await c.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ($1, $2) ON CONFLICT (upc) DO NOTHING`, [k.upc, item]);
+    if (k.upc && upcCheckDigitOk(k.upc)) await c.query(
+      `INSERT INTO perfume.item_upcs (upc, item_id) SELECT $1, $2 WHERE ${SQL_UPC_NOT_REMOVED("$1::text")} ON CONFLICT (upc) DO NOTHING`, [k.upc, item]);
     if (k.sku && isProductCode(k.sku)) await c.query(
       `INSERT INTO perfume.item_aliases (item_id, vendor_id, sku, method) VALUES ($1, $2, $3, 'import')
        ON CONFLICT (vendor_id, sku) WHERE sku IS NOT NULL DO UPDATE SET item_id = EXCLUDED.item_id WHERE perfume.item_aliases.method = 'import'`,
