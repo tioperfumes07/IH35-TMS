@@ -1445,6 +1445,11 @@ export type PerfumeRelation = { id: string; other_id: string; other_name: string
 export const getPerfumeCompanyRelations = (id: string) => apiRequest<{ rows: PerfumeRelation[] }>(`/api/v1/perfume/companies/${encodeURIComponent(id)}/relations`);
 export const linkPerfumeCompanies = (id: string, related_company_id: string, kind: PerfumeRelationKind, note?: string) =>
   apiRequest<{ id: string; linked: boolean }>(`/api/v1/perfume/companies/${encodeURIComponent(id)}/relations`, { method: "POST", body: note ? { related_company_id, kind, note } : { related_company_id, kind } });
+export type PerfumeRelationProposal = { id: string; kind: PerfumeRelationKind; evidence: string | null; created_at: string;
+  a_id: string; a_name: string; a_city: string | null; a_country: string | null; b_id: string; b_name: string; b_city: string | null; b_country: string | null };
+export const getPerfumeRelationProposals = () => apiRequest<{ rows: PerfumeRelationProposal[] }>("/api/v1/perfume/companies/relations/proposed");
+export const decidePerfumeRelations = (ids: string[], decision: "link" | "decline") =>
+  apiRequest<{ decided: number; skipped: number }>("/api/v1/perfume/companies/relations/decide-many", { method: "POST", body: { ids, decision } });
 export const decidePerfumeRelation = (id: string, decision: "link" | "decline") =>
   apiRequest<{ id: string; linked: boolean }>(`/api/v1/perfume/companies/relations/${encodeURIComponent(id)}/decide`, { method: "POST", body: { decision } });
 export const voidPerfumeRelation = (id: string) => apiRequest<{ id: string; voided: boolean }>(`/api/v1/perfume/companies/relations/${encodeURIComponent(id)}`, { method: "DELETE", body: {} });

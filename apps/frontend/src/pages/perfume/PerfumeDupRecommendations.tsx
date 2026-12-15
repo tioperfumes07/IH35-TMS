@@ -12,7 +12,7 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import { confirmPerfumeDuplicates, dismissPerfumeDuplicates, getPerfumeDupRecommendations, linkPerfumeDuplicatesAsSisters, type PerfumeDupCard, type PerfumeDupRec } from "../../api/perfume";
-import { PerfumeMergesToday } from "./PerfumeCompanyRelations";
+import { PerfumeMergesToday, PerfumeSisterProposals } from "./PerfumeCompanyRelations";
 import { tr } from "./perfumeI18n";
 import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 import { ctl, DocLink, usDate } from "./perfumeDocParts";
@@ -95,6 +95,7 @@ export function PerfumeDupRecommendations({ onDone }: { onDone: () => void }) {
             <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setOneByOne(false)} data-testid="perfume-duprec-show-list">Show all as a list</Button>
           </div>
         </div>
+        <PerfumeSisterProposals />
         <PerfumeMergesToday />
         {q.isLoading ? <div className="text-xs text-[#64748B]">Loading…</div> : !cur ? (
           <div className="text-xs text-[#14532D]" data-testid="perfume-duprec-done">{skipped.size ? "Only skipped pairs are left — reload to see them again." : "Nothing left to review — every company is one record."}</div>

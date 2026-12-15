@@ -37,7 +37,7 @@ import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./pe
 import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
 import { namePeople } from "./name-people.service.js";
 import { autoAssignOwnDomain, ownDomainBody } from "./own-domain-assign.service.js";
-import { decideRelation, decideRelationBody, linkCandidatesAsSisters, linkCompanies, listRelations, mergesOfDay, mergesQuery, relationBody, RELATION_ERROR_STATUS,
+import { decideMany, decideManyBody, listProposals, decideRelation, decideRelationBody, linkCandidatesAsSisters, linkCompanies, listRelations, mergesOfDay, mergesQuery, relationBody, RELATION_ERROR_STATUS,
   RelationError, voidRelation, voidRelationBody } from "./company-relations.service.js";
 import { dedupeAllPeople, dedupeBody, MergeOneError, mergeOneBody, mergePeopleOne, unmergeOneBody, unmergePeopleOne } from "./people-merge-one.service.js";
 
@@ -393,6 +393,17 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const p = idParam.safeParse(req.params); const b = relationBody.safeParse(req.body ?? {});
     if (!p.success || !b.success) return reply.code(400).send({ error: "validation_error" });
     try { return await withCurrentUser(uid, (c) => linkCompanies(c, uid, p.data.id, b.data)); } catch (e) { return relErr(reply, e); }
+  });
+  // ROUND 174.3 (L10): the engine's sister-company proposals in one list; link or decline several at once. Never a merge.
+  app.get("/api/v1/perfume/companies/relations/proposed", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return { rows: await withCurrentUser(uid, (c) => listProposals(c)) };
+  });
+  app.post("/api/v1/perfume/companies/relations/decide-many", RL_WRITE_ONE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = decideManyBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => decideMany(c, uid, b.data.ids, b.data.decision));
   });
   app.post("/api/v1/perfume/companies/relations/:id/decide", RL_WRITE_ONE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
