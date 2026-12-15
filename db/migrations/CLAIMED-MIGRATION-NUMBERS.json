@@ -1938,5 +1938,10 @@
     "claimed_at": "2026-12-14",
     "claimed_by": "cc-3",
     "purpose": "ROUND 168.3 perfume sister companies: perfume.company_relations (sister / same_owner / same_group / parent / subsidiary; both directions; void not delete; forced RLS; the engine may propose, never apply); CC-3 band HH=09"
+  },
+  "202617870900": {
+    "claimed_at": "2026-12-15",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 171.3 perfume phone/address source law: contact_people.phone_labels (number -> label + source), contact_companies.phone_source / address_source, a trigger that labels a company number on a person 'company main' (never removed), one-pass labelling backfill; CC-3 band HH=09"
   }
 }
