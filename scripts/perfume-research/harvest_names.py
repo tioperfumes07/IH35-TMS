@@ -27,7 +27,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mail_signatures as ms  # noqa: E402
-from harvest_emails import mail_addresses  # noqa: E402
+from harvest_emails import live_states, mail_addresses  # noqa: E402
 from mail_display_names import open_read_only  # noqa: E402
 from verify_dead_sites import FREE_MAIL  # noqa: E402
 
@@ -93,8 +93,8 @@ def main(argv=None) -> int:
     if not a.mail_index or "Library/Mail" in os.path.realpath(a.mail_index):
         print("refused: pass --mail-index <a copy of Envelope Index in /tmp>; the live index is never opened", file=sys.stderr)
         return 2
-    status = {r["company_id"]: r for r in csv.DictReader(open(a.status, encoding="utf-8"))}
     export = json.load(open(a.export, encoding="utf-8"))
+    status = live_states(export) if a.status == "live" else {r["company_id"]: r for r in csv.DictReader(open(a.status, encoding="utf-8"))}
     people = collections.defaultdict(list)
     for p in export["people"]:
         people[p.get("company_id")].append(p)

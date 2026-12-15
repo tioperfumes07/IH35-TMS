@@ -81,6 +81,24 @@ def pick(found: list[dict], site: str) -> list[dict]:
     return out[:3]
 
 
+def live_states(export: dict) -> dict:
+    """company id -> a status row measured from a live engine export with final_status.profile_state (the Lead's definition)."""
+    import final_status as fs
+    pp = collections.defaultdict(list)
+    for p in export["people"]:
+        pp[p.get("company_id")].append(p)
+    out = {}
+    for c in export["companies"]:
+        if c.get("merged_into_id") or c.get("archived_at"):
+            continue
+        ps = pp[c["id"]]
+        ems = [e for p in ps for e in [p.get("email"), *(p.get("other_emails") or [])] if e] + list(c.get("emails") or [])
+        names = [p.get("name") or "" for p in ps if len((p.get("name") or "").split()) >= 2]
+        state, _ = fs.profile_state(c.get("name") or "", ems, names)
+        out[c["id"]] = {"company_id": c["id"], "company": c.get("name") or "", "state": state, "domain": c.get("domain") or "", "first_email": ems[0] if ems else ""}
+    return out
+
+
 def mail_addresses(con) -> dict:
     """address -> (display name, last date, messages, 'From' | 'To') for every address that wrote to the owner or that he wrote to."""
     last = {}   # address -> (display, last date, messages, "From" | "To")
@@ -114,7 +132,8 @@ def main(argv=None) -> int:
     if not a.mail_index or "Library/Mail" in os.path.realpath(a.mail_index):
         print("refused: pass --mail-index <a copy of Envelope Index in /tmp>; the live index is never opened", file=sys.stderr)
         return 2
-    todo = [r for r in csv.DictReader(open(a.status, encoding="utf-8")) if r["state"].startswith("NO EMAIL")]
+    rows = live_states(json.load(open(a.export, encoding="utf-8"))) if a.status == "live" else {r["company_id"]: r for r in csv.DictReader(open(a.status, encoding="utf-8"))}
+    todo = [r for r in rows.values() if r["state"].startswith("NO EMAIL")]
     export = {c["id"]: c for c in json.load(open(a.export, encoding="utf-8"))["companies"]}
     senders = json.load(open(a.senders, encoding="utf-8"))
     tied = {c["company_id"]: c.get("emails") or [] for c in senders.get("companies", [])}
