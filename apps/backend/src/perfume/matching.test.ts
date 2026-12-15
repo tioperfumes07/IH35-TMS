@@ -267,3 +267,20 @@ describe("UPC check digit (L.158)", () => {
     for (const u of ["3614223113447", "3614206000059", "761160127785"]) expect([u, upcCheckDigitOk(u)]).toEqual([u, false]);
   });
 });
+
+// L.158 (measured 12-15 15:30Z, new MTZ list): a vial's rounded size and a parent-company brand sent HK-barcode lines to Review.
+describe("HK barcode beats a vendor's vial rounding and parent brand", () => {
+  const vial = () => seed([{ upc: "8011003809820", brand: "Versace", description: "VERSACE YELLOW DIAMOND (W) EDT VIAL 1.2ml" }]);
+  const vline = { upc: "8011003809820", brand: "VERSACE", description: "VIAL VERSACE YELLOW DIAMOND 1ML EDT L" };
+  it("without the HK barcode a 1 ml vs 1.2 ml vial goes to Review", () => {
+    expect(matchLine(vial(), "mtz", vline, { allowNewItem: true }).status).toBe("review");
+  });
+  it("on the HK barcode the vial links by UPC", () => {
+    const ix = vial(); ix.hkUpcs = new Set(ix.byUpc.keys());
+    expect(matchLine(ix, "mtz", vline, { allowNewItem: true }).method).toBe("upc");
+  });
+  it("on the HK barcode a 100 ml line never rides a 30 ml item", () => {
+    const ix = seed([{ upc: "8011003809820", brand: "Versace", description: "VERSACE YELLOW DIAMOND (W) EDT SP 1.0oz" }]); ix.hkUpcs = new Set(ix.byUpc.keys());
+    expect(matchLine(ix, "mtz", { ...vline, description: "VERSACE YELLOW DIAMOND 3.4 EDT L" }, { allowNewItem: true }).status).toBe("review");
+  });
+});
