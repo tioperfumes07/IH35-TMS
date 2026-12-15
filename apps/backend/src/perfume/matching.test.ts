@@ -247,12 +247,12 @@ describe("HK barcode beats a vendor's type word", () => {
     expect(matchLine(ix0(), "mod", line, { allowNewItem: true }).status).toBe("review");
   });
   it("a barcode HK prints on that item: links by UPC", () => {
-    const ix = ix0(); ix.hkUpcs = new Set(["085805555313"]);
+    const ix = ix0(); ix.hkUpcs = new Set(ix.byUpc.keys());
     const m = matchLine(ix, "mod", line, { allowNewItem: true });
     expect([m.method, m.itemId]).toEqual(["upc", "item-0"]);
   });
   it("a tester line still never rides the HK barcode", () => {
-    const ix = ix0(); ix.hkUpcs = new Set(["085805555313"]);
+    const ix = ix0(); ix.hkUpcs = new Set(ix.byUpc.keys());
     expect(matchLine(ix, "mod", { ...line, description: "EA BLUE GRASS 3.4 EDP SP L TESTER" }, { allowNewItem: true }).status).toBe("review");
   });
 });
