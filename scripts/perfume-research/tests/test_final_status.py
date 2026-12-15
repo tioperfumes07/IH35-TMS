@@ -73,6 +73,7 @@ class FinalStatus(unittest.TestCase):
 
     def test_trade_and_leaked_subsets(self):
         s = self.r["summary"]
+        self.assertEqual(s["trade"].pop("by_profile_state"), {"READY": 1, "EMAIL, NO NAMED PERSON": 1, "EMAIL ONLY": 0, "NO EMAIL": 0})
         self.assertEqual(s["trade"], {"listed": 3, "live": 2, "not_live": 1, "by_state": {"COMPLETE": 1, "INCOMPLETE": 1},
                                       "by_class": {"business own domain": 1, "business free mail": 1}})
         self.assertEqual((s["leaked with mail"]["listed"], s["leaked with mail"]["live"]), (2, 2), "two mails of one company count once")
@@ -89,12 +90,24 @@ class FinalStatus(unittest.TestCase):
     def test_csv_has_the_summary_on_top_and_one_row_per_record(self):
         p = os.path.join(self.t.name, "out.csv"); fs.write_csv(self.r, p)
         rows = list(csv.reader(open(p, encoding="utf-8-sig")))
-        trade = next(r for r in rows if r[0].startswith("TRADE COMPANIES"))
+        trade = next(r for r in rows if r[0].startswith("TRADE COMPANIES ("))
         self.assertEqual(trade[1:], ["listed 3", "live 2", "not in the live export 1", "COMPLETE: 1", "COMPLETE AS A PERSON: 0", "INCOMPLETE: 1"])
         self.assertTrue(any(r[0].startswith("LEAKED WITH MAIL") for r in rows))
-        self.assertEqual(rows[1], ["BY STATE", "COMPLETE: 1", "COMPLETE AS A PERSON: 2", "INCOMPLETE: 3"])
+        self.assertEqual(rows[1][1:], ["READY: 3", "EMAIL, NO NAMED PERSON: 2", "EMAIL ONLY: 0", "NO EMAIL: 1"])
+        self.assertTrue(rows[1][0].startswith("BY PROFILE STATE"))
+        by = next(r for r in rows if r[0].startswith("BY STATE"))
+        self.assertEqual(by[1:], ["COMPLETE: 1", "COMPLETE AS A PERSON: 2", "INCOMPLETE: 3"])
         head = next(i for i, r in enumerate(rows) if r[:2] == ["id", "name"])
-        self.assertEqual(len(rows) - head - 1, 6); self.assertEqual(rows[head + 1][4], "COMPLETE")
+        self.assertEqual(len(rows) - head - 1, 6); self.assertEqual(rows[head + 1][2], "READY")
+
+    def test_profile_states_owner_definition(self):
+        self.assertEqual(fs.profile_state("Acme Inc", ["a@acme.test"], ["Mary Jones"]), ("READY", []))
+        self.assertEqual(fs.profile_state("Acme Inc", ["a@acme.test"], ["", "x@acme.test"])[0], "EMAIL, NO NAMED PERSON")
+        self.assertEqual(fs.profile_state("ana@gmail.com", ["ana@gmail.com"], ["Ana"])[0], "EMAIL ONLY")
+        self.assertEqual(fs.profile_state("Acme Inc", [], ["Mary Jones"]), ("NO EMAIL", ["an email"]))
+        got = {r["id"]: r["profile_state"] for r in self.r["rows"]}
+        self.assertEqual(got, {"c1": "READY", "c2": "EMAIL, NO NAMED PERSON", "c3": "READY", "c4": "NO EMAIL", "c5": "EMAIL, NO NAMED PERSON", "c7": "READY"})
+        self.assertEqual(self.r["summary"]["trade"]["by_profile_state"]["READY"], 1)
 
     def test_it_reads_only(self):
         src = open(fs.__file__).read()

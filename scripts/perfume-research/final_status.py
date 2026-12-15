@@ -76,6 +76,22 @@ def state_of(cls: str, has: dict) -> tuple[str, list[str]]:
     return ("COMPLETE" if not missing else "INCOMPLETE"), missing
 
 
+PROFILE_STATES = ["READY", "EMAIL, NO NAMED PERSON", "EMAIL ONLY", "NO EMAIL"]
+
+
+def profile_state(name: str, emails: list[str], people_names: list[str]) -> tuple[str, list[str]]:
+    """The owner's definition (12-14 16:45 CT): a real business name + at least one email + a named person. Role, address,
+    website and phone never block. (state, what is missing)."""
+    n = (name or "").strip()
+    if "@" in n or not n:
+        return "EMAIL ONLY", ["a real name (the record is named after an email)"] + ([] if emails else ["an email"])
+    if not emails:
+        return "NO EMAIL", ["an email"]
+    if not any((p or "").strip() and "@" not in p for p in people_names):
+        return "EMAIL, NO NAMED PERSON", ["a named person"]
+    return "READY", []
+
+
 def _rows(path: str) -> list:
     try:
         d = json.load(open(path, encoding="utf-8"))
@@ -198,10 +214,11 @@ def build(export: dict, work: str, staff: set[str] | None = None) -> dict:
         has = {"name": bool((c.get("name") or "").strip()) and "@" not in (c.get("name") or ""), "email": bool(emails), "phone": phone,
                "address": bool((c.get("address") or "").strip()), "website": bool((c.get("website") or "").strip()), "named person": named}
         state, missing = state_of(cls, has)
-        done, not_tried = sources_text(log.get(c["id"], {})) if state == "INCOMPLETE" else ("", "")
+        pstate, pmissing = profile_state(c.get("name") or "", emails, [p.get("name") or "" for p in ps])
+        done, not_tried = sources_text(log.get(c["id"], {})) if state == "INCOMPLETE" or pstate != "READY" else ("", "")
         rows.append({"id": c["id"], "name": c.get("name"), "class": cls, "class_why": why, "role": c.get("role"), "state": state, "missing": missing,
                      "sources_tried": done, "sources_not_tried": not_tried, "trade": c["id"] in sets["trade"],
-                     "leaked_with_mail": c["id"] in sets["leaked with mail"]})
+                     "leaked_with_mail": c["id"] in sets["leaked with mail"], "profile_state": pstate, "profile_missing": pmissing})
     by_state = collections.Counter(r["state"] for r in rows); by_class = collections.Counter(r["class"] for r in rows)
     cross = collections.Counter((r["class"], r["state"]) for r in rows)
     miss = collections.Counter(m for r in rows if r["state"] == "INCOMPLETE" for m in r["missing"])
@@ -210,12 +227,15 @@ def build(export: dict, work: str, staff: set[str] | None = None) -> dict:
     summary = {"exported_at": export.get("exported_at"), "live_records": len(rows), "by_state": dict(by_state), "by_class": dict(by_class),
                "by_class_and_state": {f"{k[0]} · {k[1]}": v for k, v in sorted(cross.items())}, "incomplete_missing": dict(miss),
                "incomplete_with_source_tried": src, "incomplete_with_no_source_tried": sum(1 for r in inc if not r["sources_tried"]),
-               "incomplete_by_class": dict(collections.Counter(r["class"] for r in inc))}
+               "incomplete_by_class": dict(collections.Counter(r["class"] for r in inc)),
+               "by_profile_state": {k: sum(1 for r in rows if r["profile_state"] == k) for k in PROFILE_STATES},
+               "by_profile_state_and_class": {f"{k[0]} · {k[1]}": v for k, v in sorted(collections.Counter((r["profile_state"], r["class"]) for r in rows).items())}}
     live = {r["id"] for r in rows}
     for key, flag in (("trade", "trade"), ("leaked with mail", "leaked_with_mail")):
         sub = [r for r in rows if r[flag]]
         summary[key] = {"listed": len(sets[key]), "live": len(sub), "not_live": len(sets[key] - live),
-                        "by_state": dict(collections.Counter(r["state"] for r in sub)), "by_class": dict(collections.Counter(r["class"] for r in sub))}
+                        "by_state": dict(collections.Counter(r["state"] for r in sub)), "by_class": dict(collections.Counter(r["class"] for r in sub)),
+                        "by_profile_state": {k: sum(1 for r in sub if r["profile_state"] == k) for k in PROFILE_STATES}}
     return {"summary": summary, "rows": rows}
 
 
@@ -224,7 +244,10 @@ def write_csv(result: dict, path: str) -> None:
     with open(path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
         w.writerow(["TIO Perfumes — contacts, final status", f"export taken {s['exported_at']}", f"live records {s['live_records']}"])
-        w.writerow(["BY STATE"] + [f"{k}: {s['by_state'].get(k, 0)}" for k in order])
+        w.writerow(["BY PROFILE STATE (owner 12-14 16:45 CT: business name + email + named person)"] + [f"{k}: {s['by_profile_state'].get(k, 0)}" for k in PROFILE_STATES])
+        for key, label in (("trade", "TRADE COMPANIES — BY PROFILE STATE"), ("leaked with mail", "LEAKED WITH MAIL — BY PROFILE STATE")):
+            w.writerow([label] + [f"{k}: {s[key]['by_profile_state'].get(k, 0)}" for k in PROFILE_STATES])
+        w.writerow(["BY STATE (earlier target: phone + address + website + named person)"] + [f"{k}: {s['by_state'].get(k, 0)}" for k in order])
         w.writerow(["BY CLASS"] + [f"{k}: {v}" for k, v in sorted(s["by_class"].items())])
         for k, v in s["by_class_and_state"].items():
             w.writerow(["CLASS · STATE", k, v])
@@ -236,9 +259,9 @@ def write_csv(result: dict, path: str) -> None:
         w.writerow(["INCOMPLETE — MISSING"] + [f"{k}: {v}" for k, v in sorted(s["incomplete_missing"].items())])
         w.writerow(["INCOMPLETE — SOURCE ALREADY TRIED"] + [f"{k}: {v}" for k, v in s["incomplete_with_source_tried"].items()] + [f"no source tried yet: {s['incomplete_with_no_source_tried']}"])
         w.writerow([])
-        w.writerow(["id", "name", "class", "role", "state", "missing", "sources already tried: result [proof file]", "sources not tried", "trade", "leaked with mail", "why this class"])
-        for r in sorted(result["rows"], key=lambda r: (order.index(r["state"]), r["class"], (r["name"] or "").lower())):
-            w.writerow([r["id"], r["name"], r["class"], r["role"] or "", r["state"], ", ".join(r["missing"]), r["sources_tried"], r["sources_not_tried"],
+        w.writerow(["id", "name", "profile state", "profile missing", "class", "role", "state (earlier target)", "missing (earlier target)", "sources already tried: result [proof file]", "sources not tried", "trade", "leaked with mail", "why this class"])
+        for r in sorted(result["rows"], key=lambda r: (PROFILE_STATES.index(r["profile_state"]), r["class"], (r["name"] or "").lower())):
+            w.writerow([r["id"], r["name"], r["profile_state"], ", ".join(r["profile_missing"]), r["class"], r["role"] or "", r["state"], ", ".join(r["missing"]), r["sources_tried"], r["sources_not_tried"],
                         "yes" if r["trade"] else "", "yes" if r["leaked_with_mail"] else "", r["class_why"]])
 
 
@@ -259,6 +282,7 @@ def main(argv=None) -> int:
     s = result["summary"]
     for key in ("trade", "leaked with mail"):
         t = s[key]; print(f"  {key} {t['listed']} (live {t['live']}): " + " · ".join(f"{k} {v}" for k, v in t["by_state"].items()))
+    print("profile states: " + " · ".join(f"{k} {v}" for k, v in s["by_profile_state"].items()))
     print(f"163.1: live {s['live_records']} · " + " · ".join(f"{k} {v}" for k, v in s["by_state"].items()) + " · classes: " + " · ".join(f"{k} {v}" for k, v in sorted(s["by_class"].items())))
     return 0
 
