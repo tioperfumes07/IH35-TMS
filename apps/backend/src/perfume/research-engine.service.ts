@@ -167,7 +167,7 @@ export async function engineExport(c: pg.PoolClient, q: { after?: string; limit:
        FROM perfume.contact_companies
       WHERE archived_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`, [q.after ?? null, q.limit])).rows;
   const people = companies.length === 0 ? [] : (await c.query(
-    `SELECT company_id::text, name, title, email, other_emails, phones FROM perfume.contact_people
+    `SELECT company_id::text, name, title, email, other_emails, phones, phone_labels FROM perfume.contact_people
       WHERE archived_at IS NULL AND company_id = ANY($1::uuid[]) ORDER BY company_id, created_at`, [companies.map((r) => r.id)])).rows;
   return { companies, people, next_after: companies.length === q.limit ? companies[companies.length - 1]!.id : null };
 }
