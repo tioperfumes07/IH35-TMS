@@ -34,6 +34,8 @@ export function staticChecks(read = (p) => fs.readFileSync(path.join(ROOT, p), "
     f.push(`${ROUTES}: Sort contacts no longer writes the own-domain pass before it builds the queue`);
   if (!/"\/api\/v1\/perfume\/people\/dedupe"[\s\S]{0,300}ownerOnly\([\s\S]{0,300}dedupeAllPeople\(/.test(routes)) f.push(`${ROUTES}: POST /people/dedupe is gone or not owner-only`);
   if (!/export async function dedupeAllPeople[\s\S]*mergePeopleOne\(c, uid, g\.keep, g\.ids\)/.test(merge)) f.push(`${MERGE}: dedupe no longer merges through mergePeopleOne`);
+  if (!/"\/api\/v1\/perfume\/people\/unmerge-one"[\s\S]{0,300}ownerOnly\(/.test(routes)) f.push(`${ROUTES}: POST /people/unmerge-one is gone or not owner-only`);
+  if (!/would_add_a_value/.test(merge) || !/person_merged'[\s\S]{0,80}merged_id/.test(merge)) f.push(`${MERGE}: unmerge must only take values off and needs the person_merged event`);
   if (/\bDELETE\s+FROM\b/i.test(svc) || /\bDELETE\s+FROM\b/i.test(merge)) f.push(`${SERVICE} / ${MERGE}: deletes rows — losers are archived, never deleted`);
   if (!/const name = cardCompanyName\(c\)/.test(svc)) f.push(`${SERVICE}: a created company is no longer named from the card's own text`);
   return f;
@@ -51,6 +53,8 @@ console.log(JSON.stringify({ acme: r.ownDomainCompany("info@ACME-LUX.com", ix), 
   people: plan.people.map((p) => p.person_id), create: plan.create,
   nithin: m.dedupeGroups([{ id: "1", name: "Nithin" }, { id: "2", name: "Nithin Muktesh" }], "Kumar"),
   zach: m.dedupeGroups([{ id: "a", name: "Acme Zach" }, { id: "b", name: "Zach Shifflett" }], "Acme Lux"),
+  bridge: m.dedupeGroups([{ id: "s", name: "Zach Smith" }, { id: "a", name: "Acme Zach" }, { id: "j", name: "Zach Jones" }], "Acme Lux"),
+  foreign: m.dedupeGroups([{ id: "g", name: "Griselda Valle", emails: ["griseldavalle@magna.com"] }, { id: "t", name: "Griselda Valle", emails: ["jatorres@magna.com"] }], "Magna"),
   two: m.dedupeGroups([{ id: "a", name: "Maria Jose" }, { id: "b", name: "Jose Perez" }, { id: "c", name: "Ana Ruiz" }, { id: "d", name: "Ana Lopez" }], "Acme") })); })();`;
   const r = spawnSync(tsx, ["--eval", code], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
   if (r.status !== 0) return [`${LABEL}: the rules could not be run: ${(r.stderr || r.stdout).slice(0, 400)}`];
@@ -63,6 +67,8 @@ console.log(JSON.stringify({ acme: r.ownDomainCompany("info@ACME-LUX.com", ix), 
   if (JSON.stringify(o.create) !== JSON.stringify([{ host: "ruiz.mx", name: "Ruiz Perfumes", card_ids: ["k1"] }])) f.push(`${SERVICE}: created companies ${JSON.stringify(o.create)} — must be named from the card text, never the domain`);
   if (JSON.stringify(o.nithin) !== JSON.stringify([{ keep: "2", ids: ["1"] }])) f.push(`${MERGE}: Nithin / Nithin Muktesh not one person (${JSON.stringify(o.nithin)})`);
   if (JSON.stringify(o.zach) !== JSON.stringify([{ keep: "b", ids: ["a"] }])) f.push(`${MERGE}: Acme Zach / Zach Shifflett not one person (${JSON.stringify(o.zach)})`);
+  if (o.bridge.length) f.push(`${MERGE}: a company alias bridged two different full names (Zach Smith / Acme Zach / Zach Jones): ${JSON.stringify(o.bridge)}`);
+  if (o.foreign.length) f.push(`${MERGE}: one label on two own-domain mailboxes of different people was merged (griseldavalle@ / jatorres@)`);
   if (o.two.length) f.push(`${MERGE}: different people grouped: ${JSON.stringify(o.two)}`);
   return f;
 }

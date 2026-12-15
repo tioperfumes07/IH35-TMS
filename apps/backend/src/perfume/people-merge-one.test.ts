@@ -77,3 +77,33 @@ describe("dedupeGroups — ROUND 172.1b", () => {
     expect(dedupeGroups([p("1", "ana@x.com"), p("2", "Ana"), p("3", null), p("4", "")], "X")).toEqual([]);
   });
 });
+
+describe("dedupeGroups — 172.1 audit: no bridge, no company word, no foreign mailbox", () => {
+  const p = (id: string, name: string, emails: string[] = [], phones: string[] = []) => ({ id, name, emails, phones });
+  it("a company alias never bridges two full names that share a first name", () => {
+    expect(dedupeGroups([p("s", "Zach Smith"), p("a", "Acme Zach"), p("j", "Zach Jones")], "Acme Lux")).toEqual([]);
+    expect(dedupeGroups([p("s", "Zach Smith"), p("a", "Acme Zach"), p("z", "Zach")], "Acme Lux")).toEqual([{ keep: "s", ids: ["a", "z"] }]);
+  });
+  it("the alias joins only the ONE full name starting with that word", () => {
+    expect(dedupeGroups([p("a", "Acme Zach"), p("b", "Zach Shifflett"), p("c", "Ana Ruiz")], "Acme Lux")).toEqual([{ keep: "b", ids: ["a"] }]);
+  });
+  it("two identical lone names cannot pull in a second full name through the group", () => {
+    expect(dedupeGroups([p("1", "Zach"), p("2", "Zach"), p("3", "Zach Smith"), p("4", "Zach Jones")], "X").map((g) => [g.keep, ...g.ids].sort()))
+      .toEqual([["1", "2"]]);
+  });
+  it("Vivint: a lone word that is the company's own name is not a first name", () => {
+    expect(dedupeGroups([p("m", "Vivint Miriam", [], ["(800) 216-5232"]), p("v", "Vivint", [], ["(651)255-1000"])], "Vivint")).toEqual([]);
+  });
+  it("Leo +52 on a UK Leo Ayaoge: a phone-only lone name of another country is not joined; a same-country one is", () => {
+    expect(dedupeGroups([p("k", "Leo Ayaoge", ["leo@ladistro.co.uk"], ["+447598230301"]), p("x", "Leo", [], ["+52 351 158 4823"])], "LA Distribution")).toEqual([]);
+    expect(dedupeGroups([p("k", "Rodrigo Arevalo", ["rarevalo@franslux.com"], ["+525555763200"]), p("x", "Rodrigo", [], ["+525538994084"])], "Franslux"))
+      .toEqual([{ keep: "k", ids: ["x"] }]);
+  });
+  it("same label on two own-domain mailboxes of different people is not one person; role boxes and free mail are no objection", () => {
+    expect(dedupeGroups([p("g", "Griselda Valle", ["griseldavalle@magnaperfumes.com"]), p("t", "Griselda Valle", ["jatorres@magnaperfumes.com"])], "Magna Perfumes")).toEqual([]);
+    expect(dedupeGroups([p("j", "Janeen Aurrichio", ["janeena@fragrancenet.com"]), p("e", "Janeen Aurrichio", ["eapfel@fragrancenet.com"])], "Fragrance Net")).toEqual([]);
+    expect(dedupeGroups([p("m", "Melany Rios", ["sales2@donecdistributors.com"]), p("n", "Melany Rios", ["purchasing@donecdistributors.com"])], "Donec")).toHaveLength(1);
+    expect(dedupeGroups([p("a", "Amit Chadha", ["amit@pricepointperfumes.com"]), p("b", "Amit Chadha", ["amitchadha5@yahoo.com"])], "Price Point")).toHaveLength(1);
+    expect(dedupeGroups([p("d", "David Sutton", ["dsutton@oniessence.com"]), p("e", "David", ["david@oniessence.com"])], "Oni Essence")).toEqual([{ keep: "d", ids: ["e"] }]);
+  });
+});

@@ -14,6 +14,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
+import { isProviderDomain } from "./contact-match.rules.js";
 import { logEvents } from "./leads.events.js";
 import { mergePeoplePair } from "./person-duplicates.service.js";
 
@@ -24,7 +25,7 @@ export const mergeOneBody = z.object({ keep: z.string().uuid(), ids: z.array(z.s
   .refine((b) => new Set(b.ids).size === b.ids.length, { message: "ids repeat" });
 
 export class MergeOneError extends Error {
-  constructor(public readonly code: "person_not_found" | "different_companies", message: string) { super(message); }
+  constructor(public readonly code: "person_not_found" | "different_companies" | "not_merged_into_keep" | "would_add_a_value", message: string) { super(message); }
 }
 
 const words = (s: string | null | undefined): string[] =>
@@ -75,34 +76,87 @@ export async function mergePeopleOne(c: Q, uid: string, keep: string, ids: strin
 /**
  * Two people of ONE company are the same person when (owner/lead 12-14):
  *   1. the same name, accent / case / punctuation blind;
- *   2. one name is a single word that is the first word of the other ("Nithin" / "Nithin Muktesh") — only when that word starts ONE
- *      fuller name on the company (with "Nithin Muktesh" and "Nithin Rao" on file, "Nithin" is left alone);
- *   3. a phone-card name "<company word> <first name>" against "<first name> <surname>" ("Acme Zach" / "Zach Shifflett"): the first word
- *      is a word of the company's name and the last word is the other's first word.
- * Names with "@" or blank are never grouped. The keep is the fullest real name; mergePeopleOne() does the merge.
+ *   2. a lone first name that starts exactly ONE fuller name on the company ("Nithin" / "Nithin Muktesh"); never when the lone name
+ *      carries only a phone of another country than the rest of the group's ("Leo" +52 on a +44 "Leo Ayaoge"), and never when the lone
+ *      word is only the company's own name and its number is not the other's ("Vivint" 651 vs "Vivint Miriam" 800);
+ *   3. a phone-card alias "<company word> <first name>" against the ONE full name on the company that starts with that first name
+ *      ("Acme Zach" / "Zach Shifflett"); with "Zach Smith" and "Zach Jones" on file the alias joins neither.
+ * AUDIT 01:35Z (172.1 audit): a join is refused when it would put two different full names, or two different own-domain personal
+ * mailboxes of which one does not fit the name (jatorres@ under "Griselda Valle"), into one group — checked against the WHOLE group,
+ * so an alias or a lone name can never bridge two people. Names with "@" or blank are never grouped. The keep is the fullest real name.
  */
-export type DedupePerson = { id: string; name: string | null };
+export type DedupePerson = { id: string; name: string | null; emails?: ReadonlyArray<string | null | undefined>; phones?: ReadonlyArray<string | null | undefined> };
 const nameWords = (s: string | null | undefined): string[] =>
-  String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean);
+  String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(Boolean);
+const ROLE_BOX = /^(info|sales\d*|purchas\w*|shipping|contact\w*|hello|admin|office|orders?|wholesale|buying|buyer|export|import|customer\w*|support|service\w*|account\w*|ventas|compras|gerencia|team|marketing|offers?|ops|operations|hr|billing|invoices?|ar|ap|noreply|no-reply|newsletter|mail|email)$/;
+/** An own-domain personal mailbox's local part, or null (free mail, a role box, no email). */
+const personalBox = (e: unknown): string | null => {
+  const m = /^([^@\s]+)@([^@\s]+)$/.exec(String(e ?? "").trim().toLowerCase()); if (!m) return null;
+  return isProviderDomain(m[2]) || ROLE_BOX.test(m[1]!.replace(/[._-]?\d+$/, "")) ? null : m[1]!;
+};
+/** A mailbox fits a name when it holds the first name, the surname, or initial + surname ("jsmith", "j.smith", "smithj"). */
+const boxFits = (box: string, w: string[]): boolean => {
+  const b = box.replace(/[^a-z]/g, ""); if (!w.length) return true;
+  const first = w[0]!, last = w[w.length - 1]!;
+  return (first.length >= 3 && b.includes(first)) || (w.length > 1 && last.length >= 3 && b.includes(last))
+    || (w.length > 1 && (b.startsWith(first[0]! + last) || b.startsWith(last + first[0]!)));
+};
+const countryOf = (p: unknown): string | null => {
+  const raw = String(p ?? "").trim(); const d = raw.replace(/\D/g, ""); if (d.length < 7) return null;
+  if (!raw.startsWith("+")) return d.length === 10 || (d.length === 11 && d.startsWith("1")) ? "1" : null;
+  if (d.startsWith("1")) return "1";
+  const two = d.slice(0, 2); return ["52", "44", "34", "33", "39", "49", "86", "57", "58", "51", "54", "55", "56", "61", "81", "82", "91", "92", "90", "31", "41", "43", "45", "46", "47", "48", "30", "32", "36", "40", "60", "62", "63", "64", "65", "66", "84", "93", "94", "95", "98", "20", "27"].includes(two) ? two : d.slice(0, 3);
+};
 export function dedupeGroups(people: ReadonlyArray<DedupePerson>, companyName: string | null): Array<{ keep: string; ids: string[] }> {
   const ok = people.filter((p) => (p.name ?? "").trim() && !(p.name ?? "").includes("@") && nameWords(p.name).length);
   const coWords = new Set(nameWords(companyName).filter((w) => w.length >= 3));
+  const W = new Map(ok.map((p) => [p.id, nameWords(p.name)]));
+  const isFull = (w: string[]) => w.length >= 2 && !coWords.has(w[0]!);
+  const fullNames = [...new Set(ok.map((p) => W.get(p.id)!).filter(isFull).map((w) => w.join(" ")))];
+  const fullStarting = (tok: string) => fullNames.filter((n) => n.split(" ")[0] === tok);
+  const countries = (p: DedupePerson) => new Set((p.phones ?? []).map(countryOf).filter((c): c is string => !!c));
   const parent = new Map(ok.map((p) => [p.id, p.id]));
   const find = (x: string): string => { let r = x; while (parent.get(r) !== r) r = parent.get(r)!; return r; };
-  const join = (a: string, b: string) => { const x = find(a), y = find(b); if (x !== y) parent.set(y, x); };
-  const W = new Map(ok.map((p) => [p.id, nameWords(p.name)]));
+  const members = (root: string) => ok.filter((p) => find(p.id) === root);
+  /** The whole joined group must stay ONE person: one distinct full name at most, and every own-domain personal mailbox fits it. */
+  const groupOk = (g: DedupePerson[]): boolean => {
+    const full = [...new Set(g.map((p) => W.get(p.id)!).filter(isFull).map((w) => w.join(" ")))];
+    if (full.length > 1) return false;
+    const ref = full[0] ? full[0].split(" ") : W.get(g[0]!.id)!;
+    // two members each with an own-domain personal mailbox, and one member's mailboxes all belong to someone else -> two people
+    const boxes = g.map((p) => (p.emails ?? []).map(personalBox).filter((b): b is string => !!b)).filter((bs) => bs.length);
+    if (boxes.length >= 2 && boxes.some((bs) => !bs.some((b) => boxFits(b, ref)))) return false;
+    // a phone-only lone name ("Leo" +52) joins only when its country is a country of the rest of the group
+    const named = g.filter((p) => W.get(p.id)!.length >= 2 || (p.emails ?? []).some((e) => !!e));
+    const namedC = new Set(named.flatMap((p) => [...countries(p)]));
+    for (const p of g) {
+      if (W.get(p.id)!.length !== 1 || (p.emails ?? []).some((e) => !!e)) continue;
+      const pc = countries(p); if (pc.size && namedC.size && ![...pc].some((c) => namedC.has(c))) return false;
+    }
+    // two members with phones and not one number in common, where one of them is only the company's own name ("Vivint") -> two lines
+    const coOnly = g.filter((p) => W.get(p.id)!.every((w) => coWords.has(w)));
+    const keys = (p: DedupePerson) => new Set((p.phones ?? []).map((x) => String(x ?? "").replace(/\D/g, "").slice(-10)).filter((k) => k.length === 10));
+    for (const a of coOnly) for (const b of g) if (a !== b && keys(a).size && keys(b).size && ![...keys(a)].some((k) => keys(b).has(k))) return false;
+    return true;
+  };
+  const join = (a: string, b: string): boolean => {
+    const x = find(a), y = find(b); if (x === y) return true;
+    if (!groupOk([...members(x), ...members(y)])) return false;
+    parent.set(y, x); return true;
+  };
   for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) {
     const a = W.get(ok[i]!.id)!, b = W.get(ok[j]!.id)!;
     if (a.join(" ") === b.join(" ")) { join(ok[i]!.id, ok[j]!.id); continue; }
     const [s, l, sid, lid] = a.length <= b.length ? [a, b, ok[i]!.id, ok[j]!.id] : [b, a, ok[j]!.id, ok[i]!.id];
     if (s.length === 1 && l.length >= 2 && l[0] === s[0]) {
-      const fuller = ok.filter((p) => { const w = W.get(p.id)!; return w.length >= 2 && w[0] === s[0]; });
-      const distinct = new Set(fuller.map((p) => W.get(p.id)!.join(" ")));
-      if (distinct.size === 1) join(sid, lid);
-      continue;
+      // the lone word starts ONE fuller name ("Nithin" / "Nithin Muktesh"), or it is the company's own word and the fuller name is
+      // "<company word> <name>" ("Charlz" / "Charlz Z"); the whole-group check refuses a different line ("Vivint" 651 vs 800)
+      const starts = ok.map((p) => W.get(p.id)!).filter((w) => w.length >= 2 && w[0] === s[0]).map((w) => w.join(" "));
+      if (new Set(starts).size !== 1) continue;
+      join(sid, lid); continue;
     }
     for (const [x, y, xid, yid] of [[a, b, ok[i]!.id, ok[j]!.id], [b, a, ok[j]!.id, ok[i]!.id]] as const) {
-      if (x.length === 2 && y.length >= 2 && coWords.has(x[0]!) && !coWords.has(y[0]!) && x[1] === y[0] && x[1]!.length >= 3) { join(xid, yid); break; }
+      if (x.length === 2 && isFull(y) && coWords.has(x[0]!) && x[1] === y[0] && x[1]!.length >= 3 && fullStarting(x[1]!).length === 1) { join(xid, yid); break; }
     }
   }
   const groups = new Map<string, DedupePerson[]>();
@@ -123,8 +177,10 @@ export async function dedupeAllPeople(c: Q, uid: string, opts: { dry_run: boolea
     `SELECT count(*)::text AS n FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
       WHERE p.archived_at IS NULL AND co.archived_at IS NULL AND co.merged_into_id IS NULL`)).rows[0]?.n ?? 0);
   const before = await count();
-  const rows = (await c.query<{ id: string; name: string | null; company_id: string; company: string }>(
-    `SELECT p.id::text, p.name, p.company_id::text, co.name AS company FROM perfume.contact_people p
+  const rows = (await c.query<{ id: string; name: string | null; company_id: string; company: string; emails: string[]; phones: string[] }>(
+    `SELECT p.id::text, p.name, p.company_id::text, co.name AS company,
+            array_remove(array_prepend(p.email, coalesce(p.other_emails, '{}'::text[])), NULL) AS emails, coalesce(p.phones, '{}'::text[]) AS phones
+       FROM perfume.contact_people p
        JOIN perfume.contact_companies co ON co.id = p.company_id
       WHERE p.archived_at IS NULL AND co.archived_at IS NULL AND co.merged_into_id IS NULL
         AND p.company_id IN (SELECT company_id FROM perfume.contact_people WHERE archived_at IS NULL GROUP BY company_id HAVING count(*) >= 2)
@@ -139,4 +195,46 @@ export async function dedupeAllPeople(c: Q, uid: string, opts: { dry_run: boolea
   return { dry_run: opts.dry_run, companies_with_2_or_more: byCo.size, groups: all.length, people_in_groups: all.reduce((n, g) => n + g.ids.length + 1, 0),
     merged, people_live_before: before, people_live_after: opts.dry_run ? before : await count(),
     sample: all.slice(0, 50).map((g) => ({ company: g.company, keep: names.get(g.keep) ?? "", merged: g.ids.map((i) => names.get(i) ?? "") })) };
+}
+
+// ------------------------------------------------------------------ undo one merge (ROUND 172.1 audit)
+/**
+ * POST /people/unmerge-one {keep, merged_id, keeper}: the merged person comes back as it was (its row was only archived), the keeper's
+ * email / other_emails / phones go back to the given pre-merge values (a SUBSET of what it has now: this can only take values off, never
+ * add one), the phone cards carrying only the merged person's numbers go back to it, and a person_unmerged event is written.
+ * Refused unless a person_merged event shows merged_id was merged into keep. Nothing is deleted.
+ */
+export const unmergeOneBody = z.object({
+  keep: z.string().uuid(), merged_id: z.string().uuid(),
+  keeper: z.object({ email: z.string().max(320).nullable(), other_emails: z.array(z.string().max(320)).max(100), phones: z.array(z.string().max(60)).max(100) }).strict(),
+}).strict();
+const key10 = (p: string) => p.replace(/\D/g, "").slice(-10);
+export async function unmergePeopleOne(c: Q, uid: string, b: z.infer<typeof unmergeOneBody>) {
+  const rows = (await c.query<{ id: string; company_id: string; name: string | null; email: string | null; other_emails: string[] | null;
+    phones: string[] | null; email_count: number | null; archived: boolean }>(
+    `SELECT id::text, company_id::text, name, email, other_emails, phones, email_count, archived_at IS NOT NULL AS archived
+       FROM perfume.contact_people WHERE id = ANY($1::uuid[]) FOR UPDATE`, [[b.keep, b.merged_id]])).rows;
+  const keep = rows.find((r) => r.id === b.keep), gone = rows.find((r) => r.id === b.merged_id);
+  if (!keep || !gone || keep.archived || !gone.archived) throw new MergeOneError("person_not_found", "The keeper must be live and the merged person archived.");
+  if (keep.company_id !== gone.company_id) throw new MergeOneError("different_companies", "The two people are on different companies.");
+  const ev = await c.query(`SELECT 1 FROM perfume.lead_events WHERE entity = 'person' AND entity_id = $1::uuid AND action = 'person_merged'
+      AND detail->>'merged_id' = $2 LIMIT 1`, [b.keep, b.merged_id]);
+  if (!ev.rowCount) throw new MergeOneError("not_merged_into_keep", "No person_merged event joins these two people.");
+  const nowEmails = new Set([keep.email, ...(keep.other_emails ?? [])].filter((e): e is string => !!e).map((e) => e.toLowerCase()));
+  const nowPhones = new Set((keep.phones ?? []).map(key10));
+  const asked = [b.keeper.email, ...b.keeper.other_emails].filter((e): e is string => !!e);
+  if (asked.some((e) => !nowEmails.has(e.toLowerCase())) || b.keeper.phones.some((p) => !nowPhones.has(key10(p))))
+    throw new MergeOneError("would_add_a_value", "The keeper's values must be a subset of what it holds now: unmerge only takes values off.");
+  await c.query(`UPDATE perfume.contact_people SET archived_at = NULL, updated_at = now() WHERE id = $1::uuid`, [gone.id]);
+  await c.query(`UPDATE perfume.contact_people SET email = $2, other_emails = $3::text[], phones = $4::text[],
+      email_count = GREATEST(coalesce(email_count, 0) - coalesce($5::int, 0), 0), updated_at = now() WHERE id = $1::uuid`,
+    [keep.id, b.keeper.email, b.keeper.other_emails, b.keeper.phones, gone.email_count]);
+  const goneKeys = [...new Set((gone.phones ?? []).map(key10).filter((k) => k.length === 10))];
+  const keepKeys = [...new Set(b.keeper.phones.map(key10).filter((k) => k.length === 10))];
+  const cards = goneKeys.length ? (await c.query(`UPDATE perfume.phone_contacts SET assigned_person_id = $2::uuid
+      WHERE assigned_person_id = $1::uuid AND archived_at IS NULL AND phone_keys && $3::text[] AND NOT (phone_keys && $4::text[])`,
+    [keep.id, gone.id, goneKeys, keepKeys])).rowCount ?? 0 : 0;
+  await logEvents(c, uid, [{ entity: "person", entity_id: keep.id, company_id: keep.company_id, action: "person_unmerged",
+    detail: { kept: keep.name, restored: gone.name ?? gone.email, restored_id: gone.id, cards_moved_back: cards, why: "172.1 dedupe audit" } }]);
+  return { restored: gone.id, keep: keep.id, cards_moved_back: cards };
 }
