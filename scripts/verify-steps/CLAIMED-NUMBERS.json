@@ -18470,5 +18470,10 @@
       "1445-verify-expense-category-picker-canonical.mjs"
     ]
   },
-  "total_claimed": 1112
+  "total_claimed": 1112,
+  "20351": {
+    "claimed_at": "2026-12-15T15:50:00Z",
+    "claimed_by": "cc-2",
+    "purpose": "verify-tio-research-law — L1 lane reports mailable delta, L2 no name from address (incl. L11 page text), L3 no block pages as evidence, L4 evidence host is the company's, L9 prospect scope per address"
+  }
 }
