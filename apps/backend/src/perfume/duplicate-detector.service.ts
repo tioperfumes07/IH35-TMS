@@ -20,7 +20,7 @@ import { firstAction } from "./company-relations.service.js";
 import { FREE_MAIL_LIST, isFreeMail } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
-import { mergeCompanies } from "./company-merge.service.js";
+import { linkedSisters, mergeCompanies } from "./company-merge.service.js";
 import { logEvents } from "./leads.events.js";
 
 type Q = Pick<pg.PoolClient, "query">;
@@ -245,6 +245,11 @@ export async function confirmDuplicates(c: pg.PoolClient, uid: string, ids: stri
     const keep = side === "a" ? r.a.id : r.b.id, other = side === "a" ? r.b.id : r.a.id;
     const stillLive = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [[keep, other]])).rowCount;
     if (stillLive !== 2) { await c.query(`UPDATE perfume.duplicate_candidates SET status = 'gone', decided_at = now() WHERE id = $1::uuid`, [r.id]); continue; }
+    // L10: a pair linked as sister companies is never merged — the suggestion is dismissed instead.
+    if ((await linkedSisters(c, keep, [other])).length) {
+      await c.query(`UPDATE perfume.duplicate_candidates SET status = 'dismissed', decided_by = $2::uuid, decided_at = now() WHERE id = $1::uuid`, [r.id, uid]);
+      continue;
+    }
     merged += await mergeCompanies(c, uid, keep, [other], `duplicate recommendation: ${r.reasons.join(", ")}`);
     await c.query(`UPDATE perfume.duplicate_candidates SET status = 'merged', decided_by = $2::uuid, decided_at = now() WHERE id = $1::uuid`, [r.id, uid]);
   }

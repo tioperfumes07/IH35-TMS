@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -75,6 +76,12 @@ class EngineCase(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="research-engine-test-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.sleeps: list[int] = []
+        # L11: the paid name search is stopped by the owner; these fixtures test its mechanics under a written order.
+        order = os.path.join(self.tmp, "owner-order.md")
+        with open(order, "w") as f:
+            f.write("test order: name_place_search")
+        env = unittest.mock.patch.dict(os.environ, {"OWNER_ORDER_FILE": order})
+        env.start(); self.addCleanup(env.stop)
 
     def engine(self, companies, pages=None, search=None, max_usd=1.0, api=None, apply=False):
         self.fetcher = FixtureFetcher(os.path.join(self.tmp, "evidence"), pages or {})
@@ -85,6 +92,17 @@ class EngineCase(unittest.TestCase):
 
     def methods(self, company_id, outcome=None):
         return [a["method"] for a in self.state.attempts.get(company_id, []) if outcome in (None, a["outcome"])]
+
+
+class StoppedLanes(EngineCase):
+    def test_the_paid_name_search_is_blocked_without_an_owner_order(self):
+        os.environ.pop("OWNER_ORDER_FILE", None)
+        search = FakeSearch({})
+        self.engine([PERFUME_HUT], {}, search)
+        rows = [a for a in self.state.attempts["perfume-hut"] if a["method"] == "name_place_search"]
+        self.assertEqual([r["outcome"] for r in rows], ["blocked"])
+        self.assertIn("2 websites in 445", rows[0]["note"])
+        self.assertFalse(any("perfume" in q and "contact phone" in q for q in search.calls))
 
 
 class RunnerFixtures(EngineCase):

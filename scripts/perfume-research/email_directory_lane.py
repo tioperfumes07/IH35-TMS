@@ -33,6 +33,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lane_gate  # noqa: E402
 import pagetext  # noqa: E402
 
 TOOL = os.path.expanduser("~/Downloads/_claude-work/tools/exasearch.py")
@@ -189,9 +190,13 @@ def main(argv=None) -> int:
     done: list[dict] = []
     stopped = None
 
-    def gate() -> bool:
-        hits = sum(r["verified_hit"] for r in done)
-        return len(done) >= a.check_at and hits < a.min_yield * len(done)
+    gate = lane_gate.YieldGate("email_directory_lane", a.check_at, a.min_yield)
+
+    def stop_now() -> str | None:
+        # an address whose searches all failed (network, tool error) was never tried: it never counts toward the yield
+        if len(done) >= 5 and all(r["searches"] == 0 for r in done[-5:]):
+            return "search tool failing 5 addresses in a row (network?) — stopped, nothing counted"
+        return gate.stop()
 
     with concurrent.futures.ThreadPoolExecutor(a.workers) as pool:
         it = iter(todo)
@@ -200,20 +205,22 @@ def main(argv=None) -> int:
             fin, running = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
             for fu in fin:
                 done.append(fu.result())
+                gate.record(done[-1]["searches"] > 0, done[-1]["verified_hit"])
                 if len(done) % 10 == 0:
                     print(f"{len(done)} read · verified {sum(r['verified_hit'] for r in done)} · address found {sum(bool(r['pages_with_address']) for r in done)}", flush=True)
-            if stopped is None and gate():
-                stopped = f"yield under {a.min_yield:.0%} after {len(done)} addresses"
+            if stopped is None:
+                stopped = stop_now()
             if stopped is None:
                 for _ in fin:
                     t = next(it, None)
                     if t:
                         running.add(pool.submit(one, t, a.results, subprocess.run, read, a.evidence))
-    hits = sum(r["verified_hit"] for r in done)
-    summary = {"targets": len(every), "tried": len(done), "searches": sum(r["searches"] for r in done),
+    tried = [r for r in done if r["searches"] > 0]
+    hits = sum(r["verified_hit"] for r in tried)
+    summary = {"targets": len(every), "tried": len(tried), "search_failed": len(done) - len(tried), "searches": sum(r["searches"] for r in done),
                "address_found_on_a_page": sum(bool(r["pages_with_address"]) for r in done), "verified_hits": hits,
                "company_names": sum(bool(r["company_name"]) for r in done), "person_names": sum(bool(r["person_name"]) for r in done),
-               "hits_per_100": round(100 * hits / len(done), 1) if done else 0, "stopped": stopped}
+               "hits_per_100": round(100 * hits / len(tried), 1) if tried else 0, "stopped": stopped}
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump({"summary": summary, "rows": done}, f, indent=1, ensure_ascii=False)
     print(json.dumps(summary), flush=True)

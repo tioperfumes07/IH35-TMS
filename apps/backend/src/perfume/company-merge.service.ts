@@ -68,6 +68,19 @@ export const mergeOneSchema = z.object({ keep: z.string().uuid(), ids: z.array(z
 
 /** Merges the given companies into `keep` (one transaction on the caller's client): see the header. Used by the group merge and by a
  *  confirmed duplicate recommendation. */
+/** L10 (owner 12-14: "sister companies are not merged into one, they are sister companies"): a pair LINKED in
+ *  perfume.company_relations is never merged — not by the pop-up, a batch, a recommendation or a move. */
+export class SisterLinkedError extends Error {
+  constructor(public readonly pairs: string[]) { super("sister_companies_linked"); }
+}
+export async function linkedSisters(c: Q, keep: string, ids: string[]): Promise<string[]> {
+  return (await c.query<{ other: string }>(
+    `SELECT CASE WHEN r.company_id = $1::uuid THEN r.related_company_id ELSE r.company_id END::text AS other
+       FROM perfume.company_relations r
+      WHERE r.status = 'linked' AND r.voided_at IS NULL
+        AND ((r.company_id = $1::uuid AND r.related_company_id = ANY($2::uuid[])) OR (r.related_company_id = $1::uuid AND r.company_id = ANY($2::uuid[])))`,
+    [keep, ids])).rows.map((r) => r.other);
+}
 export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string, dupIdsIn: string[], reason?: string) {
   const dupIds = dupIdsIn.filter((d) => d !== keep);
   if (!dupIds.length) return 0;
@@ -77,6 +90,8 @@ export async function mergeCompanies(c: pg.PoolClient, uid: string, keep: string
   if (!k || k.archived) throw new Error("company_to_keep_not_live");
   const dups = live.filter((x) => x.id !== keep && !x.archived);
   if (!dups.length) return 0;
+  const sisters = await linkedSisters(c, keep, dups.map((d) => d.id));
+  if (sisters.length) throw new SisterLinkedError(sisters);
   const keepName = k.name;
   const dupIds2 = dups.map((d) => d.id);
     await c.query(`SELECT id FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) FOR UPDATE`, [[keep, ...dupIds2]]);
@@ -208,7 +223,10 @@ export async function mergeDuplicateGroups(c: pg.PoolClient, uid: string, keys: 
   for (const key of keys) {
     const [g] = await duplicateGroups(c, { key });
     if (!g || !g.merge.length) continue;
-    merged += await mergeCompanies(c, uid, g.keep.id, g.merge.map((m) => m.id));
+    const sisters = new Set(await linkedSisters(c, g.keep.id, g.merge.map((m) => m.id)));
+    const ids = g.merge.map((m) => m.id).filter((id) => !sisters.has(id)); // L10: a linked sister is skipped, never merged
+    if (!ids.length) continue;
+    merged += await mergeCompanies(c, uid, g.keep.id, ids);
     groupsDone += 1; kept.push(g.keep.id);
   }
   return { groups: groupsDone, merged, kept };

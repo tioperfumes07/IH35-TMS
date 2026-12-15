@@ -25,6 +25,7 @@ import urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine_session  # noqa: E402
+import lane_gate  # noqa: E402
 from engine_saved_run import fresh_export  # noqa: E402
 
 HOME = os.path.expanduser("~/Downloads/_claude-work/applists")
@@ -132,6 +133,7 @@ def run(api, todo: list[dict], state: dict, a, log=print, sleep=time.sleep) -> d
 
 
 def main(argv=None) -> int:
+    lane_gate.require_owner_order("google_place_lane")  # L11: stopped by the owner — he does not need addresses
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--classes", default=os.path.join(HOME, "158-1-completeness-by-type.json"))
     ap.add_argument("--first", nargs="*", default=[os.path.join(HOME, "trade-incomplete.json"), os.path.join(HOME, "153-1-leaked-mail.json")])

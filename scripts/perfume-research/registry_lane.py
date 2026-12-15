@@ -19,6 +19,9 @@ Usage:
 """
 import argparse, collections, datetime, glob, json, os, re, subprocess, sys, time, urllib.parse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lane_gate  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 APPL = os.path.expanduser("~/Downloads/_claude-work/applists")
@@ -264,10 +267,14 @@ def run_state(state: str, todo: list[dict], people_of: dict, limit: int | None =
     path = os.path.join(state_dir(), f"{state}.json")
     done = json.load(open(path)) if os.path.exists(path) else {}
     label, search = REGISTRIES[state]
+    gate = lane_gate.YieldGate(f"registry_lane:{state}")  # L11: under 10% matched per 100 asked, the state stops
     for n, c in enumerate(todo[:limit] if limit else todo):
         cid = c["id"]
         if cid in done:
             continue
+        if gate.stop():
+            log(gate.stop())
+            break
         blocked = next((r for r in done.values() if r["outcome"] == "blocked"), None)
         typed = search_name(c["name"]) if state == "TX" else search_name(c["name"]).upper().replace("'", "''") if state in OPEN_DATA else c["name"]
         url = search.format(q=urllib.parse.quote(typed))
@@ -297,6 +304,7 @@ def run_state(state: str, todo: list[dict], people_of: dict, limit: int | None =
                 rec.update(decide_tx(c, rows[:5], details, people_of.get(cid, [])), listed=len((page_json(text) or {}).get("data") or []))
             done[cid] = rec
         json.dump(done, open(path, "w"), indent=1, ensure_ascii=False)
+        gate.record(bool(done[cid].get("asked")), done[cid].get("outcome") == "matched")
         if done[cid].get("asked"):
             log(f"{state} {n + 1}/{len(todo)} {c['name'][:40]!r}: {done[cid]['outcome']}")
 

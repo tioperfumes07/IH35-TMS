@@ -18,7 +18,7 @@ import { HIDDEN_RESEARCH_SQL } from "./contacts.service.js";
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
-import { mergeCompanies } from "./company-merge.service.js";
+import { linkedSisters, mergeCompanies } from "./company-merge.service.js";
 import { assignPhoneContacts, movePerson, updatePerson, type AssignAs } from "./company-people.service.js";
 
 export const LEAK_KINDS = ["Leaked email", "Shared list (Kumar)"] as const;
@@ -100,11 +100,14 @@ export async function assignPeopleToCompany(c: pg.PoolClient, uid: string, ids: 
       WHERE p.id = ANY($1::uuid[]) AND p.archived_at IS NULL AND co.archived_at IS NULL`, [ids])).rows;
   let merged = 0; let moved = 0; let already = 0;
   // A record that is only this one email: the whole record joins (merge keeps its origins, history, phones).
-  const wholeRecords = [...new Set(people.filter((p) => p.company_id !== companyId && p.company.includes("@") && p.others === 0).map((p) => p.company_id))];
+  const candidates = [...new Set(people.filter((p) => p.company_id !== companyId && p.company.includes("@") && p.others === 0).map((p) => p.company_id))];
+  // L10: a record linked to this company as a sister company is never merged into it, and its person is not moved either.
+  const sisters = new Set(candidates.length ? await linkedSisters(c, companyId, candidates) : []);
+  const wholeRecords = candidates.filter((id) => !sisters.has(id));
   if (wholeRecords.length) merged = await mergeCompanies(c, uid, companyId, wholeRecords, "assigned to a company from Leads › Leaked emails");
   for (const p of people) {
     if (p.company_id === companyId) { already += 1; continue; }
-    if (wholeRecords.includes(p.company_id)) continue;
+    if (wholeRecords.includes(p.company_id) || sisters.has(p.company_id)) continue;
     const r = await movePerson(c, uid, p.id, companyId);
     if (!r.moved) { already += 1; continue; }
     // The leak list stays with the email: its origins are copied to the company it joins.
