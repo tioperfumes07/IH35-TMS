@@ -238,3 +238,21 @@ describe("L.169 a vendor SKU with no digit is a section code, not a product", ()
       .toEqual([false, false, false, false, false, true, true]);
   });
 });
+
+// L.158 (measured 12-15): HK prints 085805555313 on ELIZABETH ARDEN BLUE GRASS EDP 100 ml; MOD / United write "EDT".
+describe("HK barcode beats a vendor's type word", () => {
+  const ix0 = () => seed([{ upc: "085805555313", brand: "Elizabeth Arden", description: "BLUE GRASS (W) EDP SP 3.4oz" }]);
+  const line = { upc: "085805555313", brand: "ELIZABETH ARDEN", description: "EA BLUE GRASS 3.4 EDT SP L" };
+  it("a barcode HK does not print: EDT vs EDP goes to Review", () => {
+    expect(matchLine(ix0(), "mod", line, { allowNewItem: true }).status).toBe("review");
+  });
+  it("a barcode HK prints on that item: links by UPC", () => {
+    const ix = ix0(); ix.hkUpcs = new Set(ix.byUpc.keys());
+    const m = matchLine(ix, "mod", line, { allowNewItem: true });
+    expect([m.method, m.itemId]).toEqual(["upc", "item-0"]);
+  });
+  it("a tester line still never rides the HK barcode", () => {
+    const ix = ix0(); ix.hkUpcs = new Set(ix.byUpc.keys());
+    expect(matchLine(ix, "mod", { ...line, description: "EA BLUE GRASS 3.4 EDP SP L TESTER" }, { allowNewItem: true }).status).toBe("review");
+  });
+});
