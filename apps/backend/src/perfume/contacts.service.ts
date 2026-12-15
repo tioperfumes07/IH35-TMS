@@ -186,9 +186,11 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
             ${howStartedSql()} AS how_started,
             -- Owner 2026-11-28 14:05 CT: the list shows WHICH contact — the main person (most emails exchanged, then a name), their
             -- email and phone — one row per company, never one row per person.
-            mp.name AS main_contact, mp.email AS main_email, coalesce(mp.phones[1], co.phone) AS main_phone
+            mp.name AS main_contact, mp.email AS main_email,
+            -- ROUND 171.3: the person's OWN number (cell first); a company number on the person is never shown as theirs.
+            coalesce(perfume.person_own_phones(mp.phones, mp.phone_labels)[1], co.phone) AS main_phone
        FROM perfume.contact_companies co
-       LEFT JOIN LATERAL (SELECT p.name, p.email, p.phones FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL
+       LEFT JOIN LATERAL (SELECT p.name, p.email, p.phones, p.phone_labels FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL
                            ORDER BY (p.email IS NULL), p.email_count DESC NULLS LAST, (p.name IS NULL), p.created_at LIMIT 1) mp ON true
       WHERE ${where.join(" AND ")}
       ORDER BY co.last_email_on DESC NULLS LAST, co.name
@@ -268,6 +270,9 @@ export async function getContact(c: pg.PoolClient, id: string) {
   if (!co) return null;
   const people = (await c.query(
     `SELECT p.id, p.name, p.title, p.title_id, p.division, p.email, p.other_emails, p.phones, p.role, ${personHowStartedSql("p", "co")} AS how_started,
+            -- ROUND 171.3: phones stays the full stored list (an edit never drops a number); own_phones is what the screen shows as
+            -- the person's, cell first, company numbers left out; phone_labels says where each number came from.
+            p.phone_labels, perfume.person_own_phones(p.phones, p.phone_labels) AS own_phones,
             p.found_in, p.first_contact_on, p.last_email_on, p.email_count, p.sent_lists, p.opted_out_at, p.bounced_at,
             p.linkedin_url, p.linkedin_title, p.linkedin_location, p.linkedin_checked_at
        FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id
@@ -277,7 +282,12 @@ export async function getContact(c: pg.PoolClient, id: string) {
     `SELECT o.id, o.occurred_on, o.how, o.source, o.source_url, o.detail, p.name AS person_name, o.created_at
        FROM perfume.contact_origins o LEFT JOIN perfume.contact_people p ON p.id = o.person_id
       WHERE o.company_id = $1 ORDER BY o.occurred_on NULLS LAST, o.created_at`, [id])).rows;
-  return { company: co, people, origins };
+  // ROUND 171.3: where the company's own phone and address came from (the engine's last applied value), shown as "Office · website".
+  const sources = Object.fromEntries((await c.query<{ kind: string; source_type: string }>(
+    `SELECT DISTINCT ON (kind) kind, source_type FROM perfume.research_candidates
+      WHERE company_id = $1 AND kind IN ('phone', 'address') AND decision = 'applied' ORDER BY kind, decided_at DESC NULLS LAST`, [id])).rows
+    .map((r) => [r.kind, r.source_type]));
+  return { company: co, people, origins, sources };
 }
 
 /* ------------------------------------------------------------------ Google results → companies */
