@@ -28,6 +28,7 @@ import { CompanyRoleEditor } from "./PerfumeCompanyRole";
 import { KpiCard } from "../../components/layout/KpiCard";
 import { PerfumeCompanyLocations } from "./PerfumeDuplicatesCard";
 import { PerfumeCompanyRelations } from "./PerfumeCompanyRelations";
+import { PersonPhones, sourceText } from "./perfumePhoneLabels";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { ScentsxCustomerLink } from "./ScentsxCustomerLink";
 import { ComplianceTab } from "./ScentsxComplianceProfileTab";
@@ -86,7 +87,9 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
   const addr = s("address");
   const cityShown = cityLine && !(addr ?? "").toLowerCase().includes((s("city") ?? "\u0000").toLowerCase()) ? cityLine : null;
   // The main phone: the company's, else its first person's (QuickBooks shows the customer's phone, wherever it was entered).
-  const mainPhone = s("phone") ?? people.find((x) => x.phones.length)?.phones[0] ?? null;
+  // ROUND 171.3: a person's OWN number only (cell first) — a company number found on a person is never shown as theirs.
+  const mainPhone = s("phone") ?? people.map((x) => (x.own_phones ?? x.phones)[0]).find(Boolean) ?? null;
+  const officeSrc = sourceText(p.data?.sources?.phone), addrSrc = sourceText(p.data?.sources?.address);
   // Owner 16:47 CT: a merge keeps every company line (migration 202617350100) — show them all, never only the first.
   const otherPhones = Array.isArray(co?.other_phones) ? (co!.other_phones as string[]) : [];
   const tabBtn = (k: Tab, label: string) => (
@@ -175,10 +178,10 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
             <section className="rounded-[3px] border border-[#D8E0E8] bg-white p-3" aria-label="Company information" data-testid="perfume-profile-info">
               <div className="text-card-title mb-1">{tr("perfume.profile.info", "Company information")}</div>
               {field("Company name", co?.name)}
-              {field("Address", s("address"))}
+              {field("Address", s("address") ? `${s("address")}${addrSrc ? ` (office · ${addrSrc})` : ""}` : null)}
               {field("City · state · zip", cityLine || null)}
               {field("Country", s("country"))}
-              {field("Main phone", mainPhone)}
+              {field("Main phone", mainPhone ? `${mainPhone}${s("phone") ? ` (office${officeSrc ? ` · ${officeSrc}` : ""})` : " (a person's own number)"}` : null)}
               {field("Other phones", otherPhones.length ? otherPhones.join(" · ") : null)}
               {field("Website", website)}
               {SOCIAL_FIELDS.map((f) => {
@@ -238,7 +241,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
                 { key: "division", label: "Division", sortable: true, render: (x) => x.division ? <a href={`/perfume?tab=contacts&divisions[]=${encodeURIComponent(x.division)}`} className="text-[#14314F] underline">{x.division}</a> : DASH },
                 { key: "sent_lists", label: "Lists sent", sortable: true, cellClass: "", render: (x) => x.sent_lists ? <span className="text-[#16A34A]">✓</span> : DASH },
                 { key: "email", label: "Email", sortable: true, render: (x) => (x.email ? <a className="underline" href={`mailto:${x.email}`}>{x.email}</a> : DASH) },
-                { key: "phones", label: "Phones", sortable: true, render: (x) => x.phones.join(" · ") || DASH },
+                { key: "phones", label: "Phones", sortable: true, exportValue: (x) => x.phones.join(" · "), render: (x) => <PersonPhones phones={x.phones} labels={x.phone_labels} /> },
                 { key: "linkedin_url", label: "LinkedIn", sortable: true, exportValue: (x) => x.linkedin_url ?? "",
                   render: (x) => x.linkedin_url
                     ? <a className="text-[#14314F] underline" href={x.linkedin_url} target="_blank" rel="noreferrer" title={x.linkedin_title ?? undefined} data-testid={`perfume-person-linkedin-${x.id}`}>{x.linkedin_location ?? "Profile"}</a>

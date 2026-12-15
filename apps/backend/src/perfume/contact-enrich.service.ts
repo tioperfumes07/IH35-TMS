@@ -296,7 +296,14 @@ export async function enrichFromMailDump(
     await db(async (c) => {
       // Write phone only when the person has none
       if (phone && !person.phones?.length) {
-        await c.query(`UPDATE perfume.contact_people SET phones = $2, updated_at = now() WHERE id = $1::uuid`, [person.id, [phone]]);
+        // ROUND 171.3: a signature number is the person's DIRECT line — unless it is the company's own number (then the trigger
+        // labels it 'company main'; a company number is never this person's).
+        await c.query(
+          `UPDATE perfume.contact_people SET phones = $2, updated_at = now(),
+                  phone_labels = CASE WHEN perfume.phone_key10($3) = ANY (perfume.company_phone_keys(company_id)) OR length(coalesce(perfume.phone_key10($3), '')) < 10
+                                      THEN phone_labels
+                                      ELSE coalesce(phone_labels, '{}'::jsonb) || jsonb_build_object(perfume.phone_key10($3), jsonb_build_object('label', 'direct', 'source', 'signature', 'at', now())) END
+            WHERE id = $1::uuid`, [person.id, [phone], phone]);
       }
       // Always write the contact_origins row (this is an authoritative signature source)
       await c.query(

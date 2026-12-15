@@ -430,8 +430,12 @@ export function listPerfumeContacts(q: { role?: PerfumeContactRole | "none" | "a
 export type PerfumeContactProfile = {
   company: Record<string, unknown> & { id: string; name: string };
   people: Array<{ id: string; name: string | null; email: string | null; phones: string[]; role: PerfumeContactRole | null; how_started: string | null;
-    first_contact_on: string | null; last_email_on: string | null; email_count: number | null }>;
+    first_contact_on: string | null; last_email_on: string | null; email_count: number | null;
+    /** ROUND 171.3: the person's own numbers (cell first, company numbers left out) and where each number came from. */
+    own_phones?: string[]; phone_labels?: Record<string, { label: string; source?: string }> | null }>;
   origins: Array<{ id: string; occurred_on: string | null; how: string; source: string; source_url: string | null; detail: string | null; person_name: string | null }>;
+  /** ROUND 171.3: source of the company's own phone / address (the engine's last applied value). */
+  sources?: { phone?: string; address?: string };
 };
 export const getPerfumeContact = (id: string) => apiRequest<PerfumeContactProfile>(`/api/v1/perfume/contacts/${encodeURIComponent(id)}`);
 export type PerfumeGoogleRun = { id: string; kind: "single" | "batch"; status: "running" | "done" | "stopped" | "failed" | "interrupted";

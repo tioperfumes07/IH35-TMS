@@ -1446,5 +1446,14 @@
     "added": "2026-12-14",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/people-merge-one.service.ts"
+  },
+  {
+    "id": "R171-3-NO-COMPANY-NUMBER-ON-PERSON",
+    "title": "Phone source law: a cell from the owner's phone contacts and a direct line from an email signature belong to the person (cell first); an office number from a website, registry or search engine belongs to the company and is never copied onto a person; a company number found on a person is labelled 'company main' and left out of the person's own list, never deleted",
+    "guard": "scripts/verify-no-company-number-on-person.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "db/migrations/202617870900_perfume_phone_source_labels.sql"
   }
 ]
