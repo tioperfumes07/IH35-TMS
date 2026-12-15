@@ -17,6 +17,7 @@ import { z } from "zod";
 import { isProviderDomain } from "./contact-match.rules.js";
 import { logEvents } from "./leads.events.js";
 import { mergePeoplePair } from "./person-duplicates.service.js";
+import { allTitles } from "./person-merge-values.js";
 
 type Q = pg.PoolClient;
 
@@ -40,15 +41,8 @@ export function betterName(kept: string | null, other: string | null): string | 
   return ow.length > kw.length && kw.every((w) => ow.includes(w)) ? o : k;
 }
 
-/** Every distinct title, in order, joined " / ". Pure. */
-export function allTitles(titles: ReadonlyArray<string | null | undefined>): string | null {
-  const out: string[] = [];
-  for (const t of titles) {
-    const v = (t ?? "").trim();
-    if (v && !out.some((x) => words(x).join(" ") === words(v).join(" "))) out.push(v);
-  }
-  return out.length ? out.join(" / ").slice(0, 300) : null;
-}
+/** Every distinct title, in order, joined " / ". Pure — one definition, shared with the pair merge (L6). */
+export { allTitles };
 
 export async function mergePeopleOne(c: Q, uid: string, keep: string, ids: string[]):
   Promise<{ kept: string; merged: string[]; name: string | null; title: string | null }> {

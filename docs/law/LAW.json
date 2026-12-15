@@ -1464,5 +1464,14 @@
     "added": "2026-12-15",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/own-domain-assign.service.ts"
+  },
+  {
+    "id": "R174-1-L6-MERGE-PRESERVES-ALL-VALUES",
+    "title": "L6: a person merge carries everything — the kept person holds the union of every email, other email, phone (with its label), title and phone card of the people merged in; mergePeoplePair (via unionPersonValues) is the one merge write path",
+    "guard": "scripts/verify-merge-preserves-all-values.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/person-merge-values.ts"
   }
 ]
