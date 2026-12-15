@@ -48,9 +48,10 @@ def main(argv=None) -> int:
     ap.add_argument("--export", required=True)
     ap.add_argument("--dir", default=os.path.expanduser("~/Downloads/_claude-work/applists"))
     ap.add_argument("--certain-only", action="store_true")
+    ap.add_argument("--prefix", default="172-2")
     a = ap.parse_args(argv)
     export = json.load(open(a.export, encoding="utf-8"))
-    rows = [r for f in sorted(glob.glob(os.path.join(a.dir, "170-2-*.checked.json"))) for r in json.load(open(f, encoding="utf-8"))]
+    rows = [r for f in sorted(glob.glob(os.path.join(a.dir, f"{a.prefix}*.checked.json"))) for r in json.load(open(f, encoding="utf-8"))]
     before = collections.Counter(r["state"] for r in live_states(export).values())
     after = collections.Counter(r["state"] for r in live_states(apply(export, rows, a.certain_only)).values())
     print(json.dumps({"exported_at": export.get("exported_at"), "judged_rows": len(rows), "before": dict(before), "after_if_applied": dict(after)}, ensure_ascii=False))

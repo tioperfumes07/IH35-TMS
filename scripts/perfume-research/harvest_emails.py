@@ -33,11 +33,15 @@ from verify_dead_sites import FREE_MAIL  # noqa: E402
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 JUNK = re.compile(r"(example|sentry|wixpress|domain|email|yourname|name)\.(com|io)$|\.(png|jpg|jpeg|gif|webp|svg)$|\.mail$|"
-                  r"^(no-?reply|donotreply|privacy|abuse|webmaster|postmaster|mdaemon|mailer-daemon|ticketdigital)@", re.I)
+                  r"^(no-?reply|donotreply|privacy|abuse|webmaster|postmaster|mdaemon|mailer-daemon|ticketdigital|offers|newsletter|news|marketing|promo|promociones|careers|jobs|empleo|kadry|press|publicrelations|pr|email)@|@(address|example|domain)\.com$", re.I)
 # A page on a platform is never the company's own site: its senders are the platform's people, not the company's.
 PLATFORM = re.compile(r"(^|\.)(facebook|fb|instagram|linkedin|twitter|x|tiktok|youtube|whatsapp|wa|google|goo|linktr|linktree|wixsite|wix|weebly|"
                       r"godaddysites|business|yelp|mercadolibre|amazon|ebay|etsy|myshopify|shopify|squarespace|blogspot|wordpress|tripadvisor|"
                       r"foursquare|maps|bit|tinyurl|beacons|taplink|canva|sites)\.[a-z.]+$", re.I)
+# Social pages need a login; a hosted builder page (shop.myshopify.com, x.wixsite.com) is the company's own public page:
+# it is read like an own site, but its shared domain never names a company's senders.
+SOCIAL = re.compile(r"(^|\.)(facebook|fb|instagram|linkedin|twitter|x|tiktok|youtube|whatsapp|wa|google|goo|linktr|linktree|yelp|tripadvisor|"
+                    r"foursquare|maps|bit|tinyurl|mercadolibre|amazon|ebay|etsy)\.[a-z.]+$", re.I)
 SOURCES = ["151-1 senders tied to the company", "153-1 leaked list", "mail senders at the company's own domain", "addresses printed on its own site pages",
            "business name equal to a display name in the owner's mail (From and his Sent To)", "a person on file equal to a display name in the owner's mail",
            "own domains, bulk and no-reply refused"]
@@ -99,17 +103,27 @@ def live_states(export: dict) -> dict:
     return out
 
 
+# The owner's PERFUME sending addresses (ROUND 172.2). Gmail keeps what he sends under "[Gmail]/All Mail", not a "Sent"
+# folder, so a recipient counts when the message was SENT BY one of these, in any folder. The trucking side (ih35trucking.net)
+# shares the mailbox and is never read as perfume correspondence. Also every co-recipient of a message a perfume address
+# received (a counterpart's colleague on Cc): a message to or from that company.
+PERFUME_OWN = re.compile(r"tioperfume|tioerfume|tiopmx|jorges-?perfumes|eurolux|grandlux|scentsx|linea-?jpm|jorgepablomunoz", re.I)
+NOT_PERFUME_RECIPIENT = re.compile(r"ih35trucking|ih35|usmca", re.I)
+
+
 def mail_addresses(con) -> dict:
     """address -> (display name, last date, messages, 'From' | 'To') for every address that wrote to the owner or that he wrote to."""
     last = {}   # address -> (display, last date, messages, "From" | "To")
     q_from = "SELECT a.address, a.comment, MAX(m.date_sent), COUNT(*) FROM messages m JOIN addresses a ON a.ROWID = m.sender GROUP BY a.ROWID"
     # the owner's own mail TO an address (his invoices, lists and replies): the address is in the To / Cc of his Sent folders
+    own_ids = ",".join(str(rid) for rid, addr in con.execute("SELECT ROWID, address FROM addresses") if PERFUME_OWN.search(addr or "")) or "0"
     q_to = ("SELECT a.address, a.comment, MAX(m.date_sent), COUNT(*) FROM recipients r JOIN messages m ON m.ROWID = r.message JOIN mailboxes b ON b.ROWID = m.mailbox "
-            "JOIN addresses a ON a.ROWID = r.address WHERE b.url LIKE '%Sent%' GROUP BY a.ROWID")
+            f"JOIN addresses a ON a.ROWID = r.address WHERE b.url LIKE '%Sent%' OR m.sender IN ({own_ids}) "
+            f"OR m.ROWID IN (SELECT r2.message FROM recipients r2 WHERE r2.address IN ({own_ids})) GROUP BY a.ROWID")
     for way, q in (("From", q_from), ("To", q_to)):
         for addr, comment, sent, n in con.execute(q):
             e = (addr or "").lower().strip()
-            if "@" not in e:
+            if "@" not in e or (way == "To" and (PERFUME_OWN.search(e) or NOT_PERFUME_RECIPIENT.search(e))):
                 continue
             prev = last.get(e)
             if not prev or (sent or 0) > prev[1]:
@@ -127,6 +141,7 @@ def main(argv=None) -> int:
     ap.add_argument("--evidence-root", default=os.path.join(home, "evidence"))
     ap.add_argument("--out-dir", default=home)
     ap.add_argument("--size", type=int, default=100)
+    ap.add_argument("--prefix", default="172-2a")
     ap.add_argument("--mail-index", default="")
     a = ap.parse_args(argv)
     if not a.mail_index or "Library/Mail" in os.path.realpath(a.mail_index):
@@ -157,6 +172,12 @@ def main(argv=None) -> int:
     for p in json.load(open(a.export, encoding="utf-8"))["people"]:
         if p.get("company_id") and p.get("name"):
             people[p["company_id"]].append(p["name"])
+    on_file = {}   # an address already on a live company: proposing it for another is a conflict, logged, never written
+    for p in json.load(open(a.export, encoding="utf-8"))["people"]:
+        for e in [p.get("email"), *(p.get("other_emails") or [])]:
+            if e and p.get("company_id"):
+                on_file.setdefault(e.lower(), p["company_id"])
+    conflicts = []
     cache, rows, n = {}, [], collections.Counter()
 
     def mail_line(cid: str, e: str, how: str) -> dict | None:
@@ -172,6 +193,7 @@ def main(argv=None) -> int:
         cid, name = r["company_id"], r["company"]
         c = export.get(cid, {})
         site = host(c.get("website")) or (c.get("domain") or r.get("domain") or "").lower().strip()
+        page_site = site if site and not FREE_MAIL.match(site) and not SOCIAL.search(site) else ""
         if site and (FREE_MAIL.match(site) or PLATFORM.search(site)):
             site = ""
         if not name_words(name) or len(name.strip()) <= 3:
@@ -189,9 +211,13 @@ def main(argv=None) -> int:
             for e in sorted(by_domain.get(site, []), key=lambda e: -last[e][2])[:5]:
                 if usable(e, own) and (x := mail_line(cid, e, f"a sender at the company's own domain {site}")):
                     found.append({**x, "rank": 3})
-            for e, ev in site_emails(os.path.join(a.evidence_root, cid), site):
-                if usable(e, own):
-                    found.append({"value": e, "evidence_file": ev, "source_type": "own_site", "how": f"printed on the company's own site {site}", "rank": 4})
+        if page_site:
+            for e, ev in site_emails(os.path.join(a.evidence_root, cid), page_site):
+                d = e.split("@")[1]
+                # on its own site: an address at that site's domain, or a free-mail box the small business prints; another firm's
+                # domain on the page (a parent, a web agency, a partner) is not this company's address
+                if usable(e, own) and (FREE_MAIL.match(d) or d == page_site or d.endswith("." + page_site) or page_site.endswith("." + d)):
+                    found.append({"value": e, "evidence_file": ev, "source_type": "own_site", "how": f"printed on the company's own site {page_site}", "rank": 4})
         w = name_words(name)
         if len(w) >= 2 and len(by_display.get(w, ())) == 1:
             e = next(iter(by_display[w]))
@@ -206,6 +232,9 @@ def main(argv=None) -> int:
                 dom = e.split("@")[1]
                 if (FREE_MAIL.match(dom) or any(x in dom.replace("-", "") for x in w if len(x) >= 3)) and usable(e, own) and (x := mail_line(cid, e, f'the address\'s display name "{last[e][0]}" is {person}, a person on file at this company')):
                     found.append({**x, "rank": 6})
+        for x in [x for x in found if on_file.get(x["value"]) not in (None, cid)]:
+            conflicts.append({"company_id": cid, "company": name, "email": x["value"], "already_on_company_id": on_file[x["value"]], "how": x["how"]})
+        found = [x for x in found if on_file.get(x["value"]) in (None, cid)]
         emails = pick(found, site)
         row = {"company_id": cid, "name": name, "source_type": "owner_mail", "queries": SOURCES + ([f"own site {site}"] if site else []), "urls_opened": [], "notes": []}
         if emails:
@@ -217,8 +246,10 @@ def main(argv=None) -> int:
             n["none"] += 1
             rows.append({**row, "none": True, "status": "none"})
     for i in range(0, len(rows), a.size):
-        path = os.path.join(a.out_dir, f"170-2-emails-b{i // a.size + 1:02d}.json")
+        path = os.path.join(a.out_dir, f"{a.prefix}-emails-b{i // a.size + 1:02d}.json")
         json.dump(rows[i:i + a.size], open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(conflicts, open(os.path.join(a.out_dir, f"{a.prefix}-conflicts.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    n["conflicts_logged"] = len(conflicts)
     n["companies"], n["batches"] = len(rows), (len(rows) + a.size - 1) // a.size
     print(json.dumps(dict(n)))
     return 0

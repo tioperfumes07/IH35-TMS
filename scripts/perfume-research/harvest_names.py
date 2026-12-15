@@ -136,7 +136,9 @@ def main(argv=None) -> int:
                 return None
             n[f"person_by_{how.replace(' ', '_')}" + ("" if e in last else "_not_in_mail")] += 1
             return {"name": name, "email": e, "evidence_file": line_ev(cid, e), "how": f"the {how} of {e} in the owner's mail" if how == "display" else f"the email local part of {e}",
-                    "confidence": "certain" if how == "display" else "possible: read from the address only, check before applying"}
+                    "confidence": ("certain: the name the sender writes on their own mail" if last.get(e, ("", 0, 0, "From"))[3] == "From"
+                                   else "possible: the name the owner's mail gives this address on the To line, not the person's own")
+                                  if how == "display" else "possible: read from the address only, check before applying"}
 
         def signed_company(cid: str, e: str) -> tuple[str, str]:
             s = {"email": e, "ids": ids_of.get(e, []), "name": ""}
