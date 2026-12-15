@@ -39,7 +39,7 @@ import { namePeople } from "./name-people.service.js";
 import { autoAssignOwnDomain, ownDomainBody } from "./own-domain-assign.service.js";
 import { decideRelation, decideRelationBody, linkCandidatesAsSisters, linkCompanies, listRelations, mergesOfDay, mergesQuery, relationBody, RELATION_ERROR_STATUS,
   RelationError, voidRelation, voidRelationBody } from "./company-relations.service.js";
-import { dedupeAllPeople, dedupeBody, MergeOneError, mergeOneBody, mergePeopleOne } from "./people-merge-one.service.js";
+import { dedupeAllPeople, dedupeBody, MergeOneError, mergeOneBody, mergePeopleOne, unmergeOneBody, unmergePeopleOne } from "./people-merge-one.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
   if (!requireAuth(req, reply)) return null;
@@ -566,6 +566,14 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     catch (e) { if (e instanceof MergeOneError) return reply.code(e.code === "person_not_found" ? 404 : 400).send({ error: e.code, message: e.message }); throw e; }
   });
 
+  // ROUND 172.1 audit: undo one merge — the merged person back, the keeper's values back to the given subset, its phone cards back.
+  app.post("/api/v1/perfume/people/unmerge-one", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = unmergeOneBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => unmergePeopleOne(c, uid, b.data)); }
+    catch (e) { if (e instanceof MergeOneError) return reply.code(e.code === "person_not_found" ? 404 : e.code === "not_merged_into_keep" ? 409 : 400).send({ error: e.code, message: e.message }); throw e; }
+  });
   // ROUND 172.1b: the same person twice on one company -> one, every company at once, through mergePeopleOne (the merge-one code).
   // dry_run (default) returns the groups and writes nothing.
   app.post("/api/v1/perfume/people/dedupe", { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (req, reply) => {
