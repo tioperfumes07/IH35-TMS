@@ -10,7 +10,7 @@ function fake(items: Array<{ id: string; brand: string; name: string; identity_k
       if (/^INSERT INTO perfume\.item_costs/.test(sql.trim())) { writes.push(sql); return { rows: [], rowCount: 0 }; } // a merge carries the avg cost
       // Brand-index write counters (loadNameBrands fingerprint): no stats row → the index is rebuilt every call.
       // L.95: a rekey merge is recorded as an engine merge (rows + UPCs moved) so the Merge history can unmerge it.
-      if (/^SELECT .* FROM perfume\.(price_list_rows|item_upcs u?) ?WHERE item_id = \$1|^SELECT id::text, display_name, internal_code FROM perfume\.items WHERE id = ANY/s.test(sql.trim())) return { rows: [] };
+      if (/^SELECT .* FROM perfume\.(price_list_rows|item_upcs u?|inventory_snapshot_lines) ?WHERE item_id = \$1|^SELECT id::text, display_name, internal_code FROM perfume\.items WHERE id = ANY/s.test(sql.trim())) return { rows: [] };
       if (/^INSERT INTO perfume\.item_events/.test(sql.trim())) { writes.push(sql); return { rows: [], rowCount: 1 }; }
       if (/FROM pg_stat_user_tables/.test(sql)) return { rows: [] };
       if (/FROM perfume\.brand_aliases/.test(sql)) return { rows: [] };
