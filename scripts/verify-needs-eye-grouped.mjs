@@ -5,7 +5,8 @@
  * another way ("732-515-9357" vs "+1 (732) 515-9357") is never queued and never shown.
  *
  * Fails when:
- *   1. buildCards(), run on fixed cases, returns two cards of one company, two address lines in one card, two lines of one
+ *   1. buildCards(), run on fixed cases, returns two cards of one company, two address lines in one card, an address line
+ *      missing a part of the address (street, city, state, country), two lines of one
  *      field for the same value, or any line whose found value equals the value on file;
  *   2. sameAsOnFile() misses the owner's phone case or the normalised address case, or calls a different address the same;
  *   3. the cards route stops filtering through buildCards, the insert path stops turning same-as-on-file values into
@@ -74,6 +75,9 @@ console.log(JSON.stringify({ cards: cases.map(([n, rows, p]) => [n, buildCards(r
       const c = cards[0];
       if (cards.length !== 1 || c.lines.length !== 1 || c.lines[0].group !== "address") f.push(`${CARDS}: Vanity Trading is not one card with one address line (${JSON.stringify(c?.lines?.map((l) => l.group))})`);
       if (c && c.lines.some((l) => l.candidate_ids.includes("4"))) f.push(`${CARDS}: Vanity Trading's phone (same as on file) is still asked`);
+      // L5 (ROUND 174.1): the WHOLE postal address is on that one line — street, city, state, country — never split.
+      const line = c?.lines?.[0]?.found ?? "";
+      for (const part of ["125 NEW FIELD AVE", "EDISON", "NJ", "USA"]) if (!String(line).includes(part)) f.push(`${CARDS}: Vanity Trading's address line "${line}" is missing "${part}" — an address is one line`);
     }
     if (name.startsWith("same number") && cards.some((c) => c.company_id === "k2")) f.push(`${CARDS}: a phone equal to the one on file made a card`);
     void caseRows;
