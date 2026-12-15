@@ -36,6 +36,8 @@ import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.
 import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
 import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
 import { namePeople } from "./name-people.service.js";
+import { decideRelation, decideRelationBody, linkCandidatesAsSisters, linkCompanies, listRelations, mergesOfDay, mergesQuery, relationBody, RELATION_ERROR_STATUS,
+  RelationError, voidRelation, voidRelationBody } from "./company-relations.service.js";
 import { MergeOneError, mergeOneBody, mergePeopleOne } from "./people-merge-one.service.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -354,6 +356,47 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     if (!b.success) return reply.code(400).send({ error: "validation_error" });
     const merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.real_company_id, [b.data.person_company_id], "person-as-company: moved to real company"));
     rescanDuplicatesSoon(uid, req.log); return { merged };
+  });
+  // ROUND 168.3 — sister companies are never merged: they are linked (company_relations). Both stay live with their own people.
+  const relErr = (reply: FastifyReply, e: unknown) => {
+    if (e instanceof RelationError) return reply.code(RELATION_ERROR_STATUS[e.code]).send({ error: e.code, message: e.message });
+    throw e;
+  };
+  const idParam = z.object({ id: z.string().uuid() });
+  app.get("/api/v1/perfume/companies/:id/relations", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = idParam.safeParse(req.params); if (!p.success) return reply.code(400).send({ error: "validation_error" });
+    return { rows: await withCurrentUser(uid, (c) => listRelations(c, p.data.id)) };
+  });
+  app.post("/api/v1/perfume/companies/:id/relations", RL_WRITE_ONE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = idParam.safeParse(req.params); const b = relationBody.safeParse(req.body ?? {});
+    if (!p.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => linkCompanies(c, uid, p.data.id, b.data)); } catch (e) { return relErr(reply, e); }
+  });
+  app.post("/api/v1/perfume/companies/relations/:id/decide", RL_WRITE_ONE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = idParam.safeParse(req.params); const b = decideRelationBody.safeParse(req.body ?? {});
+    if (!p.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => decideRelation(c, uid, p.data.id, b.data.decision)); } catch (e) { return relErr(reply, e); }
+  });
+  // DELETE = void: the row stays, the link leaves both cards.
+  app.delete("/api/v1/perfume/companies/relations/:id", RL_WRITE_ONE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const p = idParam.safeParse(req.params); const b = voidRelationBody.safeParse(req.body ?? {});
+    if (!p.success || !b.success) return reply.code(400).send({ error: "validation_error" });
+    try { return await withCurrentUser(uid, (c) => voidRelation(c, uid, p.data.id, b.data.reason)); } catch (e) { return relErr(reply, e); }
+  });
+  app.post("/api/v1/perfume/contacts/duplicate-recommendations/sister", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => linkCandidatesAsSisters(c, uid, b.data.ids));
+  });
+  // Every company merge of a day (Chicago date), both names — Put back is the existing undo of a placement (assigned/undo-email).
+  app.get("/api/v1/perfume/contacts/merges", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = mergesQuery.safeParse(req.query ?? {}); if (!q.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => mergesOfDay(c, q.data.day));
   });
   // Owner 17:17 CT: automatic duplicate detector — recommendations (same / similar name, phone, domain, address); the owner confirms.
   app.get("/api/v1/perfume/contacts/duplicate-recommendations", RL_READ, async (req, reply) => {

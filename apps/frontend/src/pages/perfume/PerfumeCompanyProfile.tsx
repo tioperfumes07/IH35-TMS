@@ -27,6 +27,7 @@ import { PerfumeCompanyCenter } from "./PerfumeCompanyCenter";
 import { CompanyRoleEditor } from "./PerfumeCompanyRole";
 import { KpiCard } from "../../components/layout/KpiCard";
 import { PerfumeCompanyLocations } from "./PerfumeDuplicatesCard";
+import { PerfumeCompanyRelations } from "./PerfumeCompanyRelations";
 import { PerfumeHistoryTable } from "./PerfumeHistoryTable";
 import { ScentsxCustomerLink } from "./ScentsxCustomerLink";
 import { ComplianceTab } from "./ScentsxComplianceProfileTab";
@@ -194,6 +195,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
               {field("Notes", s("notes"))}
             </section>
             <RoleBlock id={id} />
+            <PerfumeCompanyRelations companyId={id} />
         </div>
       ) : null}
       {tab === "emails" ? (

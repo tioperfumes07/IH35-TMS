@@ -12,6 +12,7 @@ import { ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineC
   engineSwitchBody, engineSwitchState, setEngineCredential, setEngineSwitch } from "./research-engine.service.js";
 import { engineGooglePlace, engineGooglePlaceBody, GooglePlaceError } from "./research-engine-google-place.service.js";
 import { GoogleProspectsNotConfigured } from "./google-prospects.js";
+import { proposalBody, proposeRelation, RelationError, RELATION_ERROR_STATUS } from "./company-relations.service.js";
 
 /** True when this user is the engine AND its switch is on, asked of the database as that user. */
 export async function engineAllowed(uid: string): Promise<boolean> {
@@ -77,6 +78,14 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
       if (/^google_places_http_/.test(String((e as Error).message))) return reply.code(502).send({ error: "google_places_error", message: String((e as Error).message).slice(0, 400) });
       return refuse(reply, e);
     }
+  });
+  // ROUND 168.3: the engine PROPOSES that two companies are related (sister / same owner…); only the owner links. Never a merge.
+  app.post("/api/v1/perfume/research/engine/relation-proposal", RL_ENGINE_WRITE, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const b = proposalBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => proposeRelation(c, b.data)); }
+    catch (e) { if (e instanceof RelationError) return reply.code(RELATION_ERROR_STATUS[e.code]).send({ error: e.code, message: e.message }); return refuse(reply, e); }
   });
   // What is on file now (read only, paged): the engine decides against this, not against an old file.
   app.get("/api/v1/perfume/research/engine/export", RL_READ, async (req, reply) => {
