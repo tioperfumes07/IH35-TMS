@@ -26,6 +26,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pagetext as pt  # noqa: E402
+import lane_gate  # noqa: E402
 
 CONTACT = re.compile(r"contact|contacto|contactanos|about|nosotros|kontakt|impressum|support|ayuda|quienes|acerca|location|tiendas|stores", re.I)
 _lock = threading.Lock()
@@ -120,6 +121,7 @@ def main(argv=None) -> int:
     rows = json.load(open(a.list, encoding="utf-8"))
     profiles = [tempfile.mkdtemp(prefix=f"cc2-chrome-{i}-") for i in range(a.workers)]
     results, done = [], 0
+    gate = lane_gate.YieldGate("site_email_lane")  # L11: under 10% verified per 100 sites read, the lane stops
     with concurrent.futures.ThreadPoolExecutor(a.workers) as pool:
         futs = {pool.submit(one, r, a.evidence_root, profiles[i % a.workers]): r for i, r in enumerate(rows)}
         for f in concurrent.futures.as_completed(futs):
@@ -128,6 +130,11 @@ def main(argv=None) -> int:
             except Exception as e:  # one broken site never stops the lane
                 results.append({**futs[f], "pages": 0, "emails": [], "note": f"error: {type(e).__name__}"})
             done += 1
+            gate.record(results[-1].get("pages", 0) > 0, bool(results[-1].get("emails")))
+            if gate.stop():   # the sites not started yet are never read
+                print(gate.stop(), flush=True)
+                for other in futs:
+                    other.cancel()
             if done % 25 == 0 or done == len(rows):
                 print(f"site lane · {done}/{len(rows)} · pages {sum(r['pages'] for r in results)} · companies with an address on a saved page "
                       f"{sum(1 for r in results if r['emails'])} · {datetime.datetime.now(datetime.timezone.utc).strftime('%H:%M UTC')}", flush=True)

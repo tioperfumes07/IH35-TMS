@@ -21,7 +21,7 @@ import { applyNameFixes, applyNameFixesSchema, previewNameFixes } from "./compan
 import { deleteContacts, deleteContactsSchema, deleteNoCompanyNameEntries, deleteNoNameSchema, restoreContacts } from "./contact-delete.service.js";
 import { approveCompanies, approveSchema, DirectBrandAsCustomerError, unapproveCompanies, unapproveSchema } from "./lead-approval.service.js";
 import { findContactInfo, findContactInfoSchema, unreachableCounts } from "./contact-enrich.service.js";
-import { companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
+import { SisterLinkedError, companyLocations, duplicateGroups, mergeCompanies, mergeDuplicateGroups, mergeOneSchema, mergeSchema, mergeSamePeople, mergeSamePeopleAll } from "./company-merge.service.js";
 import { confirmDuplicates, decideSchema, dismissDuplicates, listRecommendations, scanDuplicates } from "./duplicate-detector.service.js";
 import { companyDuplicates } from "./company-duplicates.service.js";
 import { vendorRanking } from "../scentsx/vendor-ranking.service.js";
@@ -351,7 +351,12 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/contacts/duplicates/merge-one", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = mergeOneSchema.safeParse(req.body ?? {}); if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    const merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.keep, b.data.ids, "duplicate companies: owner confirmed in the pop-up"));
+    let merged: number;
+    try { merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.keep, b.data.ids, "duplicate companies: owner confirmed in the pop-up"));
+    } catch (e) {
+      if (e instanceof SisterLinkedError) return reply.code(409).send({ error: "sister_companies_linked", message: "These are linked as sister companies — they are never merged. Remove the link first if they are really one company." });
+      throw e;
+    }
     rescanDuplicatesSoon(uid, req.log); return { merged };
   });
   // L.108.2: company duplicates by domain, place_id, phone, or same name + same country (country-aware).
@@ -364,7 +369,12 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = z.object({ person_company_id: z.string().uuid(), real_company_id: z.string().uuid() }).safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    const merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.real_company_id, [b.data.person_company_id], "person-as-company: moved to real company"));
+    let merged: number;
+    try { merged = await withCurrentUser(uid, (c) => mergeCompanies(c, uid, b.data.real_company_id, [b.data.person_company_id], "person-as-company: moved to real company"));
+    } catch (e) {
+      if (e instanceof SisterLinkedError) return reply.code(409).send({ error: "sister_companies_linked", message: "These are linked as sister companies — they are never merged. Remove the link first if they are really one company." });
+      throw e;
+    }
     rescanDuplicatesSoon(uid, req.log); return { merged };
   });
   // ROUND 168.3 — sister companies are never merged: they are linked (company_relations). Both stay live with their own people.

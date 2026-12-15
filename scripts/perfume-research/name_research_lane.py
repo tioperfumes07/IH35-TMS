@@ -26,6 +26,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lane_gate  # noqa: E402
 import run_engine  # noqa: E402
 from runners.base import Context, Lead, NoProvider, PagetextFetcher, RateLimited, Rules  # noqa: E402
 
@@ -206,6 +207,7 @@ def not_theirs(rows: list[dict], seen: dict | None = None) -> list[dict]:
 
 
 def main(argv=None) -> int:
+    lane_gate.require_owner_order("name_place_search")  # L11: the paid name search is stopped by the owner (2 websites in 445)
     ap = argparse.ArgumentParser()
     ap.add_argument("--box", default=os.path.join(HOME, "box-154-2.json"))
     ap.add_argument("--records", default=os.path.join(HOME, "146-2-companies-records.json"))
