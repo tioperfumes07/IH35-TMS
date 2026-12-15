@@ -12,7 +12,7 @@ import { ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineC
   engineSwitchBody, engineSwitchState, setEngineCredential, setEngineSwitch } from "./research-engine.service.js";
 import { engineGooglePlace, engineGooglePlaceBody, GooglePlaceError } from "./research-engine-google-place.service.js";
 import { GoogleProspectsNotConfigured } from "./google-prospects.js";
-import { proposalBody, proposeRelation, RelationError, RELATION_ERROR_STATUS } from "./company-relations.service.js";
+import { listRelations, proposalBody, proposeRelation, RelationError, RELATION_ERROR_STATUS } from "./company-relations.service.js";
 
 /** True when this user is the engine AND its switch is on, asked of the database as that user. */
 export async function engineAllowed(uid: string): Promise<boolean> {
@@ -86,6 +86,14 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
     if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
     try { return await withCurrentUser(uid, (c) => proposeRelation(c, b.data)); }
     catch (e) { if (e instanceof RelationError) return reply.code(RELATION_ERROR_STATUS[e.code]).send({ error: e.code, message: e.message }); return refuse(reply, e); }
+  });
+  // ROUND 172.3d: a company's live relations, read only (the engine's read policy) — so a proposal is never sent twice and the
+  // backfilled pairs can be shown without the owner's session.
+  app.get("/api/v1/perfume/research/engine/relations/:id", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const id = String((req.params as { id?: string }).id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply.code(400).send({ error: "validation_error", message: "A company id is required." });
+    return { rows: await withCurrentUser(uid, (c) => listRelations(c, id)) };
   });
   // What is on file now (read only, paged): the engine decides against this, not against an old file.
   app.get("/api/v1/perfume/research/engine/export", RL_READ, async (req, reply) => {
