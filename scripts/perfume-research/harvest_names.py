@@ -62,10 +62,7 @@ def person_name(email: str, display: str) -> tuple[str, str]:
     d = tidy(display or "")
     if is_person(d) and 2 <= len(d.split()) <= 4:
         return d, "display"
-    local = (email or "").split("@")[0]
-    parts = [p for p in re.split(r"[._\-]+", local) if p]
-    if 2 <= len(parts) <= 3 and all(p.isalpha() and len(p) >= 3 for p in parts) and not any(GENERIC_LOCAL.match(p) or SKIP_WORD.match(p) or BUSINESS_PART.search(p) for p in parts):
-        return " ".join(p.capitalize() for p in parts), "local part"
+    # ROUND 174.2 L2: a name is never read off the address ("chandwani.satish@" is not a written name) — display only
     if len(d.split()) == 1 and d.isalpha() and len(d) >= 3 and not SKIP_WORD.match(d) and not GENERIC_LOCAL.match(d):
         return d, "first name only"
     return "", ""

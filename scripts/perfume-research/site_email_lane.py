@@ -25,6 +25,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import page_guard as pg  # noqa: E402
 import pagetext as pt  # noqa: E402
 import lane_gate  # noqa: E402
 
@@ -88,13 +89,29 @@ def save(cid: str, url: str, dom: str, root: str, how: str = "headless Chrome") 
     return path
 
 
+def guarded(row: dict, url: str, dom: str, root: str) -> str:
+    """ROUND 174.2: '' when the page may be saved as this company's evidence, else the logged reason it may not."""
+    why = pg.host_belongs(url, row.get("own_domains") or [], row.get("name") or "") or pg.page_verdict(pt.text_of(dom), pt.http_code(url))
+    if why:
+        pg.refuse(root, row["company_id"], url, why)
+    return why
+
+
 def one(row: dict, root: str, profile: str) -> dict:
     url = home_url(row["website"])
     if pt.REFUSE.search(url):
         return {**row, "pages": 0, "emails": [], "note": "refused host"}
+    why = pg.host_belongs(url, row.get("own_domains") or [], row.get("name") or "")
+    if why:
+        pg.refuse(root, row["company_id"], url, why)
+        return {**row, "pages": 0, "emails": [], "note": why}
     dom, how = fetch(url, profile)
     if not dom:
-        return {**row, "pages": 0, "emails": [], "note": "no page by a plain GET or by Chrome"}
+        pg.refuse(root, row["company_id"], url, "timeout: no page by a plain GET or by Chrome")
+        return {**row, "pages": 0, "emails": [], "note": "timeout: no page by a plain GET or by Chrome"}
+    why = guarded(row, url, dom, root)
+    if why:
+        return {**row, "pages": 0, "emails": [], "note": why}
     saved = [save(row["company_id"], url, dom, root, how)]
     host = urllib.parse.urlparse(url).netloc.lower()
     links = []
@@ -104,7 +121,7 @@ def one(row: dict, root: str, profile: str) -> dict:
             links.append(full)
     for link in links[:2]:
         sub, sub_how = fetch(link, profile)
-        if sub:
+        if sub and not guarded(row, link, sub, root):
             saved.append(save(row["company_id"], link, sub, root, sub_how))
     found = sorted({e.lower() for p in saved for e in pt.EMAIL.findall(open(p, encoding="utf-8").read().split("\n", 3)[-1])})
     return {**row, "pages": len(saved), "emails": found[:8], "files": [os.path.relpath(p, root) for p in saved]}

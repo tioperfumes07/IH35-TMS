@@ -1,0 +1,30 @@
+{
+ "lane": "173-2",
+ "mailable_before": 1919,
+ "mailable_after": 1919,
+ "complete_before": 1027,
+ "complete_after": 1027,
+ "before": {
+  "exported_at": "2026-12-15T02:11:36.753799+00:00",
+  "companies": 3204,
+  "mailable": 1919,
+  "complete": 1027,
+  "named_after_an_email": 458,
+  "email_no_named_person": 434
+ },
+ "after": {
+  "exported_at": "2026-12-15T15:27:24.140176+00:00",
+  "companies": 3204,
+  "mailable": 1919,
+  "complete": 1027,
+  "named_after_an_email": 458,
+  "email_no_named_person": 434
+ },
+ "note": "173.2 judged files only (7 business names, 4 people), not yet applied by the Lead",
+ "projected_if_applied_not_progress": {
+  "named_after_an_email_if_applied": 449,
+  "from": 456,
+  "no_named_person_if_applied": 355,
+  "from_no_person": 359
+ }
+}

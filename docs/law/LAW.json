@@ -1512,5 +1512,50 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "db/migrations/202617900000_perfume_contact_code.sql"
+  },
+  {
+    "id": "R174-2-L1-LANE-REPORTS-MAILABLE-DELTA",
+    "title": "A contact lane reports the mailable delta: mailable before/after and complete profiles before/after, measured on live engine exports; pages fetched and candidates queued are not progress",
+    "guard": "scripts/verify-lane-reports-mailable-delta.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "docs/perfume/12-15-2026-TIO-CONTACT-RESEARCH-LAW-L1-L2-L3-L4-L9.md"
+  },
+  {
+    "id": "R174-2-L2-NO-NAME-FROM-ADDRESS",
+    "title": "No written company or person name is the local part or the domain of one of its own email addresses, unless its evidence prints the name as written apart from the address",
+    "guard": "scripts/verify-no-name-from-address.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "docs/perfume/12-15-2026-TIO-CONTACT-RESEARCH-LAW-L1-L2-L3-L4-L9.md"
+  },
+  {
+    "id": "R174-2-L3-EVIDENCE-NO-BLOCK-PAGES",
+    "title": "No block, challenge, 404, coming-soon, parked, captcha or 5xx page is saved as a company's evidence; it is logged as blocked with its reason so a retry routes elsewhere",
+    "guard": "scripts/verify-evidence-no-block-pages.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "docs/perfume/12-15-2026-TIO-CONTACT-RESEARCH-LAW-L1-L2-L3-L4-L9.md"
+  },
+  {
+    "id": "R174-2-L4-EVIDENCE-HOST-MATCHES-COMPANY",
+    "title": "An evidence page's host is one of the company's own email domains or carries its name (official government registries excepted); never a search-result, social, directory, whois or parking host",
+    "guard": "scripts/verify-evidence-host-matches-company.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "docs/perfume/12-15-2026-TIO-CONTACT-RESEARCH-LAW-L1-L2-L3-L4-L9.md"
+  },
+  {
+    "id": "R174-2-L9-PROSPECT-SCOPE-PER-ADDRESS",
+    "title": "Prospect scope is judged per address with anchored tokens: a junk or out-of-scope address is dropped, a real business is never dropped because one of its addresses was junk",
+    "guard": "scripts/verify-prospect-scope.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-15",
+    "type": "enforced",
+    "source_file": "docs/perfume/12-15-2026-TIO-CONTACT-RESEARCH-LAW-L1-L2-L3-L4-L9.md"
   }
 ]

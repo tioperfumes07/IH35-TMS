@@ -1,0 +1,28 @@
+{
+ "lane": "172-2a",
+ "mailable_before": 1919,
+ "mailable_after": 1919,
+ "complete_before": 1027,
+ "complete_after": 1027,
+ "before": {
+  "exported_at": "2026-12-15T01:05:39.057419+00:00",
+  "companies": 3204,
+  "mailable": 1919,
+  "complete": 1027,
+  "named_after_an_email": 458,
+  "email_no_named_person": 434
+ },
+ "after": {
+  "exported_at": "2026-12-15T15:27:24.140176+00:00",
+  "companies": 3204,
+  "mailable": 1919,
+  "complete": 1027,
+  "named_after_an_email": 458,
+  "email_no_named_person": 434
+ },
+ "note": "172.2a judged files only, nothing written to the app: no live change is claimed",
+ "projected_if_applied_not_progress": {
+  "no_email_if_applied": 1243,
+  "from": 1285
+ }
+}

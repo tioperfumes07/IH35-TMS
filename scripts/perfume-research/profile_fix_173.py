@@ -31,6 +31,7 @@ import mail_signatures as ms  # noqa: E402
 from harvest_emails import EMAIL, mail_addresses  # noqa: E402
 from corr_match import TRUCKING  # noqa: E402
 from harvest_names import is_person, tidy  # noqa: E402
+from research_law import name_from_address  # noqa: E402  L2
 from mail_display_names import open_read_only  # noqa: E402
 
 OWN = re.compile(r"t[ií]o\s*-?perfum|tiopmx|grandlux|eurolux|ih-?35|usmca|jorge\s+(pablo\s+)?mu[nñ]oz", re.I)
@@ -120,7 +121,7 @@ def main(argv=None) -> int:
                 cl = classify(nm)
                 if kind == "card-name" or cl not in ("business", "unclear"):
                     continue
-                if tidy(nm).lower() in {x.lower() for x in emails}:
+                if tidy(nm).lower() in {x.lower() for x in emails} or name_from_address(nm, emails):
                     continue
                 ev = ms.save_evidence(a.evidence_root, cid, e, {"sig": [line], "date": date}, cache, note=note)
                 row.update(company_name_found=tidy(nm), company_name_evidence=ev, company_name_how=note, status="data",
@@ -133,7 +134,7 @@ def main(argv=None) -> int:
             have = {(p.get("name") or "").strip().lower() for p in people.get(cid, [])}
             for _, e, (kind, nm, date, line, note) in hits:
                 nm2 = tidy(nm)
-                if kind == "card-company" or classify(nm2) != "person" or len(nm2.split()) < 2:
+                if kind == "card-company" or classify(nm2) != "person" or len(nm2.split()) < 2 or name_from_address(nm2, emails):
                     continue
                 if nm2.lower() in have or nm2.lower() == (row.get("company_name_found") or "").lower():
                     n["person_already_on_company"] += 1

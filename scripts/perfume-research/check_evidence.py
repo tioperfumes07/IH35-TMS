@@ -17,6 +17,8 @@ A value PASSES only when:
   none    — at least 6 queries and the evidence folder or urls_opened show the ladder was run.
 """
 import json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from research_law import address_scope, name_from_address  # noqa: E402  L2: a name read off an address is never written
 
 ROOT = os.path.expanduser("~/Downloads/_claude-work/applists/evidence")
 digits = lambda s: re.sub(r"\D", "", s or "")
@@ -60,6 +62,13 @@ def street_ok(street: str, ev: str) -> bool:
     return bool(number) and re.search(r"(?<![\w])" + re.escape(number) + r"(?![\w])", ev) is not None
 
 
+def _row_emails(row: dict) -> list[str]:
+    out = [e.get("value") for e in row.get("email") or [] if isinstance(e, dict)]
+    out += [p.get("email") for p in row.get("people") or [] if isinstance(p, dict)]
+    out += [x.strip() for x in str(row.get("name") or "").split(";") if "@" in x] + list(row.get("emails_on_file") or [])
+    return [e for e in out if e]
+
+
 def check(row: dict) -> tuple[dict, list[str]]:
     cid = row.get("company_id", "?"); fails: list[str] = []; keep = {k: row[k] for k in ("company_id", "type", "queries", "urls_opened") if k in row}
     if row.get("none"):
@@ -69,9 +78,11 @@ def check(row: dict) -> tuple[dict, list[str]]:
         if not ev and not row.get("urls_opened"): fails.append("none with no pages opened")
         keep["none"] = True
         return keep, fails
-    if row.get("company_name_found"):
+    if row.get("company_name_found") and (why := name_from_address(row["company_name_found"], _row_emails(row), read(row.get("company_name_evidence", "")))):
+        fails.append(f"company name '{row['company_name_found']}' refused: {why}")
+    elif row.get("company_name_found"):
         ev = read(row.get("company_name_evidence", ""))
-        if ev and norm(row["company_name_found"])[:25] in norm(ev): keep["company_name_found"] = row["company_name_found"]
+        if ev and norm(row["company_name_found"])[:25] in norm(ev): keep["company_name_found"] = row["company_name_found"]; keep["company_name_evidence"] = row.get("company_name_evidence", "")
         else: fails.append(f"company name '{row['company_name_found']}' not in its evidence file")
     phones = []
     for p in row.get("phone") or []:
@@ -95,6 +106,8 @@ def check(row: dict) -> tuple[dict, list[str]]:
         else: fails.append(f"website {row['website']} was never opened with pagetext.py")
     people = []
     for pp in row.get("people") or []:
+        if (why := name_from_address(pp.get("name") or "", _row_emails(row), read(pp.get("evidence_file", "")))):
+            fails.append(f"person '{pp.get('name')}' refused: {why}"); continue
         name = norm(pp.get("name")); words = [w for w in re.split(r"[\s\-]+", name) if len(w) > 1]
         if len(words) < 2: fails.append(f"person '{pp.get('name')}' is not a full name"); continue
         ev = read(pp.get("evidence_file", ""))
@@ -107,7 +120,9 @@ def check(row: dict) -> tuple[dict, list[str]]:
     emails = []   # ROUND 170.2: an email PASSES only when the address itself is in its evidence file
     for e in row.get("email") or []:
         v = (e.get("value") or "").strip().lower(); ev = read(e.get("evidence_file", "")).lower()
-        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", v) and ev and v in ev: emails.append(e)
+        if address_scope(v) in ("junk", "out"):   # L9: judged per ADDRESS; the company keeps its other addresses
+            fails.append(f"email {v} refused: {address_scope(v)} address")
+        elif re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", v) and ev and v in ev: emails.append(e)
         else: fails.append(f"email {e.get('value')} not found in {e.get('evidence_file') or 'NO EVIDENCE FILE'}")
     if emails: keep["email"] = emails
     return keep, fails

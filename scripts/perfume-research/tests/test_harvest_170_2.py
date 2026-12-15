@@ -40,7 +40,8 @@ class Emails(unittest.TestCase):
 class Names(unittest.TestCase):
     def test_display_name_then_local_part_never_a_box_or_a_business_word(self):
         self.assertEqual(hn.person_name("w@brand.example", "Jose, Will"), ("Will Jose", "display"))
-        self.assertEqual(hn.person_name("ana.ruiz@gmail.com", ""), ("Ana Ruiz", "local part"))
+        # ROUND 174.2 L2: never a name read off the address
+        self.assertEqual(hn.person_name("ana.ruiz@gmail.com", ""), ("", ""))
         self.assertEqual(hn.person_name("info@shop.example", ""), ("", ""))
         self.assertEqual(hn.person_name("fragranza.company@gmail.com", ""), ("", ""))
         self.assertEqual(hn.person_name("grandlux.cancun@gmail.com", ""), ("", ""))
