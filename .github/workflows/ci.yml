@@ -724,6 +724,18 @@ jobs:
       - name: verify:perfume-label-left-align
         run: node scripts/verify-perfume-label-left-align.mjs
 
+      - name: verify:needs-eye-grouped
+        run: node scripts/verify-needs-eye-grouped.mjs
+
+      - name: verify:merge-preserves-all-values
+        run: node scripts/verify-merge-preserves-all-values.mjs
+
+      - name: verify:own-domain-never-queued
+        run: node scripts/verify-own-domain-never-queued.mjs
+
+      - name: verify:people-merge-one
+        run: node scripts/verify-people-merge-one.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

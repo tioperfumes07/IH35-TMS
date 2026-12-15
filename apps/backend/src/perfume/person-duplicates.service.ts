@@ -16,6 +16,7 @@
  */
 import type pg from "pg";
 import { samePhoneName } from "./phone-contacts.service.js";
+import { unionPersonValues } from "./person-merge-values.js";
 import { logEvents } from "./leads.events.js";
 import { nameNorm } from "./company-people.service.js";
 
@@ -244,12 +245,15 @@ export async function mergePhoneCardGroup(c: Q, uid: string, keepId: string, arc
   return { merged: rest.length, kept: keep.id, archived: rest.map((r) => r.id) };
 }
 
-/** Merge a same-company people pair: keep one, archive the other (taking its phones, emails, origins). */
-export async function mergePeoplePair(c: Q, uid: string, keepId: string, archiveId: string) {
+/** Merge a same-company people pair: keep one, archive the other. L6 (ROUND 174.1): the kept person takes the UNION of both —
+ *  every email, other email, phone, phone label, title (unionPersonValues) — and every phone card of the archived one. This is the
+ *  ONE write path of a person merge (scripts/verify-merge-preserves-all-values.mjs). */
+export async function mergePeoplePair(c: Q, uid: string, keepId: string, archiveId: string,
+  opts: { main_email?: string | null; why?: string } = {}) {
   const rows = (await c.query<{ id: string; name: string | null; email: string | null; other_emails: string[];
-    phones: string[]; company_id: string; role: string | null; email_count: number | null;
+    phones: string[]; phone_labels: Record<string, unknown> | null; company_id: string; role: string | null; email_count: number | null;
     first_contact_on: string | null; last_email_on: string | null; title: string | null }>(
-    `SELECT id::text, name, email, coalesce(other_emails, '{}') AS other_emails, coalesce(phones, '{}') AS phones,
+    `SELECT id::text, name, email, coalesce(other_emails, '{}') AS other_emails, coalesce(phones, '{}') AS phones, phone_labels,
             company_id::text, role, email_count, first_contact_on::text, last_email_on::text, title
        FROM perfume.contact_people WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [[keepId, archiveId]])).rows;
   const keep = rows.find((r) => r.id === keepId);
@@ -257,27 +261,22 @@ export async function mergePeoplePair(c: Q, uid: string, keepId: string, archive
   if (!keep || !archive) throw new Error("person_not_found");
   if (keep.company_id !== archive.company_id) throw new Error("different_companies");
 
-  const phone10 = (p: string) => p.replace(/\D/g, "").slice(-10);
-  const phones: string[] = [];
-  for (const p of [...keep.phones, ...archive.phones]) {
-    const k = phone10(p);
-    if (!phones.some((q) => phone10(q) === k)) phones.push(p);
-  }
-  const aEmail = keep.email ?? archive.email;
-  const others = [...new Set([...(keep.email ? [keep.email] : []), ...keep.other_emails,
-    ...(archive.email ? [archive.email] : []), ...archive.other_emails].map((e) => e.toLowerCase()).filter((e) => e !== aEmail?.toLowerCase()))];
-
+  const u = unionPersonValues(keep, archive, opts.main_email);
+  // Archive first: a person's live email is unique, so the archived one must leave before the kept one takes its email.
   await c.query(`UPDATE perfume.contact_people SET archived_at = now(), updated_at = now() WHERE id = $1::uuid`, [archiveId]);
   await c.query(
-    `UPDATE perfume.contact_people SET name = coalesce(nullif(name, ''), $2), title = coalesce(nullif(title, ''), $3),
-       email = $4, other_emails = $5::text[], phones = $6::text[], role = coalesce(role, $7),
+    `UPDATE perfume.contact_people SET name = coalesce(nullif(name, ''), $2), title = $3,
+       email = $4, other_emails = $5::text[], phones = $6::text[], phone_labels = $11::jsonb, role = coalesce(role, $7),
        email_count = coalesce(email_count, 0) + coalesce($8::int, 0),
        first_contact_on = LEAST(first_contact_on, $9::date), last_email_on = GREATEST(last_email_on, $10::date), updated_at = now()
      WHERE id = $1::uuid`,
-    [keep.id, archive.name, archive.title, aEmail, others, phones, archive.role, archive.email_count, archive.first_contact_on, archive.last_email_on]);
-  // Migrate phone contacts assigned to the archived person
-  await c.query(`UPDATE perfume.phone_contacts SET assigned_person_id = $2::uuid WHERE assigned_person_id = $1::uuid`, [archiveId, keepId]);
+    [keep.id, archive.name, u.title, u.email, u.other_emails, u.phones, archive.role, archive.email_count, archive.first_contact_on,
+      archive.last_email_on, u.phone_labels ? JSON.stringify(u.phone_labels) : null]);
+  // Every phone card of the archived person moves to the kept one.
+  const cards = (await c.query(`UPDATE perfume.phone_contacts SET assigned_person_id = $2::uuid WHERE assigned_person_id = $1::uuid`, [archiveId, keepId])).rowCount ?? 0;
   await logEvents(c, uid, [{ entity: "person", entity_id: keep.id, company_id: keep.company_id, action: "person_merged",
-    detail: { kept: keep.name ?? keep.email, merged: archive.name ?? archive.email, merged_id: archiveId, why: "owner review" } }]);
-  return { merged: 1, kept: keep.id, archived: archiveId };
+    detail: { kept: keep.name ?? keep.email, merged: archive.name ?? archive.email, merged_id: archiveId, why: opts.why ?? "owner review",
+      emails: [u.email, ...u.other_emails].filter(Boolean), phones: u.phones, title: u.title, cards_moved: cards } }]);
+  return { merged: 1, kept: keep.id, archived: archiveId, values: u };
 }
+

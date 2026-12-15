@@ -13,7 +13,7 @@
  *   - UPC already on THIS item → no-op (already_set)
  */
 import type pg from "pg";
-import { normalizeUpc } from "./normalize.js";
+import { normalizeUpc, upcCheckDigitOk, SQL_UPC_NOT_REMOVED } from "./normalize.js";
 
 export const TESTER_RE = /\b(?:TESTER|TST|UNBOXED|TESTERS|UNBOX)\b/i;
 // M7: UPCs and aliases are only learned from these match methods (never from name/alias/loose_key).
@@ -106,7 +106,9 @@ export async function upcCollectApply(c: pg.PoolClient, uid: string): Promise<Up
 
   for (const [item_id, { upcs, vendors }] of itemCandidates) {
     for (const upc of upcs) {
-      await c.query(`INSERT INTO perfume.item_upcs (upc, item_id) VALUES ($1, $2) ON CONFLICT (upc) DO NOTHING`, [upc, item_id]);
+      if (!upcCheckDigitOk(upc)) continue;
+      const ins = await c.query(`INSERT INTO perfume.item_upcs (upc, item_id) SELECT $1, $2 WHERE ${SQL_UPC_NOT_REMOVED("$1::text")} ON CONFLICT (upc) DO NOTHING`, [upc, item_id]);
+      if (!ins.rowCount) continue;
       await c.query(
         `INSERT INTO perfume.item_events (item_id, kind, detail, created_by) VALUES ($1, 'upc_added', $2::jsonb, $3)`,
         [item_id, JSON.stringify({ upc, source: "upc_collect_engine", vendors: [...vendors] }), uid],

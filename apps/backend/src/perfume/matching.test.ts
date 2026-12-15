@@ -238,3 +238,32 @@ describe("L.169 a vendor SKU with no digit is a section code, not a product", ()
       .toEqual([false, false, false, false, false, true, true]);
   });
 });
+
+// L.158 (measured 12-15): HK prints 085805555313 on ELIZABETH ARDEN BLUE GRASS EDP 100 ml; MOD / United write "EDT".
+describe("HK barcode beats a vendor's type word", () => {
+  const ix0 = () => seed([{ upc: "085805555313", brand: "Elizabeth Arden", description: "BLUE GRASS (W) EDP SP 3.4oz" }]);
+  const line = { upc: "085805555313", brand: "ELIZABETH ARDEN", description: "EA BLUE GRASS 3.4 EDT SP L" };
+  it("a barcode HK does not print: EDT vs EDP goes to Review", () => {
+    expect(matchLine(ix0(), "mod", line, { allowNewItem: true }).status).toBe("review");
+  });
+  it("a barcode HK prints on that item: links by UPC", () => {
+    const ix = ix0(); ix.hkUpcs = new Set(ix.byUpc.keys());
+    const m = matchLine(ix, "mod", line, { allowNewItem: true });
+    expect([m.method, m.itemId]).toEqual(["upc", "item-0"]);
+  });
+  it("a tester line still never rides the HK barcode", () => {
+    const ix = ix0(); ix.hkUpcs = new Set(ix.byUpc.keys());
+    expect(matchLine(ix, "mod", { ...line, description: "EA BLUE GRASS 3.4 EDP SP L TESTER" }, { allowNewItem: true }).status).toBe("review");
+  });
+});
+
+describe("UPC check digit (L.158)", () => {
+  it("accepts real barcodes with or without their leading zero", async () => {
+    const { upcCheckDigitOk } = await import("./normalize.js");
+    for (const u of ["3423478509368", "085805555313", "85805555313", "20714080310", "8411061043868", "6085010090030"]) expect([u, upcCheckDigitOk(u)]).toEqual([u, true]);
+  });
+  it("refuses the typo barcodes the Lead removed on 12-13", async () => {
+    const { upcCheckDigitOk } = await import("./normalize.js");
+    for (const u of ["3614223113447", "3614206000059", "761160127785"]) expect([u, upcCheckDigitOk(u)]).toEqual([u, false]);
+  });
+});

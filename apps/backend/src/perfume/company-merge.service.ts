@@ -17,6 +17,7 @@
  *   * one history row per merged company (perfume.lead_events 'merged_into' on the duplicate, 'merged_from' on the company that stays).
  * Never deleted.
  */
+import { mergePeoplePair } from "./person-duplicates.service.js";
 import type pg from "pg";
 import { z } from "zod";
 import { logEvents } from "./leads.events.js";
@@ -305,20 +306,9 @@ export async function mergeSamePeople(c: pg.PoolClient, uid: string, companyId: 
       const sameName = nameKey(a.name).length >= 3 && nameKey(a.name) === nameKey(b.name);
       if (!oneMailbox && !sharePhone && !sameName) continue;
       const email = a.email && b.email ? better(a.email, b.email) : (a.email ?? b.email);
-      const others = [...new Set([...aMail, ...bMail].map((e) => e.toLowerCase()))].filter((e) => e !== email?.toLowerCase());
-      const phones = tidy([...a.phones, ...b.phones]);
-      // Archive b first: a person's live email is unique, so b must leave before a takes its email.
-      await c.query(`UPDATE perfume.contact_people SET archived_at = now(), updated_at = now() WHERE id = $1::uuid`, [b.id]);
-      await c.query(
-        `UPDATE perfume.contact_people SET name = coalesce(nullif(name, ''), $2), title = coalesce(nullif(title, ''), $3), email = $4, other_emails = $5::text[],
-                phones = $6::text[], role = coalesce(role, $7), email_count = coalesce(email_count, 0) + coalesce($8::int, 0),
-                first_contact_on = LEAST(first_contact_on, $9::date), last_email_on = GREATEST(last_email_on, $10::date), updated_at = now()
-          WHERE id = $1::uuid`,
-        [a.id, b.name, b.title, email, others, phones, b.role, b.email_count, b.first_contact_on, b.last_email_on]);
-      await logEvents(c, uid, [{ entity: "person" as const, entity_id: a.id, company_id: companyId, action: "person_merged",
-        detail: { kept: a.name ?? a.email, merged: b.name ?? b.email, merged_id: b.id, why: oneMailbox ? "same mailbox" : sharePhone ? "same phone" : "same name",
-          phones, emails: [email, ...others].filter(Boolean) } }]);
-      a.phones = phones; a.other_emails = others; a.email = email; a.name = a.name || b.name; a.title = a.title || b.title;
+      // L6 (ROUND 174.1): the ONE merge write path — a takes the union of everything b held (emails, phones, labels, titles, cards).
+      const r = await mergePeoplePair(c, uid, a.id, b.id, { main_email: email, why: oneMailbox ? "same mailbox" : sharePhone ? "same phone" : "same name" });
+      a.phones = r.values.phones; a.other_emails = r.values.other_emails; a.email = r.values.email; a.name = a.name || b.name; a.title = r.values.title;
       gone.add(b.id); merged++;
     }
   }
