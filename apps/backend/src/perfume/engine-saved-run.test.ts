@@ -23,6 +23,14 @@ describe.skipIf(!hasPython)("google_place_lane.py (ROUND 162.3)", () => {
   }, 120_000);
 });
 
+describe.skipIf(!hasPython)("email_directory_lane.py (ROUND 174.3)", () => {
+  it("takes a name only from a page holding the exact address, never one read off the address; refuses people-search hosts", () => {
+    const r = spawnSync("python3", ["-I", "scripts/perfume-research/tests/test_email_directory_lane.py"], { cwd: root, encoding: "utf8" });
+    expect(`${r.stderr}`).toMatch(/Ran \d+ tests[\s\S]*OK/);
+    expect(r.status).toBe(0);
+  }, 120_000);
+});
+
 describe("verify-research-runners-evidence-only", () => {
   it("passes on the tree and refuses every planted regression (own login, no shared secret, no person's session)", () => {
     for (const args of [[], ["--selftest"]]) {
