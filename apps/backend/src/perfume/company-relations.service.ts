@@ -109,6 +109,28 @@ export async function proposeRelation(c: Q, input: z.infer<typeof proposalBody>)
   return { proposed: (r.rowCount ?? 0) === 1, id: r.rows[0]?.id ?? null };
 }
 
+/** ROUND 174.3 (L10): every open proposal, both names and the engine's evidence — the owner links or declines them in one list. */
+export async function listProposals(c: Q) {
+  return (await c.query(
+    `SELECT r.id::text, r.kind, r.evidence, r.created_at::text, a.id::text AS a_id, a.name AS a_name, a.city AS a_city, a.country AS a_country,
+            b.id::text AS b_id, b.name AS b_name, b.city AS b_city, b.country AS b_country
+       FROM perfume.company_relations r
+       JOIN perfume.contact_companies a ON a.id = r.company_id AND a.archived_at IS NULL
+       JOIN perfume.contact_companies b ON b.id = r.related_company_id AND b.archived_at IS NULL
+      WHERE r.status = 'proposed' AND r.voided_at IS NULL
+      ORDER BY r.created_at, a.name`)).rows;
+}
+export const decideManyBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(200), decision: z.enum(["link", "decline"]) }).strict();
+/** Link (or decline) several proposals at once. Each one on its own: one already decided is counted, never fails the rest. */
+export async function decideMany(c: pg.PoolClient, uid: string, ids: string[], decision: "link" | "decline") {
+  let done = 0, skipped = 0;
+  for (const id of [...new Set(ids)]) {
+    try { await decideRelation(c, uid, id, decision); done += 1; }
+    catch (e) { if (e instanceof RelationError) skipped += 1; else throw e; }
+  }
+  return { decided: done, skipped, decision };
+}
+
 /** The owner decides a proposal. */
 export async function decideRelation(c: pg.PoolClient, uid: string, id: string, decision: "link" | "decline") {
   const r = (await c.query<{ company_id: string; related_company_id: string; kind: RelationKind; status: string }>(

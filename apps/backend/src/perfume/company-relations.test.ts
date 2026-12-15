@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
 import { describe, expect, it } from "vitest";
-import { firstAction, linkCompanies, listRelations, proposeRelation, RelationError, voidRelation } from "./company-relations.service.js";
+import { decideMany, firstAction, linkCompanies, listRelations, proposeRelation, RelationError, voidRelation } from "./company-relations.service.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222", OWNER = "33333333-3333-4333-8333-333333333333";
@@ -59,6 +59,17 @@ describe("company relations (ROUND 168.3)", () => {
     expect(firstAction({ name: "RS Trading" }, { name: "Liberty Perfumes Inc." })).toBe("sister");
     expect(firstAction({ name: "Acme", domain: "acme.com" }, { name: "Acme", domain: "acme.mx" })).toBe("sister");
     expect(firstAction({ name: "Acme Perfumes LLC", domain: "gmail.com" }, { name: "ACME PERFUMES", domain: "acmeperfumes.com" })).toBe("merge");
+  });
+  it("ROUND 174.3: Link all turns proposals into links — nothing merged; one already decided is skipped, never fails the rest", async () => {
+    const { c, sql } = fake((q, args) => {
+      if (q.includes("FOR UPDATE") && q.includes("WHERE id = $1::uuid")) return args[0] === "done" ? [{ company_id: A, related_company_id: B, kind: "sister", status: "linked" }] : [{ company_id: A, related_company_id: B, kind: "sister", status: "proposed" }];
+      if (q.includes("WHERE company_id = $1::uuid AND related_company_id = $2::uuid AND voided_at IS NULL FOR UPDATE")) return [{ id: "p1", status: "proposed" }];
+      return live(q);
+    });
+    expect(await decideMany(c, OWNER, ["p1", "done", "p1"], "link")).toEqual({ decided: 1, skipped: 1, decision: "link" });
+    const all = sql.map((s) => s.sql).join("\n");
+    expect(all).toMatch(/SET status = 'linked'/);
+    expect(all).not.toMatch(/merged_into_id\s*=|UPDATE perfume\.contact_people|DELETE/);
   });
   it("guard verify-sister-not-merge passes and its self-test catches every plant", () => {
     for (const args of [[], ["--selftest"]]) {

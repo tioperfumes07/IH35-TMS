@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../components/Button";
 import { useToast } from "../../components/Toast";
 import { userFacingApiError } from "../../lib/api-error-message";
-import { decidePerfumeRelation, getPerfumeCompanyRelations, getPerfumeMergesOfDay, linkPerfumeCompanies, listPerfumeContacts, undoPerfumeEmailPlacements,
+import { decidePerfumeRelation, decidePerfumeRelations, getPerfumeRelationProposals, getPerfumeCompanyRelations, getPerfumeMergesOfDay, linkPerfumeCompanies, listPerfumeContacts, undoPerfumeEmailPlacements,
   voidPerfumeRelation, type PerfumeRelationKind } from "../../api/perfume";
 import { ctl, DocLink } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
@@ -116,6 +116,48 @@ export function PerfumeMergesToday() {
           </tbody>
         </table>
       ) : null}
+    </div>
+  );
+}
+
+/** ROUND 174.3 (L10): the sister companies the engine found (a shared phone, person or own domain), all in one list. Link keeps both
+ *  companies live with their own people — nothing is merged. Not related records the owner's no. */
+export function PerfumeSisterProposals() {
+  const { pushToast } = useToast();
+  const q = useQuery({ queryKey: ["perfume", "relation-proposals"], queryFn: () => getPerfumeRelationProposals() });
+  const [busy, setBusy] = useState(false);
+  const rows = q.data?.rows ?? [];
+  const decide = async (ids: string[], decision: "link" | "decline") => {
+    setBusy(true);
+    try {
+      const r = await decidePerfumeRelations(ids, decision);
+      pushToast(decision === "link" ? `${r.decided} linked as sister companies — nothing merged` : `${r.decided} marked not related`, "success");
+      await q.refetch();
+    } catch (e) { pushToast(userFacingApiError(e, "Not saved"), "error"); } finally { setBusy(false); }
+  };
+  if (!rows.length) return null;
+  return (
+    <div className="space-y-2 rounded-[3px] border border-[#E5E7EB] p-2 text-xs" data-testid="perfume-sister-proposals">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold text-[#14314F]">{`Sister companies to link: ${rows.length} — link, never merge`}</span>
+        <Button type="button" className="h-[26px] px-2 text-xs" disabled={busy} onClick={() => void decide(rows.map((r) => r.id), "link")} data-testid="perfume-sister-link-all">{`Link all ${rows.length}`}</Button>
+      </div>
+      <table className="w-full">
+        <thead><tr className="text-section-header"><th className="text-center">Company</th><th className="text-center">Sister company</th><th className="text-center">Why</th><th /></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} data-testid="perfume-sister-proposal">
+              <td><DocLink tab="contacts" id={r.a_id}>{r.a_name}</DocLink>{r.a_city ? ` · ${r.a_city}` : ""}</td>
+              <td><DocLink tab="contacts" id={r.b_id}>{r.b_name}</DocLink>{r.b_city ? ` · ${r.b_city}` : ""}</td>
+              <td>{r.evidence ?? ""}</td>
+              <td className="whitespace-nowrap">
+                <Button type="button" className="h-[24px] px-2 text-xs" disabled={busy} onClick={() => void decide([r.id], "link")} data-testid="perfume-sister-link">Link</Button>{" "}
+                <Button type="button" variant="secondary" className="h-[24px] px-2 text-xs" disabled={busy} onClick={() => void decide([r.id], "decline")} data-testid="perfume-sister-decline">Not related</Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
