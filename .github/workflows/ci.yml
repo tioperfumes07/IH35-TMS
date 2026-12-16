@@ -754,6 +754,9 @@ jobs:
       - name: verify:no-sonia-vendor
         run: node scripts/verify-no-sonia-vendor.mjs
 
+      - name: verify:drain-person-name-not-department
+        run: node scripts/verify-drain-person-name-not-department.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

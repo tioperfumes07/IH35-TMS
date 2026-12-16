@@ -8,6 +8,7 @@
  *   - every write is marked: decided_by = 'engine' on the ledger row and one perfume.lead_events row.
  * Nothing is deleted, nothing on file is changed.
  */
+import { GOOGLE_FIELD_SHAPE } from "./google-field-shape.js";
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
 import type pg from "pg";
@@ -26,11 +27,6 @@ export const ENGINE_FIELD = { phone: "phone", address: "address", city: "city", 
   facebook: "facebook", instagram: "instagram", zip: "zip", google_place_id: "google_place_id", maps_uri: "maps_uri",
   // ROUND 175.1: a found company name is the REGISTERED name — the engine fills a blank legal_name, never name (the owner's trade name).
   company_name: "legal_name" } as const;
-/** ROUND 162.3: the two Google fields are not in the details form; their own shape check. */
-const GOOGLE_FIELD_SHAPE: Partial<Record<string, RegExp>> = {
-  google_place_id: /^[A-Za-z0-9_-]{10,300}$/,
-  maps_uri: /^https:\/\/(maps\.google\.com|www\.google\.com\/maps|maps\.app\.goo\.gl)\S{0,500}$/,
-};
 type EngineKind = keyof typeof ENGINE_FIELD;
 
 export const engineCandidateBody = z.object({ candidate_id: z.string().uuid() }).strict();
