@@ -353,8 +353,17 @@ export function chooseReading(file: ReadFile, saved: SavedColumns | null): Choic
   let best: Choice | null = null;
   for (const sheet of file.sheets) {
     if (sheet.cells.length < 2) continue;
-    const headerRow = findHeaderRow(sheet.cells);
-    const map = guessMapping((sheet.cells[headerRow] ?? []).map((h) => String(h ?? "")));
+    let headerRow = findHeaderRow(sheet.cells);
+    let map = guessMapping((sheet.cells[headerRow] ?? []).map((h) => String(h ?? "")));
+    // L.158d (measured 12-16: Perfumora 12-04 / 12-14 held "No description and price columns found"): a banner row with 3+
+    // words ("PERFUMORA - December 14 | Subject to Stock Availability | Please fill…") was taken as the header. When the
+    // first wordy row names no description + price, the first of the 30 top rows that does is the header.
+    if (map.price == null || map.desc == null) {
+      for (let i = 0; i < Math.min(30, sheet.cells.length); i++) {
+        const m = guessMapping((sheet.cells[i] ?? []).map((h) => String(h ?? "")));
+        if (m.price != null && m.desc != null) { headerRow = i; map = m; break; }
+      }
+    }
     if (map.price == null || map.desc == null) continue;
     const extracted = extractRows(sheet, headerRow, map);
     if (extracted.rowsRead > 0 && (!best || extracted.rowsRead > best.extracted.rowsRead)) best = { sheet, headerRow, map, extracted, how: "guessed" };

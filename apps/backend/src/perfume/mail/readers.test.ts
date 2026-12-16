@@ -193,3 +193,20 @@ describe("L.135 price headers USD / LSP", () => {
     expect(m.price).toBe(3); expect(m.desc).toBe(0); expect(m.upc).toBe(5);
   });
 });
+
+describe("L.158d a banner row above the header", () => {
+  it("Perfumora 12-14: the header is the first row naming a description and a price", () => {
+    const sheet = { name: "NJ Designer Brands", cells: [
+      ["PERFUMORA - December 14", null, "Subject to Stock Availability", null, "Please fill your order qty before sending in the order form."],
+      ["Stock List", "MOQ - Box Count 12-36 pcs. Price valid for 48 hrs."],
+      [46370, "Location: NJ, USA | Lead Time: 4-5 Days", "NEW ARRIVALS", "LIMITED STOCK", "HOT"],
+      ["BARCODE", "DESCRIPTION", "STOCK", "BOX COUNT", "USD", "YOUR ORDER"],
+      [3616303321932, "ADIDAS Ice Dive EDT Spray 3.4 oz (100 ml) (m)", 240, 24, 4.9, null],
+      [6291110116291, "AL REHAB Choco Musk Pistachio EDP Spray 1.7 oz (50 ml) (u)", "720+", 96, 3.75, null],
+    ] };
+    const pick = chooseReading({ kind: "xlsx", sheets: [sheet] }, null)!;
+    expect(pick.headerRow).toBe(3);
+    expect(pick.extracted.rowsRead).toBe(2);
+    expect(pick.extracted.fileTotalCents).toBe(865);
+  });
+});
