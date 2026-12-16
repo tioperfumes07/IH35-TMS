@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addItem, emptyIndex, suggest } from "./matching.js";
 import { identify } from "./normalize.js";
-import { guessHouses, nameTokens, offerKind, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
+import { guessHouses, nameTokens, offerKind, sameHouse, shortFormOf, sizeOfferable, omniGender, wordScore } from "./suggest-words.js";
 
 describe("suggest-words — reading short, misspelled and Spanish vendor words (gold replay 12-09: 362 → 74 not offered)", () => {
   it("short forms: cut-off, one slip, letters in order", () => {
@@ -27,7 +27,7 @@ describe("suggest-words — reading short, misspelled and Spanish vendor words (
     expect(sameHouse("JENNIFER LOP", "JENNIFER LOPEZ")).toBe(true);
     expect(sameHouse("DIOR", "DKNY")).toBe(false);
   });
-  it("guesses the house of a brand-less Sonia line", () => {
+  it("guesses the house of a brand-less Omni line (once filed as Sonia)", () => {
     const houses = ["DOLCE & GABBANA", "MONTBLANC", "BHARARA", "PARIS HILTON", "ARIANA GRANDE", "MOSCHINO", "GUCCI"];
     const g = (t: string) => guessHouses(t, houses).map((x) => x.house);
     expect(g("D.G LIGHT D.")).toContain("DOLCE & GABBANA");
@@ -37,12 +37,12 @@ describe("suggest-words — reading short, misspelled and Spanish vendor words (
     expect(g("ARIANA GDE CLOUD")).toContain("ARIANA GRANDE");
     expect(g("RED JEANS D.")).toEqual([]);
   });
-  it("Spanish names, Sonia gender marks, set words", () => {
+  it("Spanish names, Omni gender marks (once filed as Sonia), set words", () => {
     expect(nameTokens("MB LEYENDA H.")).toEqual(["MB", "LEGEND"]);
     expect(nameTokens("PRIMCESS BLANCANIEVES 3.4oz EDT")).toEqual(["PRIMCESS", "SNOW", "WHITE"]);
     expect(nameTokens("CK ONE 6.7oz EDT 2PC SET")).toEqual(["CK", "1"]); // ONE = 1 on both sides ("ONE MILLION" = 1 MILLION)
-    expect(soniaGender("BURBERRY BRIT D")).toBe("W");
-    expect(soniaGender("CK ETERNITY H")).toBe("M");
+    expect(omniGender("BURBERRY BRIT D")).toBe("W");
+    expect(omniGender("CK ETERNITY H")).toBe("M");
   });
   it("a set is a set whatever it holds; a tester never a boxed bottle", () => {
     expect(offerKind(["BODY", "SET"])).toBe(offerKind(["SET"]));
@@ -198,7 +198,7 @@ describe("L.90 — offers the owner's approved lines never got (gold replay 12-1
     const s = suggest(ix, identify({ description: "JC EVENING BAG -GOLD & BLACK- GWP (W)", brand: "JIMMY CHOO" }));
     expect(s.every((x) => !x.display_name.startsWith("JUICY COUTURE"))).toBe(true);
   });
-  it("Sonia's leading BODY is the kind: BODY ARI offers the body mist, not the perfume", () => {
+  it("Omni's leading BODY (once filed as Sonia) is the kind: BODY ARI offers the body mist, not the perfume", () => {
     const ix = mk([["p", "ARIANA GRANDE", "ARI", 100, "EDP", "W", []], ["m", "ARIANA GRANDE", "ARI", 236, "MIST", "W", ["BODY"]]]);
     const s = suggest(ix, identify({ description: "BODY ARIANA GDE ARI", brand: null }));
     expect(s.map((x) => x.item_id)).toContain("m");

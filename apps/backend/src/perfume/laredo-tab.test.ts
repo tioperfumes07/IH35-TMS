@@ -9,8 +9,9 @@ describe("L.155 workbook: Laredo 008 stock first, then the desk reports", () => 
   });
   it("owner's columns, Omni included", () => {
     for (const c of ["Received", "Aging days", "Last cost", "Avg cost", "My offer price", "Margin offer", "Price 10 (if different)", "Margin P10",
-      "Esperanza", "Broadway", "Omni", "Sonia", "Lowest Laredo", "Margin at lowest", "New price (cash)", "New margin"]) expect(LAREDO_COLS).toContain(c);
-    expect(src).toContain("AND v.name IN ($2, $3, $4, $5)");
+      "Esperanza", "Broadway", "Omni", "Lowest Laredo", "Margin at lowest", "New price (cash)", "New margin"]) expect(LAREDO_COLS).toContain(c);
+    expect(src).toContain("AND v.name IN ($2, $3, $4)");
+    expect(LAREDO_COLS).not.toContain("Sonia"); // ROUND 179.4: Sonia was Omni
   });
   it("only items in stock at 008", () => { expect(src).toContain("all.filter((x) => x.qty_008 > 0)"); });
   it("L.158 one row per item: HK numbers joined, qty summed", () => {

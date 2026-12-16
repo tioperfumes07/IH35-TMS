@@ -253,8 +253,8 @@ describe.skipIf(process.env.GITHUB_ACTIONS !== "true")("testers pricing export (
 // Pure-unit guard: engine rule mix for T1–T5 (no DB needed)
 // Box 102.2c: "the testers test asserts the reference rule mix on a fixture of one row per rule T1–T5"
 describe("suggestPrice tester rule fixture (pure unit — no DB)", () => {
-  const noLaredo = [{ store: "Esperanza", cents: null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }];
-  const laredo3000 = [{ store: "Esperanza", cents: 3000 as number | null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }];
+  const noLaredo = [{ store: "Esperanza", cents: null }, { store: "Omni", cents: null }, { store: "Broadway", cents: null }];
+  const laredo3000 = [{ store: "Esperanza", cents: 3000 as number | null }, { store: "Omni", cents: null }, { store: "Broadway", cents: null }];
 
   it("T1 fires when sales_last_cents >= 100 (last real sale wins)", () => {
     const r = suggestPrice({ avg_cost_cents: 500, my_list_cents: null, laredo: noLaredo, sales_last_cents: 5000, sales_low_cents: 4000, price10_cents: null, vendor_low_cents: null, is_tester: true, regular_list_cents: null, tester_pct: 70 });

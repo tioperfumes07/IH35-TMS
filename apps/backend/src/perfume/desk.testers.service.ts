@@ -64,7 +64,8 @@ export type TesterRow = {
 };
 
 const DEFAULT_TESTER_PCT = 70;
-const LAREDO_FOR_ENGINE = ["Esperanza", "Sonia", "Broadway"];
+// ROUND 179.4: the list once filed under "Sonia" is Omni's.
+const LAREDO_FOR_ENGINE = ["Esperanza", "Omni", "Broadway"];
 
 export async function listTesters(c: PoolClient): Promise<{ rows: TesterRow[]; snapshot_as_of: string | null; total_testers: number; linked: number; unlinked: number }> {
   const snap = (await c.query<{ id: string; as_of: string }>(

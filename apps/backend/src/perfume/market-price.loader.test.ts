@@ -59,21 +59,21 @@ describe("market-price loader — field mapping contract", () => {
     // Here we verify the engine then picks the lowest across vendors.
     const r = suggestPrice({ ...base, avg_cost_cents: 1000, my_list_cents: 3000, laredo: [
       { store: "Esperanza", cents: 2500 },
-      { store: "Sonia",     cents: 2000 },   // lowest
+      { store: "Omni",     cents: 2000 },   // lowest
       { store: "Broadway",  cents: 2800 },
     ]});
-    expect(r.cash_cents).toBe(2000); // lowered to Sonia
-    expect(r.reason).toContain("Sonia");
+    expect(r.cash_cents).toBe(2000); // lowered to Omni
+    expect(r.reason).toContain("Omni");
   });
 
   it("fillLaredo: missing stores are filled as null so the engine always sees all 3", () => {
     // simulate the loader's fillLaredo helper
     const present = [{ store: "Esperanza", cents: 2500 }];
-    const names = ["Esperanza", "Sonia", "Broadway"] as const;
+    const names = ["Esperanza", "Omni", "Broadway"] as const;
     const presentNames = new Set(present.map((l) => l.store));
     const full = [...present, ...names.filter((n) => !presentNames.has(n)).map((n) => ({ store: n, cents: null }))];
     expect(full).toHaveLength(3);
-    expect(full.find((l) => l.store === "Sonia")!.cents).toBeNull();
+    expect(full.find((l) => l.store === "Omni")!.cents).toBeNull();
     expect(full.find((l) => l.store === "Broadway")!.cents).toBeNull();
   });
 

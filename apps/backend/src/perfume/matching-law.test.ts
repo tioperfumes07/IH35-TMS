@@ -113,21 +113,21 @@ describe("M5 — testers never link regular items", () => {
   it("TESTER BRIGHT CRYSTAL must NOT link the regular item (M5)", () => {
     const ix = emptyIndex();
     makeItem(ix, "bc-regular", "VERSACE", "BRIGHT CRYSTAL", 90, "EDT", "W", []);
-    const m = matchLine(ix, "sonia", { description: "TESTER BRIGHT CRYSTAL" }, { allowNewItem: false });
+    const m = matchLine(ix, "omni", { description: "TESTER BRIGHT CRYSTAL" }, { allowNewItem: false });
     expect(m.itemId).not.toBe("bc-regular");
   });
 
   it("TESTER CLOUD must NOT link the regular item (M5)", () => {
     const ix = emptyIndex();
     makeItem(ix, "cloud-regular", "ARIANA GRANDE", "CLOUD", 100, "EDP", "W", []);
-    const m = matchLine(ix, "sonia", { description: "TESTER CLOUD 100ml EDP W" }, { allowNewItem: false });
+    const m = matchLine(ix, "omni", { description: "TESTER CLOUD 100ml EDP W" }, { allowNewItem: false });
     expect(m.itemId).not.toBe("cloud-regular");
   });
 
   it("TESTER ONE MILLION must NOT link the regular item (M5)", () => {
     const ix = emptyIndex();
     makeItem(ix, "1m-regular", "PACO RABANNE", "ONE MILLION", 100, "EDT", "M", []);
-    const m = matchLine(ix, "sonia", { description: "TESTER ONE MILLION 100ml EDT M" }, { allowNewItem: false });
+    const m = matchLine(ix, "omni", { description: "TESTER ONE MILLION 100ml EDT M" }, { allowNewItem: false });
     expect(m.itemId).not.toBe("1m-regular");
   });
 });
@@ -149,10 +149,10 @@ describe("M7 — UPC authority", () => {
   it.todo("HAZ YSL L'HOMME 6.8OZ EDT MEN UPC 3365440328761 must NOT reach XERJOFF PURPLE ACCENTO — guard in CC-3 L.74.1");
 });
 
-// ── M8/M1: SONIA (CC-2 L.75.2 RC6 guard) ────────────────────────────────────────
+// ── M8/M1: OMNI, filed as "Sonia" until ROUND 179.4 (CC-2 L.75.2 RC6 guard) ────────────────────────────────────────
 
-describe("M8/M1 — Sonia dictionary + standard size", () => {
-  it.todo("Sonia D. GOOD GIRL (no size) → GOOD GIRL 80ml EDP Women regular, not a mini — implemented in CC-2 L.75.2 RC6");
+describe("M8/M1 — Omni (once filed as Sonia) dictionary + standard size", () => {
+  it.todo("Omni (once Sonia) D. GOOD GIRL (no size) → GOOD GIRL 80ml EDP Women regular, not a mini — implemented in CC-2 L.75.2 RC6");
 });
 
 // ── F17 — twin-pair loose keys (CC-1 L.75.1) ────────────────────────────────────
