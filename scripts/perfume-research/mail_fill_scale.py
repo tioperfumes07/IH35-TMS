@@ -52,9 +52,16 @@ def squash(s: str) -> str:
 
 
 def names_of(name: str) -> set[str]:
-    """The company's name and its other written names ("Van Caem Klerks (Prestige Supply)", "A/B"), squashed, 6+ characters."""
+    """The company's name and its other written names ("Van Caem Klerks (Prestige Supply)", "A/B"), squashed, 6+ characters, and
+    each of TWO words or more: a one-word name ("Perfume") is a common word, not a company."""
     parts = [name or "", *re.findall(r"\(([^)]*)\)", name or ""), *re.split(r"\s+y\s*/\s*o\s+|/", re.sub(r"\([^)]*\)", " ", name or ""), flags=re.I)]
-    return {k for k in map(squash, parts) if len(k) >= 6}
+    out = set()
+    for p in parts:
+        k = squash(p)
+        words = SUFFIX.sub(" ", " ".join(re.sub(r"[^a-z0-9 ]+", " ", unicodedata.normalize("NFD", p).encode("ascii", "ignore").decode().lower().replace("&", " ")).split())).split()
+        if len(k) >= 6 and len(words) >= 2:
+            out.add(k)
+    return out
 
 
 def domain_label(d: str) -> str:
@@ -105,7 +112,8 @@ def sender_map(export: dict, is_own, mail_domains=(), only: set | None = None) -
         if d in doms or "." not in d or free(d):
             continue
         label = domain_label(d)
-        cs = {i for i, ks in no_domain if any(k in label for k in ks)} if len(label) >= 6 else set()
+        # The domain STARTS with the whole name: "visasolutions" is not ISA Solutions, "elixirperfumery" is not "Perfume".
+        cs = {i for i, ks in no_domain if any(label.startswith(k) for k in ks)} if len(label) >= 6 else set()
         if cs:
             doms[d] |= cs
             n["domains_by_name"] += 1
