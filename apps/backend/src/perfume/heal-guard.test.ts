@@ -85,3 +85,19 @@ describe("splitMergedItem — Unmerge gives back the lines the owner ticks (L.89
     await expect(splitMergedItem(fake, "u", "t", { rowIds: ["row1", "row2"] })).rejects.toThrow(/1 of the picked lines are not on/);
   });
 });
+
+// L.158b (measured 12-16 10:51 UTC): an import's own heal pass skipped planHeal and renamed items straight from the line.
+describe("an import heals only through planHeal (L.158b)", () => {
+  it("a line printing a sub-house never moves the item's house (LATTAFA → LATTAFA PRIDE)", () => {
+    const ix = index([{ id: "l", brand: "LATTAFA", name: "PRIDE RAGHAD", size: 100, conc: "EDP" }, { id: "p", brand: "LATTAFA PRIDE", name: "ART", size: 100, conc: "EDP" }]);
+    const line = "LATTAFA PRIDE RAGHAD 100ML EDP SPRAY";
+    expect(planHeal(ix, ix.items.get("l")!, [read(line, "LATTAFA PRIDE")], [line])).toBeNull();
+  });
+  it("importList hands the heal pass only planHeal's reading", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./desk.service.ts", import.meta.url), "utf8");
+    const body = src.slice(src.indexOf("export async function importList"), src.indexOf("const healed = await healItems(c, heals);"));
+    expect(body).toContain("planHeal(ix, cur, e.ids, e.desc)");
+    expect(body).not.toMatch(/heals\.set\(l\.itemId, l\.identity\)/);
+  });
+});

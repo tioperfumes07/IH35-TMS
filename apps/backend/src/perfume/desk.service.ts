@@ -677,11 +677,23 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
   const heals = new Map<string, Identity>();
   // L.158: my own lists (offer / inventory) LINK to items by HK number and barcode; they never rename the item master —
   // HK's report names are abbreviations ("GIFT TR BB WIN SS11 A40"), not identities.
-  for (const l of own ? [] : lineIds) {
-    if (!l.itemId || l.itemId.startsWith("tmp:") || (l.method !== "upc" && l.method !== "sku")) continue;
-    if (protectedIds.has(l.itemId) || heals.has(l.itemId) || foreignItems.has(l.itemId)) continue;
-    const cur = ix.items.get(l.itemId);
-    if (cur && cur.identityKey !== l.identity.key) heals.set(l.itemId, l.identity);
+  // L.158b (measured 12-16 10:51 UTC): this pass handed every differing reading straight to healItems, skipping planHeal's
+  // rules (L.87) — a Lux America / Perfumora import renamed LATTAFA → LATTAFA PRIDE, ASDAAF → LATTAFA, "POLO BLUE TRAVEL 0 34"
+  // → "POLO BLUE 0 33", dropped YARA CANDY's Women + OIL. A vendor line now heals an item only through planHeal: it fills
+  // what the item lacks, never changes its house, gender, type, size or kind, and never adds or drops a fragrance word.
+  const seen = new Map<string, { ids: Identity[]; desc: string[] }>();
+  lineIds.forEach((l, k) => {
+    if (own || !l.itemId || l.itemId.startsWith("tmp:") || (l.method !== "upc" && l.method !== "sku")) return;
+    if (protectedIds.has(l.itemId) || foreignItems.has(l.itemId)) return;
+    const e = seen.get(l.itemId) ?? { ids: [], desc: [] };
+    e.ids.push(l.identity); e.desc.push(out[k]?.description ?? "");
+    seen.set(l.itemId, e);
+  });
+  for (const [itemId, e] of seen) {
+    const cur = ix.items.get(itemId);
+    if (!cur || e.ids.every((x) => x.key === cur.identityKey)) continue;
+    const filled = planHeal(ix, cur, e.ids, e.desc);
+    if (filled && filled.key !== cur.identityKey) heals.set(itemId, filled);
   }
   const healed = await healItems(c, heals);
   const mergedTo = healed.mergedTo;
