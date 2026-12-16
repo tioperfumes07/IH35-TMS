@@ -12,6 +12,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { engineAllowed } from "./research-engine.routes.js";
 import { ENGINE_ACTOR, ENGINE_ROLE } from "./research-engine.service.js";
 import { listResearchStatus, statusQuery } from "./research-status.service.js";
+import { drainBody, drainQueue } from "./drain-queue.service.js";
 import { cardsQuery, listQueueCards } from "./research-queue-cards.service.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
   QueueDecideError, ROUTE_ONLY_SOURCE_TYPES, redecideBody, redecideQueue } from "./research-ledger.service.js";
@@ -92,6 +93,16 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
     const q = cardsQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => listQueueCards(c, q.data));
+  });
+  // ROUND 179.1: drain the queue by the round's rules (blank field + own source + evidence on the company's own domain -> applied;
+  // gone / same as on file / duplicate -> rejected with the reason; the rest stays queued, counted by reason). dry_run is the default.
+  // The engine's login may run the dry run only (read-only measurement); deciding is the owner's.
+  app.post("/api/v1/perfume/research/drain", RL_WRITE, async (req, reply) => {
+    const who = await ownerOrEngine(req, reply); if (!who) return;
+    const b = drainBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    if (who.engine && !b.data.dry_run) return reply.code(403).send({ error: "owner_only", message: "The engine may only measure (dry_run); the owner drains." });
+    return withCurrentUser(who.uid, (c) => drainQueue(c, who.uid, b.data));
   });
   // ROUND 140.3: look at every queued value again against what is on file now. Decision and reason only — no profile field
   // is written. dry_run (the default) returns the counts and changes nothing.
