@@ -1839,7 +1839,8 @@
     "202617800900",
     "202617810900",
     "202617880000",
-    "202617890000"
+    "202617890000",
+    "202617900000"
   ],
   "202617710900": {
     "claimed_at": "2026-12-10",
@@ -1960,5 +1961,10 @@
     "claimed_at": "2026-12-16",
     "claimed_by": "cc-1",
     "purpose": "ROUND 175.2 perfume: an email-named company (name LIKE '%@%') takes its verified legal name as its trade name; the engine blank-only trigger may set name only from @-name to the legal_name on file"
+  },
+  "202617900000": {
+    "claimed_at": "2026-12-16",
+    "claimed_by": "cc-1",
+    "purpose": "ROUND 176.1 perfume contact code: contact_companies.contact_code (5 digits, band by source), unique, frozen; seed once; next free number in band"
   }
 }
