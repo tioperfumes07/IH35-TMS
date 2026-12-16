@@ -37,7 +37,8 @@ const txt = (v: unknown): string => (blank(v) ? "" : String(v).trim());
 const groupOf = (kind: string): LineGroup =>
   (ADDRESS_KINDS as readonly string[]).includes(kind) ? "address" : kind === "phone" ? "phone" : (SOCIAL as readonly string[]).includes(kind)
     ? (kind as LineGroup) : kind === "person_name" || kind === "person_title" ? "people" : "other";
-const APPLIABLE = new Set<string>(["phone", "address", "city", "state", "country", "website", "facebook", "instagram", "linkedin"]);
+// ROUND 175.1: a found company name applies to the LEGAL name (fill-blank), never to the trade name.
+const APPLIABLE = new Set<string>(["phone", "address", "city", "state", "country", "website", "facebook", "instagram", "linkedin", "company_name"]);
 
 /** An address written the way it is written: "125 New Field Ave, Edison, NJ 08837, USA". */
 export function addressLine(p: Partial<Record<(typeof ADDRESS_KINDS)[number], unknown>>): string {
@@ -88,9 +89,12 @@ export function buildCards(rows: ReadonlyArray<CardRow>, profiles: ReadonlyMap<s
       for (const b of buckets) {
         const kind = b[0]!.kind;
         const onFile = group === "phone" ? [txt(f.phone), ...(on?.other_phones ?? []).map(txt)].filter(Boolean).join(" · ")
-          : group === "people" ? (on?.people ?? []).map((p) => txt(p.name)).filter(Boolean).join(" · ") : txt(f[kind]);
+          : group === "people" ? (on?.people ?? []).map((p) => txt(p.name)).filter(Boolean).join(" · ")
+          : kind === "company_name" ? txt(f.legal_name) : txt(f[kind]);
         const l = line(group, b, txt(b[0]!.value), onFile);
-        l.conflict = group !== "people" && group !== "other" && !blank(group === "phone" ? f.phone : f[kind]);
+        l.conflict = kind === "company_name" ? !blank(f.legal_name)
+          : group !== "people" && group !== "other" && !blank(group === "phone" ? f.phone : f[kind]);
+        if (kind === "company_name" && !blank(f.legal_name)) l.can_apply = false;   // a legal name on file is never replaced
         lines.push(l);
       }
     }
@@ -122,7 +126,7 @@ export const NOT_QUEUED_SQL = `NOT EXISTS (SELECT 1 FROM perfume.research_candid
 export async function listQueueCards(c: Db, x: z.infer<typeof cardsQuery>): Promise<CardsResult> {
   const args: unknown[] = [x.decision];
   let where = `rc.decision = $1 AND ${LIVE_COMPANY_SQL}${x.decision === "rejected" ? ` AND (rc.company_id IS NULL OR ${NOT_QUEUED_SQL})` : ""}`;
-  if (x.q) { args.push(`%${x.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`); where += ` AND (co.name ILIKE $2 OR rc.value ILIKE $2)`; }
+  if (x.q) { args.push(`%${x.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`); where += ` AND (co.name ILIKE $2 OR co.legal_name ILIKE $2 OR rc.value ILIKE $2)`; }
   args.push(MAX_ROWS);
   const rows = (await c.query<CardRow>(
     `SELECT rc.id::text, rc.company_id::text, co.name AS company, rc.kind, rc.value, rc.source_type, rc.source_url, rc.score, rc.reason

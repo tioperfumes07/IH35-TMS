@@ -406,7 +406,7 @@ export type PerfumeContactCounts = { companies: number; vendors: number; custome
   needs_email: number; people: number; with_email: number; phone_only: number;
   /** Owner 2026-11-28 14:30 CT (migration 202617320100): not approved yet = a lead; approved customers / vendors. */
   leads?: number; leads_mine?: number; leads_research?: number; leads_phone?: number; leads_email?: number; leads_leaked?: number; deleted?: number; approved_customers?: number; approved_vendors?: number };
-export type PerfumeContactRow = { id: string; name: string; domain: string | null; role: PerfumeContactRole | null; vendor_type: string | null;
+export type PerfumeContactRow = { id: string; name: string; legal_name?: string | null; legal_name_source?: string | null; display_name?: string; domain: string | null; role: PerfumeContactRole | null; vendor_type: string | null;
   customer_type: string | null; main_category: string | null; categories: string[]; city: string | null; state: string | null; country: string | null;
   phone: string | null; website: string | null; maps_uri: string | null; google_rating: string | null; google_rating_count: number | null;
   status: string; source: string; first_contact_on: string | null; last_email_on: string | null; people: number; with_email: number; how_started: string | null;

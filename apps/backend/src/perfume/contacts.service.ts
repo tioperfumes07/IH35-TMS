@@ -2,6 +2,7 @@
  * PERFUME-CONTACTS service — the TIO Perfumes contacts database (owner 2026-11-25 22:04 / 22:11 CT) and the Google business
  * search that feeds it (22:09 CT). Reads and writes perfume.* only; every call runs as the desk owner (RLS perfume.is_owner()).
  */
+import { companyDisplayName } from "./company-display-name.js";
 import { howStartedKindSql, howStartedSql, NOT_A_SOURCE_HOWS, personHowStartedSql } from "./how-started.js";
 import type pg from "pg";
 import { researchStatusIdsSql } from "./research-status.sql.js";
@@ -165,7 +166,8 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
   if (q.q && q.q.trim()) {
     args.push(`%${q.q.trim().toLowerCase()}%`);
     const i = args.length;
-    where.push(`(lower(co.name) LIKE $${i} OR lower(coalesce(co.domain,'')) LIKE $${i} OR lower(coalesce(co.city,'')) LIKE $${i}
+    // ROUND 175.1: the registered name finds the company too ("JPA International" -> the record filed as Jpadutyfree).
+    where.push(`(lower(co.name) LIKE $${i} OR lower(coalesce(co.legal_name,'')) LIKE $${i} OR lower(coalesce(co.domain,'')) LIKE $${i} OR lower(coalesce(co.city,'')) LIKE $${i}
       OR coalesce(co.phone,'') LIKE $${i} OR EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id
       AND (lower(coalesce(p.name,'')) LIKE $${i} OR coalesce(p.email,'') LIKE $${i})))`);
   }
@@ -178,7 +180,7 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
   const offset = Math.max(q.offset ?? 0, 0);
   const total = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_companies co WHERE ${where.join(" AND ")}`, args)).rows[0]?.n ?? 0;
   const rows = (await c.query(
-    `SELECT co.id, co.name, co.domain, co.role, co.vendor_type, co.customer_type, co.main_category, co.categories, co.city, co.state, co.country,
+    `SELECT co.id, co.name, co.legal_name, co.legal_name_source, co.domain, co.role, co.vendor_type, co.customer_type, co.main_category, co.categories, co.city, co.state, co.country,
             co.phone, co.website, co.maps_uri, co.google_rating, co.google_rating_count, co.status, co.source,
             co.first_contact_on, co.last_email_on, co.is_individual, ${RECORD_STATE_SQL} AS record_state,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL) AS people,
@@ -194,7 +196,8 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
                            ORDER BY (p.email IS NULL), p.email_count DESC NULLS LAST, (p.name IS NULL), p.created_at LIMIT 1) mp ON true
       WHERE ${where.join(" AND ")}
       ORDER BY co.last_email_on DESC NULLS LAST, co.name
-      LIMIT ${limit} OFFSET ${offset}`, args)).rows;
+      LIMIT ${limit} OFFSET ${offset}`, args)).rows
+    .map((r) => ({ ...r, display_name: companyDisplayName(r.name as string | null, r.legal_name as string | null) }));
   return { total, limit, offset, rows };
 }
 
@@ -287,7 +290,7 @@ export async function getContact(c: pg.PoolClient, id: string) {
     `SELECT DISTINCT ON (kind) kind, source_type FROM perfume.research_candidates
       WHERE company_id = $1 AND kind IN ('phone', 'address') AND decision = 'applied' ORDER BY kind, decided_at DESC NULLS LAST`, [id])).rows
     .map((r) => [r.kind, r.source_type]));
-  return { company: co, people, origins, sources };
+  return { company: { ...co, display_name: companyDisplayName(co.name, co.legal_name) }, people, origins, sources };
 }
 
 /* ------------------------------------------------------------------ Google results → companies */

@@ -107,7 +107,7 @@ describe("engineFillBlank", () => {
   });
   it("refuses a score under 80, a value someone else found, a decided value, and a kind that is not a field", async () => {
     for (const [over, code] of [[{ score: 79 }, "score_too_low"], [{ score: null }, "score_too_low"], [{ found_by: "cc3" }, "bad_state"], [{ decision: "rejected" }, "bad_state"],
-      [{ kind: "linkedin" }, "not_applicable"], [{ kind: "company_name" }, "not_applicable"]] as const) {
+      [{ kind: "linkedin" }, "not_applicable"], [{ kind: "belongs_to_company" }, "not_applicable"]] as const) {
       m.sql = []; script(cand(over), null);
       await expect(engineFillBlank(pg, ENGINE, CAND)).rejects.toMatchObject({ code });
       expect(ran("UPDATE perfume.contact_companies")).toHaveLength(0);
