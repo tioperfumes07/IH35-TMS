@@ -14,6 +14,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema } from "./company-details.service.js";
 import { logEvent } from "./leads.events.js";
+import { promoteEmailNamedCompany } from "./email-named-company.js";
 
 export const ENGINE_ROLE = "ResearchEngine";
 export const ENGINE_ACTOR = "engine";
@@ -66,10 +67,50 @@ async function decide(c: pg.PoolClient, id: string, decision: "applied" | "queue
     [id, decision, reason.slice(0, 2000), ENGINE_ACTOR]);
 }
 
-export type EngineWrite = { id: string; decision: "applied" | "queued" | "rejected"; wrote: boolean; field?: string; reason: string };
+export type EngineWrite = { id: string; decision: "applied" | "queued" | "rejected"; wrote: boolean; field?: string; reason: string;
+  /** ROUND 175.2: the company was named after an email and took its verified legal name. */
+  renamed?: { from: string; to: string } };
 
-/** Write the engine's candidate into the company's blank field. A filled field is never touched: the candidate stays queued, with why. */
+/** Write the engine's candidate into the company's blank field. A filled field is never touched: the candidate stays queued, with why.
+ *  ROUND 175.2: after any decision on a found company name, a company still NAMED AFTER AN EMAIL takes the verified legal name on file. */
 export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite> {
+  const out = await fillBlankOnce(c, uid, candidateId);
+  if (out.field !== "legal_name") return out;
+  const companyId = (await c.query<{ company_id: string }>(
+    `SELECT company_id::text FROM perfume.research_candidates WHERE id = $1::uuid`, [candidateId])).rows[0]?.company_id;
+  if (!companyId) return out;
+  const p = await promoteEmailNamedCompany(c, uid, companyId, "engine");
+  return p.promoted ? { ...out, renamed: { from: p.from!, to: p.to! }, reason: `${out.reason}; ${p.reason}` } : out;
+}
+
+export const engineCompanyBody = z.object({ company_id: z.string().uuid() });
+
+/** ROUND 175.2: the sweep for legal names already on file — one company named after an email takes its verified legal name. */
+export async function enginePromoteEmailName(c: pg.PoolClient, uid: string, companyId: string) {
+  return { company_id: companyId, ...(await promoteEmailNamedCompany(c, uid, companyId, "engine")) };
+}
+
+/** ROUND 175.2: companies named after an email (name LIKE '%@%', live), how many have a verified legal name on file (the sweep's
+ *  work, 0 once it ran), and how many have a verified company name found but no legal name yet (175.3's lane) — read only. */
+export async function engineEmailNamed(c: pg.PoolClient) {
+  const n = (await c.query<{ named_after_email: number; with_verified_name: number }>(
+    `SELECT count(*)::int AS named_after_email,
+            count(*) FILTER (WHERE merged_into_id IS NULL AND coalesce(btrim(legal_name), '') <> '' AND legal_name NOT LIKE '%@%'
+                               AND legal_name_source IN ('own_site', 'registry', 'mail', 'owner'))::int AS with_verified_name
+       FROM perfume.contact_companies WHERE archived_at IS NULL AND name LIKE '%@%'`)).rows[0]!;
+  const ready = (await c.query<{ id: string }>(
+    `SELECT id::text FROM perfume.contact_companies
+      WHERE archived_at IS NULL AND merged_into_id IS NULL AND name LIKE '%@%' AND coalesce(btrim(legal_name), '') <> ''
+        AND legal_name NOT LIKE '%@%' AND legal_name_source IN ('own_site', 'registry', 'mail', 'owner') ORDER BY id`)).rows.map((r) => r.id);
+  const found = (await c.query<{ n: number }>(
+    `SELECT count(DISTINCT co.id)::int AS n FROM perfume.contact_companies co
+       JOIN perfume.research_candidates rc ON rc.company_id = co.id AND rc.kind = 'company_name' AND rc.decision <> 'rejected'
+        AND rc.source_type IN ('own_site', 'own_social', 'registry', 'owner_mail') AND rc.value NOT LIKE '%@%'
+      WHERE co.archived_at IS NULL AND co.merged_into_id IS NULL AND co.name LIKE '%@%' AND coalesce(btrim(co.legal_name), '') = ''`)).rows[0]!.n;
+  return { ...n, ready_to_rename: ready, verified_name_found_no_legal_name: found };
+}
+
+async function fillBlankOnce(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite> {
   const cand = await ownQueued(c, candidateId);
   if (!(cand.kind in ENGINE_FIELD)) throw new EngineError("not_applicable", "This kind of value is not a company field the engine may fill.");
   const field = ENGINE_FIELD[cand.kind as EngineKind];
