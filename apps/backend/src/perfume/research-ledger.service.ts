@@ -10,6 +10,7 @@
  * INSERT is the decision (decision, reason, decided_at, decided_by) — see tools/guards/research-ledger-append-only.mjs
  * and the triggers in migration 202617800900.
  */
+import { promoteEmailNamedCompany } from "./email-named-company.js";
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
 import type pg from "pg";
@@ -277,6 +278,8 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
     const legal = column === "legal_name";
     if (onFile !== null && (onFile.trim() === cand.value.trim() || (legal && sameCompanyName(onFile, cand.value)))) {
       wrote = false; // the same value is already on file: nothing to write, the candidate is simply marked applied
+      // ROUND 175.2: the legal name on file confirmed — a company still named after an email takes it as its trade name.
+      if (legal) wrote = (await promoteEmailNamedCompany(c, uid, cand.company_id, "owner")).promoted;
     } else {
       // ROUND 175.1: a legal name on file is never replaced, overwrite or not; the trade name (name) is never a target here.
       if (legal && onFile !== null) throw new QueueDecideError("field_not_blank", "A legal name is on file; a legal name is filled once and never replaced.", onFile);

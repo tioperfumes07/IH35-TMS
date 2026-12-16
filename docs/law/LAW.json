@@ -1494,5 +1494,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/legal-name.rules.ts"
+  },
+  {
+    "id": "R175-2-EMAIL-NAMED-COMPANY-MAY-BE-RENAMED",
+    "title": "A company named after an email (name LIKE '%@%': an import placeholder, not a trade name) takes its verified business name — the legal name on file from its own site, an official registry, the owner's mail or the owner — as its trade name; a company whose name is not an email is never renamed by research (175.1). Every legal-name write promotes; the engine's trigger allows name only from an email to the verified legal name.",
+    "guard": "scripts/verify-email-named-company-may-be-renamed.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/email-named-company.ts"
   }
 ]

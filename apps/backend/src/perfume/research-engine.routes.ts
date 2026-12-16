@@ -8,7 +8,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
 import { deskAllowed } from "./desk.routes.js";
-import { engineNameSummary, ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineCandidateBody, engineCredentialBody, engineFillBlank, engineExport, engineExportQuery, engineQueued, engineQueuedQuery,
+import { engineEmailNamed, engineCompanyBody, enginePromoteEmailName, engineNameSummary, ENGINE_ERROR_STATUS, ENGINE_ROLE, EngineError, engineAddPerson, engineCandidateBody, engineCredentialBody, engineFillBlank, engineExport, engineExportQuery, engineQueued, engineQueuedQuery,
   engineSwitchBody, engineSwitchState, setEngineCredential, setEngineSwitch } from "./research-engine.service.js";
 import { engineGooglePlace, engineGooglePlaceBody, GooglePlaceError } from "./research-engine-google-place.service.js";
 import { GoogleProspectsNotConfigured } from "./google-prospects.js";
@@ -59,6 +59,17 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
     try { return await withCurrentUser(uid, (c) => engineAddPerson(c, uid, b.data.candidate_id)); } catch (e) { return refuse(reply, e); }
   });
   // ROUND 175.3: company_name candidates by decision / source and companies carrying a legal name (read only).
+  // ROUND 175.2: a company named after an email takes its verified legal name (sweep), and the count before / after.
+  app.post("/api/v1/perfume/research/engine/promote-email-name", RL_ENGINE_WRITE, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const b = engineCompanyBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    try { return await withCurrentUser(uid, (c) => enginePromoteEmailName(c, uid, b.data.company_id)); } catch (e) { return refuse(reply, e); }
+  });
+  app.get("/api/v1/perfume/research/engine/email-named", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => engineEmailNamed(c));
+  });
   app.get("/api/v1/perfume/research/engine/name-summary", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => engineNameSummary(c));

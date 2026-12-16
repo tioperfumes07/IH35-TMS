@@ -6,6 +6,7 @@
  * 'details_edited', from → to of every changed field) in the same transaction. Name, role and vendor / customer type keep their own
  * endpoints (profiles.routes.ts: /companies/:id/name, /companies/:id/role).
  */
+import { promoteEmailNamedCompany } from "./email-named-company.js";
 import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
@@ -99,7 +100,10 @@ export async function updateCompanyDetails(c: pg.PoolClient, uid: string, id: st
   if (!sets.length) return { changed: 0 };
   await c.query(`UPDATE perfume.contact_companies SET ${sets.join(", ")}, updated_at = now() WHERE id = $1::uuid`, args);
   await logEvent(c, uid, { entity: "company", entity_id: id, company_id: id, action: "details_edited", detail: changes });
+  // ROUND 175.2: a legal name just written on a company NAMED AFTER AN EMAIL becomes its trade name too (never any other company).
+  const renamed = changes.legal_name ? await promoteEmailNamedCompany(c, uid, id, "owner") : null;
   // ROUND 148.1: a queued research value that this save just wrote is answered — marked in the same transaction.
   const ledger = await reconcileCompanyOnWrite(c, uid, id);
-  return { changed: Object.keys(changes).length, ...(ledger.applied ? { research_reconciled: ledger.applied } : {}) };
+  return { changed: Object.keys(changes).length, ...(ledger.applied ? { research_reconciled: ledger.applied } : {}),
+    ...(renamed?.promoted ? { renamed: { from: renamed.from, to: renamed.to } } : {}) };
 }
