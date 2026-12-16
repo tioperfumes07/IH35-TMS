@@ -107,7 +107,10 @@ def office_line(line: str, phone: str) -> bool:
     parts = line.split(phone)
     befores = [parts[i][-30:] for i in range(len(parts) - 1)]
     # The same number printed again as a mobile / direct ("P. 248-480-9870 M. 248-480-9870") is the person's number.
-    return bool(befores) and bool(OFFICE_LINE.search(befores[0])) and not any(PERSON_LINE.search(b) for b in befores)
+    # A person label printed right AFTER the number ("Tel 81 1290 4594 cEL") makes it the person's too.
+    afters = [parts[i + 1][:10] for i in range(len(parts) - 1)]   # no separator between: "| Mobile: ..." is another field
+    return (bool(befores) and bool(OFFICE_LINE.search(befores[0])) and not any(PERSON_LINE.search(b) for b in befores)
+            and not any(re.match(r"[ \t.]{0,2}(?:cel+|cell|mobile?|m[oó]vil|whats ?app|direct[oa]?)\b", x, re.I) for x in afters))
 
 
 FREE = re.compile(r"^(?:gmail|googlemail|hotmail|outlook|live|yahoo|ymail|aol|icloud|me|msn|proton(?:mail)?|gmx|mail|zoho|yandex|qq|163|126)\.", re.I)
