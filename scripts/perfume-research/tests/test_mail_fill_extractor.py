@@ -77,5 +77,22 @@ class ExtractorTest(unittest.TestCase):
         self.assertEqual((t["filled_phone"], t["companies_filled"]), (1, 1))
 
 
+class ScaleTest(unittest.TestCase):
+    def test_a_sender_maps_to_one_company_by_address_or_by_its_own_domain_only(self):
+        import mail_fill_scale as S
+        ex = {"companies": [{"id": "1", "name": "Acme", "domain": "acme.com", "phone": None, "address": None, "website": "acme.com"},
+                            {"id": "2", "name": "Beta", "domain": None, "phone": None, "address": "x", "website": None},
+                            {"id": "3", "name": "Gamma", "domain": "shared.com", "phone": None, "address": None, "website": None},
+                            {"id": "4", "name": "Delta", "domain": "shared.com", "phone": None, "address": None, "website": None}],
+              "people": [{"company_id": "1", "email": "ana@acme.com"}, {"company_id": "2", "email": "beta.owner@gmail.com"},
+                         {"company_id": "3", "email": "g@shared.com"}, {"company_id": "4", "email": "d@shared.com"}]}
+        by_email, by_domain, gap, n = S.sender_map(ex, lambda e: False)
+        self.assertEqual(by_domain.get("acme.com"), "1")          # a colleague at acme.com writes for Acme
+        self.assertNotIn("gmail.com", by_domain)                 # a free-mail domain is never a company
+        self.assertNotIn("shared.com", by_domain)                # a domain of two companies is ambiguous: left alone
+        self.assertEqual(by_email.get("beta.owner@gmail.com"), "2")
+        self.assertGreaterEqual(n["ambiguous_domains"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

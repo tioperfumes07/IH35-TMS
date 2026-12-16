@@ -150,6 +150,36 @@ def targets(export: dict, is_own) -> tuple[list[dict], dict[str, set[str]]]:
 
 
 # ------------------------------------------------------------------------------------------------- reading
+def record_from_blocks(company: dict, e: str, blocks: list[dict], ms) -> dict | None:
+    """One sender's signature blocks -> one record of the values the company still misses, each quoted (None when nothing passes)."""
+    acc = ms.accepted(blocks)
+    rec = {"emails": [e], "how": "Email signature", "company_id": company["id"]}
+    lines, values, dates = [], [], []
+    office = [(p, n) for p, n in acc.get("phone", []) if office_line(p["line"], p["value"])]
+    if "phone" in company["missing"] and office:
+        p, n = office[0]
+        rec["phone"] = p["value"]; lines.append(p["line"]); values.append(p["value"]); dates.append(blocks[n]["date"])
+    if "address" in company["missing"] and acc.get("address"):
+        a, n = acc["address"][0]
+        rec["address"] = a["street"]
+        for k in ("city", "state", "zip", "country"):
+            if a.get(k):
+                rec[k] = a[k]
+        lines += blocks[n]["sig"]; values += [rec.get(k) for k in ("address", "city", "state", "zip", "country")]; dates.append(blocks[n]["date"])
+    if "website" in company["missing"] and acc.get("website"):
+        w, n = acc["website"][0]
+        # A logo or banner picture's address is not the company's site: the site must be printed on a line that is not an image link.
+        if own_site(w, e, company.get("name")) and any(_has(x, w) and not IMAGE_LINK.search(x) for x in blocks[n]["sig"]):
+            rec["website"] = w; lines += [x for x in blocks[n]["sig"] if not IMAGE_LINK.search(x)]; values.append(w); dates.append(blocks[n]["date"])
+    if not values:
+        return None
+    q = quote_lines(lines, values)
+    rec["occurred_on"] = max(dates)
+    rec["evidence"] = (f'Email signature, sent {rec["occurred_on"]}: "' + '" | "'.join(x.replace('"', "'") for x in q) + '"')[:EVIDENCE_MAX]
+    rec = quoted_record(rec)
+    return rec if written_fields(rec) else None
+
+
 def from_signatures(con, store, company: dict, sender_ids: dict[str, list[int]], names: dict[int, str], ms, seen: collections.Counter | None = None) -> list[dict]:
     recs = []
     seen = seen if seen is not None else collections.Counter()
@@ -162,32 +192,8 @@ def from_signatures(con, store, company: dict, sender_ids: dict[str, list[int]],
         seen["messages_scanned"] += s.get("bodies_read", 0); seen["signature_blocks"] += len(blocks)
         if not blocks:
             continue
-        acc = ms.accepted(blocks)
-        rec = {"emails": [e], "how": "Email signature", "company_id": company["id"]}
-        lines, values, dates = [], [], []
-        office = [(p, n) for p, n in acc.get("phone", []) if office_line(p["line"], p["value"])]
-        if "phone" in company["missing"] and office:
-            p, n = office[0]
-            rec["phone"] = p["value"]; lines.append(p["line"]); values.append(p["value"]); dates.append(blocks[n]["date"])
-        if "address" in company["missing"] and acc.get("address"):
-            a, n = acc["address"][0]
-            rec["address"] = a["street"]
-            for k in ("city", "state", "zip", "country"):
-                if a.get(k):
-                    rec[k] = a[k]
-            lines += blocks[n]["sig"]; values += [rec.get(k) for k in ("address", "city", "state", "zip", "country")]; dates.append(blocks[n]["date"])
-        if "website" in company["missing"] and acc.get("website"):
-            w, n = acc["website"][0]
-            # A logo or banner picture's address is not the company's site: the site must be printed on a line that is not an image link.
-            if own_site(w, e, company.get("name")) and any(_has(x, w) and not IMAGE_LINK.search(x) for x in blocks[n]["sig"]):
-                rec["website"] = w; lines += [x for x in blocks[n]["sig"] if not IMAGE_LINK.search(x)]; values.append(w); dates.append(blocks[n]["date"])
-        if not values:
-            continue
-        q = quote_lines(lines, values)
-        rec["occurred_on"] = max(dates)
-        rec["evidence"] = (f'Email signature, sent {rec["occurred_on"]}: "' + '" | "'.join(x.replace('"', "'") for x in q) + '"')[:EVIDENCE_MAX]
-        rec = quoted_record(rec)
-        if written_fields(rec):
+        rec = record_from_blocks(company, e, blocks, ms)
+        if rec:
             recs.append(rec)
     return recs
 
@@ -257,7 +263,7 @@ def candidates_of(rec: dict, found_at: str) -> list[dict]:
              "decision": "queued", "reason": f"{rec['how']} — {rec['evidence']}"[:2000], "found_at": found_at, "score": 80} for k in written_fields(rec)]
 
 
-def deliver(api, records: list[dict], found_at: str, log=print) -> dict:
+def deliver(api, records: list[dict], found_at: str, log=print, on_fill=None) -> dict:
     t = collections.Counter(records=len(records))
     cands = [x for r in records for x in candidates_of(r, found_at)]
     for i in range(0, len(cands), BATCH):
@@ -279,6 +285,8 @@ def deliver(api, records: list[dict], found_at: str, log=print) -> dict:
                 continue
             if w.get("wrote"):
                 t[f"filled_{row['kind']}"] += 1; filled.add(cid)
+                if on_fill:
+                    on_fill(cid, row["kind"])
             else:
                 t[f"not_written_{w.get('decision', '?')}"] += 1
         if (n + 1) % 25 == 0:
