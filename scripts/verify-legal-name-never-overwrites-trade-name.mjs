@@ -2,7 +2,8 @@
 /**
  * LEGAL NAME NEVER OVERWRITES THE TRADE NAME (ROUND 175.1 — L2 "never invent a name", extended). Owner 12-16-2026 04:53 CT, verbatim:
  * "you can have both names, jpa international, llc dba jpa duty free, the doing business as."
- *   name       = the trade name the owner typed. No research path writes it, ever.
+ *   name       = the trade name the owner typed. No research path writes it, ever — except a name that is an email (an import
+ *                placeholder), which takes its verified legal name: ROUND 175.2, scripts/verify-email-named-company-may-be-renamed.mjs.
  *   legal_name = the registered name. Fill-blank: a legal name on file is never replaced.
  *   Display    = ONE rule, "<legal_name> dba <name>" when they differ, else "<name>" (companyDisplayName, backend + frontend copy).
  *
