@@ -1485,5 +1485,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/company-display-name.ts"
+  },
+  {
+    "id": "R175-3-COMPANY-NAME-CANDIDATE-TARGETS-LEGAL-NAME",
+    "title": "ROUND 175.3: a company_name candidate targets legal_name (with legal_name_source), never name — registry rows (DENUE razón social) included; a candidate equal to the trade name after normalizing case, accents, punctuation, spaces and legal suffixes is rejected \"same name, different spelling\", never left queued",
+    "guard": "scripts/verify-company-name-candidate-targets-legal-name.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/legal-name.rules.ts"
   }
 ]
