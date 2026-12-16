@@ -16,7 +16,7 @@ then delivered through the engine (owner_mail candidates -> fill-blank, batches 
 chunk only looks for what is still blank. After the accounts, one letterhead chunk (invoice PDFs / sheets of the same senders).
 
   python3 -I scripts/perfume-research/mail_fill_scale.py --export EXPORT.json --out-dir DIR [--index-copy PATH] [--send]
-           [--accounts A,B] [--per-account 60]
+           [--accounts A,B] [--per-account 60] [--only IDS.json --tag 179-7]
 Writes DIR/179-3-chunks.jsonl (one line per chunk: read + sent tally) and DIR/179-3-records.json (every record sent).
 """
 from __future__ import annotations
@@ -26,7 +26,9 @@ import collections
 import datetime
 import json
 import os
+import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -40,10 +42,48 @@ def free(domain: str) -> bool:
     return bool(ms.FREE_MAIL.match(domain)) or bool(X.FREE.match(domain + "."))
 
 
-def sender_map(export: dict, is_own) -> tuple[dict, dict, dict, collections.Counter]:
-    """email -> company id, domain -> company id (unique only), the gap companies by id, and counts."""
+SUFFIX = re.compile(r"\b(?:llc|l l c|inc|corp|corporation|co|company|ltd|sa de cv|s a de c v|sa|s a|de cv|s de rl de cv|s de rl|srl|sas|lic)\b")
+SECOND = {"com", "net", "org", "co", "gob", "edu", "ac"}
+
+
+def squash(s: str) -> str:
+    s = unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower().replace("&", " ")
+    return "".join(SUFFIX.sub(" ", " ".join(re.sub(r"[^a-z0-9 ]+", " ", s).split())).split())
+
+
+def names_of(name: str) -> set[str]:
+    """The company's name and its other written names ("Van Caem Klerks (Prestige Supply)", "A/B"), squashed, 6+ characters."""
+    parts = [name or "", *re.findall(r"\(([^)]*)\)", name or ""), *re.split(r"\s+y\s*/\s*o\s+|/", re.sub(r"\([^)]*\)", " ", name or ""), flags=re.I)]
+    return {k for k in map(squash, parts) if len(k) >= 6}
+
+
+def domain_label(d: str) -> str:
+    p = d.lower().split(".")
+    p = p[:-1] if len(p) > 1 else p
+    if len(p) > 1 and p[-1] in SECOND:
+        p = p[:-1]
+    return re.sub(r"[^a-z0-9]", "", p[-1]) if p else ""
+
+
+def has(v) -> bool:
+    return bool(v) and (not isinstance(v, str) or bool(v.strip())) and (not isinstance(v, list) or any(str(x).strip() for x in v))
+
+
+def sender_map(export: dict, is_own, mail_domains=(), only: set | None = None) -> tuple[dict, dict, dict, collections.Counter]:
+    """email -> company id, domain -> company id (unique only), the gap companies by id, and counts.
+
+    ROUND 179.7: a company with no email and no domain on file (the paying customers created from the purchase history arrive
+    with a name only) is reached through the mail domain that PRINTS its whole name ("haforeigntradeservices.com" for H&A Foreign
+    Trade Services LLC) — and only when no other company's name fits that domain. A person's name is never matched to a sender's
+    display name: two customers called Brenda Hernandez are not one. `only` limits the gap companies to one set (a chunk scope)."""
     cos, owners = X.targets(export, is_own)
     gap = {c["id"]: c for c in cos}
+    for c in export.get("companies", []):
+        missing = [f for f, ok in (("phone", has(c.get("phone")) or has(c.get("other_phones"))), ("address", has(c.get("address"))), ("website", has(c.get("website")))) if not ok]
+        if c["id"] not in gap and missing and "@" not in (c.get("name") or ""):
+            gap[c["id"]] = {"id": c["id"], "name": c.get("name"), "emails": [], "missing": missing}
+    if only is not None:
+        gap = {i: c for i, c in gap.items() if i in only}
     n = collections.Counter(companies_with_gap=len(gap))
     by_email = {}
     for e, cs in owners.items():
@@ -60,6 +100,15 @@ def sender_map(export: dict, is_own) -> tuple[dict, dict, dict, collections.Coun
         d = e.split("@")[1]
         if not free(d):
             doms[d] |= cs
+    no_domain = [(c["id"], names_of(c.get("name") or "")) for c in export.get("companies", []) if not (c.get("domain") or "").strip()]
+    for d in {x.strip().lower() for x in mail_domains}:
+        if d in doms or "." not in d or free(d):
+            continue
+        label = domain_label(d)
+        cs = {i for i, ks in no_domain if any(k in label for k in ks)} if len(label) >= 6 else set()
+        if cs:
+            doms[d] |= cs
+            n["domains_by_name"] += 1
     by_domain = {}
     for d, cs in doms.items():
         if len(cs) > 1:
@@ -121,6 +170,8 @@ def main(argv=None) -> int:
     ap.add_argument("--index-copy")
     ap.add_argument("--accounts", help="comma list of account url prefixes (default: every account)")
     ap.add_argument("--per-account", type=int, default=PER_ACCOUNT)
+    ap.add_argument("--only", help="JSON list of company ids: the gap companies of this run (ROUND 179.7: the purchase-history customers first)")
+    ap.add_argument("--tag", default="179-3", help="prefix of the output files")
     ap.add_argument("--send", action="store_true")
     a = ap.parse_args(argv)
     import mail_letterheads as ml
@@ -133,7 +184,10 @@ def main(argv=None) -> int:
     con = ms.open_read_only(copy)
     store = ms.Store(X.LIVE_INDEX)   # names the folder the .emlx files are read from; the live index itself is never opened
     export = json.load(open(a.export, encoding="utf-8"))
-    by_email, by_domain, gap, base = sender_map(export, lambda e: bool(mail_senders.STAFF.search(e)))
+    is_staff = lambda e: bool(mail_senders.STAFF.search(e))
+    mail_domains = {a.split("@", 1)[1] for (a,) in con.execute("SELECT lower(address) FROM addresses WHERE address LIKE '%@%'") if a and not is_staff(a)}
+    only = set(json.load(open(a.only, encoding="utf-8"))) if a.only else None
+    by_email, by_domain, gap, base = sender_map(export, is_staff, mail_domains, only)
     senders: dict[int, tuple[str, str]] = {}
     company_of: dict[str, str] = {}
     for rid, addr, comment in con.execute("SELECT ROWID, address, comment FROM addresses"):
@@ -160,7 +214,7 @@ def main(argv=None) -> int:
         if c and group(kind) in c["missing"]:
             c["missing"].remove(group(kind))
 
-    log = open(os.path.join(a.out_dir, "179-3-chunks.jsonl"), "a", encoding="utf-8")
+    log = open(os.path.join(a.out_dir, f"{a.tag}-chunks.jsonl"), "a", encoding="utf-8")
     all_records: list[dict] = []
     total = collections.Counter()
     chunks = [x for x in accounts(con) if not a.accounts or x in a.accounts.split(",")]
@@ -188,7 +242,7 @@ def main(argv=None) -> int:
         total["accounts_scanned"] += int(on_disk)
     # The letterhead chunk: documents the same senders attached, for the gaps still open.
     open_cos = [{**c, "emails": sorted({e for e, cid in company_of.items() if cid == c["id"]} | set(c["emails"]))} for c in gap.values() if c["missing"]]
-    ev_root = os.path.join(a.out_dir, "179-3-evidence")
+    ev_root = os.path.join(a.out_dir, f"{a.tag}-evidence")
     rows, _, ln = ml.run(con, store, open_cos, ev_root, log=lambda m: None)
     head = X.from_letterheads(rows, {c["id"]: c for c in open_cos}, ev_root)
     sent = X.deliver(api, head, found_at(), log=lambda m: None, on_fill=filled) if (api and head) else {}
@@ -198,7 +252,7 @@ def main(argv=None) -> int:
     log.write(json.dumps(line) + "\n"); log.close()
     print(json.dumps(line), flush=True)
     total.update({f"sent_{x}": v for x, v in sent.items() if isinstance(v, int)})
-    json.dump([{k: v for k, v in r.items()} for r in all_records], open(os.path.join(a.out_dir, "179-3-records.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+    json.dump([{k: v for k, v in r.items()} for r in all_records], open(os.path.join(a.out_dir, f"{a.tag}-records.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     print(json.dumps({"total": dict(total), "plan": dict(base)}), flush=True)
     return 0
 
