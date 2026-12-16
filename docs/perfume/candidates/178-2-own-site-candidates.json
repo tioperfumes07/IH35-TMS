@@ -1,0 +1,200 @@
+[
+ {
+  "company_id": "886e1f77-72d8-40ea-bfc0-c329c3755810",
+  "company": "IPB Group",
+  "company_website": "www.pydusa.com",
+  "kind": "person_name",
+  "value": "Alejandra Suárez",
+  "evidence_url": "https://www.pydusa.com/contacto",
+  "evidence_text": "Directora comercial de España: Alejandra Suárez (title: Directora)",
+  "evidence_file": "886e1f77-72d8-40ea-bfc0-c329c3755810/05-www.pydusa.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "886e1f77-72d8-40ea-bfc0-c329c3755810",
+  "company": "IPB Group",
+  "company_website": "www.pydusa.com",
+  "kind": "person_name",
+  "value": "Santiago Letamendia",
+  "evidence_url": "https://www.pydusa.com/contacto",
+  "evidence_text": "Director internacional: Santiago Letamendia (title: Director)",
+  "evidence_file": "886e1f77-72d8-40ea-bfc0-c329c3755810/05-www.pydusa.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "89f4ab8b-e695-4397-b8f3-fa45a9a63f68",
+  "company": "Perfumes y Diseño",
+  "company_website": "www.pyd.es",
+  "kind": "person_name",
+  "value": "Esther Jimenez",
+  "evidence_url": "https://www.pyd.es/contacto",
+  "evidence_text": "Directora Américas: Esther Jimenez (title: Directora)",
+  "evidence_file": "89f4ab8b-e695-4397-b8f3-fa45a9a63f68/05-www.pyd.es.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "69d2bc93-6c5e-40d5-9c72-019a084b2a41",
+  "company": "Makeupmania",
+  "company_website": "https://makeupmania.com.pl",
+  "kind": "phone",
+  "value": "+48888471598",
+  "evidence_url": "https://makeupmania.com.pl/",
+  "evidence_text": "tel: link on the page: +48888471598",
+  "evidence_file": "69d2bc93-6c5e-40d5-9c72-019a084b2a41/02-makeupmania.com.pl.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "e71f1eb9-a622-4f9e-84a2-d18f8aa692c8",
+  "company": "Mns",
+  "company_website": "www.mns.com",
+  "kind": "person_name",
+  "value": "Abraham Ramirez",
+  "evidence_url": "https://www.mns.com/team",
+  "evidence_text": "Owner | Abraham Ramirez (title: Owner)",
+  "evidence_file": "e71f1eb9-a622-4f9e-84a2-d18f8aa692c8/04-www.mns.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "e71f1eb9-a622-4f9e-84a2-d18f8aa692c8",
+  "company": "Mns",
+  "company_website": "www.mns.com",
+  "kind": "person_name",
+  "value": "Sloane Bennett",
+  "evidence_url": "https://www.mns.com/team",
+  "evidence_text": "CEO | Sloane Bennett (title: CEO)",
+  "evidence_file": "e71f1eb9-a622-4f9e-84a2-d18f8aa692c8/04-www.mns.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "e71f1eb9-a622-4f9e-84a2-d18f8aa692c8",
+  "company": "Mns",
+  "company_website": "www.mns.com",
+  "kind": "person_name",
+  "value": "Iliana Acevedo",
+  "evidence_url": "https://www.mns.com/team",
+  "evidence_text": "Iliana Acevedo | Senior VP New Development (title: VP)",
+  "evidence_file": "e71f1eb9-a622-4f9e-84a2-d18f8aa692c8/04-www.mns.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "ebf2a25f-859d-417f-998e-47effb989222",
+  "company": "Perfume Price",
+  "company_website": "www.perfumeprice.net",
+  "kind": "zip",
+  "value": "33441",
+  "evidence_url": "https://www.perfumeprice.net/about-us",
+  "evidence_text": "400 Hillsboro Technology Dr. | Deerfield Beach , FL 33441",
+  "evidence_file": "ebf2a25f-859d-417f-998e-47effb989222/04-www.perfumeprice.net.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "aada2856-26bf-4769-96cc-6daa017181ed",
+  "company": "Mavenglobalimited",
+  "company_website": "https://mavenglobalimited.com/",
+  "kind": "person_name",
+  "value": "Sundeep Sharma",
+  "evidence_url": "https://mavenglobalimited.com/discover-maven/index.html",
+  "evidence_text": "Founder | Sundeep Sharma (title: Founder)",
+  "evidence_file": "aada2856-26bf-4769-96cc-6daa017181ed/04-mavenglobalimited.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "bcda74e2-2ff1-401a-8c9d-b80eee7b8f8f",
+  "company": "Trbusiness",
+  "company_website": "www.trbusiness.com",
+  "kind": "person_name",
+  "value": "Faye Bartle",
+  "evidence_url": "https://www.trbusiness.com/about-us",
+  "evidence_text": "Faye Bartle, Editorial Director (title: Director)",
+  "evidence_file": "bcda74e2-2ff1-401a-8c9d-b80eee7b8f8f/08-www.trbusiness.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "bcda74e2-2ff1-401a-8c9d-b80eee7b8f8f",
+  "company": "Trbusiness",
+  "company_website": "www.trbusiness.com",
+  "kind": "person_name",
+  "value": "Ric Blow",
+  "evidence_url": "https://www.trbusiness.com/about-us",
+  "evidence_text": "Ric Blow, Head of Design, Production & Multimedia (title: Head of Design)",
+  "evidence_file": "bcda74e2-2ff1-401a-8c9d-b80eee7b8f8f/08-www.trbusiness.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "bcda74e2-2ff1-401a-8c9d-b80eee7b8f8f",
+  "company": "Trbusiness",
+  "company_website": "www.trbusiness.com",
+  "kind": "person_name",
+  "value": "Karen Lindsay",
+  "evidence_url": "https://www.trbusiness.com/about-us",
+  "evidence_text": "Karen Lindsay, Senior Account Manager (title: Account Manager)",
+  "evidence_file": "bcda74e2-2ff1-401a-8c9d-b80eee7b8f8f/08-www.trbusiness.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "c6e18a00-acb5-4ac7-8ed6-1729643d818e",
+  "company": "Simex Trading AG",
+  "company_website": "www.simex-trading.ch",
+  "kind": "company_name",
+  "value": "Simex Asia Pacific PTE. Ltd",
+  "evidence_url": "https://www.simex-trading.ch/home",
+  "evidence_text": "Simex Asia Pacific PTE. Ltd.",
+  "evidence_file": "c6e18a00-acb5-4ac7-8ed6-1729643d818e/04-www.simex-trading.ch.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "238ba8d3-c72a-45d6-802a-a990d780e221",
+  "company": "Paco Perfumerias",
+  "company_website": "www.pacoperfumerias.com",
+  "kind": "phone",
+  "value": "+34961560862",
+  "evidence_url": "https://www.pacoperfumerias.com/",
+  "evidence_text": "tel: link on the page: +34961560862",
+  "evidence_file": "238ba8d3-c72a-45d6-802a-a990d780e221/03-www.pacoperfumerias.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "4bd82a49-a3e4-4679-b672-82da0208dada",
+  "company": "Fidalga",
+  "company_website": "www.fidalga.com",
+  "kind": "company_name",
+  "value": "SUPERSUR FIDALGA S.R.L",
+  "evidence_url": "https://www.fidalga.com/",
+  "evidence_text": "© 2026 FIDALGA. Operado por: SUPERSUR FIDALGA S.R.L.",
+  "evidence_file": "4bd82a49-a3e4-4679-b672-82da0208dada/02-www.fidalga.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "e26fb682-50e0-47ad-92c1-9ee7dd5225c7",
+  "company": "Luli Brands",
+  "company_website": "www.lulibrands.com",
+  "kind": "company_name",
+  "value": "LuLi International, LLC",
+  "evidence_url": "https://lulibrands.com/",
+  "evidence_text": "© 2026 LuLi Brands, a DBA of LuLi International, LLC",
+  "evidence_file": "e26fb682-50e0-47ad-92c1-9ee7dd5225c7/05-lulibrands.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "e26fb682-50e0-47ad-92c1-9ee7dd5225c7",
+  "company": "Luli Brands",
+  "company_website": "www.lulibrands.com",
+  "kind": "person_name",
+  "value": "Danielle Mueller",
+  "evidence_url": "https://lulibrands.com/about/",
+  "evidence_text": "Danielle Mueller | Co-Founder (title: Co-Founder)",
+  "evidence_file": "e26fb682-50e0-47ad-92c1-9ee7dd5225c7/07-lulibrands.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "bb15af72-b984-4d16-b31c-30539dab40b0",
+  "company": "Chico",
+  "company_website": "https://www.chicos.com/locations/us/tx/tyler/4249-south-broadway/",
+  "kind": "company_name",
+  "value": "Chico's Distribution Services, LLC",
+  "evidence_url": "https://www.chicos.com/store",
+  "evidence_text": "© Copyright 2026 Chico's Distribution Services, LLC. All rights reserved.",
+  "evidence_file": "bb15af72-b984-4d16-b31c-30539dab40b0/02-www.chicos.com.txt",
+  "source_type": "own_site"
+ }
+]
