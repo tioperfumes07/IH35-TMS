@@ -1557,5 +1557,14 @@
     "added": "2026-12-15",
     "type": "enforced",
     "source_file": "docs/perfume/12-15-2026-TIO-CONTACT-RESEARCH-LAW-L1-L2-L3-L4-L9.md"
+  },
+  {
+    "id": "R178-3-PERSON-NAME-NOT-DEPARTMENT",
+    "title": "ROUND 178.3: a person name read from an email local part needs 2+ alphabetic tokens, no department word (dir, gerencia, contabilidad, ventas, pro, ...), no token in the company name or domain, and is never the company name — else the person stays nameless; the lane writes person names only (blank only), never contact_companies.name",
+    "guard": "scripts/verify-person-name-not-department.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/person-name-from-email.rules.ts"
   }
 ]
