@@ -1608,5 +1608,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/mail-fill.service.ts"
+  },
+  {
+    "id": "R178-2-OWN-SITE-EVIDENCE-URL-REQUIRED",
+    "title": "Every own-site research candidate (phone, address, city, state, zip, country, legal name, person) carries evidence_url on the registrable host of its company's own website and the saved evidence_text; fill blank only, conflicts logged never queued",
+    "guard": "scripts/verify-own-site-evidence-url-required.mjs",
+    "owner": "CC-2",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "docs/perfume/12-16-2026-ROUND-178-2-OWN-SITE-CRAWLER-LAW.md"
   }
 ]
