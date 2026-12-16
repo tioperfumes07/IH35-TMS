@@ -37,7 +37,7 @@ class ExtractorTest(unittest.TestCase):
         self.assertTrue(X.office_line("Phone: +52 55 4164 6774 x7841", "+52 55 4164 6774"))
         self.assertTrue(X.office_line("Tel: 0552396055 | Mobile: +393351312073", "0552396055"))
         for line, p in (("Cel +5491132977852", "+5491132977852"), ("Direct: +1 (302) 607-2130", "+1 (302) 607-2130"), ("+852-6067-9440", "+852-6067-9440"),
-                        ("WhatsApp: +1 305 555 0100", "+1 305 555 0100"), ("P. 248-480-9870 M. 248-480-9870", "248-480-9870")):
+                        ("WhatsApp: +1 305 555 0100", "+1 305 555 0100"), ("P. 248-480-9870 M. 248-480-9870", "248-480-9870"), ("Tel 81 1290 4594 cEL", "81 1290 4594")):
             self.assertFalse(X.office_line(line, p), line)
 
     def test_a_footer_link_is_not_the_company_site(self):
