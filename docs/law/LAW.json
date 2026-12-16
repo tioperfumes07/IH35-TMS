@@ -1566,5 +1566,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/person-name-from-email.rules.ts"
+  },
+  {
+    "id": "R178-4-MAIL-FILL-EVIDENCE-QUOTES-SOURCE",
+    "title": "ROUND 178.4: a value read from the owner's mail (signature, invoice letterhead) is written only when its evidence quotes the printed line it came from — the fill-from-mail schema refuses any value its evidence does not print; the extractor reads a COPY of the mail index, never writes under ~/Library/Mail, sends only the values and the quoted lines",
+    "guard": "scripts/verify-mail-fill-evidence-quotes-source.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/mail-fill.service.ts"
   }
 ]

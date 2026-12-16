@@ -11,6 +11,9 @@ describe("fill from mail — input", () => {
     expect(mailFillSchema.safeParse({ records: [{ emails: ["a@b.com"], how: "Email invoice", evidence: "invoice 12 of 2026-10-01" }] }).success).toBe(true);
     expect(mailFillSchema.safeParse({ records: [{ emails: [], how: "Email invoice", evidence: "x" }] }).success).toBe(false);
     expect(mailFillSchema.safeParse({ records: [{ emails: ["a@b.com"], how: "Guess", evidence: "x" }] }).success).toBe(false);
+    // ROUND 178.4: every value written is printed in the evidence.
+    expect(mailFillSchema.safeParse({ records: [{ emails: ["a@b.com"], how: "Email signature", phone: "+1 305 555 0100", evidence: 'signature: "Tel +1 305 555 0100"' }] }).success).toBe(true);
+    expect(mailFillSchema.safeParse({ records: [{ emails: ["a@b.com"], how: "Email signature", phone: "+1 305 555 0100", website: "b.com", evidence: 'signature: "Tel +1 305 555 0100"' }] }).success).toBe(false);
   });
 });
 

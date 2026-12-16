@@ -22,7 +22,16 @@ export const mailFillRecordSchema = z.object({
   how: z.enum(["Email invoice", "Email signature", "Phone contacts", "Google business search"]),
   evidence: z.string().trim().min(1).max(1000),
   occurred_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+}).superRefine((r, ctx) => {
+  // ROUND 178.4: a value is written only with its source quoted — the evidence must print every value being written.
+  for (const k of MAIL_FILL_FIELDS) {
+    const v = r[k];
+    if (v && !evidenceQuotes(r.evidence, v)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `the evidence does not quote the ${k} being written` });
+  }
 });
+export const MAIL_FILL_FIELDS = ["address", "city", "state", "zip", "country", "phone", "website"] as const;
+/** Does the quoted evidence print this value (case aside)? The same test the extractor applies before it sends a record. */
+export const evidenceQuotes = (evidence: string, value: string): boolean => !!value.trim() && evidence.toLowerCase().includes(value.trim().toLowerCase());
 export const mailFillSchema = z.object({ records: z.array(mailFillRecordSchema).min(1).max(300) });
 export type MailFillRecord = z.infer<typeof mailFillRecordSchema>;
 export type MailFillTally = { records: number; companies_filled: number; address: number; phone: number; website: number;

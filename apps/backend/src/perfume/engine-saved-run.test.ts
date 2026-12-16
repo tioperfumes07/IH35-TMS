@@ -31,6 +31,14 @@ describe.skipIf(!hasPython)("email_directory_lane.py (ROUND 174.3)", () => {
   }, 120_000);
 });
 
+describe.skipIf(!hasPython)("mail_fill_extractor.py (ROUND 178.4)", () => {
+  it("sends only values printed in their quoted lines, company phones only from an office line, never a footer link; the index is a copy", () => {
+    const r = spawnSync("python3", ["-I", "scripts/perfume-research/tests/test_mail_fill_extractor.py"], { cwd: root, encoding: "utf8" });
+    expect(`${r.stderr}`).toMatch(/Ran \d+ tests[\s\S]*OK/);
+    expect(r.status).toBe(0);
+  }, 120_000);
+});
+
 describe("verify-research-runners-evidence-only", () => {
   it("passes on the tree and refuses every planted regression (own login, no shared secret, no person's session)", () => {
     for (const args of [[], ["--selftest"]]) {
