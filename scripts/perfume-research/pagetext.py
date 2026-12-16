@@ -10,7 +10,9 @@ Writes: ~/Downloads/_claude-work/applists/evidence/<company_id>/<NN>-<host>.txt 
 Prints: the evidence path, the text length, and the phones / emails found (for convenience only — the file is the proof).
 Never used for: search engines (google/bing/duckduckgo), LinkedIn, directories. It refuses those hosts.
 """
-import datetime, html, os, re, subprocess, sys, urllib.parse
+import datetime, glob, html, json, os, re, subprocess, sys, urllib.parse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_guard as pg  # noqa: E402  ROUND 174.2: nothing is saved that is not this company's own, readable page
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ROOT = os.path.expanduser("~/Downloads/_claude-work/applists/evidence")
@@ -58,6 +60,24 @@ def page_copy(dom: str) -> str:
     return txt + ("\n\n--- MAILTO LINKS ON THIS PAGE ---\n" + "\n".join(links) if links else "")
 
 
+def http_code(url: str) -> int:
+    """The page's HTTP status (Chrome's dump hides it): a 403/404/5xx page is never evidence."""
+    try:
+        out = subprocess.run(["curl", "-s", "-L", "--max-redirs", "6", "-m", "20", "-o", "/dev/null", "-w", "%{http_code}",
+                              "-A", "Mozilla/5.0 (Macintosh) Chrome/124 Safari/537.36", url], capture_output=True, text=True, timeout=30)
+        return int(out.stdout or 0)
+    except Exception:
+        return 0
+
+
+def identity(cid: str) -> tuple[set, str]:
+    """The company's own email domains and name, from PAGETEXT_EXPORT or the newest engine export in applists."""
+    path = os.environ.get("PAGETEXT_EXPORT") or max(glob.glob(os.path.join(os.path.dirname(ROOT), "*export*.json")), key=os.path.getmtime, default="")
+    if not path:
+        return set(), ""
+    return pg.company_identity(json.load(open(path, encoding="utf-8")), cid)
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         print(__doc__); return 2
@@ -67,12 +87,20 @@ def main() -> int:
     for url in urls:
         if REFUSE.search(url):
             print(f"REFUSED (not allowed by the plan): {url}"); continue
+        doms, cname = identity(cid)
+        why = pg.host_belongs(url, doms, cname)
+        if why:
+            pg.refuse(ROOT, cid, url, why); print(f"REFUSED ({why}): {url}"); continue
+        code = http_code(url)
         dom = dump(url)
         frames = re.findall(r'<i?frame[^>]+src="(https?://[^"]+)"', dom, re.I)
         txt = page_copy(dom)
         for f in frames[:3]:
             if not REFUSE.search(f):
                 txt += f"\n\n--- FRAME {f} ---\n" + text_of(dump(f))
+        why = pg.page_verdict(txt, code)
+        if why:
+            pg.refuse(ROOT, cid, url, why); print(f"NOT SAVED ({why}): {url}"); continue
         n += 1
         host = urllib.parse.urlparse(url).netloc.replace(":", "_")
         path = os.path.join(d, f"{n:02d}-{host}.txt")

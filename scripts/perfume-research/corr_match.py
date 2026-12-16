@@ -34,8 +34,7 @@ from mail_senders import NOT_BUSINESS, PERFUME_NAME  # noqa: E402
 from verify_dead_sites import FREE_MAIL  # noqa: E402
 
 LEGAL = {"inc", "llc", "ltd", "corp", "co", "sa", "de", "cv", "srl", "sl", "gmbh", "the", "and", "y", "s", "a", "c", "v", "rl", "sas", "limited", "company"}
-TRUCKING = re.compile(r"ih35|usmca|freight|logist|transport|trucking|carrier|cargo|dispatch|jbhunt|landstar|tql|coyote|uber|schneider|werner|swift|"
-                      r"knight|xpo|chrobinson|echo|arrive|convoy|loadsmart|dat\.com|truckstop", re.I)
+from research_law import OUT as TRUCKING  # noqa: E402  L9: anchored tokens, never a substring ("uber" in "Maubert")
 
 
 # businesses that sell the owner something else (his trucks, house, software): never a price-list prospect
