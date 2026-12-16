@@ -264,7 +264,7 @@ describeIntegration("all-reports workbook (real Postgres, rolled back)", () => {
       category: null, hk_category: null, on_order: 0, last_received: null, last_cost_cents: null,
       original_list_cents: null, price_10_cents: null, offer_price_cents: null,
       sug_cash_cents: null, sug_credit_cents: null, sug_rule: "", sug_reason: "", sug_confidence: "", sug_flags: [],
-      laredo_esp: null, laredo_son: null, laredo_bwy: null, laredo_omn: null, aging_days_008: null,
+      laredo_esp: null, laredo_bwy: null, laredo_omn: null, aging_days_008: null,
       buy_low1: null, buy_low1_vendor: null, buy_low1_exw: null, buy_low1_landed: null,
       buy_low2: null, buy_low2_vendor: null, buy_low2_exw: null, buy_low2_landed: null,
       buy_vendor_count: 0, kind: "Perfume Men" as const, tab: "frag" as const };

@@ -216,7 +216,7 @@ export const BUILTIN_BRAND_ALIASES: Record<string, string> = {
   "J LO": "JENNIFER LOPEZ", "JENNIFER LOPEZ": "JENNIFER LOPEZ",
   "JOVAN": "JOVAN", "JUICY": "JUICY COUTURE",
   "HB": "HUGO BOSS",
-  // Sonia's short forms (owner-approved review 12-09): MSH I LOVE LOVE = MOSCHINO, M.B. SPIRIT = MONTBLANC.
+  // Omni's short forms (filed as "Sonia" until ROUND 179.4; owner-approved review 12-09): MSH I LOVE LOVE = MOSCHINO, M.B. SPIRIT = MONTBLANC.
   "MSH": "MOSCHINO", "M.B.": "MONTBLANC", "M.B": "MONTBLANC",
   // L.97 (12-10, my-lists per-line test): more HK brand codes on TIO lists, each read against the items it carries.
   "MOROO": "MOROCCANOIL",

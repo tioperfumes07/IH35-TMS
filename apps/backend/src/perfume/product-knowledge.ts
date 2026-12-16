@@ -3,7 +3,7 @@
  * hugo boss gris = boss bottled no 6 edt, light bl capri is light blue capri, aqua di gio is man clean 100ml."
  *
  * What a perfume buyer knows without looking it up, written down once:
- *  1. NICKNAMES — how Sonia, Esperanza and the other vendors write a product, put back into its real words before the line
+ *  1. NICKNAMES — how Omni (once filed as Sonia), Esperanza and the other vendors write a product, put back into its real words before the line
  *     is read ("LIGHT BL" = LIGHT BLUE, "BOSS GRIS" = BOSS BOTTLED, "THANKS YOUR N" = THANK YOU NEXT, typing slips).
  *  2. FAMOUS PRODUCTS — the house a well-known product name belongs to when the line prints no house at all
  *     ("VETIVER" = GUERLAIN, "ROMANCE" = RALPH LAUREN, "TOY STORY" = DISNEY). Used only when no house was read; like the
@@ -22,7 +22,7 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   // Dolce & Gabbana — owner 12-10: "light bl capri is light blue capri".
   [/\bLIGHT\s+BL\b/g, "LIGHT BLUE"],
   [/\bLIGHT\s+BLUE\s+CAPRI\b/g, "LIGHT BLUE LOVE IN CAPRI"],
-  // Ariana Grande — Sonia: "ARIANA THANKS YOUR N", "BODY THANKS YOUR NEX", "ARIANA THANKS 2.0".
+  // Ariana Grande — Omni (filed as Sonia): "ARIANA THANKS YOUR N", "BODY THANKS YOUR NEX", "ARIANA THANKS 2.0".
   // "THANKS 2.0" is the product THANK U, NEXT 2.0 — never a 2.0 oz bottle.
   [/\b(?:THANK\s+YOU\s+NEXT|THANKS?)\s+2\.0\b/g, "THANK YOU NEXT 2 0"],
   [/\bTHANKS?\s+YOUR?\s+N(?:E(?:XT?)?)?\b/g, "THANK YOU NEXT"],
@@ -37,7 +37,7 @@ export const NICKNAMES: ReadonlyArray<[RegExp, string]> = [
   [/\bNARCISP\b/g, "NARCISO"],
   [/\bDELICIUS\b/g, "DELICIOUS"],
   [/\bF\.?\s*AVENUE\b/g, "FRENCH AVENUE"],
-  // Owner 12-10 11:26 CT: "placers is pleasures by lauder" (Sonia writes it in Spanish: PLACERES H. = Pleasures for Men).
+  // Owner 12-10 11:26 CT: "placers is pleasures by lauder" (Omni, then filed as Sonia, writes it in Spanish: PLACERES H. = Pleasures for Men).
   [/\bPLACERES?\b/g, "PLEASURES"],
   // Owner 12-10: "Paradiso inferno … is benneton" — vendors flip the words or drop PARADISO.
   [/\bINFERNO\s+PARADISO\b/g, "PARADISO INFERNO"],

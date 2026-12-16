@@ -5,7 +5,7 @@
  * Fields:
  *  avg_cost_cents  — current HK on-hand snapshot, warehouse 008, qty-weighted (L.132)
  *  my_list_cents   — current offer-list price (vendor kind='offer', is_current, lowest)
- *  laredo          — Esperanza / Sonia / Broadway current sell-list prices (kind='sell',
+ *  laredo          — Esperanza / Omni / Broadway current sell-list prices (kind='sell',
  *                    roles ∋ 'wholesale', names exactly those three)
  *  sales_low_cents — cheapest hk_sales_lines line >= $1 (100 cents), linked by item_aliases
  *  sales_last_cents— price on the most-recent sale >= $1
@@ -18,7 +18,8 @@
 import type { PoolClient } from "pg";
 import { landedCents, laredoStoreOf, type MarketInputs, type LaredoPrice } from "./market-price.js";
 
-const LAREDO_NAMES = ["Esperanza", "Sonia", "Broadway"] as const;
+// ROUND 179.4: "Sonia" was Omni's list (owner 12-16 11:53 ET); the vendor is now named Omni, so the store is Omni.
+const LAREDO_NAMES = ["Esperanza", "Omni", "Broadway"] as const;
 
 export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<Map<string, MarketInputs>> {
   // 1. Load all relevant items (tester + regular info)
@@ -62,8 +63,8 @@ export async function marketInputs(c: PoolClient, item_ids?: string[]): Promise<
   )).rows;
   const myListMap = new Map(myListQ.map((r) => [r.item_id, r.price_cents]));
 
-  // 4. Laredo prices (Esperanza / Sonia / Broadway, kind='sell', roles ∋ 'wholesale')
-  // L.139: match the store by name (vendor names are "La Esperanza Fragrances (…)", "Broadway (wholesale competition)", "Sonia").
+  // 4. Laredo prices (Esperanza / Omni / Broadway, kind='sell', roles ∋ 'wholesale')
+  // L.139: match the store by name (vendor names are "La Esperanza Fragrances (…)", "Broadway (wholesale competition)", "Omni (wholesale competition)").
   const laredoVendors = (await c.query<{ id: string; name: string }>(
     `SELECT v.id::text, v.name FROM perfume.vendors v
       WHERE v.kind = 'sell' AND 'wholesale' = ANY(v.roles) AND v.archived_at IS NULL`

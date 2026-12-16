@@ -5,12 +5,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const read = (f: string) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), "utf8");
 describe("tester Laredo falls back to the regular bottle (L.141)", () => {
-  it("all-reports: larOf is called for all 4 Laredo stores with snap.item_id, isTester, regularId", () => {
+  it("all-reports: larOf is called for all 3 Laredo stores (179.4: Sonia was Omni) with snap.item_id, isTester, regularId", () => {
     const s = read("./all-reports.service.ts");
     // B9/109.3: each store is computed once into a variable (lEsp, lSon, lBwy, lOmn) and reused for engine + row.
     const calls = (s.match(/larOf\(laredo(Esp|Son|Bwy|Omn)Map, snap\.item_id, isTester, regularId\)/g) ?? []);
-    expect(calls.length).toBe(4); // one per store
-    for (const store of ["Esp", "Son", "Bwy", "Omn"])
+    expect(calls.length).toBe(3); // one per store: Esperanza, Broadway, Omni
+    for (const store of ["Esp", "Bwy", "Omn"])
       expect(calls.some((c) => c.includes(`laredo${store}Map`))).toBe(true);
   });
   it("loader: testers fill missing stores from the regular item", () => {

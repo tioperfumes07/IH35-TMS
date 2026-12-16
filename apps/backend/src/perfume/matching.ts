@@ -16,7 +16,7 @@
  */
 import { BUILTIN_BRAND_ALIASES, NAME_BRAND_HINTS, embeddedUpcsOf, genderHintOf, identify, looseKey, normalizeUpc, productHouseOf, type Identity } from "./normalize.js";
 import { SISTER_HOUSES } from "./product-knowledge.js";
-import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, soniaGender, wordScore } from "./suggest-words.js";
+import { guessHouses, isSignatureName, nameTokens, offerKind, rawWords, sameHouse, shortFormOf, sizeOfferable, omniGender, wordScore } from "./suggest-words.js";
 
 export type IndexItem = {
   id: string;
@@ -377,16 +377,16 @@ function setLikeness(id: Identity, it: IndexItem): number {
 
 export function suggest(ix: MatchIndex, id: Identity, limit = 8): Suggestion[] {
   const lineIsSet = id.flags.includes("SET");
-  const lineGender = id.gender || soniaGender(id.nameText);
-  // Sonia writes body mists as "BODY ARI", "BODY ROME D." — the leading BODY / MIST is the KIND, not a house.
+  const lineGender = id.gender || omniGender(id.nameText);
+  // Omni (filed as "Sonia" until ROUND 179.4) writes body mists as "BODY ARI", "BODY ROME D." — the leading BODY / MIST is the KIND, not a house.
   // Same for a leading TESTER / SET / MINI ("TESTER ARI ARIANA GD", "SET URBAN ELIXIR"): the kind word was read as the house.
   const leadKind: Record<string, string> = { BODY: "BODY", MIST: "BODY", TESTER: "TESTER", SET: "SET", MINI: "MINI" };
   const lead = leadKind[id.brand] ?? (!id.brand ? leadKind[rawWords(id.nameText)[0] ?? ""] : undefined);
   const kindFlags0 = lead && !id.flags.includes(lead) ? [...id.flags, lead] : id.flags;
   const lineKind = offerKind(kindFlags0, id.conc), lineExact = productKind(kindFlags0);
   const readBrand = PRODUCT_WORD_BRANDS.has(id.brand) ? "" : id.brand;
-  // Sonia's H. / D. are the gender (owner M8), never a word of the name ("SET COACH H." is the men's set, not a set named H).
-  const lineAll = nameTokens(id.nameText).filter((t) => !(soniaGender(id.nameText) && (t === "H" || t === "D")));
+  // Omni's H. / D. (filed as "Sonia" until 179.4) are the gender (owner M8), never a word of the name ("SET COACH H." is the men's set, not a set named H).
+  const lineAll = nameTokens(id.nameText).filter((t) => !(omniGender(id.nameText) && (t === "H" || t === "D")));
   // Which houses to look in: the line's own house and the same house spelled another way (LATTAFA PRIDE, MAISON
   // ALHAMBRA, MOSHINO); a line whose house was not read — its OWN house read from its misspelled / short words
   // (BAHARARA, D.G, MT BLANC, PARIS HIL). Never a house the line does not print.

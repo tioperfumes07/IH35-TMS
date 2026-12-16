@@ -751,6 +751,9 @@ jobs:
       - name: verify:queue-drain-fill-blank-only
         run: node scripts/verify-queue-drain-fill-blank-only.mjs
 
+      - name: verify:no-sonia-vendor
+        run: node scripts/verify-no-sonia-vendor.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

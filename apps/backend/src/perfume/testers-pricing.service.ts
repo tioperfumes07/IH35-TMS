@@ -9,6 +9,7 @@
  * sold_at: last real sale from hk_sales_lines (CC-2); $0.01 when only no-charge lines.
  * Suggested block: suggestPrice() engine output from TesterRow (desk.testers.service.ts).
  */
+import { laredoStoreOf } from "./market-price.js";
 import type pg from "pg";
 import { listTesters } from "./desk.testers.service.js";
 
@@ -75,7 +76,15 @@ function sectionOf(item: { flags: string[]; gender: string }): string | null {
   return "Tester Unisex";
 }
 
-const LAREDO_NAMES_NO_OMNI = ["Esperanza", "Sonia", "Broadway"];
+// ROUND 179.4 (owner 12-16 11:53 ET "SONIA IN THE LISTS IS OMNI"): the three Laredo stores. The testers comp map is keyed by the
+// vendor's full name ("Broadway (wholesale competition)"), so a store is found through laredoStoreOf — the plain-name lookup it
+// replaced matched only the vendor named exactly "Sonia" and silently missed Esperanza, Broadway and Omni.
+const LAREDO_FOR_LOWEST: readonly string[] = ["Esperanza", "Omni", "Broadway"];
+const byStore = (comp: Record<string, number | null>): Record<string, number | null> => {
+  const out: Record<string, number | null> = {};
+  for (const [name, cents] of Object.entries(comp)) { const s = laredoStoreOf(name); if (s && out[s] == null) out[s] = cents; }
+  return out;
+};
 const SECTION_ORDER = ["Tester Men", "Tester Women", "Tester Unisex", "Tester Sets", "Tester Body"];
 
 export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
@@ -167,7 +176,8 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
     // sold_at: last real sale or $0.01 for given-free items (from TesterRow, now from hk_sales_lines)
     const soldAt = it.sold_cents;
 
-    const laredoPrices = LAREDO_NAMES_NO_OMNI.map((n) => ({ name: n, cents: it.comp[n] ?? null }))
+    const stores = byStore(it.comp);
+    const laredoPrices = LAREDO_FOR_LOWEST.map((n) => ({ name: n, cents: stores[n] ?? null }))
       .filter((x): x is { name: string; cents: number } => x.cents != null && x.cents > 0);
     const lowestLaredo = laredoPrices.length ? laredoPrices.reduce((a, b) => a.cents <= b.cents ? a : b) : null;
 
@@ -186,7 +196,7 @@ export async function testersPricingExport(c: Q): Promise<TesterPricingResult> {
       our_list_cents: ourList, margin_our_list: mgn(ourList, hkAvg),
       hk_price10_cents: hkExt?.price10_cents ?? null, margin_price10: mgn(hkExt?.price10_cents ?? null, hkAvg),
       sold_at_cents: soldAt, margin_sold: mgn(soldAt, hkAvg),
-      comp: it.comp, lowest_laredo_cents: lowestLaredo?.cents ?? null, lowest_laredo_name: lowestLaredo?.name ?? null,
+      comp: { ...it.comp, ...stores }, lowest_laredo_cents: lowestLaredo?.cents ?? null, lowest_laredo_name: lowestLaredo?.name ?? null,
       margin_match: mgn(lowestLaredo?.cents ?? null, hkAvg),
       vendor1_cents: it.vendor_min_cents, margin_vendor1: mgn(it.vendor_min_cents, hkAvg), vendor1_name: it.vendor_min_name,
       vendor2_cents: v2?.price_cents ?? null, margin_vendor2: mgn(v2?.price_cents ?? null, hkAvg), vendor2_name: v2?.vendor_name ?? null,

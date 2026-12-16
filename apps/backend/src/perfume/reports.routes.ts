@@ -170,12 +170,11 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
         { group: "SOLD_AT", header: "Sold at (last sale, Ricardo 10/01-11/22; $0.01=only free)", width: 14, money: true },
         { group: "SOLD_AT", header: "Margin at sold", width: 11, pct: true },
         { group: "LAREDO", header: "Esperanza", width: 11, money: true },
-        { group: "LAREDO", header: "Sonia", width: 10, money: true },
+        { group: "LAREDO", header: "Omni", width: 10, money: true },
         { group: "LAREDO", header: "Broadway", width: 10, money: true },
         { group: "LAREDO", header: "Lowest Laredo (match)", width: 13, money: true },
         { group: "LAREDO", header: "Lowest Laredo is", width: 14 },
         { group: "LAREDO", header: "Margin at match", width: 12, pct: true },
-        { group: "LAREDO", header: "Omni", width: 10, money: true },
         { group: "VENDORS", header: "Lowest vendor price", width: 13, money: true },
         { group: "VENDORS", header: "Margin at vendor 1", width: 12, pct: true },
         { group: "VENDORS", header: "Lowest vendor", width: 24 },
@@ -232,7 +231,7 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
       let dataRowIdx = 3;
       for (const row of r.rows) {
         const ourCents = row.our_list_cents;
-        const laredoPrices = [row.comp["Esperanza"], row.comp["Sonia"], row.comp["Broadway"]].filter((x): x is number => x != null && x > 0);
+        const laredoPrices = [row.comp["Esperanza"], row.comp["Omni"], row.comp["Broadway"]].filter((x): x is number => x != null && x > 0);
         const hasLaredoCheaper = laredoPrices.some((p) => ourCents != null && p < ourCents);
         const cheapestOfAll = ourCents != null
           ? Math.min(ourCents, ...laredoPrices)
@@ -246,9 +245,8 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
           dollars(row.our_list_cents), row.margin_our_list ?? "",
           dollars(row.hk_price10_cents), row.margin_price10 ?? "",
           dollars(row.sold_at_cents), row.margin_sold ?? "",
-          dollars(row.comp["Esperanza"] ?? null), dollars(row.comp["Sonia"] ?? null), dollars(row.comp["Broadway"] ?? null),
+          dollars(row.comp["Esperanza"] ?? null), dollars(row.comp["Omni"] ?? null), dollars(row.comp["Broadway"] ?? null),
           dollars(row.lowest_laredo_cents), row.lowest_laredo_name ?? "", row.margin_match ?? "",
-          dollars(row.comp["Omni"] ?? null),
           dollars(row.vendor1_cents), row.margin_vendor1 ?? "", row.vendor1_name ?? "",
           dollars(row.vendor2_cents), row.margin_vendor2 ?? "", row.vendor2_name ?? "",
           row.n_vendors ?? "",
@@ -259,11 +257,11 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
           dollars(row.regular_our_cents), row.regular_price_from ?? "",
           dollars(row.regular_times_70), dollars(row.regular_times_75),
         ]);
-        // Green fill = cheapest cell of Esperanza/Sonia/Broadway/our list
+        // Green fill = cheapest cell of Esperanza/Omni/Broadway/our list (179.4: Omni was filed as Sonia)
         const priceColIdxMap: Array<[number, number | null]> = [
           [14, row.our_list_cents],
           [20, row.comp["Esperanza"] ?? null],
-          [21, row.comp["Sonia"] ?? null],
+          [21, row.comp["Omni"] ?? null],
           [22, row.comp["Broadway"] ?? null],
         ];
         if (cheapestOfAll != null) {
@@ -277,16 +275,16 @@ export async function registerPerfumeReportRoutes(app: FastifyInstance) {
         if (hasLaredoCheaper && row.our_list_cents != null) {
           dr.getCell(14).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFff0000" } };
         }
-        // Orange fill on suggested cash (col 34) when STOPPED AT COST
+        // Orange fill on suggested cash (col 33) when STOPPED AT COST
         if (row.engine_flags.some((f) => f.startsWith("STOPPED AT COST"))) {
-          dr.getCell(34).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFED7D31" } };
+          dr.getCell(33).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFED7D31" } };
         }
-        // Yellow fill on suggested cash (col 34) when LAREDO HIGHER — not raising
+        // Yellow fill on suggested cash (col 33) when LAREDO HIGHER — not raising
         if (row.engine_flags.some((f) => f.includes("LAREDO HIGHER"))) {
-          dr.getCell(34).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
+          dr.getCell(33).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
         }
-        // Red text on negative margin cells (col 35 = margin at suggested)
-        for (const colNum of [15, 17, 19, 25, 28, 31, 35]) {
+        // Red text on negative margin cells (col 34 = margin at suggested)
+        for (const colNum of [15, 17, 19, 25, 27, 30, 34]) {
           const cell = dr.getCell(colNum);
           const v = typeof cell.value === "number" ? cell.value : null;
           if (v != null && v < 0) cell.font = { color: { argb: "FFff0000" }, name: "Arial", size: 9 };

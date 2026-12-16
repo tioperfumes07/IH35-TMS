@@ -2,7 +2,7 @@
  * SUGGESTION READING — how Review finds the owner's item when the vendor's words are short, misspelled or abbreviated.
  * Owner 12-09-2026 20:28 CT "I need to trust the engines", 22:03 CT "those [362] find the correct solution".
  * Measured 12-09 22:20 CT (gold replay, 2,717 owner-approved lines): 362 lines went to Review WITHOUT the owner's item —
- * 114 a set / body product compared as another kind, 79 brand not read (Sonia "MSH", "D.G", "BAHARARA", "MT BLANC"),
+ * 114 a set / body product compared as another kind, 79 brand not read (Omni, then filed as Sonia: "MSH", "D.G", "BAHARARA", "MT BLANC"),
  * 70 name too far ("BIR" = BORN IN ROMA, "MELANC", brand-only lines), 64 one house spelled two ways (LATTAFA PRIDE),
  * 17 ranked below the top 5, 16 the same bottle at 100 / 105 / 110 ml.
  * Everything here only OFFERS items in Review. Nothing here links a line by itself, and a score found through a
@@ -23,7 +23,7 @@ export function rawWords(s: string): string[] {
   return String(s ?? "").toUpperCase().replace(/[^A-Z0-9. ]+/g, " ").replace(/([A-Z])(\d)/g, "$1 $2").replace(/(\d)([A-Z])/g, "$1 $2")
     .split(/\s+/).map((w) => w.replace(/^\.+|\.+$/g, "")).filter(Boolean);
 }
-/** Spanish words Sonia / Clasica print for an English bottle name (owner's vendors write "MB LEYENDA H.",
+/** Spanish words Omni (once filed as Sonia) / Clasica print for an English bottle name (owner's vendors write "MB LEYENDA H.",
  *  "HB HUGO ROJO D.", "PRIMCESS BLANCANIEVES", "LA VIDA ES BELLA", "5TA AVENIDA", "AIRES DEL TIEMPO"). */
 export const SPANISH: Record<string, string[]> = {
   LEYENDA: ["LEGEND"], ROJO: ["RED"], ROJA: ["RED"], NEGRO: ["BLACK"], NEGRA: ["BLACK"], BLANCO: ["WHITE"], BLANCA: ["WHITE"],
@@ -52,7 +52,7 @@ export function nameTokens(s: string): string[] {
       const cut = w.length >= 4 ? Object.keys(SPANISH).find((k) => k.length > w.length && k.startsWith(w) && SPANISH[k]!.length) : undefined;
       if (cut) { out.push(...SPANISH[cut]!); continue; }   // "LEYEN" (cut off) = LEYENDA = LEGEND
       if (/^\d+(?:OZ|ML)$/.test(w)) continue;                     // "100ML"
-      if (/^\d+(?:PC|PCS|PZ|PZS|PZAS)$/.test(w)) continue;          // "3PZ", "4PCS" written together (Sonia)
+      if (/^\d+(?:PC|PCS|PZ|PZS|PZAS)$/.test(w)) continue;          // "3PZ", "4PCS" written together (Omni, once filed as Sonia)
       if (/^(?:30|50|60|75|80|90|100|105|110|120|125|150|200|236)$/.test(w)) continue; // a bottle size printed bare
       out.push(w);
     }
@@ -167,8 +167,8 @@ export function guessHouses(lineText: string, houses: Iterable<string>): { house
   return out;
 }
 
-/** Sonia writes the gender as a last mark: "D." = dama (Women), "H." = hombre (Men) — owner rule M8. */
-export function soniaGender(text: string): "M" | "W" | "" {
+/** Omni (the list filed as "Sonia" until ROUND 179.4) writes the gender as a last mark: "D." = dama (Women), "H." = hombre (Men) — owner rule M8. */
+export function omniGender(text: string): "M" | "W" | "" {
   const w = rawWords(text);
   if (w.includes("D") && !w.includes("H")) return "W";
   if (w.includes("H") && !w.includes("D")) return "M";

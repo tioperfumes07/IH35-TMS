@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { creditOf, isLaredoOutlier, isListNameExpired, landedCents, parseLabelExpiry, suggestPrice, up25, type MarketInputs } from "./market-price.js";
 
 const base: MarketInputs = { avg_cost_cents: null, my_list_cents: null, laredo: [], sales_low_cents: null, sales_last_cents: null, price10_cents: null, vendor_low_cents: null, is_tester: false };
-const lar = (e?: number, s?: number, b?: number) => [{ store: "Esperanza", cents: e ?? null }, { store: "Sonia", cents: s ?? null }, { store: "Broadway", cents: b ?? null }];
+const lar = (e?: number, s?: number, b?: number) => [{ store: "Esperanza", cents: e ?? null }, { store: "Omni", cents: s ?? null }, { store: "Broadway", cents: b ?? null }];
 
 describe("market price engine — real rows from the 12-07 HK on-hand (owner rules + 12-10 decisions)", () => {
   it("Armaf Club de Nuit: my list 17.50 < Esperanza 20.00 → keep mine, never raise, flag; credit +$0.50", () => {
@@ -13,8 +13,8 @@ describe("market price engine — real rows from the 12-07 HK on-hand (owner rul
   it("Armaf Elite: my list = Esperanza 34.50 → 34.50, credit = cash (already at Laredo)", () => {
     expect(suggestPrice({ ...base, avg_cost_cents: 2967, my_list_cents: 3450, laredo: lar(3450), price10_cents: 3550 })).toMatchObject({ cash_cents: 3450, credit_cents: 3450, rule: "M1" });
   });
-  it("lowers to the LOWEST of Esperanza / Sonia / Broadway (D2), credit = cash when matched down", () => {
-    expect(suggestPrice({ ...base, avg_cost_cents: 1000, my_list_cents: 1800, laredo: lar(1700, 1600, 1750) })).toMatchObject({ cash_cents: 1600, credit_cents: 1600, rule: "M1-L", reason: "Lowered to Sonia $16.00" });
+  it("lowers to the LOWEST of Esperanza / Omni / Broadway (D2), credit = cash when matched down", () => {
+    expect(suggestPrice({ ...base, avg_cost_cents: 1000, my_list_cents: 1800, laredo: lar(1700, 1600, 1750) })).toMatchObject({ cash_cents: 1600, credit_cents: 1600, rule: "M1-L", reason: "Lowered to Omni $16.00" });
   });
   it("lowers to HK Price 10 when it is under my list (12-07)", () => {
     expect(suggestPrice({ ...base, avg_cost_cents: 1000, my_list_cents: 1800, price10_cents: 1700 })).toMatchObject({ cash_cents: 1700, rule: "M1-P10" });
@@ -55,7 +55,7 @@ describe("market price engine — real rows from the 12-07 HK on-hand (owner rul
 // L.137 guard: never suggest above my list for a tester (design 12-10 "never raise").
 import { suggestPrice as sp137 } from "./market-price.js";
 describe("L.137 never raise — testers", () => {
-  const base = { avg_cost_cents: 900, laredo: [{ store: "Esperanza", cents: null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }],
+  const base = { avg_cost_cents: 900, laredo: [{ store: "Esperanza", cents: null }, { store: "Omni", cents: null }, { store: "Broadway", cents: null }],
     sales_low_cents: null, sales_last_cents: null, vendor_low_cents: null, regular_list_cents: null, tester_pct: null, is_tester: true } as const;
   it("T5 above my list stays at my list, flagged", () => {
     const r = sp137({ ...base, my_list_cents: 1505, price10_cents: 2000 });
@@ -75,7 +75,9 @@ describe("L.139 laredoStoreOf", () => {
   it("resolves the live vendor names", () => {
     expect(laredoStoreOf("La Esperanza Fragrances (Clasica / Versailles - Vikram)")).toBe("Esperanza");
     expect(laredoStoreOf("Broadway (wholesale competition)")).toBe("Broadway");
-    expect(laredoStoreOf("Sonia")).toBe("Sonia");
+    // ROUND 179.4: "Sonia" was Omni's list (owner 12-16 11:53 ET) — no longer a Laredo store; a person named Sonia is never one.
+    expect(laredoStoreOf("Sonia")).toBeNull();
+    expect(laredoStoreOf("Sonia E Navarro Pichardo/Melt Jet")).toBeNull();
   });
   it("other vendors are not Laredo stores; Omni is (owner 12-12 14:04 CT: esperanza, broadway, omni, sonia)", () => {
     expect(laredoStoreOf("Omni (wholesale competition)")).toBe("Omni");
@@ -86,7 +88,7 @@ describe("L.139 laredoStoreOf", () => {
 // L.140 guard: a tester with my list and no market data is priced at my list, never NEEDS PRICE.
 describe("L.140 tester with only my list", () => {
   it("keeps my list (rule M1), not M6", () => {
-    const r = sp137({ avg_cost_cents: null, my_list_cents: 805, laredo: [{ store: "Esperanza", cents: null }, { store: "Sonia", cents: null }, { store: "Broadway", cents: null }],
+    const r = sp137({ avg_cost_cents: null, my_list_cents: 805, laredo: [{ store: "Esperanza", cents: null }, { store: "Omni", cents: null }, { store: "Broadway", cents: null }],
       sales_low_cents: null, sales_last_cents: null, price10_cents: null, vendor_low_cents: null, is_tester: true, regular_list_cents: null, tester_pct: null });
     expect(r.cash_cents).toBe(805);
     expect(r.rule).toBe("M1");
@@ -110,7 +112,7 @@ describe("B6 (109.3) — landedCents for EXW vendors", () => {
   });
   it("checkLink prices are skipped by suggestPrice (B1)", () => {
     // No cost, no list, no sales — only an outlier Laredo that is flagged as check_link.
-    const r = suggestPrice({ ...base, avg_cost_cents: null, laredo: [{ store: "Esperanza", cents: 650, checkLink: "check link: Esperanza $6.50 looks like another product" }, { store: "Sonia", cents: null }] });
+    const r = suggestPrice({ ...base, avg_cost_cents: null, laredo: [{ store: "Esperanza", cents: 650, checkLink: "check link: Esperanza $6.50 looks like another product" }, { store: "Omni", cents: null }] });
     // $6.50 is excluded from matching → no Laredo match → no price → M6
     expect(r.rule).toBe("M6");
     expect(r.flags.some((f) => f.includes("check link: Esperanza"))).toBe(true);

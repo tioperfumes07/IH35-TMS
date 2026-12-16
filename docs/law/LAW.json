@@ -1626,5 +1626,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "docs/perfume/12-16-2026-ROUND-178-2-OWN-SITE-CRAWLER-LAW.md"
+  },
+  {
+    "id": "R179-4-NO-SONIA-VENDOR",
+    "title": "Sonia is Omni: the wholesale competition list once filed under the vendor Sonia is Omni's (owner 12-16 11:53 ET). No perfume vendor is named Sonia, no Laredo store list in code names Sonia (LAREDO_STORES / LAREDO_NAMES / LAREDO_FOR_ENGINE / LAREDO_FOR_LOWEST / LAREDO_COLS), and the fold migration keeps the list holder as Omni with the empty twin archived; customers named Sonia are people and are never touched",
+    "guard": "scripts/verify-no-sonia-vendor.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "db/migrations/202617920000_perfume_sonia_is_omni.sql"
   }
 ]

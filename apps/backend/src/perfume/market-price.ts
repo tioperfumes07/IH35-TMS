@@ -3,14 +3,14 @@
  * market data … design an engine that will give the perfect suggested price"). Pure function, cents in / cents out, no SQL.
  * Owner rules: 11-23 / 11-25 (Laredo match, testers, sales, 27%), 12-03 (credit ladder), 12-07 (HK Price 10 down), 11-27 (round up
  * $0.25 only what we calculate), vendor price never a regular's price. Owner decisions 12-10 11:05 CT: match the LOWEST of
- * Esperanza / Sonia / Broadway; never raise (flag when Laredo is higher); never below average cost ($0-cost free goods: no floor).
+ * Esperanza / Omni / Broadway; never raise (flag when Laredo is higher); never below average cost ($0-cost free goods: no floor).
  * Design: project doc claude/12-10-2026-LEAD-MARKET-PRICE-ENGINE-DESIGN.md. Mirror of tools/perfume-audit/market_engine.py.
  */
 export type LaredoPrice = { store: string; cents: number | null; checkLink?: string };
 export type MarketInputs = {
   avg_cost_cents: number | null;      // HK average cost (the floor); 0 / null = free goods
   my_list_cents: number | null;       // my offer list cash price (typed — never rounded)
-  laredo: LaredoPrice[];              // Esperanza, Sonia, Broadway current lists
+  laredo: LaredoPrice[];              // Esperanza, Omni, Broadway current lists
   sales_low_cents: number | null;     // cheapest real sale (>= $1)
   sales_last_cents: number | null;    // last real sale (>= $1)
   price10_cents: number | null;       // HK Price 10
@@ -88,9 +88,11 @@ export function creditOf(cash: number, laredoLow: number | null, matchedDown: bo
 }
 
 /** L.139: the Laredo store a competitor vendor is ("La Esperanza Fragrances (Clasica / Versailles - Vikram)" → "Esperanza",
- *  "Broadway (wholesale competition)" → "Broadway", "Sonia" → "Sonia"); null for any other vendor. Exact-name lookups missed 2 of 3. */
+ *  "Broadway (wholesale competition)" → "Broadway", "Omni (wholesale competition)" → "Omni"); null for any other vendor. Exact-name
+ *  lookups missed 2 of 3. ROUND 179.4 (owner 12-16 11:53 ET "SONIA IN THE LISTS IS OMNI"): the list once filed under "Sonia" is Omni's —
+ *  "Sonia" is no Laredo store (a customer named Sonia is a person, never a store). */
 // L.155: Omni is a Laredo store too (owner 12-12 14:04 CT); it prices as soon as its list is imported.
-export const LAREDO_STORES = ["Esperanza", "Sonia", "Broadway", "Omni"] as const;
+export const LAREDO_STORES = ["Esperanza", "Broadway", "Omni"] as const;
 export function laredoStoreOf(vendorName: string | null | undefined): (typeof LAREDO_STORES)[number] | null {
   const n = (vendorName ?? "").toLowerCase();
   for (const s of LAREDO_STORES) if (new RegExp(`\\b${s.toLowerCase()}\\b`).test(n)) return s;
