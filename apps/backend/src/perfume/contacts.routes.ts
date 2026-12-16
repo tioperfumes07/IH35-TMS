@@ -69,6 +69,7 @@ export const listSchema = z.object({
   relationships: z.string().max(2000).optional(), industries: z.string().max(2000).optional(), tags: z.string().max(4000).optional(),
   title_ids: z.string().max(4000).optional(), divisions: z.string().max(4000).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
+  sort: z.enum(["recent", "code"]).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });
 const searchSchema = z.object({

@@ -20,7 +20,7 @@ export type ContactRole = "vendor" | "customer" | "both";
 export type ContactListQuery = { include_research?: boolean;
   /** ROUND 144.3: a search by text finds every company that exists — deleted, merged and hidden research leads too — and each
    *  row says which (record_state). Set by the Contacts list route when `q` is sent; never by a mailing audience. */
-  any_state?: boolean; role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
+  any_state?: boolean; /** ROUND 176.1: "code" orders by contact code. */ sort?: "recent" | "code"; role?: ContactRole | "none" | "all"; stage?: "lead" | "approved" | "deleted" | "all"; origin?: LeadOrigin; q?: string; source?: string; country?: string; limit?: number; offset?: number;
   /** Owner 2026-11-26 15:56 CT: "the boxes are not drop down filter combobox so i can typ city etc." — each one any of several values. */
   countries?: string[]; states?: string[]; cities?: string[]; categories?: string[]; sources?: string[]; hows?: string[];
   /** Owner 2026-11-26 16:59 CT "get this all completely done" — the rest of the designed boxes: region, customer type (Duty
@@ -167,7 +167,10 @@ export function contactWhere(q: ContactListQuery): { where: string[]; args: unkn
     args.push(`%${q.q.trim().toLowerCase()}%`);
     const i = args.length;
     // ROUND 175.1: the registered name finds the company too ("JPA International" -> the record filed as Jpadutyfree).
-    where.push(`(lower(co.name) LIKE $${i} OR lower(coalesce(co.legal_name,'')) LIKE $${i} OR lower(coalesce(co.domain,'')) LIKE $${i} OR lower(coalesce(co.city,'')) LIKE $${i}
+    // ROUND 176.1: the contact code finds its company (typing 30412 finds that one).
+    const code = /^\d{5}$/.test(q.q.trim()) ? Number(q.q.trim()) : null;
+    if (code !== null) args.push(code);
+    where.push(`(${code !== null ? `co.contact_code = $${args.length} OR ` : ""}lower(co.name) LIKE $${i} OR lower(coalesce(co.legal_name,'')) LIKE $${i} OR lower(coalesce(co.domain,'')) LIKE $${i} OR lower(coalesce(co.city,'')) LIKE $${i}
       OR coalesce(co.phone,'') LIKE $${i} OR EXISTS (SELECT 1 FROM perfume.contact_people p WHERE p.company_id = co.id
       AND (lower(coalesce(p.name,'')) LIKE $${i} OR coalesce(p.email,'') LIKE $${i})))`);
   }
@@ -180,7 +183,7 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
   const offset = Math.max(q.offset ?? 0, 0);
   const total = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_companies co WHERE ${where.join(" AND ")}`, args)).rows[0]?.n ?? 0;
   const rows = (await c.query(
-    `SELECT co.id, co.name, co.legal_name, co.legal_name_source, co.domain, co.role, co.vendor_type, co.customer_type, co.main_category, co.categories, co.city, co.state, co.country,
+    `SELECT co.id, co.contact_code, co.name, co.legal_name, co.legal_name_source, co.domain, co.role, co.vendor_type, co.customer_type, co.main_category, co.categories, co.city, co.state, co.country,
             co.phone, co.website, co.maps_uri, co.google_rating, co.google_rating_count, co.status, co.source,
             co.first_contact_on, co.last_email_on, co.is_individual, ${RECORD_STATE_SQL} AS record_state,
             (SELECT count(*)::int FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL) AS people,
@@ -195,9 +198,9 @@ export async function listContacts(c: pg.PoolClient, q: ContactListQuery) {
        LEFT JOIN LATERAL (SELECT p.name, p.email, p.phones, p.phone_labels FROM perfume.contact_people p WHERE p.company_id = co.id AND p.archived_at IS NULL
                            ORDER BY (p.email IS NULL), p.email_count DESC NULLS LAST, (p.name IS NULL), p.created_at LIMIT 1) mp ON true
       WHERE ${where.join(" AND ")}
-      ORDER BY co.last_email_on DESC NULLS LAST, co.name
+      ORDER BY ${q.sort === "code" ? "co.contact_code NULLS LAST, co.name" : "co.last_email_on DESC NULLS LAST, co.name"}
       LIMIT ${limit} OFFSET ${offset}`, args)).rows
-    .map((r) => ({ ...r, display_name: companyDisplayName(r.name as string | null, r.legal_name as string | null) }));
+    .map((r) => ({ ...r, display_name: companyDisplayName(r.name as string | null, r.legal_name as string | null, r.contact_code as number | null) }));
   return { total, limit, offset, rows };
 }
 
@@ -290,7 +293,7 @@ export async function getContact(c: pg.PoolClient, id: string) {
     `SELECT DISTINCT ON (kind) kind, source_type FROM perfume.research_candidates
       WHERE company_id = $1 AND kind IN ('phone', 'address') AND decision = 'applied' ORDER BY kind, decided_at DESC NULLS LAST`, [id])).rows
     .map((r) => [r.kind, r.source_type]));
-  return { company: { ...co, display_name: companyDisplayName(co.name, co.legal_name) }, people, origins, sources };
+  return { company: { ...co, display_name: companyDisplayName(co.name, co.legal_name, co.contact_code) }, people, origins, sources };
 }
 
 /* ------------------------------------------------------------------ Google results → companies */

@@ -8,6 +8,7 @@
  */
 import type pg from "pg";
 import { z } from "zod";
+import { companyDisplayName } from "./company-display-name.js";
 
 type Db = Pick<pg.PoolClient, "query">;
 
@@ -29,7 +30,7 @@ export const exportQuery = z.object({
   records: z.enum(["1"]).optional(),
 });
 export type ExportCompanyRow = {
-  id: string; name: string; name_is_email: boolean; phone: string | null; other_phones: string[]; address: string | null; city: string | null; state: string | null;
+  id: string; contact_code: number | null; legal_name: string | null; display_name?: string; name: string; name_is_email: boolean; phone: string | null; other_phones: string[]; address: string | null; city: string | null; state: string | null;
   zip: string | null; country: string | null; website: string | null; facebook: string | null; instagram: string | null; role: string | null; source_kind: string | null;
   merged_into_id: string | null; archived_at: string | null; approved?: boolean; quotes?: number; sales_orders?: number; mailings_sent?: number; purchase_orders?: number;
   vendor_price_lists?: number; has_vendor_record?: boolean; people_count: number; named_people_count: number; emails: string[]; updated_at: string;
@@ -51,7 +52,7 @@ export const BUSINESS_RECORDS_SQL = `
 /** One page of live companies in id order. `next_cursor` is the last id of the page when more rows follow, else null. */
 export async function exportCompanies(c: Db, x: z.infer<typeof exportQuery>): Promise<{ rows: ExportCompanyRow[]; next_cursor: string | null }> {
   const rows = (await c.query<ExportCompanyRow>(
-    `SELECT co.id::text, co.name, (co.name LIKE '%@%') AS name_is_email, co.phone, co.other_phones, co.address, co.city, co.state, co.zip, co.country,
+    `SELECT co.id::text, co.contact_code, co.legal_name, co.name, (co.name LIKE '%@%') AS name_is_email, co.phone, co.other_phones, co.address, co.city, co.state, co.zip, co.country,
             co.website, co.facebook, co.instagram, co.role, co.source_kind, co.merged_into_id::text, co.archived_at,${x.records ? BUSINESS_RECORDS_SQL : ""}
             coalesce(pp.people_count, 0)::int AS people_count, coalesce(pp.named_people_count, 0)::int AS named_people_count,
             coalesce(pp.emails, '{}') AS emails, co.updated_at
@@ -69,7 +70,7 @@ export async function exportCompanies(c: Db, x: z.infer<typeof exportQuery>): Pr
       ORDER BY co.id
       LIMIT $3`, [x.since ?? null, x.cursor ?? null, x.limit + 1])).rows;
   const more = rows.length > x.limit;
-  const page = more ? rows.slice(0, x.limit) : rows;
+  const page = (more ? rows.slice(0, x.limit) : rows).map((r) => ({ ...r, display_name: companyDisplayName(r.name, r.legal_name, r.contact_code) }));
   return { rows: page, next_cursor: more ? page[page.length - 1]!.id : null };
 }
 

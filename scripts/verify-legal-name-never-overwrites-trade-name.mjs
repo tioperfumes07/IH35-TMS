@@ -65,9 +65,9 @@ export function staticChecks(read = (p) => fs.readFileSync(path.join(ROOT, p), "
   if (!/legal_name = \$2\$\{legal \? ", legal_name_source = \$3" : ""\}|SET \$\{field\} = \$2\$\{legal \? ", legal_name_source = \$3" : ""\}/.test(engine)
       || !/AND \(\$\{field\} IS NULL OR btrim\(\$\{field\}\) = ''/.test(engine)) f.push(`${ENGINE}: the engine's legal-name write is not blank-only with its source`);
   if (!/lower\(coalesce\(co\.legal_name,''\)\) LIKE/.test(contacts)) f.push(`${CONTACTS}: search no longer matches the legal name`);
-  if (!/display_name: companyDisplayName\(co\.name, co\.legal_name\)/.test(contacts)) f.push(`${CONTACTS}: GET /contacts/:id no longer carries the full name`);
+  if (!/display_name: companyDisplayName\(co\.name, co\.legal_name(?:, co\.contact_code)?\)/.test(contacts)) f.push(`${CONTACTS}: GET /contacts/:id no longer carries the full name`);
   if (!/key: "legal_name", header: "Legal name"/.test(leads) || !/full_name: companyDisplayName\(/.test(leads)) f.push(`${LEADS}: the export no longer carries the legal name and the full name`);
-  if (!/SELECT id::text, name, legal_name, legal_name_source,/.test(engine)) f.push(`${ENGINE}: the engine export no longer carries the legal name`);
+  if (!/SELECT id::text,(?: contact_code,)? name, legal_name, legal_name_source,/.test(engine)) f.push(`${ENGINE}: the engine export no longer carries the legal name`);
   if (!/legal_name: txt\(300\)/.test(details)) f.push(`${DETAILS}: companyDetailsSchema has no legal_name`);
   // One rule: nobody else writes " dba ".
   for (const abs of [...walk(path.join(ROOT, "apps/backend/src")), ...walk(path.join(ROOT, "apps/frontend/src"))]) {

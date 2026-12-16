@@ -152,7 +152,10 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
   const researchCounts = useQuery({ queryKey: ["perfume", "research-summary"], queryFn: getPerfumeResearchSummary, staleTime: 60_000 });
   const similar = useQuery({ queryKey: ["perfume", "dup-recs", "count"], queryFn: async () => (await getPerfumeDupRecommendations()).open, enabled: isLeads });
   // Owner 2026-11-28 19:49 CT "the back buttons take forever": going back / switching a tab shows the last list at once while it refreshes.
-  const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, ...picks }), placeholderData: keepPreviousData });
+  // ROUND 176.1: sorting by Code asks the server for the whole list in code order (the page holds 300 at a time).
+  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "", dir: "asc" });
+  const serverSort = sort.key === "contact_code" ? "code" as const : undefined;
+  const list = useQuery({ queryKey: ["perfume", "contacts", stage, origin, role, source, q, picks, serverSort], queryFn: () => listPerfumeContacts({ stage, origin, role, source, q, limit: 300, sort: serverSort, ...picks }), placeholderData: keepPreviousData });
   const kycDesk = useQuery({ queryKey: ["scentsx", "kyc-desk"], queryFn: getScentsxKycDesk, staleTime: 60_000 });
   // Owner 2026-11-30 08:13 CT: whatever this list changes (approve, assign, merge, delete) moves the row between Pending and Assigned —
   // every reload refreshes the Pending / Assigned counts and the Assigned lists (PerfumeLeadsSplit).
@@ -442,6 +445,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
         {list.isPlaceholderData ? <div className="text-xs text-[#4B5563]" data-testid="perfume-contacts-refreshing">Refreshing…</div> : null}
         <div data-testid="perfume-contacts-list" aria-hidden="true" />
         <ParityTable<PerfumeContactRow> selectable selectedKeys={checked} onSelectionChange={setChecked}
+          sortKey={sort.key || undefined} sortDirection={sort.dir} onSortChange={(key, dir) => setSort({ key, dir })}
           rows={list.isPlaceholderData ? [] : list.data?.rows ?? []}
           rowKey={(r) => r.id}
           loading={list.isLoading || list.isPlaceholderData}
@@ -456,7 +460,9 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
           onRowClick={(r) => setSelected(r.id)}
           columns={[
             // Owner 2026-11-28 17:17 CT: names on the left like Excel / QuickBooks, never centered; the row opens the profile.
-            { key: "name", label: "Company", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <><span className="font-semibold text-[#14314F] underline-offset-2 hover:underline">{companyDisplayName(r.name, r.legal_name)}</span>{r.record_state && r.record_state !== "live" ? <span className="text-xs text-[#64748B]" data-testid={`perfume-contacts-state-${r.id}`}>{` — ${r.record_state}`}</span> : null}</>, exportValue: (r) => companyDisplayName(r.name, r.legal_name) },
+            { key: "contact_code", label: "Code", sortable: true, className: "text-left", cellClass: "text-left tabular-nums", sortValue: (r) => r.contact_code ?? 999999,
+              render: (r) => (r.contact_code ? <span data-testid={`perfume-contacts-code-${r.id}`}>{r.contact_code}</span> : DASH), exportValue: (r) => (r.contact_code ? String(r.contact_code) : "") },
+            { key: "name", label: "Company", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <><span className="font-semibold text-[#14314F] underline-offset-2 hover:underline">{companyDisplayName(r.name, r.legal_name, r.contact_code)}</span>{r.record_state && r.record_state !== "live" ? <span className="text-xs text-[#64748B]" data-testid={`perfume-contacts-state-${r.id}`}>{` — ${r.record_state}`}</span> : null}</>, exportValue: (r) => companyDisplayName(r.name, r.legal_name, r.contact_code) },
             { key: "main_contact", label: "Contact", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_contact ? <span>{r.main_contact}{r.people > 1 ? <span className="text-[#64748B]">{` +${r.people - 1}`}</span> : null}</span> : DASH), exportValue: (r) => r.main_contact ?? "" },
             { key: "main_email", label: "Email", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_email ? <a className="underline" href={`mailto:${r.main_email}`} onClick={(e) => e.stopPropagation()}>{r.main_email}</a> : <span className="text-[#8A4208]">{tr("perfume.contacts.needs_email", "needs email")}</span>), exportValue: (r) => r.main_email ?? "" },
             // Owner 2026-11-29 15:56 CT: a domain column ("@…") to sort by company domain and check each email goes to the right company.

@@ -1503,5 +1503,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/email-named-company.ts"
+  },
+  {
+    "id": "R176-1-CONTACT-CODE-STABLE",
+    "title": "Every company carries a 5-digit contact code naming its source (10001-29999 leaked, 30001-49999 the owner's own mail, 50001-69999 cel contacts only; mail wins over leaked), seeded once alphabetically by lowest email and then FROZEN: unique, never changed or cleared, a new company takes the next free number of its band, only the database assigns it; shown \"<code> - <legal dba trade>\" by the one display helper, searchable and sortable",
+    "guard": "scripts/verify-contact-code-stable.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "db/migrations/202617900000_perfume_contact_code.sql"
   }
 ]
