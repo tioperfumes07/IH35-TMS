@@ -1635,5 +1635,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "db/migrations/202617920000_perfume_sonia_is_omni.sql"
+  },
+  {
+    "id": "R179-5-DRAIN-PERSON-NAME-NOT-DEPARTMENT",
+    "title": "The queue drain auto-applies person_name / person_title / zip / google_place_id / maps_uri under the same four conditions as 179.1 (blank field, own_site/own_social/registry/linkedin, evidence on the company's own domain, through decideQueueCandidate). A person value lands only on the person it names, at the same company, into a blank name / title; a person_name the 178.3 department stoplist refuses (department word, the company's own name, a word of the company or its domain) is rejected with that reason, never applied",
+    "guard": "scripts/verify-drain-person-name-not-department.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/drain-queue.service.ts"
   }
 ]

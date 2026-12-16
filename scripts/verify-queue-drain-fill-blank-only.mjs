@@ -3,7 +3,8 @@
  * verify-queue-drain-fill-blank-only — ROUND 179.1 (drain the research queue). Fails when the drain:
  *   1. could overwrite a field (passes overwrite, writes contact_companies itself, or applies outside decideQueueCandidate);
  *   2. could apply without evidence_url on the company's own domain, or from a source other than own_site / own_social / registry / linkedin,
- *      or a kind other than phone / address / city / state / country / website / company_name;
+ *      or a kind other than phone / address / city / state / country / website / company_name (+ 179.5: person_name / person_title / zip /
+ *      google_place_id / maps_uri);
  *   3. could delete a candidate (DELETE / TRUNCATE) instead of rejecting it with a reason;
  *   4. lets the engine's login do more than the dry run (GET /research/engine/drain-preview), or is not dry_run by default.
  * Run: node scripts/verify-queue-drain-fill-blank-only.mjs   (exit 0 = clean)
@@ -25,7 +26,8 @@ if (/UPDATE\s+perfume\.contact_companies|INSERT\s+INTO\s+perfume\.contact_compan
 if (!/decideQueueCandidate\(c, uid, cand\.id, \{ decision: "applied", reason: v\.reason \}\)/.test(code)) p.push("[1] the apply no longer goes through decideQueueCandidate");
 if (!/if \(!blank\(onFileOf\(c\.kind, co\)\)\) return/.test(code)) p.push("[1] the blank-field check is gone");
 if (!/new Set\(\["own_site", "own_social", "registry", "linkedin"\]\)/.test(code)) p.push("[2] AUTO_SOURCES changed — the round names own_site, own_social, registry, linkedin only");
-if (!/new Set\(\["phone", "address", "city", "state", "country", "website", "company_name"\]\)/.test(code)) p.push("[2] AUTO_KINDS changed");
+// ROUND 179.5 added person_name, person_title, zip, google_place_id, maps_uri (owner order); nothing else.
+if (!/new Set\(\["phone", "address", "city", "state", "country", "website", "company_name",\s*(\/\/[^\n]*\n\s*)?"person_name", "person_title", "zip", "google_place_id", "maps_uri"\]\)/.test(code)) p.push("[2] AUTO_KINDS changed");
 if (!/if \(blank\(c\.source_url\)\) return "no evidence_url"/.test(code)) p.push("[2] a value without evidence_url could be applied");
 if (!/if \(!ev \|\| !own\.includes\(ev\)\) return/.test(code)) p.push("[2] the evidence host is no longer matched to the company's own domain");
 if (/\b(DELETE\s+FROM|TRUNCATE)\b/i.test(code)) p.push("[3] the drain deletes rows — a candidate is rejected with a reason, never deleted");

@@ -22,7 +22,7 @@ describe("auto-apply: all four conditions", () => {
     expect(run([cand()], [co()]).get("k1")).toMatchObject({ decision: "apply" });
   });
   it("each failing condition keeps it queued with its reason", () => {
-    expect(applyBlocker(cand({ kind: "person_name" }), co())).toMatch(/not auto-applied/);
+    expect(applyBlocker(cand({ kind: "facebook" }), co())).toMatch(/not auto-applied/);
     expect(applyBlocker(cand(), co({ fields: { phone: "+1 999 999 9999" } }))).toMatch(/never overwritten/);
     expect(applyBlocker(cand({ source_type: "directory" }), co())).toMatch(/source directory/);
     expect(applyBlocker(cand({ source_url: "" }), co())).toBe("no evidence_url");

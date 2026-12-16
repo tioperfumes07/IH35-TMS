@@ -10,6 +10,9 @@
  * INSERT is the decision (decision, reason, decided_at, decided_by) — see tools/guards/research-ledger-append-only.mjs
  * and the triggers in migration 202617800900.
  */
+import { logEvent } from "./leads.events.js";
+import { updatePerson } from "./company-people.service.js";
+import { GOOGLE_FIELD_SHAPE } from "./google-field-shape.js";
 import { promoteEmailNamedCompany } from "./email-named-company.js";
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
@@ -196,9 +199,13 @@ export async function ledgerSummary(c: Db): Promise<{
 /** The company-profile column a candidate kind fills. Kinds not listed (people, names, "belongs to") have no column here. */
 export const KIND_COLUMN = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
   facebook: "facebook", instagram: "instagram", linkedin: "linkedin",
+  // ROUND 179.5: zip is in the details form; the two Google fields are written by their own shape-checked branch below.
+  zip: "zip", google_place_id: "google_place_id", maps_uri: "maps_uri",
   // ROUND 175.1: a found company name is the REGISTERED name — it fills legal_name, never name (the owner's trade name).
   company_name: "legal_name" } as const;
 type AppliableKind = keyof typeof KIND_COLUMN;
+/** ROUND 179.5: a found person name / title fills that person's blank name / title. */
+export const PERSON_FIELD = { person_name: "name", person_title: "title" } as const;
 const ON_FILE_SQL = `CASE rc.kind ${Object.entries(KIND_COLUMN).map(([k, col]) => `WHEN '${k}' THEN co.${col}`).join(" ")} END`;
 
 export const queueListQuery = z.object({
@@ -225,7 +232,7 @@ export async function listQueue(c: Db, x: z.infer<typeof queueListQuery>): Promi
       WHERE ${where}
       ORDER BY rc.score DESC NULLS LAST, rc.found_at DESC, rc.id
       LIMIT $${args.length - 1} OFFSET $${args.length}`, args)).rows;
-  return { decision: x.decision, total, rows: rows.map((r) => ({ ...r, can_apply: !!r.company_id && r.kind in KIND_COLUMN })) };
+  return { decision: x.decision, total, rows: rows.map((r) => ({ ...r, can_apply: !!r.company_id && (r.kind in KIND_COLUMN || r.kind in PERSON_FIELD) })) };
 }
 
 export const queueDecideBody = z.object({
@@ -255,8 +262,8 @@ export function mayWriteField(onFile: unknown, overwrite: boolean | undefined): 
  */
 export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: string, body: z.infer<typeof queueDecideBody>):
   Promise<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }> {
-  const cand = (await c.query<{ id: string; company_id: string | null; kind: string; value: string; decision: string; source_type: string | null }>(
-    `SELECT id::text, company_id::text, kind, value, decision, source_type FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
+  const cand = (await c.query<{ id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_type: string | null }>(
+    `SELECT id::text, company_id::text, person_id::text, kind, value, decision, source_type FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
   if (!cand) throw new QueueDecideError("not_found", "That research value is not on file.");
   let reason = body.reason?.trim() || null;
   let wrote = false; let replaced: string | null = null;
@@ -266,6 +273,44 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
     if (body.decision === "queued" && cand.decision !== "queued" && cand.decision !== "rejected") throw new QueueDecideError("bad_state", "Only a queued or rejected value can be queued.");
   } else if (body.decision === "queued") {
     if (cand.decision !== "rejected") throw new QueueDecideError("bad_state", "Only a rejected value can be re-opened.");
+  } else if (body.decision === "applied" && cand.kind in PERSON_FIELD) {
+    // ROUND 179.5: a found person name / title fills that person's BLANK field — only a person the value names (person_id), live,
+    // at this company; never a second person, never over a name or title on file (overwrite included: the owner edits a person).
+    if (cand.decision === "applied") throw new QueueDecideError("bad_state", "This value was already applied.");
+    const field = PERSON_FIELD[cand.kind as keyof typeof PERSON_FIELD];
+    const per = cand.person_id ? (await c.query<{ name: string | null; title: string | null; company_id: string }>(
+      `SELECT name, title, company_id::text FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.person_id])).rows[0] : undefined;
+    if (!per || per.company_id !== cand.company_id) throw new QueueDecideError("not_applicable", "No person on file for this value: the owner decides whether to add one.");
+    const onFile = isBlank(per[field]) ? null : String(per[field]);
+    if (onFile !== null) {
+      if (onFile.trim().toLowerCase() !== cand.value.trim().toLowerCase()) throw new QueueDecideError("field_not_blank", `This person already has a ${field}.`, onFile);
+    } else {
+      await updatePerson(c as unknown as Parameters<typeof updatePerson>[0], uid, cand.person_id!, { [field]: cand.value.trim() });
+      wrote = true;
+    }
+  } else if (body.decision === "applied" && cand.kind in GOOGLE_FIELD_SHAPE) {
+    // ROUND 179.5: a Google listing id / maps link — not in the details form: its own shape check, blank only, one holder per listing.
+    if (cand.decision === "applied") throw new QueueDecideError("bad_state", "This value was already applied.");
+    const column = cand.kind as "google_place_id" | "maps_uri";
+    const value = cand.value.trim();
+    if (!GOOGLE_FIELD_SHAPE[column]!.test(value)) throw new QueueDecideError("value_not_accepted", `This is not a Google ${column.replace(/_/g, " ")}.`);
+    const cur = (await c.query<{ on_file: string | null }>(
+      `SELECT ${column} AS on_file FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.company_id])).rows[0];
+    if (!cur) throw new QueueDecideError("not_found", "The company of this value is not on file.");
+    if (!isBlank(cur.on_file)) {
+      if (String(cur.on_file).trim() !== value) throw new QueueDecideError("field_not_blank", "This field already has a value.", String(cur.on_file));
+    } else {
+      if (column === "google_place_id") {
+        const other = (await c.query<{ name: string }>(`SELECT name FROM perfume.contact_companies WHERE google_place_id = $1 AND id <> $2::uuid LIMIT 1`, [value, cand.company_id])).rows[0];
+        if (other) throw new QueueDecideError("value_not_accepted", `This Google listing is already on "${other.name}": the owner decides whether they are one company.`);
+      }
+      const r = await c.query(`UPDATE perfume.contact_companies SET ${column} = $2, updated_at = now()
+                                WHERE id = $1::uuid AND archived_at IS NULL AND (${column} IS NULL OR btrim(${column}) = '')`, [cand.company_id, value]);
+      if ((r.rowCount ?? 0) !== 1) throw new QueueDecideError("field_not_blank", "The field was not blank any more.");
+      await logEvent(c, uid, { entity: "company", entity_id: cand.company_id!, company_id: cand.company_id, action: "company_changed",
+        detail: { [column]: { from: null, to: value }, candidate_id: cand.id } });
+      wrote = true;
+    }
   } else if (body.decision === "applied") {
     if (cand.decision === "applied") throw new QueueDecideError("bad_state", "This value was already applied.");
     if (!cand.company_id || !(cand.kind in KIND_COLUMN)) throw new QueueDecideError("not_applicable", "This kind of value is not a company field — it cannot be applied from here.");
