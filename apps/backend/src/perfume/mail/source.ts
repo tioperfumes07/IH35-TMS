@@ -22,12 +22,14 @@ export interface MailSource {
 const PRICE_FILE_SEARCH = "{filename:xlsx filename:xls filename:csv filename:pdf filename:xlsm}";
 const dayWindow = (days: number) => Math.max(1, Math.min(60, Math.floor(days)));
 
+// L.158c (measured 12-16): vendor lists land in Spam / Junk (Supernova Asia 12-15 in Gmail Spam; Perfumora and Lux America
+// 12-14 in Junk). The list call asks Gmail for Spam too (includeSpamTrash); Trash stays out here — the owner threw it away.
 export function gmailSearchQuery(days: number): string {
-  return `has:attachment newer_than:${dayWindow(days)}d -in:sent -in:drafts ${PRICE_FILE_SEARCH}`;
+  return `has:attachment newer_than:${dayWindow(days)}d -in:sent -in:drafts -in:trash ${PRICE_FILE_SEARCH}`;
 }
 export function gmailFromQuery(days: number, froms: string[]): string | null {
   const list = [...new Set(froms.map((a) => a.trim().toLowerCase().replace(/^@/, "")).filter(Boolean))];
-  return list.length ? `newer_than:${dayWindow(days)}d -in:sent -in:drafts from:(${list.join(" OR ")})` : null;
+  return list.length ? `newer_than:${dayWindow(days)}d -in:sent -in:drafts -in:trash from:(${list.join(" OR ")})` : null;
 }
 
 /** Does this sender fit one of the rule addresses (exact address, or "@domain")? */

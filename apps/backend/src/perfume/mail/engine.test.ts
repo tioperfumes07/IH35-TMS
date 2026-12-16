@@ -65,7 +65,7 @@ describe("which rule a mailed file belongs to", () => {
   it("the list date is the day in Laredo; the search covers the window and never the owner's sent mail", () => {
     expect(listDateOf(new Date("2026-11-25T03:30:00Z"))).toBe("2026-11-24");
     expect(listDateOf(new Date("2026-11-25T12:00:00Z"))).toBe("2026-11-25");
-    expect(searchQuery(3)).toBe("has:attachment newer_than:3d -in:sent -in:drafts {filename:xlsx filename:xls filename:csv filename:pdf filename:xlsm}");
+    expect(searchQuery(3)).toBe("has:attachment newer_than:3d -in:sent -in:drafts -in:trash {filename:xlsx filename:xls filename:csv filename:pdf filename:xlsm}");
     expect(searchQuery(0)).toContain("newer_than:1d");
     expect(searchQuery(400)).toContain("newer_than:60d");
   });
@@ -172,5 +172,14 @@ describeIntegration("a mailed list saved through the Lists tab's import (real Po
       ...Array.from({ length: N }, (_, i) => [`91000${String(i).padStart(8, "0")}`, `MAILTEST BIG ${i} EDT 100ML`, 10.0])] }] };
     const big = await importMailFile(db as never, ctx2, { messageId: "big-msg-1", fileName: "MAILTEST BIG PCA.xls", sender: "bigbatch@mailtest.com", subject: "Big list", receivedAt: new Date("2026-11-30T10:00:00Z") }, Buffer.from("x"), r2, { readInBrowser: bigCells });
     expect([big.status, big.rowsRead, big.rowsSaved]).toEqual(["imported", N, N]);
+  });
+});
+
+describe("L.158c vendor lists in Spam are read", () => {
+  it("the Gmail list call includes Spam; the search keeps Trash out", async () => {
+    const { readFileSync } = await import("node:fs");
+    const g = readFileSync(new URL("./gmail.ts", import.meta.url), "utf8");
+    expect(g).toContain("includeSpamTrash=true");
+    expect(searchQuery(3)).toContain("-in:trash");
   });
 });

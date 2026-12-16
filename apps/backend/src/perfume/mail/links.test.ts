@@ -71,7 +71,7 @@ describe("opening the link", () => {
 describe("which emails are checked for links", () => {
   it("only the senders set up as vendors (address or @domain), in the run window", () => {
     expect(linkSearchQuery(3, ["sales@miamitradingzone.ccsend.com", "@elegancedistributors.net", "sales@nandanson.com", "SALES@nandanson.com"]))
-      .toBe("newer_than:3d -in:sent -in:drafts from:(sales@miamitradingzone.ccsend.com OR elegancedistributors.net OR sales@nandanson.com)");
+      .toBe("newer_than:3d -in:sent -in:drafts -in:trash from:(sales@miamitradingzone.ccsend.com OR elegancedistributors.net OR sales@nandanson.com)");
     expect(linkSearchQuery(3, [])).toBeNull();
   });
   it("a link file is matched on the subject: Elegance's Arabic list goes to ELEGANCE ARB, the regular list to ELEGANCE", () => {

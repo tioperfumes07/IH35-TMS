@@ -87,7 +87,7 @@ export class Gmail {
     let pageToken = "";
     do {
       const r = await this.get<{ messages?: Array<{ id: string }>; nextPageToken?: string }>(
-        `/messages?q=${encodeURIComponent(q)}&maxResults=100${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+        `/messages?q=${encodeURIComponent(q)}&maxResults=100&includeSpamTrash=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
       for (const m of r.messages ?? []) ids.push(m.id);
       pageToken = r.nextPageToken ?? "";
     } while (pageToken && ids.length < max);
