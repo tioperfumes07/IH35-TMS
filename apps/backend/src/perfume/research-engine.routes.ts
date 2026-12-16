@@ -4,6 +4,7 @@
  * switch on; the tables' policies ask the same again (migration 202617840900). The owner's routes here are the off switch and
  * the storing of the engine's password hash. No route in this file uses a bypass or a service secret.
  */
+import { drainQueue } from "./drain-queue.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireAuth } from "../auth/session-middleware.js";
 import { withCurrentUser } from "../auth/db.js";
@@ -73,6 +74,11 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
   app.get("/api/v1/perfume/research/engine/name-summary", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => engineNameSummary(c));
+  });
+  // ROUND 179.1: the queue drain measured read-only (always a dry run: nothing is decided or written). The owner drains.
+  app.get("/api/v1/perfume/research/engine/drain-preview", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => drainQueue(c, uid, { dry_run: true }));
   });
   app.get("/api/v1/perfume/research/engine/queued", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;

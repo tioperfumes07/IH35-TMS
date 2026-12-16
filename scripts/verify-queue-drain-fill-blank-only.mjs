@@ -5,7 +5,7 @@
  *   2. could apply without evidence_url on the company's own domain, or from a source other than own_site / own_social / registry / linkedin,
  *      or a kind other than phone / address / city / state / country / website / company_name;
  *   3. could delete a candidate (DELETE / TRUNCATE) instead of rejecting it with a reason;
- *   4. lets the engine's login do more than the dry run, or is not dry_run by default.
+ *   4. lets the engine's login do more than the dry run (GET /research/engine/drain-preview), or is not dry_run by default.
  * Run: node scripts/verify-queue-drain-fill-blank-only.mjs   (exit 0 = clean)
  */
 import fs from "node:fs";
@@ -30,6 +30,10 @@ if (!/if \(blank\(c\.source_url\)\) return "no evidence_url"/.test(code)) p.push
 if (!/if \(!ev \|\| !own\.includes\(ev\)\) return/.test(code)) p.push("[2] the evidence host is no longer matched to the company's own domain");
 if (/\b(DELETE\s+FROM|TRUNCATE)\b/i.test(code)) p.push("[3] the drain deletes rows — a candidate is rejected with a reason, never deleted");
 if (!/dry_run: z\.boolean\(\)\.default\(true\)/.test(code)) p.push("[4] dry_run is not the default");
-if (!/if \(who\.engine && !b\.data\.dry_run\) return reply\.code\(403\)/.test(routes)) p.push("[4] the engine's login could drain for real");
+const eng = read("apps/backend/src/perfume/research-engine.routes.ts");
+const drainRoute = /app\.post\("\/api\/v1\/perfume\/research\/drain"[\s\S]*?\n  \}\);/.exec(routes)?.[0] ?? "";
+if (!/const uid = await ownerOnly\(req, reply\)/.test(drainRoute)) p.push("[4] POST /research/drain is not owner-only");
+if (!/drainQueue\(c, uid, \{ dry_run: true \}\)/.test(eng)) p.push("[4] the engine's drain-preview is not a fixed dry run");
+if (/drainQueue\(c, uid, b\.data\)/.test(eng)) p.push("[4] the engine's login could drain for real");
 if (p.length) { console.error(`[${LABEL}] FAIL`); for (const x of p) console.error("  " + x); process.exit(1); }
 console.log(`[${LABEL}] OK — the drain fills blank fields only, from own sources with evidence on the company's own domain; rejects with a reason, never deletes; the engine only measures`);
