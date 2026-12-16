@@ -98,16 +98,20 @@ class ScaleTest(unittest.TestCase):
         import mail_fill_scale as S
         ex = {"companies": [{"id": "h", "name": "H&A Foreign Trade Services LLC"}, {"id": "b", "name": "Brenda Hernandez"},
                             {"id": "v", "name": "Van Caem Klerks (Prestige Supply)"}, {"id": "g", "name": "Galaxy Connection LLC"},
-                            {"id": "p1", "name": "Premier Fragance LLC"}, {"id": "p2", "name": "Premier Fragance S.A. de C.V."}],
+                            {"id": "p1", "name": "Premier Fragance LLC"}, {"id": "p2", "name": "Premier Fragance S.A. de C.V."},
+                            {"id": "i", "name": "ISA SOLUTIONS LLC"}, {"id": "f", "name": "Perfume"}],
               "people": []}
-        doms = ["haforeigntradeservices.com", "mundi.io", "prestigesupply.net", "galaxy.com", "premierfragance.com", "gmail.com"]
+        doms = ["haforeigntradeservices.com", "mundi.io", "prestigesupply.net", "galaxy.com", "premierfragance.com", "gmail.com",
+                "visasolutions.com", "elixirperfumery.com"]
         _, by_domain, gap, n = S.sender_map(ex, lambda e: False, doms)
         self.assertEqual(by_domain.get("haforeigntradeservices.com"), "h")
         self.assertEqual(by_domain.get("prestigesupply.net"), "v")       # the trade name in brackets is a name too
         self.assertNotIn("galaxy.com", by_domain)                         # the domain must print the WHOLE name, not a piece
         self.assertNotIn("premierfragance.com", by_domain)                # two companies fit: ambiguous, left alone
         self.assertNotIn("gmail.com", by_domain)
-        self.assertEqual(set(gap), {"h", "b", "v", "g", "p1", "p2"})     # a name-only company is a gap company
+        self.assertNotIn("visasolutions.com", by_domain)                  # the name inside another word is not the company
+        self.assertNotIn("elixirperfumery.com", by_domain)                # a one-word name is a common word
+        self.assertEqual(set(gap), {"h", "b", "v", "g", "p1", "p2", "i", "f"})     # a name-only company is a gap company
         _, _, only_gap, _ = S.sender_map(ex, lambda e: False, doms, {"h"})
         self.assertEqual(set(only_gap), {"h"})
 
