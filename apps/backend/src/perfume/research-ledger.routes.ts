@@ -96,13 +96,13 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
   });
   // ROUND 179.1: drain the queue by the round's rules (blank field + own source + evidence on the company's own domain -> applied;
   // gone / same as on file / duplicate -> rejected with the reason; the rest stays queued, counted by reason). dry_run is the default.
-  // The engine's login may run the dry run only (read-only measurement); deciding is the owner's.
+  // Owner only. The engine measures the same thing read-only through GET /research/engine/drain-preview (its session is confined
+  // to /research/engine/*, engine-session-scope.ts).
   app.post("/api/v1/perfume/research/drain", RL_WRITE, async (req, reply) => {
-    const who = await ownerOrEngine(req, reply); if (!who) return;
+    const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = drainBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
-    if (who.engine && !b.data.dry_run) return reply.code(403).send({ error: "owner_only", message: "The engine may only measure (dry_run); the owner drains." });
-    return withCurrentUser(who.uid, (c) => drainQueue(c, who.uid, b.data));
+    return withCurrentUser(uid, (c) => drainQueue(c, uid, b.data));
   });
   // ROUND 140.3: look at every queued value again against what is on file now. Decision and reason only — no profile field
   // is written. dry_run (the default) returns the counts and changes nothing.
