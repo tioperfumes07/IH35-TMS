@@ -18475,5 +18475,10 @@
     "claimed_at": "2026-12-15T15:50:00Z",
     "claimed_by": "cc-2",
     "purpose": "verify-tio-research-law — L1 lane reports mailable delta, L2 no name from address (incl. L11 page text), L3 no block pages as evidence, L4 evidence host is the company's, L9 prospect scope per address"
+  },
+  "20355": {
+    "claimed_at": "2026-12-16T12:20:00Z",
+    "claimed_by": "cc-2",
+    "purpose": "verify-own-site-evidence-url-required — ROUND 178.2: every own-site candidate (phone, address, country, legal_name, person) carries an evidence_url on the company's own website host"
   }
 }
