@@ -20,6 +20,7 @@ const LABEL = "verify-mail-fill-evidence-quotes-source";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICE = "apps/backend/src/perfume/mail-fill.service.ts";
 const EXTRACTOR = "scripts/perfume-research/mail_fill_extractor.py";
+const SCALE = "scripts/perfume-research/mail_fill_scale.py";
 export const FIELDS = ["address", "city", "state", "zip", "country", "phone", "website"];
 const stripJs = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 const stripPy = (s) => s.replace(/"""[\s\S]*?"""/g, "").replace(/(^|\s)#[^\n]*/g, "$1");
@@ -45,6 +46,15 @@ export function checkExtractor(src) {
   if (/open\([^)]*Library\/Mail[^)]*,\s*["'](?:w|a)/.test(s)) f.push(`${EXTRACTOR}: writes under ~/Library/Mail`);
   return f;
 }
+/** ROUND 179.3: the whole-store runner builds records only through the extractor's quoting functions and reads only an index copy. */
+export function checkScale(src) {
+  const s = stripPy(src), f = [];
+  if (!/X\.record_from_blocks\(/.test(s) || !/X\.from_letterheads\(/.test(s)) f.push(`${SCALE}: records must be built by record_from_blocks / from_letterheads (quoted_record)`);
+  if (/["']evidence["']\s*:/.test(s) || /\[["']evidence["']\]\s*=/.test(s)) f.push(`${SCALE}: writes evidence itself — only the extractor quotes`);
+  if (!/refusing to open the live index/.test(s) || !/X\.copy_index\(/.test(s)) f.push(`${SCALE}: must read an index copy, never the live index`);
+  if (!/len\(cs\) > 1:[\s\S]*?ambiguous_emails/.test(s) || !/len\(cs\) > 1:[\s\S]*?ambiguous_domains/.test(s)) f.push(`${SCALE}: an address or a domain of two companies must be left alone (ambiguous)`);
+  return f;
+}
 export function checkRecords(records) {
   const f = [];
   for (const [i, r] of (records ?? []).entries()) {
@@ -63,8 +73,8 @@ export function checkRecords(records) {
 }
 
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
-const load = () => ({ service: read(SERVICE), extractor: read(EXTRACTOR) });
-const all = (x) => [...checkService(x.service), ...checkExtractor(x.extractor)];
+const load = () => ({ service: read(SERVICE), extractor: read(EXTRACTOR), scale: read(SCALE) });
+const all = (x) => [...checkService(x.service), ...checkExtractor(x.extractor), ...checkScale(x.scale)];
 
 function selfTest() {
   const x = load();
@@ -76,6 +86,8 @@ function selfTest() {
     ["records skip quoted_record", { ...x, extractor: x.extractor.replace("out.append(quoted_record(keep))", "out.append(keep)") }],
     ["the prefix counted as a source", { ...x, extractor: x.extractor.replace('ev = quoted(rec.get("evidence") or "")', 'ev = rec.get("evidence") or ""') }],
     ["evidence cap raised", { ...x, extractor: x.extractor.replace("EVIDENCE_MAX = 1000", "EVIDENCE_MAX = 5000") }],
+    ["the runner quotes on its own", { ...x, scale: `${x.scale}\nrec["evidence"] = "x"\n` }],
+    ["the runner picks one of two companies", { ...x, scale: x.scale.replace('n["ambiguous_domains"] += 1', "pass") }],
     ["the live index opened", { ...x, extractor: x.extractor.replace("refusing to open the live index", "ok") }],
   ];
   const missed = plants.filter(([, p]) => all(p).length === 0).map(([n]) => n);
