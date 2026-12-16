@@ -1943,5 +1943,6 @@
     "claimed_at": "2026-12-15",
     "claimed_by": "cc-3",
     "purpose": "ROUND 171.3 perfume phone/address source law: contact_people.phone_labels (number -> label + source), contact_companies.phone_source / address_source, a trigger that labels a company number on a person 'company main' (never removed), one-pass labelling backfill; CC-3 band HH=09"
-  }
+  },
+  "202617880000": {"claimed_at": "2026-12-16", "claimed_by": "cc-1", "purpose": "ROUND 175.1 perfume legal name + dba: contact_companies.legal_name / legal_name_source (add-only, nothing backfilled, name stays the trade name); the engine's blank-only trigger extended to legal_name / legal_name_source; CC-1 band HH=00"}
 }
