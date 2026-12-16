@@ -271,7 +271,19 @@ export async function signedToCreatorDraft(
   )).rows.filter((d) => { const t = norm(`${d.first_name} ${d.last_name}`); return t.length >= 2 && t.every((x) => want.has(x)); });
   const loadDrivers = new Set(existing.map((e) => e.driver_id).filter(Boolean) as string[]);
   const preferred = drivers.filter((d) => loadDrivers.has(d.id));
-  const driverPick = preferred.length === 1 ? preferred[0] : drivers.length === 1 ? drivers[0] : null;
+  let driverPick = preferred.length === 1 ? preferred[0] : drivers.length === 1 ? drivers[0] : null;
+  // A signed historical settlement names the driver who ran the load. That person can be Inactive now
+  // (the HR flag changed after the trip). Use that driver only when they are already assigned on these
+  // loads and the name tokens match — never an Inactive person who is not on the load.
+  if (!driverPick) {
+    const historical = (await client.query<{ id: string; first_name: string; last_name: string; status: string | null }>(
+      `SELECT id::text, first_name, last_name, status FROM mdata.drivers
+        WHERE operating_company_id = $1::uuid AND COALESCE(is_sample_data, false) IS NOT TRUE`,
+      [co],
+    )).rows.filter((d) => { const t = norm(`${d.first_name} ${d.last_name}`); return t.length >= 2 && t.every((x) => want.has(x)) && loadDrivers.has(d.id); });
+    const ids = [...new Set(historical.map((d) => d.id))];
+    if (ids.length === 1) driverPick = historical.find((d) => d.id === ids[0]) ?? null;
+  }
   if (!driverPick) refusals.push(`Driver "${s.drv.driver}": ${drivers.length} active drivers of this company match the name — exactly one must.`);
   const driverId = driverPick?.id ?? "";
 

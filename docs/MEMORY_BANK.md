@@ -2471,3 +2471,13 @@ Owner (verbatim): clicking "On time" on Truck Line must be a dropdown filter. Th
 - **Options:** `On time — no exception` first (`TRUCK_LINE_ON_TIME_VALUE` → `resolveTruckLineException`); then `listLoadExceptionReasons` unchanged. Non-`other` reasons still confirm on pick (`recordTruckLineException`); `other` still needs note + Save.
 - **Forbidden:** `truck-line-reason-list` mapped clickable `<div>` rows. Guard D6 on `scripts/verify-truck-line-board.mjs` + vitest `TruckLineBoard.statusCombobox.test.tsx`.
 - **D1 re-anchor:** available rows are unit-keyed SQL + `truck_line_available_duplicate_unit` fail-closed (old `.filter(unit_id != null)` retired).
+
+## Active Architectural Decisions — Oct–Dec AWT signed settlements (Cursor, 2026-12-16)
+
+Window is Oct 1–Dec 14 Always Track only. August and September stay closed. Writers are `postSignedSettlementAsSigned` (one transaction per settlement number). No direct insert into settlement or expense money tables.
+
+- **Driver pick:** `signedToCreatorDraft` still prefers one active name match. If none, it uses the Inactive driver already assigned on these loads when the printed name tokens match and exactly one driver id qualifies. An Inactive person who is not on the load is refused.
+- **Reimbursements:** a driver line whose printed item ends with a `SETTLEMENT_PDF_ITEM_MAP` pdf category is sent as that category with the driver-reimbursement flag. The vendor is the text in front of the category. A category that is not on the map (OTR-Parking, Driver Pay-Local Movement, LOVES parts) refuses the whole settlement. PDF additional-pay vs Excel expense splits (5884 halogen bulb, 5892 booster, 5900 motor oil, 5903 coil racks) are not reclassified.
+- **Cash advances:** `CASH ADVANCE` lines post as `driver_advances` with a linked bill payment. They sit in `deductions_total`, not in `settlement_lines`.
+- **Left unposted on purpose:** proposed fuel on 13729, 13735, 13738, 13746, 13758 (owner ruling 443.288 — do not confirm); $0 loads 13750 and 13784; company fuel and company expense headers have no receipt lines in the package and were not invented. Factoring purchases were not posted (draft invoices, missing BOL/POD/rate confirmation, no owner docs override).
+- **Seed:** `scripts/feed/seed-oct-dec-signed-settlements.mts`. Control files are `/tmp/awt-seed/settlements.csv` and `settlement_lines.csv` (company PDF 5887 was never provided).
