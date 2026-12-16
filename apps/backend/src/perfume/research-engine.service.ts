@@ -148,6 +148,16 @@ export async function engineAddPerson(c: pg.PoolClient, uid: string, candidateId
 }
 
 /** The engine's own queued values for one company — the ids it needs to call fill-blank / add-person. */
+/** ROUND 175.3: company_name candidates by decision and source, and how many live companies carry a legal name — read only, so a
+ *  round's before / after is measured on live data without the owner's session. legal_name is counted only once the column exists. */
+export async function engineNameSummary(c: pg.PoolClient) {
+  const byDecision = (await c.query<{ decision: string; source_type: string; n: number }>(
+    `SELECT decision, source_type, count(*)::int AS n FROM perfume.research_candidates WHERE kind = 'company_name' GROUP BY 1, 2 ORDER BY 1, 2`)).rows;
+  const hasLegal = (await c.query(`SELECT 1 FROM information_schema.columns WHERE table_schema = 'perfume' AND table_name = 'contact_companies' AND column_name = 'legal_name'`)).rowCount === 1;
+  const legal = hasLegal ? (await c.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM perfume.contact_companies WHERE archived_at IS NULL AND coalesce(btrim(legal_name), '') <> ''`)).rows[0]!.n : null;
+  return { company_name: byDecision, companies_with_legal_name: legal, legal_name_column: hasLegal };
+}
 export async function engineQueued(c: pg.PoolClient, companyId: string) {
   const rows = (await c.query<{ id: string; kind: string; value: string; score: number | null; source_url: string }>(
     `SELECT id::text, kind, value, score, source_url FROM perfume.research_candidates
