@@ -1966,5 +1966,10 @@
     "claimed_at": "2026-12-16",
     "claimed_by": "cc-1",
     "purpose": "ROUND 176.1 perfume contact code: contact_companies.contact_code (5 digits, band by source), unique, frozen; seed once; next free number in band"
+  },
+  "202617910900": {
+    "claimed_at": "2026-12-16",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 178.3 leaked person name resolver: a blank person name on a leaked row from its email local part (2+ alphabetic tokens, department stoplist, not the company name / domain); person names only, never contact_companies.name; CC-3 band HH=09"
   }
 }
