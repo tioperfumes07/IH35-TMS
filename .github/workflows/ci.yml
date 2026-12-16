@@ -745,6 +745,9 @@ jobs:
       - name: verify:contact-code-stable
         run: node scripts/verify-contact-code-stable.mjs
 
+      - name: verify:no-freemail-company-minted
+        run: node scripts/verify-no-freemail-company-minted.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

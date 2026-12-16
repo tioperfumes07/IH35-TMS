@@ -14,6 +14,7 @@
  *  - Apply (owner's click): one transaction — field changes, removals archived (never deleted), new leads imported with their
  *    origin (a leaked row keeps the address the leak came from and the list number), unknown types added to the catalogs.
  */
+import { loadFreeMail, type FreeMailTest } from "./free-mail.js";
 import { companyDisplayName } from "./company-display-name.js";
 import type pg from "pg";
 import { howStartedSql, personHowStartedSql } from "./how-started.js";
@@ -532,6 +533,8 @@ export type Plan = {
   remove_people: string[];
   records: Array<{ rec: ImportRecord; categories: string[]; kind: SheetKind }>;
   unknown: Partial<Record<CatalogKind, string[]>>;
+  /** ROUND 178.1: rows whose only address is freemail and that name no company — a person, never minted as a company. */
+  skipped_freemail?: number;
   /** Contacts on file that the upload's Removed-Check sheet lists (by email or phone) — archived on Apply unless left out. */
   removed_check?: { people: string[]; companies: string[] };
   /** The review tabs: phone contacts assigned / deleted / put back, people moved, deleted companies put back (owner 2026-11-29 17:53 CT). */
@@ -561,7 +564,7 @@ function personKey(p: { email?: string | null; phones?: string[]; name?: string 
 }
 
 /** A row without an ID → the record it adds to (grouped by the file's Group ID, else by email, phone, then name). */
-function newRecordKey(r: ParsedRow): string {
+function newRecordKey(r: ParsedRow, free: FreeMailTest): string {
   const f = r.f;
   if (f.group) return `g:${f.group}`;
   const email = blank(f.email)?.toLowerCase();
@@ -569,7 +572,7 @@ function newRecordKey(r: ParsedRow): string {
     const dom = email.split("@")[1] ?? "";
     // Owner 2026-11-29 15:23 CT: every kind groups by the company's own domain — the leaked-list exception split 19 notino.com people
     // into 19 "Notino" companies (prod, import 11-29 02:35 CT). A personal / ISP address stays its own record.
-    if (!FREE_MAIL.has(dom)) return `d:${dom}`;
+    if (!free(dom)) return `d:${dom}`;
     return `e:${email}`;
   }
   const ph = phone10(f.phones);
@@ -577,13 +580,18 @@ function newRecordKey(r: ParsedRow): string {
   return `n:${(f.company ?? f.person ?? "").toLowerCase()}`;
 }
 
-function companyNameFor(r: ParsedRow): string {
+/** ROUND 178.1 — THE ROOT CAUSE of the 465 companies named after an email (owner 12-16 06:08 CT: "you probably created the email as
+ *  a company"; the owner deleted them 12:16Z): a row with no company and a freemail address fell through to `person ?? email` and was
+ *  minted as its own contact_company named after the address. A freemail address is a PERSON and says nothing about a company:
+ *  such a row now returns null — no company is created from it (the preview counts it in skipped_freemail). */
+function companyNameFor(r: ParsedRow, free: FreeMailTest): string | null {
   const f = r.f;
   if (blank(f.company)) return f.company!;
   const email = blank(f.email)?.toLowerCase();
   const dom = email?.split("@")[1];
-  if (dom && !FREE_MAIL.has(dom)) { const base = dom.split(".")[0] ?? dom; return base.charAt(0).toUpperCase() + base.slice(1); }
-  return blank(f.person) ?? email ?? blank(f.phones) ?? "(no name)";
+  if (dom && !free(dom)) { const base = dom.split(".")[0] ?? dom; return base.charAt(0).toUpperCase() + base.slice(1); }
+  if (dom) return null;
+  return blank(f.person) ?? blank(f.phones) ?? "(no name)";
 }
 
 const SOURCE_OF: Record<SheetKind, string> = {
@@ -710,7 +718,8 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
 
   // New leads: rows without an ID, grouped into one record each.
   const groups = new Map<string, ParsedRow[]>();
-  for (const r of newRows) { const k = newRecordKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(r); }
+  const free = await loadFreeMail(c);
+  for (const r of newRows) { const k = newRecordKey(r, free); if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(r); }
   for (const rs of groups.values()) {
     const first = rs.find((r) => r.kind === "email") ?? rs.find((r) => blank(r.f.company)) ?? rs[0]!;
     const cats = new Set<string>();
@@ -718,9 +727,11 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
     const merge = (a: typeof role, b: typeof role) => (!a ? b : !b || a === b ? a : "both");
     const peopleBy = new Map<string, ImportRecord["people"][number]>();
     const origins: NonNullable<ImportRecord["origins"]> = [];
-    const co: Record<string, unknown> = { name: companyNameFor(first), source: SOURCE_OF[first.kind] };
+    const name = companyNameFor(first, free);
+    if (name === null) { plan.skipped_freemail = (plan.skipped_freemail ?? 0) + rs.length; continue; }
+    const co: Record<string, unknown> = { name, source: SOURCE_OF[first.kind] };
     // The company's own web domain (from a work address) so the matcher links the next file to this company, not a copy.
-    const workDom = rs.map((r) => blank(r.f.email)?.toLowerCase().split(/[;,\s]+/)[0]?.split("@")[1]).find((d): d is string => Boolean(d && d.includes(".") && !FREE_MAIL.has(d)));
+    const workDom = rs.map((r) => blank(r.f.email)?.toLowerCase().split(/[;,\s]+/)[0]?.split("@")[1]).find((d): d is string => Boolean(d && d.includes(".") && !free(d)));
     if (workDom) co.domain = workDom;
     for (const r of rs) {
       const f = r.f;
@@ -829,7 +840,7 @@ export async function previewUpload(c: pg.PoolClient, input: UploadInput) {
       ...plan.remove_companies.slice(0, 300).map((id) => ({ scope: "company" as const, company: companies.get(id)?.name ?? id, person: null })),
       ...plan.remove_people.slice(0, 300).map((id) => { const p = people.get(id)!; return { scope: "person" as const, company: companies.get(p.company_id)?.name ?? "", person: p.name ?? p.email }; }),
     ],
-    new: { records: plan.records.length, would_match: wouldMatch, would_insert: plan.records.length - wouldMatch,
+    new: { records: plan.records.length, would_match: wouldMatch, would_insert: plan.records.length - wouldMatch, skipped_freemail: plan.skipped_freemail ?? 0,
       people: plan.records.reduce((t, r) => t + r.rec.people.length, 0), by_kind: byKind, by_category: byCategory, samples: newSamples },
     unknown: plan.unknown,
     review: review.summary,
