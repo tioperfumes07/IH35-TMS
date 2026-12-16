@@ -11660,6 +11660,12 @@
       "updated_by",
       "user_id"
     ],
+    "perfume.free_mail_domains": [
+      "added_at",
+      "added_by",
+      "domain",
+      "note"
+    ],
     "perfume.google_search_runs": [
       "by_city",
       "error",
