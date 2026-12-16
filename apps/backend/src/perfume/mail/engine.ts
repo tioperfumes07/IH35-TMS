@@ -142,6 +142,15 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
     if (!keeps && newest && listDateOf(f.receivedAt) < newest.list_date.slice(0, 10)) {
       return { ...base, status: "duplicate", reason: `Older than the list in use (${newest.list_date.slice(0, 10)}) — the newest list is kept.` };
     }
+    // L.158e (measured 12-16 07:34 CT): the run reads newest first, so PNET's 12-14 07:01 mail replaced the 12-14 21:45 one
+    // (same list date). A list from a mail received before the mail of the list in use is never put over it.
+    if (!keeps) {
+      const later = (await c.query<{ received_at: string }>(
+        `SELECT f.received_at FROM perfume.mail_files f JOIN perfume.price_lists l ON l.id = f.list_id
+          WHERE f.vendor_id = $1 AND f.status = 'imported' AND l.voided_at IS NULL AND l.is_current AND f.received_at > $2 LIMIT 1`,
+        [v.id, f.receivedAt.toISOString()])).rows[0];
+      if (later) return { ...base, status: "duplicate", reason: "Older than the list in use (a later mail) — the newest list is kept." };
+    }
     const cur = (await c.query<{ rows_saved: number }>(
       `SELECT rows_saved FROM perfume.price_lists WHERE vendor_id = $1 AND voided_at IS NULL ORDER BY (label IS NULL) DESC, imported_at DESC LIMIT 1`,
       [v.id])).rows[0];

@@ -123,9 +123,13 @@ describeIntegration("a mailed list saved through the Lists tab's import (real Po
 
     // Recorded once; the same file again (another email) is a duplicate, nothing saved.
     await db.query(`INSERT INTO perfume.mail_files (account_email, external_gmail_message_id, file_name, sender, received_at, sha256, status, rule_id, vendor_id, list_id)
-                    VALUES ($1, 'msg-1', 'MAILTEST 11-25.csv', 'list@mailtest.com', now(), $2, 'imported', $3, $4, $5)`, [ctx.account, a.sha, ruleRow.id, v.id, a.listId]);
+                    VALUES ($1, 'msg-1', 'MAILTEST 11-25.csv', 'list@mailtest.com', '2026-11-25T13:00:00Z', $2, 'imported', $3, $4, $5)`, [ctx.account, a.sha, ruleRow.id, v.id, a.listId]);
     const again = await importMailFile(db as never, ctx, meta("MAILTEST 11-25 (1).csv", "msg-2"), csv(10), r);
     expect([again.status, again.listId]).toEqual(["duplicate", a.listId]);
+    // L.158e: an earlier mail of the same day never goes over the list in use (PNET 12-14 07:01 over 21:45).
+    const earlier = await importMailFile(db as never, ctx, { ...meta("MAILTEST 11-25 early.csv", "msg-8"), receivedAt: new Date("2026-11-25T08:00:00Z") }, csv(11, 1000), r);
+    expect(earlier.status).toBe("duplicate");
+    expect(earlier.reason).toMatch(/a later mail/);
 
     // Under half the lines of the list in use → held, the list in use stays.
     const small = await importMailFile(db as never, ctx, meta("MAILTEST partial.csv", "msg-3"), csv(Math.floor(10 * MIN_SHARE_OF_CURRENT) - 1, 1100), r);
