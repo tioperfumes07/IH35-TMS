@@ -47,7 +47,9 @@ export function splitTitle(value: string): { name: string; title: string } {
 export function isWritten(row: QueuedRow, on: OnProfile): boolean {
   if (row.kind in FIELD_COLUMN) {
     const column = FIELD_COLUMN[row.kind as keyof typeof FIELD_COLUMN];
-    const values = [on.fields[column], ...(row.kind === "phone" ? on.other_phones : [])].filter((v) => !blank(v));
+    // ROUND 175.1: a found company name is on the profile when it is the trade name OR the legal name.
+    const values = [on.fields[column], ...(row.kind === "phone" ? on.other_phones : []), ...(row.kind === "company_name" ? [on.fields.legal_name] : [])]
+      .filter((v) => !blank(v));
     return sameAsOnFile(row.kind as Kind, row.value, values);
   }
   if (row.kind !== "person_name" && row.kind !== "person_title") return false;
@@ -67,7 +69,7 @@ export async function loadOnProfiles(c: Db, companyIds: ReadonlyArray<string>): 
   const out = new Map<string, OnProfile & { name: string | null }>();
   if (!ids.length) return out;
   const cos = (await c.query<Record<string, unknown> & { id: string }>(
-    `SELECT id::text, name, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin
+    `SELECT id::text, name, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin, legal_name
        FROM perfume.contact_companies WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [ids])).rows;
   const people = (await c.query<{ company_id: string; name: string | null; title: string | null }>(
     `SELECT company_id::text, name, title FROM perfume.contact_people WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL`, [ids])).rows;

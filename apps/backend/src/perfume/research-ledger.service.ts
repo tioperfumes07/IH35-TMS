@@ -10,6 +10,7 @@
  * INSERT is the decision (decision, reason, decided_at, decided_by) — see tools/guards/research-ledger-append-only.mjs
  * and the triggers in migration 202617800900.
  */
+import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
@@ -192,7 +193,9 @@ export async function ledgerSummary(c: Db): Promise<{
 // ------------------------------------------------------------------------------------------------ the review queue (PR-D)
 /** The company-profile column a candidate kind fills. Kinds not listed (people, names, "belongs to") have no column here. */
 export const KIND_COLUMN = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
-  facebook: "facebook", instagram: "instagram", linkedin: "linkedin" } as const;
+  facebook: "facebook", instagram: "instagram", linkedin: "linkedin",
+  // ROUND 175.1: a found company name is the REGISTERED name — it fills legal_name, never name (the owner's trade name).
+  company_name: "legal_name" } as const;
 type AppliableKind = keyof typeof KIND_COLUMN;
 const ON_FILE_SQL = `CASE rc.kind ${Object.entries(KIND_COLUMN).map(([k, col]) => `WHEN '${k}' THEN co.${col}`).join(" ")} END`;
 
@@ -250,8 +253,8 @@ export function mayWriteField(onFile: unknown, overwrite: boolean | undefined): 
  */
 export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: string, body: z.infer<typeof queueDecideBody>):
   Promise<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }> {
-  const cand = (await c.query<{ id: string; company_id: string | null; kind: string; value: string; decision: string }>(
-    `SELECT id::text, company_id::text, kind, value, decision FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
+  const cand = (await c.query<{ id: string; company_id: string | null; kind: string; value: string; decision: string; source_type: string | null }>(
+    `SELECT id::text, company_id::text, kind, value, decision, source_type FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
   if (!cand) throw new QueueDecideError("not_found", "That research value is not on file.");
   let reason = body.reason?.trim() || null;
   let wrote = false; let replaced: string | null = null;
@@ -270,11 +273,16 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
         WHERE rc.id = $1::uuid AND co.archived_at IS NULL FOR UPDATE OF co`, [id])).rows[0];
     if (!cur) throw new QueueDecideError("not_found", "The company of this value is not on file.");
     const onFile = isBlank(cur.on_file) ? null : String(cur.on_file);
-    if (onFile !== null && onFile.trim() === cand.value.trim()) {
+    const legal = column === "legal_name";
+    if (onFile !== null && (onFile.trim() === cand.value.trim() || (legal && sameCompanyName(onFile, cand.value)))) {
       wrote = false; // the same value is already on file: nothing to write, the candidate is simply marked applied
     } else {
+      // ROUND 175.1: a legal name on file is never replaced, overwrite or not; the trade name (name) is never a target here.
+      if (legal && onFile !== null) throw new QueueDecideError("field_not_blank", "A legal name is on file; a legal name is filled once and never replaced.", onFile);
       if (!mayWriteField(onFile, body.overwrite)) throw new QueueDecideError("field_not_blank", "This field already has a value. Send overwrite to replace it.", onFile);
-      const details = companyDetailsSchema.safeParse({ [column]: cand.value });
+      const details = companyDetailsSchema.safeParse(legal
+        ? { legal_name: cand.value, legal_name_source: legalNameSourceOf(cand.source_type) ?? "owner" }
+        : { [column]: cand.value });
       if (!details.success) throw new QueueDecideError("value_not_accepted", details.error.issues[0]?.message ?? "This value does not fit the field.");
       await updateCompanyDetails(c, uid, cand.company_id, details.data);
       wrote = true;
@@ -329,6 +337,16 @@ export function redecideField(kind: string, value: string, onFile: string | null
   return { decision: "queued", reason: `found ${value}; on file ${onFile}`.slice(0, 1500), rule };
 }
 
+/** ROUND 175.1: a found company name against BOTH names on file. The same as the trade name or the legal name -> applied (confirms);
+ *  no legal name on file -> queued, Apply fills the legal name beside the trade name; a different legal name on file -> queued with both. */
+export function redecideName(value: string, tradeName: string | null, legalName: string | null, co: RedecideCompany): Redecision {
+  if (sameCompanyName(value, tradeName) || (!isBlank(legalName) && sameCompanyName(value, legalName)))
+    return { decision: "applied", reason: "confirms the name on file", rule: "name" };
+  if (isBlank(legalName)) return { decision: "queued", reason: co.archived || co.merged_into ? notWrittenReason(co)
+    : "registered name found; no legal name on file — Apply writes it as the legal name beside the trade name", rule: "name" };
+  return { decision: "queued", reason: `found ${value}; legal name on file ${legalName}`.slice(0, 1500), rule: "name" };
+}
+
 /** A found person: on file under the company -> applied (confirms); otherwise it says why it is not written. */
 export function redecidePerson(value: string, people: OnFilePerson[], co: RedecideCompany): Redecision {
   if (people.some((p) => sameText(p.name, value))) return { decision: "applied", reason: "confirms the person on file", rule: "person" };
@@ -379,7 +397,7 @@ export async function redecideQueue(c: Db, uid: string, opts: z.infer<typeof red
       const co: RedecideCompany = { archived: !!r.archived, merged_into: r.merged_into }, ppl = people.get(r.target_id) ?? [];
       if (r.kind === "person_title") d = redecideTitle(r.value, ppl);
       else if (r.kind === "person_name") d = redecidePerson(r.value, ppl, co);
-      else if (r.kind === "company_name") d = redecideField(r.kind, r.value, r.on_file_name, co);
+      else if (r.kind === "company_name") d = redecideName(r.value, r.on_file_name, r.on_file, co);
       else if (r.kind in KIND_COLUMN) d = redecideField(r.kind, r.value, r.on_file, co);
     }
     const decision = d?.decision ?? "queued", reason = d?.reason ?? r.reason;

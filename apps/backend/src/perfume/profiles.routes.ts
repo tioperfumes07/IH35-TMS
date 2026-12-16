@@ -95,7 +95,7 @@ export async function registerPerfumeProfileRoutes(app: FastifyInstance) {
     const p = companyDetailsSchema.safeParse(req.body ?? {});
     if (!p.success) return reply.code(400).send({ error: "validation_error", message: p.error.issues[0]?.message ?? "Invalid." });
     try { return await withCurrentUser(uid, (c) => updateCompanyDetails(c, uid, id.data, p.data)); }
-    catch (e) { if (e instanceof CompanyDetailsError) return reply.code(e.code === "not_found" ? 404 : 400).send({ error: e.code, message: e.message }); throw e; }
+    catch (e) { if (e instanceof CompanyDetailsError) return reply.code(e.code === "not_found" ? 404 : e.code === "field_not_blank" ? 409 : 400).send({ error: e.code, message: e.message }); throw e; }
   });
   // ROUND 144.3: what a check of the website found — ok / dead / parked — stored beside the website; the website is never cleared.
   app.post("/api/v1/perfume/companies/:id/website-status", RL_WRITE, async (req, reply) => {

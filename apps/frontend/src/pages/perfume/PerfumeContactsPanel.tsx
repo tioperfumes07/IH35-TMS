@@ -6,6 +6,7 @@
  * The first Google batch is ONE city (Nuevo Laredo) — research session ROUND P1.4 #5; the full matrix unlocks only after a
  * finished batch. Every batch shows how many Google requests it can use and waits for a second click.
  */
+import { companyDisplayName } from "../../lib/perfume/companyDisplayName";
 import { useEffect, useState } from "react";
 import { useOpenDoc } from "./perfumeDocParts";
 import { useSearchParams } from "react-router-dom";
@@ -455,7 +456,7 @@ export function PerfumeContactsPanel({ initialRole = "all", sections, defaultSec
           onRowClick={(r) => setSelected(r.id)}
           columns={[
             // Owner 2026-11-28 17:17 CT: names on the left like Excel / QuickBooks, never centered; the row opens the profile.
-            { key: "name", label: "Company", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <><span className="font-semibold text-[#14314F] underline-offset-2 hover:underline">{r.name}</span>{r.record_state && r.record_state !== "live" ? <span className="text-xs text-[#64748B]" data-testid={`perfume-contacts-state-${r.id}`}>{` — ${r.record_state}`}</span> : null}</>, exportValue: (r) => r.name },
+            { key: "name", label: "Company", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => <><span className="font-semibold text-[#14314F] underline-offset-2 hover:underline">{companyDisplayName(r.name, r.legal_name)}</span>{r.record_state && r.record_state !== "live" ? <span className="text-xs text-[#64748B]" data-testid={`perfume-contacts-state-${r.id}`}>{` — ${r.record_state}`}</span> : null}</>, exportValue: (r) => companyDisplayName(r.name, r.legal_name) },
             { key: "main_contact", label: "Contact", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_contact ? <span>{r.main_contact}{r.people > 1 ? <span className="text-[#64748B]">{` +${r.people - 1}`}</span> : null}</span> : DASH), exportValue: (r) => r.main_contact ?? "" },
             { key: "main_email", label: "Email", sortable: true, className: "text-left", cellClass: "text-left", render: (r) => (r.main_email ? <a className="underline" href={`mailto:${r.main_email}`} onClick={(e) => e.stopPropagation()}>{r.main_email}</a> : <span className="text-[#8A4208]">{tr("perfume.contacts.needs_email", "needs email")}</span>), exportValue: (r) => r.main_email ?? "" },
             // Owner 2026-11-29 15:56 CT: a domain column ("@…") to sort by company domain and check each email goes to the right company.

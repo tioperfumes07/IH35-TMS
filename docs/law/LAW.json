@@ -1476,5 +1476,14 @@
     "added": "2026-12-15",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/person-merge-values.ts"
+  },
+  {
+    "id": "R175-1-LEGAL-NAME-NEVER-OVERWRITES-TRADE-NAME",
+    "title": "Two names per company (owner 12-16 04:53 CT): name is the trade name and no research path writes it; a found company name fills legal_name, blank only, with its source (own_site | registry | mail | owner); a legal name on file is never replaced; the full name is shown by ONE rule — \"<legal_name> dba <name>\" when they differ",
+    "guard": "scripts/verify-legal-name-never-overwrites-trade-name.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/company-display-name.ts"
   }
 ]

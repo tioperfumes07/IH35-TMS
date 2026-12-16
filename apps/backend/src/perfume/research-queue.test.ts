@@ -19,7 +19,7 @@ function fakeDb(company: Record<string, unknown>, cand: Record<string, unknown>)
     if (/^SELECT count\(\*\)::text AS n FROM perfume\.research_candidates rc/.test(s)) return { rows: [{ n: rc.decision === params[0] ? "1" : "0" }], rowCount: 1 };
     if (/^SELECT rc\.id::text, rc\.company_id::text, co\.name AS company/.test(s))
       return { rows: rc.decision === params[0] ? [{ ...rc, company: co.name, on_file: co[String(rc.kind)] ?? null }] : [], rowCount: 1 };
-    if (/^SELECT id::text, company_id::text, kind, value, decision FROM perfume\.research_candidates WHERE id = \$1::uuid FOR UPDATE/.test(s))
+    if (/^SELECT id::text, company_id::text, kind, value, decision, source_type FROM perfume\.research_candidates WHERE id = \$1::uuid FOR UPDATE/.test(s))
       return { rows: params[0] === rc.id ? [{ id: rc.id, company_id: rc.company_id, kind: rc.kind, value: rc.value, decision: rc.decision }] : [], rowCount: 1 };
     if (/^SELECT CASE rc\.kind .* AS on_file FROM perfume\.research_candidates rc JOIN perfume\.contact_companies co/.test(s)) return { rows: [{ on_file: co[String(rc.kind)] ?? null }], rowCount: 1 };
     if (/^SELECT phone, other_phones, website, domain, address/.test(s)) return { rows: [co], rowCount: 1 };

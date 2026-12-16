@@ -12,6 +12,7 @@
  *            Account & credit · Notes · History.
  * Read from the one company record (GET /api/v1/perfume/contacts/:id); edits go through PerfumeCompanyEdit (the one writer).
  */
+import { companyDisplayName } from "../../lib/perfume/companyDisplayName";
 import { PerfumeCompanyBrandsTab } from "./PerfumeCompanyBrandsTab";
 import { PerfumeCompanyTasksTab } from "./PerfumeCompanyTasksTab";
 import { PerfumeCompanyDocsTab } from "./PerfumeCompanyDocsTab";
@@ -108,7 +109,7 @@ export function PerfumeCompanyProfile({ id, onClose, backLabel }: { id: string; 
       <header className="space-y-1 rounded-[3px] border border-[#D8E0E8] bg-white p-3" data-testid="perfume-profile-header">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-page-title break-words text-[#14314F]" data-testid="perfume-profile-name">{co?.name ?? "…"}</h2>
+            <h2 className="text-page-title break-words text-[#14314F]" data-testid="perfume-profile-name">{co ? companyDisplayName(co.name as string | null, co.legal_name as string | null) : "…"}</h2>
             <div className="text-xs text-[#334155]" data-testid="perfume-profile-kind">
               {[role ? ROLE_TEXT[role] : "Lead (not a customer or vendor yet)", s("customer_type"), s("vendor_type")].filter(Boolean).join(" · ")}
               {usdTier ? <span className={`ml-2 rounded-sm px-2 py-[1px] text-xs font-semibold ${TIER_CLASS[usdTier.tier]}`} data-testid="perfume-profile-tier">{`Tier ${usdTier.tier} (USD)`}</span> : null}

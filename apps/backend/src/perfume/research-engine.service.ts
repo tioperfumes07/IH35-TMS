@@ -8,6 +8,7 @@
  *   - every write is marked: decided_by = 'engine' on the ledger row and one perfume.lead_events row.
  * Nothing is deleted, nothing on file is changed.
  */
+import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema } from "./company-details.service.js";
@@ -20,7 +21,9 @@ export const APPLY_SCORE = 80;
 export const QUEUE_SCORE = 50;
 /** Candidate kind -> the company column the engine may fill. The trigger's list also has other_phones and zip; no candidate kind maps to them yet. */
 export const ENGINE_FIELD = { phone: "phone", address: "address", city: "city", state: "state", country: "country", website: "website",
-  facebook: "facebook", instagram: "instagram", zip: "zip", google_place_id: "google_place_id", maps_uri: "maps_uri" } as const;
+  facebook: "facebook", instagram: "instagram", zip: "zip", google_place_id: "google_place_id", maps_uri: "maps_uri",
+  // ROUND 175.1: a found company name is the REGISTERED name — the engine fills a blank legal_name, never name (the owner's trade name).
+  company_name: "legal_name" } as const;
 /** ROUND 162.3: the two Google fields are not in the details form; their own shape check. */
 const GOOGLE_FIELD_SHAPE: Partial<Record<string, RegExp>> = {
   google_place_id: /^[A-Za-z0-9_-]{10,300}$/,
@@ -46,10 +49,11 @@ export const nameKey = (s: string): string => s.trim().replace(/\s+/g, " ").toLo
 /** What a score means for the engine. */
 export const bandOf = (score: number | null): "apply" | "queue" | "reject" => (score == null || score < QUEUE_SCORE ? "reject" : score >= APPLY_SCORE ? "apply" : "queue");
 
-type Cand = { id: string; company_id: string | null; kind: string; value: string; score: number | null; decision: string; found_by: string; source_url: string };
+type Cand = { id: string; company_id: string | null; kind: string; value: string; score: number | null; decision: string; found_by: string; source_url: string;
+  source_type: string | null };
 async function ownQueued(c: pg.PoolClient, id: string): Promise<Cand> {
   const cand = (await c.query<Cand>(
-    `SELECT id::text, company_id::text, kind, value, score, decision, found_by, source_url FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
+    `SELECT id::text, company_id::text, kind, value, score, decision, found_by, source_url, source_type FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
   if (!cand || !cand.company_id) throw new EngineError("not_found", "That research value is not on file.");
   if (cand.found_by !== ENGINE_ACTOR) throw new EngineError("bad_state", "The engine decides only the values it found itself.");
   if (cand.decision !== "queued") throw new EngineError("bad_state", `This value is already ${cand.decision}.`);
@@ -83,6 +87,16 @@ export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId
         return { id: cand.id, decision: "queued", wrote: false, field, reason };
       }
     }
+  } else if (field === "legal_name") {
+    // The registered name counts only from the company's own site / social page, an official registry or the owner's own mail.
+    if (!legalNameSourceOf(cand.source_type)) {
+      const reason = "a legal name is taken only from the company's own site, an official registry or the owner's mail: the owner decides";
+      await decide(c, cand.id, "queued", reason);
+      return { id: cand.id, decision: "queued", wrote: false, field, reason };
+    }
+    const parsed = companyDetailsSchema.safeParse({ legal_name: cand.value });
+    if (!parsed.success) throw new EngineError("value_not_accepted", parsed.error.issues[0]?.message ?? "This value does not fit the field.");
+    value = String(parsed.data.legal_name ?? "").trim();
   } else {
     const parsed = companyDetailsSchema.safeParse({ [field]: cand.value });
     if (!parsed.success) throw new EngineError("value_not_accepted", parsed.error.issues[0]?.message ?? "This value does not fit the field.");
@@ -93,7 +107,7 @@ export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId
     `SELECT ${field} AS on_file FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.company_id])).rows[0];
   if (!co) throw new EngineError("not_found", "The company of this value is not on file.");
   if (!blankOnFile(co.on_file)) {
-    if (String(co.on_file).trim() === value) {
+    if (String(co.on_file).trim() === value || (field === "legal_name" && sameCompanyName(co.on_file, value))) {
       const reason = "confirms the value on file";
       await decide(c, cand.id, "applied", reason);
       return { id: cand.id, decision: "applied", wrote: false, field, reason };
@@ -103,9 +117,11 @@ export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId
     return { id: cand.id, decision: "queued", wrote: false, field, reason };
   }
   // The WHERE repeats the blank rule; the trigger holds it again.
+  const legal = field === "legal_name";
   const res = await c.query(
-    `UPDATE perfume.contact_companies SET ${field} = $2, updated_at = now()
-      WHERE id = $1::uuid AND archived_at IS NULL AND (${field} IS NULL OR btrim(${field}) = '' OR lower(btrim(${field})) = 'not verified')`, [cand.company_id, value]);
+    `UPDATE perfume.contact_companies SET ${field} = $2${legal ? ", legal_name_source = $3" : ""}, updated_at = now()
+      WHERE id = $1::uuid AND archived_at IS NULL AND (${field} IS NULL OR btrim(${field}) = '' OR lower(btrim(${field})) = 'not verified')`,
+    legal ? [cand.company_id, value, legalNameSourceOf(cand.source_type)] : [cand.company_id, value]);
   if ((res.rowCount ?? 0) !== 1) throw new EngineError("bad_state", "The field was not blank any more.");
   await logEvent(c, uid, { entity: "company", entity_id: cand.company_id!, company_id: cand.company_id, action: "engine_filled_blank",
     detail: { field, to: value, was: co.on_file ?? null, candidate_id: cand.id, source_url: cand.source_url, score: cand.score } });
@@ -172,7 +188,7 @@ export async function engineQueued(c: pg.PoolClient, companyId: string) {
  */
 export async function engineExport(c: pg.PoolClient, q: { after?: string; limit: number }) {
   const companies = (await c.query<{ id: string }>(
-    `SELECT id::text, name, role, domain, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin,
+    `SELECT id::text, name, legal_name, legal_name_source, role, domain, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin,
             (approved_at IS NOT NULL) AS approved, source_kind
        FROM perfume.contact_companies
       WHERE archived_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`, [q.after ?? null, q.limit])).rows;

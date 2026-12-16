@@ -736,6 +736,9 @@ jobs:
       - name: verify:people-merge-one
         run: node scripts/verify-people-merge-one.mjs
 
+      - name: verify:legal-name-never-overwrites-trade-name
+        run: node scripts/verify-legal-name-never-overwrites-trade-name.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 
