@@ -742,6 +742,9 @@ jobs:
       - name: verify:email-named-company-may-be-renamed
         run: node scripts/verify-email-named-company-may-be-renamed.mjs
 
+      - name: verify:contact-code-stable
+        run: node scripts/verify-contact-code-stable.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

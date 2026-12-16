@@ -21,12 +21,13 @@ export function sameCompanyName(a: unknown, b: unknown): boolean {
   return !!x && x === y;
 }
 
-/** "<legal_name> dba <name>" when the two differ, else the one name there is. */
-export function companyDisplayName(name: string | null | undefined, legalName: string | null | undefined): string {
+/** "<legal_name> dba <name>" when the two differ, else the one name there is. ROUND 176.1: with the company's contact code,
+ *  "<code> - <that name>" (the code sorts ahead of the name; its first digit names the source). */
+export function companyDisplayName(name: string | null | undefined, legalName: string | null | undefined, code?: number | string | null): string {
   const n = String(name ?? "").trim(), l = String(legalName ?? "").trim();
-  if (!l || sameCompanyName(l, n)) return n || l;
-  if (!n) return l;
-  return `${l} dba ${n}`;
+  const full = !l || sameCompanyName(l, n) ? (n || l) : !n ? l : `${l} dba ${n}`;
+  const k = String(code ?? "").trim();
+  return k ? `${k} - ${full}` : full;
 }
 
 /** Where a found registered name came from, as the legal_name_source column records it; null = not evidence for a legal name. */

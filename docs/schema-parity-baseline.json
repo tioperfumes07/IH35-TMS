@@ -11433,6 +11433,8 @@
       "business_types",
       "categories",
       "city",
+      "contact_code",
+      "contact_code_band",
       "country",
       "created_at",
       "created_by",

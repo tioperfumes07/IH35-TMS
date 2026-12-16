@@ -35,6 +35,9 @@ const LEGAL_NAME_MIGRATION = "202617880000_perfume_company_legal_name.sql";
 const LEGAL_FIELDS = ["legal_name", "legal_name_source"];
 /** ROUND 175.2: the engine may set name ONLY from an email to the verified legal name on file; the field list is unchanged. */
 const EMAIL_NAME_MIGRATION = "202617890000_perfume_email_named_company_takes_name.sql";
+/** ROUND 176.1: the contact code — the list gains contact_code / contact_code_band (blank only; frozen for everyone); the name arm stays. */
+const CONTACT_CODE_MIGRATION = "202617900000_perfume_contact_code.sql";
+const CODE_FIELDS = ["contact_code", "contact_code_band"];
 
 export function checkMigration(sqlRaw) {
   const sql = stripSqlComments(sqlRaw); const bad = [];
@@ -104,7 +107,7 @@ export function checkGooglePlaceMigration(sqlRaw) {
 
 /** ROUND 175.1: the trigger list is exactly the earlier list + legal_name, legal_name_source (still blank-only); no policy, no grant of
  *  DELETE, no other engine function, no trigger dropped, never the trade name (name). */
-export function checkLegalNameMigration(sqlRaw) {
+export function checkLegalNameMigration(sqlRaw, extra = []) {
   const sql = stripSqlComments(sqlRaw); const bad = [];
   if (/bypass/i.test(sql)) bad.push(`${LEGAL_NAME_MIGRATION} mentions a bypass`);
   if (/GRANT[^;]*\bDELETE\b/i.test(sql)) bad.push(`${LEGAL_NAME_MIGRATION} grants DELETE`);
@@ -115,7 +118,7 @@ export function checkLegalNameMigration(sqlRaw) {
   if (!trig) bad.push(`${LEGAL_NAME_MIGRATION}: the blank-only trigger is not redefined (the engine could not fill the legal name)`);
   else {
     const list = trig.match(/k NOT IN \(([^)]*)\)/)?.[1]?.split(",").map((x) => x.trim().replace(/'/g, "")) ?? [];
-    const want = [...FIELDS, ...GOOGLE_FIELDS, ...LEGAL_FIELDS];
+    const want = [...FIELDS, ...GOOGLE_FIELDS, ...LEGAL_FIELDS, ...extra];
     if (list.slice().sort().join() !== want.slice().sort().join()) bad.push(`${LEGAL_NAME_MIGRATION}: the blank-only trigger must name exactly ${want.join(", ")} (found: ${list.join(", ")})`);
     if (list.includes("name")) bad.push(`${LEGAL_NAME_MIGRATION}: the engine may never write name (the owner's trade name)`);
     if (!/'not verified'/.test(trig) || !/btrim\(ov #>> '\{\}'\) = ''/.test(trig) || !/jsonb_typeof\(ov\) = 'null'/.test(trig)) bad.push(`${LEGAL_NAME_MIGRATION}: the blank-only trigger must accept only NULL, empty or 'Not verified' on file`);
@@ -126,18 +129,18 @@ export function checkLegalNameMigration(sqlRaw) {
 
 /** ROUND 175.2: the same trigger as 175.1 (field list, blank-only rule, every engine session) plus ONE name arm: old name an email,
  *  new name not an email, new name = the legal name on file, its source verified; anything else on name is refused. */
-export function checkEmailNameMigration(sqlRaw) {
+export function checkEmailNameMigration(sqlRaw, extra = [], label = EMAIL_NAME_MIGRATION) {
   const sql = stripSqlComments(sqlRaw);
-  const bad = checkLegalNameMigration(sqlRaw).map((x) => x.replace(LEGAL_NAME_MIGRATION, EMAIL_NAME_MIGRATION));
+  const bad = checkLegalNameMigration(sqlRaw, extra).map((x) => x.replace(LEGAL_NAME_MIGRATION, label));
   const trig = sql.match(/FUNCTION perfume\.engine_company_blank_only\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/)?.[1] ?? "";
   const arm = trig.match(/IF k = 'name' THEN([\s\S]*?)END IF;\s*RAISE EXCEPTION[\s\S]*?USING ERRCODE = '42501';\s*END IF;/)?.[1] ?? "";
-  if (!arm) bad.push(`${EMAIL_NAME_MIGRATION}: the name arm is missing or no longer refuses every other name change`);
+  if (!arm) bad.push(`${label}: the name arm is missing or no longer refuses every other name change`);
   else {
     for (const [re, what] of [[/\(o ->> 'name'\) LIKE '%@%'/, "the old name must be an email"], [/\(n ->> 'name'\) NOT LIKE '%@%'/, "the new name must not be an email"],
       [/\(n ->> 'name'\) = \(n ->> 'legal_name'\)/, "the new name must be the legal name on file"],
       [/\(n ->> 'legal_name_source'\) IN \('own_site', 'registry', 'mail', 'owner'\)/, "the legal name must come from a verified source"]])
-      if (!re.test(arm)) bad.push(`${EMAIL_NAME_MIGRATION}: ${what}`);
-    if (/\bOR\b/.test(arm)) bad.push(`${EMAIL_NAME_MIGRATION}: the name arm has an OR (every condition must hold)`);
+      if (!re.test(arm)) bad.push(`${label}: ${what}`);
+    if (/\bOR\b/.test(arm)) bad.push(`${label}: the name arm has an OR (every condition must hold)`);
   }
   return bad;
 }
@@ -217,6 +220,8 @@ function selfTest() {
     ["175.2 migration: an OR in the name arm", checkEmailNameMigration(read(`db/migrations/${EMAIL_NAME_MIGRATION}`).replace("AND (n ->> 'legal_name_source') IN", "OR (n ->> 'legal_name_source') IN"))],
     ["175.2 migration: other name changes no longer refused", checkEmailNameMigration(read(`db/migrations/${EMAIL_NAME_MIGRATION}`).replace("RAISE EXCEPTION 'research engine: name is the owner''s trade name; only a name that is an email takes the verified legal name' USING ERRCODE = '42501';", ""))],
     ["175.2 migration: name in the blank-only list", checkEmailNameMigration(read(`db/migrations/${EMAIL_NAME_MIGRATION}`).replace("'legal_name', 'legal_name_source') THEN", "'legal_name', 'legal_name_source', 'name') THEN"))],
+    ["176.1 migration: the engine may write the trade name", checkEmailNameMigration(read(`db/migrations/${CONTACT_CODE_MIGRATION}`).replace("'contact_code', 'contact_code_band') THEN", "'contact_code', 'contact_code_band', 'name') THEN"), CODE_FIELDS, CONTACT_CODE_MIGRATION)],
+    ["176.1 migration: the name arm loosened", checkEmailNameMigration(read(`db/migrations/${CONTACT_CODE_MIGRATION}`).replace("AND (n ->> 'name') = (n ->> 'legal_name')", ""), CODE_FIELDS, CONTACT_CODE_MIGRATION)],
     ["a later migration's policy", checkOtherMigration("later.sql", "CREATE POLICY y ON perfume.items FOR SELECT USING (perfume.is_research_engine());")],
     ["a service DELETE", checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts") + "\nconst q = `DELETE FROM perfume.contact_people WHERE id = $1`;",
       ledgerRoutes: read("apps/backend/src/perfume/research-ledger.routes.ts"), middleware: read("apps/backend/src/auth/session-middleware.ts"), scope: read("apps/backend/src/auth/engine-session-scope.ts") })],
@@ -237,6 +242,7 @@ function main() {
     else if (f === RELATIONS_MIGRATION) bad.push(...checkRelationsMigration(sql));
     else if (f === LEGAL_NAME_MIGRATION) bad.push(...checkLegalNameMigration(sql));
     else if (f === EMAIL_NAME_MIGRATION) bad.push(...checkEmailNameMigration(sql));
+    else if (f === CONTACT_CODE_MIGRATION) bad.push(...checkEmailNameMigration(sql, CODE_FIELDS, CONTACT_CODE_MIGRATION));
     else if (/engine/.test(sql)) bad.push(...checkOtherMigration(f, sql));
   }
   bad.push(...checkBackend({ routes: read("apps/backend/src/perfume/research-engine.routes.ts"), service: read("apps/backend/src/perfume/research-engine.service.ts"),

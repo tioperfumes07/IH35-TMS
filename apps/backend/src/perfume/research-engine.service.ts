@@ -243,7 +243,7 @@ export async function engineQueued(c: pg.PoolClient, companyId: string) {
  */
 export async function engineExport(c: pg.PoolClient, q: { after?: string; limit: number }) {
   const companies = (await c.query<{ id: string }>(
-    `SELECT id::text, name, legal_name, legal_name_source, role, domain, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin,
+    `SELECT id::text, contact_code, name, legal_name, legal_name_source, role, domain, phone, other_phones, address, city, state, zip, country, website, facebook, instagram, linkedin,
             (approved_at IS NOT NULL) AS approved, source_kind
        FROM perfume.contact_companies
       WHERE archived_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`, [q.after ?? null, q.limit])).rows;

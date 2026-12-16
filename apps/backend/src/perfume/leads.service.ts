@@ -245,6 +245,7 @@ export const EXPORT_COLUMNS: Array<{ key: string; header: string; width: number;
   { key: "company_id", header: "Company ID", width: 12 },
   { key: "person_id", header: "Person ID", width: 12 },
   { key: "action", header: "Action", width: 16, edit: true, list: "action" },
+  { key: "contact_code", header: "Code", width: 8 },
   { key: "company", header: "Company", width: 34, edit: true },
   // ROUND 175.1: the registered name and the full name, read-only — Company stays the trade name the import reads.
   { key: "legal_name", header: "Legal name", width: 30 },
@@ -286,7 +287,7 @@ type ExportRow = Record<string, string | null>;
 export async function exportRows(c: pg.PoolClient, q: ContactListQuery): Promise<ExportRow[]> {
   const { where, args } = contactWhere(q);
   const r = await c.query(
-    `SELECT co.id AS company_id, p.id AS person_id, co.name AS company, co.legal_name, co.role, co.vendor_type, co.customer_type, co.main_category AS category,
+    `SELECT co.id AS company_id, p.id AS person_id, co.contact_code, co.name AS company, co.legal_name, co.role, co.vendor_type, co.customer_type, co.main_category AS category,
             array_to_string(co.categories, '; ') AS other_categories, co.segment, co.status,
             (SELECT string_agg(k, '; ' ORDER BY k) FROM (SELECT o.source_kind AS k FROM perfume.contact_origins o WHERE o.company_id = co.id
                                    UNION SELECT co.source_kind) z WHERE k IS NOT NULL) AS source_kinds,
@@ -314,7 +315,7 @@ export async function exportWorkbook(c: pg.PoolClient, q: ContactListQuery) {
   const recs = await personRecommendations(c);
   const rows = (await exportRows(c, q)).map((r): ExportRow => {
     const rec = r.person_id ? recs.get(r.person_id) : undefined;
-    return { ...r, full_name: companyDisplayName(r.company, r.legal_name), rec_company: rec?.rec_company ?? null, rec_company_id: rec?.rec_company_id ?? null, rec_match: rec ? String(rec.rec_match) : null, move_to_company: null, move_to_company_id: null };
+    return { ...r, full_name: companyDisplayName(r.company, r.legal_name, r.contact_code), rec_company: rec?.rec_company ?? null, rec_company_id: rec?.rec_company_id ?? null, rec_match: rec ? String(rec.rec_match) : null, move_to_company: null, move_to_company_id: null };
   });
   const cats = await listCatalogs(c);
   const wb = new ExcelJS.Workbook();
