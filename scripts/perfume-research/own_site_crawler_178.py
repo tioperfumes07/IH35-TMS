@@ -24,6 +24,7 @@ import argparse
 import collections
 import concurrent.futures
 import datetime
+import glob
 import hashlib
 import html
 import json
@@ -65,9 +66,9 @@ def registrable(host_or_url: str) -> str:
 
 
 def site_root(website: str) -> str:
-    s = (website or "").strip().split()[0] if (website or "").strip() else ""
-    if not s:
-        return ""
+    if len((website or "").split()) != 1:
+        return ""          # empty, or a note beside the URL ("unverified — a directory lists another firm"): not a verified own site
+    s = website.strip()
     if not re.match(r"^https?://", s, re.I):
         s = "https://" + s.lstrip("/")
     u = urllib.parse.urlparse(s)
@@ -314,7 +315,9 @@ def addresses(text: str) -> list[dict]:
 
 SUFFIX = (r"(?:Inc\.?|Incorporated|LLC|L\.L\.C\.|Ltd\.?|Limited|GmbH|S\.A\.(?:\s?de\s?C\.V\.)?|S\.\s?de\s?R\.L\.(?:\s?de\s?C\.V\.)?|"
           r"S\.A\.P\.I\.(?:\s?de\s?C\.V\.)?|Pvt\.?\s?Ltd\.?|B\.?V\.?|SARL|S\.?R\.?L\.?|Pty\.?\s?Ltd\.?|Corp\.?|Corporation|S\.L\.|S\.p\.A\.|AG|Sp\.\s?z\s?o\.o\.)")
-LEGAL = re.compile(rf"((?:(?:[A-Z0-9][\w&'’.\-]*|and|&|de|y|of|the)\s){{0,6}}[A-Z0-9][\w&'’.\-]*,?\s{SUFFIX})(?![\w])")
+LEGAL = re.compile(rf"(?<![\w])((?:[a-z]?[A-Z0-9][\w&'’.\-]*\s)(?:(?:[A-Z0-9][\w&'’.\-]*|and|&|de|y|of|the|von|van|der|da)\s){{0,5}}[A-Z0-9]?[\w&'’.\-]*,?\s?{SUFFIX}|[a-z]?[A-Z0-9][\w&'’.\-]*,?\s{SUFFIX})(?![\w])(?!\s+Edition)")
+UI_LEAD = re.compile(r"^(?:learn more about|about us|about|contact us|contact|home\s*-|welcome to|send message|company name:?|address:?|"
+                     r"operated by|based in(?: [A-Z][a-z]+){1,2}|copyright|all rights reserved|the)\s+", re.I)
 PLATFORM = re.compile(r"\b(shopify|wix|squarespace|wordpress|automattic|godaddy|google|apple|meta|facebook|instagram|amazon|paypal|visa|"
                       r"mastercard|stripe|klarna|afterpay|affirm|microsoft|adobe|bigcommerce|woocommerce|salesforce|mailchimp|hubspot|"
                       r"cloudflare|yotpo|zendesk|fedex|ups|dhl|usps|estafeta|mercado ?libre|oxxo)\b", re.I)
@@ -335,6 +338,8 @@ def legal_names(text: str, name: str, site: str) -> list[tuple[str, str]]:
             v = re.sub(r"^(?:©|\(c\)|copyright|\d{4}(?:\s?[-–]\s?\d{4})?|all rights reserved|by|of|from|at)\s+", "", m.group(1).strip(), flags=re.I)
             v = re.sub(r"^(?:\d{4}(?:\s?[-–]\s?\d{4})?)\s+", "", v).strip(" ,.")
             v = re.sub(r"^(?:an?\s+)?d\.?b\.?a\.?\s+(?:of\s+)?", "", v, flags=re.I).strip(" ,.")
+            for _ in range(3):
+                v = UI_LEAD.sub("", v).strip(" ,.-")
             if PLATFORM.search(v) or len(v) < 5 or OUT.search(v):      # L9: a freight / logistics entity is not this prospect's name
                 continue
             words = norm_words(v)
@@ -366,6 +371,54 @@ def TITLE_RANK(t: str) -> int:
     return 99
 
 
+ORG_WORD = re.compile(r"^(chapter|region|affairs|division|department|dept|group|office|offices|services|service|products|product|sales|"
+                      r"marketing|operations|finance|legal|business|development|international|global|national|regional|americas|europe|"
+                      r"asia|latam|emea|north|south|east|west|central|board|committee|council|foundation|institute|university|college|"
+                      r"school|center|centre|company|corporation|holdings|partners|capital|ventures|lending|retail|wholesale|brand|brands|"
+                      r"media|digital|editorial|production|design|creative|studio|studios|labs|lab|projects|project|division|unit|"
+                      r"america|canada|york|texas|florida|california|london|paris|dubai|miami|toronto|madrid|spain|france|italy|germany|"
+                      r"mexico|china|india|japan|club|association|network|forum|summit|awards|magazine|news|journal|times|daily|weekly|"
+                      r"resources|human|people|talent|technology|technologies|systems|solutions|logistics|supply|chain|procurement|"
+                      r"mitarbeiter|freie|team|staff|members|member|customer|client|clients|support|care|success|relations|investor|"
+                      r"investors|press|public|communications|strategy|innovation|research|quality|compliance|risk|security|data|new|"
+                      r"job|description|management|experience|professional|trio|restaurant|remodeling|babes|prairie|stock|account|"
+                      r"key|senior|junior|executive|chief|head|manager|director|founder|owner|president|vice|officer|general|"
+                      r"advisor|chairman|chair|partner|editor|expert|e-commerce|ecommerce|events|event|and|&)$", re.I)
+
+
+def other_firm(evidence: str, company: str, website: str) -> bool:
+    """True when the evidence line ties the title to ANOTHER organisation ("Owner, Luxe Beauty Boutique", "Director at BeautyCo",
+    "CEO, Vape Central"): a testimonial or a partner, not this company's person."""
+    own = set(norm_words(company)) | {registrable(website or "").split(".")[0]}
+    line = re.sub(r"\s*\(title: [^)]*\)\s*$", "", evidence)
+    for part in line.split(" | "):
+        m = TITLE.search(part)
+        if not m:
+            continue
+        tail = part[m.end():]
+        caps = [w for w in re.findall(r"[A-ZÁÉÍÓÚÑ][\w&'’.\-]*", tail) if not ORG_WORD.match(w.strip(".,"))]
+        if caps and not (set(norm_words(" ".join(caps))) & own or any(o and o in "".join(norm_words(" ".join(caps))) for o in own if len(o) >= 4)):
+            return True
+    return False
+
+
+def plausible(kind: str, value: str) -> str:
+    """'' when a found value reads like what its kind says, else why not (applied to every candidate, ROUND 179.2)."""
+    words = value.split()
+    if kind == "person_name":
+        if any(ORG_WORD.match(w.strip(".,")) for w in words):
+            return "an organisation / place / department word, not a person's name"
+        if not 2 <= len(words) <= 4:
+            return "not a first + last name"
+    if kind == "company_name":
+        core = re.sub(SUFFIX + r"\.?$", "", value).strip(" ,.")
+        if len(norm_words(core)) < 1 or re.match(r"(?i)^(private|public|limited|establishment|incorporated|company|the)\b", core):
+            return "a legal suffix or a sentence fragment, not a company name"
+        if len(words) > 8:
+            return "a sentence, not a company name"
+    return ""
+
+
 def persons(text: str, name: str) -> list[tuple[str, str, str]]:
     """(person, title, evidence line): a full name on the line with a title, or on the line right above / below a title line."""
     lines = [ln.strip() for ln in text.splitlines()]
@@ -376,7 +429,11 @@ def persons(text: str, name: str) -> list[tuple[str, str, str]]:
         cands = []
         parts = re.split(r"\s*[,|–—:]\s*|\s+-\s+|\s{2,}", ln)
         if len(parts) >= 2:                       # "Director internacional: Santiago Letamendia" / "Jane Roe, CEO"
-            cands += [(p, ln) for p in parts]
+            for k, p in enumerate(parts):
+                before_title = k + 1 < len(parts) and TITLE.search(parts[k + 1])
+                after_colon = k > 0 and TITLE.search(parts[k - 1]) and re.search(re.escape(parts[k - 1]) + r"\s*:", ln)
+                if before_title or after_colon:
+                    cands.append((p, ln))
         if len(ln.split()) <= 6 and not re.search(r"\d", ln):   # a line that is ONLY a title: the name is the line beside it
             for j in (i - 1, i + 1):
                 if 0 <= j < len(lines) and lines[j] and len(lines[j]) <= 40 and not TITLE.search(lines[j]):
@@ -435,6 +492,8 @@ def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
             return
         if (kind, norm_val(kind, value)) in got or (kind not in ("person_name",) and any(c["kind"] == kind for c in cands)):
             return              # one value per field: the first page that prints it (home, then contact, then about)
+        if plausible(kind, value):
+            return
         got.add((kind, norm_val(kind, value)))
         cands.append({"company_id": cid, "company": co.get("name"), "company_website": co.get("website"), "kind": kind, "value": value,
                       "evidence_url": url, "evidence_text": ev, "evidence_file": os.path.relpath(path, row["evidence_root"]),
@@ -457,13 +516,29 @@ def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
         for v, title, ev in top:
             if sum(1 for c in cands if c["kind"] == "person_name") >= 3:
                 break             # at most three people per company: the highest titles
-            if name_from_address(v, row["emails"], text):
+            if name_from_address(v, row["emails"], text) or other_firm(ev, co.get("name") or "", co.get("website") or ""):
                 continue          # L2: never a name read off an address
             add("person_name", v, url, path, f"{ev} (title: {title})")
     return cands, conflicts
 
 
-def targets(export: dict, leaked: list[dict]) -> list[dict]:
+OWN_STAFF = re.compile(r"^\s*(tpmx|cannes|paris|ih35)\s*-", re.I)   # the owner's own staff / companies are never researched
+
+
+def saved_pages(root: str, cid: str) -> dict:
+    """ROUND 179.2 --rejudge: the pages already saved for this company (newest copy of each URL), read back from evidence."""
+    by_url = {}
+    for path in sorted(glob.glob(os.path.join(root, cid, "*.txt"))):
+        raw = open(path, encoding="utf-8", errors="ignore").read()
+        head, _, body = raw.partition("\n\n")
+        url = head.split("\n", 1)[0][5:].strip() if head.startswith("URL:") else ""
+        if url:
+            by_url[url] = (url, path, body)
+    return {"pages": list(by_url.values()), "refused": []}
+
+
+def targets(export: dict, leaked: list[dict] | None) -> list[dict]:
+    """leaked=None: every live company with a website (ROUND 179.2); else only the leaked list (178.2)."""
     co = {c["id"]: c for c in export["companies"]}
     emails, names = collections.defaultdict(list), collections.defaultdict(list)
     for p in export["people"]:
@@ -472,9 +547,10 @@ def targets(export: dict, leaked: list[dict]) -> list[dict]:
             if (p.get("name") or "").strip():
                 names[p["company_id"]].append(p["name"].strip())
     out = []
-    for L in leaked:
-        c = co.get(L["id"])
-        if not c or not (c.get("website") or "").strip():
+    ids = [L["id"] for L in leaked] if leaked is not None else sorted(co)
+    for cid in ids:
+        c = co.get(cid)
+        if not c or not (c.get("website") or "").strip() or OWN_STAFF.match(c.get("name") or ""):
             continue
         doms = {e.rsplit("@", 1)[1] for e in emails[c["id"]] if "@" in e}
         own = sorted(d for d in doms if not pg.FREE_MAIL.match(d))
@@ -491,10 +567,14 @@ def main(argv=None) -> int:
     ap.add_argument("--evidence-root", default=os.path.join(home, "evidence-178-2"))
     ap.add_argument("--out", default=os.path.join(home, "178-2-candidates.json"))
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--rejudge", action="store_true", help="re-extract from the pages already saved under --evidence-root; no fetch")
+    ap.add_argument("--offset", type=int, default=0, help="chunking: skip the first N targets (stable order)")
+    ap.add_argument("--all-companies", action="store_true", help="every live company with a website, not only the leaked list (179.2)")
     ap.add_argument("--workers", type=int, default=12)
     a = ap.parse_args(argv)
     export = json.load(open(a.export, encoding="utf-8"))
-    rows = targets(export, json.load(open(a.leaked, encoding="utf-8")))[: a.limit or None]
+    rows = targets(export, None if a.all_companies else json.load(open(a.leaked, encoding="utf-8")))
+    rows = rows[a.offset: (a.offset + a.limit) if a.limit else None]
     n = collections.Counter(targets=len(rows), own_domain_targets=sum(r["own_domain"] for r in rows))
     todo = []
     for r in rows:
@@ -510,7 +590,7 @@ def main(argv=None) -> int:
     gate = lane_gate.YieldGate("own_site_crawler_178")
     cands, conflicts, per = [], [], []
     with concurrent.futures.ThreadPoolExecutor(a.workers) as pool:
-        futs = {pool.submit(crawl, r, a.evidence_root): r for r in todo}
+        futs = {pool.submit(saved_pages if a.rejudge else crawl, *((a.evidence_root, r["company_id"]) if a.rejudge else (r, a.evidence_root))): r for r in todo}
         for f in concurrent.futures.as_completed(futs):
             r = futs[f]
             if f.cancelled():
