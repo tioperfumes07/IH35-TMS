@@ -1838,7 +1838,8 @@
     "202617790100",
     "202617800900",
     "202617810900",
-    "202617880000"
+    "202617880000",
+    "202617890000"
   ],
   "202617710900": {
     "claimed_at": "2026-12-10",
@@ -1954,5 +1955,10 @@
     "claimed_at": "2026-12-16",
     "claimed_by": "cc-3",
     "purpose": "ROUND 175.3 company_name candidates into legal_name: perfume.legal_name_key(), engine may fill legal_name blank-only, one pass (same name different spelling -> rejected; own_site / registry -> legal_name, never name); CC-3 band HH=09"
+  },
+  "202617890000": {
+    "claimed_at": "2026-12-16",
+    "claimed_by": "cc-1",
+    "purpose": "ROUND 175.2 perfume: an email-named company (name LIKE '%@%') takes its verified legal name as its trade name; the engine blank-only trigger may set name only from @-name to the legal_name on file"
   }
 }
