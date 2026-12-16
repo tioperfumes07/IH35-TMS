@@ -25,7 +25,9 @@ if (/overwrite\s*:/.test(code)) p.push("[1] the drain passes overwrite — it fi
 if (/UPDATE\s+perfume\.contact_companies|INSERT\s+INTO\s+perfume\.contact_companies|updateCompanyDetails/.test(code)) p.push("[1] the drain writes a company itself — apply only through decideQueueCandidate");
 if (!/decideQueueCandidate\(c, uid, cand\.id, \{ decision: "applied", reason: v\.reason \}\)/.test(code)) p.push("[1] the apply no longer goes through decideQueueCandidate");
 if (!/if \(!blank\(onFileOf\(c\.kind, co\)\)\) return/.test(code)) p.push("[1] the blank-field check is gone");
-if (!/new Set\(\["own_site", "own_social", "registry", "linkedin"\]\)/.test(code)) p.push("[2] AUTO_SOURCES changed — the round names own_site, own_social, registry, linkedin only");
+// ROUND 179.6 added google_place to AUTO_SOURCES (with its own listing test, verify-google-place-needs-listing-id); own evidence is OWN_SOURCES.
+if (!/AUTO_SOURCES = new Set\(\["own_site", "own_social", "registry", "linkedin",\s*"google_place"\]\)/.test(code)) p.push("[2] AUTO_SOURCES changed — own_site, own_social, registry, linkedin, google_place only");
+if (!/OWN_SOURCES = new Set\(\["own_site", "own_social", "registry", "linkedin"\]\)/.test(code)) p.push("[2] OWN_SOURCES changed — own evidence is own_site, own_social, registry, linkedin only");
 // ROUND 179.5 added person_name, person_title, zip, google_place_id, maps_uri (owner order); nothing else.
 if (!/new Set\(\["phone", "address", "city", "state", "country", "website", "company_name",\s*(\/\/[^\n]*\n\s*)?"person_name", "person_title", "zip", "google_place_id", "maps_uri"\]\)/.test(code)) p.push("[2] AUTO_KINDS changed");
 if (!/if \(blank\(c\.source_url\)\) return "no evidence_url"/.test(code)) p.push("[2] a value without evidence_url could be applied");

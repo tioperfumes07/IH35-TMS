@@ -757,6 +757,12 @@ jobs:
       - name: verify:drain-person-name-not-department
         run: node scripts/verify-drain-person-name-not-department.mjs
 
+      - name: verify:person-created-only-from-own-evidence
+        run: node scripts/verify-person-created-only-from-own-evidence.mjs
+
+      - name: verify:google-place-needs-listing-id
+        run: node scripts/verify-google-place-needs-listing-id.mjs
+
       - name: verify:migration-lane-band
         run: node scripts/verify-migration-lane-band.mjs
 

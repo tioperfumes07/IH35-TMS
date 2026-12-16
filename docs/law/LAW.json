@@ -1644,5 +1644,23 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/drain-queue.service.ts"
+  },
+  {
+    "id": "R179-6-PERSON-CREATED-ONLY-FROM-OWN-EVIDENCE",
+    "title": "The queue drain creates a person only for a company with NO people, from ONE found name that passes the 178.3 department stoplist, with own evidence (own_site / own_social / registry / linkedin, evidence_url on the company's own registrable domain), through the owner's addPerson, re-checked under the company lock; two competing names leave both queued; the title comes from the company's one matching queued title",
+    "guard": "scripts/verify-person-created-only-from-own-evidence.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/drain-queue.service.ts"
+  },
+  {
+    "id": "R179-6-GOOGLE-PLACE-NEEDS-LISTING-ID",
+    "title": "google_place is an AUTO_SOURCE (accepted Google business listing) but a google_place value applies only with evidence_url AND a google_place_id or maps_uri for that same company (on file, or applied in the same drain run, or the value is the listing id / link itself); blank field only; never counts as own evidence",
+    "guard": "scripts/verify-google-place-needs-listing-id.mjs",
+    "owner": "CC-1",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/drain-queue.service.ts"
   }
 ]

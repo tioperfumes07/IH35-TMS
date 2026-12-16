@@ -12,9 +12,9 @@ const run = (cs: DrainCand[], p: DrainPerson[] = [per()], cos: DrainCompany[] = 
   judge(cs, new Map(cos.map((c) => [c.id, c])), new Map(p.map((x) => [x.id, x])));
 
 describe("AUTO_KINDS 179.5", () => {
-  it("adds exactly the five kinds; sources unchanged (no owner_mail)", () => {
+  it("adds exactly the five kinds; sources: no owner_mail", () => {
     for (const k of ["person_name", "person_title", "zip", "google_place_id", "maps_uri"]) expect(AUTO_KINDS.has(k)).toBe(true);
-    expect([...AUTO_SOURCES].sort()).toEqual(["linkedin", "own_site", "own_social", "registry"]);
+    expect([...AUTO_SOURCES].sort()).toEqual(["google_place", "linkedin", "own_site", "own_social", "registry"]); // 179.6 adds google_place; owner_mail never
   });
 });
 

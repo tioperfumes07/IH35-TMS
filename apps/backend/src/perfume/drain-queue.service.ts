@@ -21,7 +21,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { sameFieldValue, hostOf } from "./contact-match.rules.js";
 import { sameLegalName } from "./legal-name.rules.js";
-import { decideQueueCandidate, KIND_COLUMN, QueueDecideError } from "./research-ledger.service.js";
+import { createPersonFromQueue, decideQueueCandidate, KIND_COLUMN, QueueDecideError } from "./research-ledger.service.js";
 import { contactsCompleteness } from "./contacts-export.service.js";
 import { DEPARTMENT_STOPLIST, domainLabels, squash } from "./person-name-from-email.rules.js";
 
@@ -31,7 +31,13 @@ export const AUTO_KINDS = new Set(["phone", "address", "city", "state", "country
   // ROUND 179.5 (owner 12-16: 301 answers queued only because of this list; no_named_person 2,163 of 3,603)
   "person_name", "person_title", "zip", "google_place_id", "maps_uri"]);
 export const PERSON_KINDS = new Set(["person_name", "person_title"]);
-export const AUTO_SOURCES = new Set(["own_site", "own_social", "registry", "linkedin"]);
+export const AUTO_SOURCES = new Set(["own_site", "own_social", "registry", "linkedin",
+  // ROUND 179.6: an accepted Google business listing (owner evidence law). No own-domain host test for it — instead the company must
+  // carry that listing: a google_place_id / maps_uri on file, or one this drain applies for it, or the value IS the listing id / link.
+  "google_place"]);
+/** The sources a person value (and a person created from one) may come from: own evidence on the company's own domain only. */
+export const OWN_SOURCES = new Set(["own_site", "own_social", "registry", "linkedin"]);
+export const LISTING_KINDS = new Set(["google_place_id", "maps_uri"]);
 
 export const REASON = {
   gone_missing: "rejected (ROUND 179.1): the company of this value is not on file",
@@ -41,6 +47,9 @@ export const REASON = {
   duplicate: (keep: string) => `rejected (ROUND 179.1): duplicate of queued candidate ${keep} (same company, kind and value)`,
   applied: "applied (ROUND 179.1): blank field, own source, evidence on the company's own domain",
   stoplist: (why: string) => `rejected (ROUND 179.5): not a person's name — ${why} (178.3 department stoplist)`,
+  applied_listing: "applied (ROUND 179.6): blank field, accepted Google listing of this company (place id / maps link on file)",
+  created: "applied (ROUND 179.6): person created — the company had no people; own source, evidence on the company's own domain",
+  compete: "two names compete for a company with no people (owner decides)",
 } as const;
 
 /** Registrable host: acme.com from https://www.shop.acme.com/x; acme.com.mx from acme.com.mx. */
@@ -59,10 +68,14 @@ export type DrainCand = { id: string; company_id: string | null; person_id?: str
 /** The person a person_name / person_title names (live, at its company), or undefined. */
 export type DrainPerson = { id: string; company_id: string; name: string | null; title: string | null };
 export type DrainCompany = { id: string; archived: boolean; merged: boolean; name: string | null; legal_name: string | null; website: string | null;
-  domain: string | null; fields: Record<string, string | null> };
+  domain: string | null; fields: Record<string, string | null>;
+  /** ROUND 179.6: live people at the company (undefined = not measured: no person is created). */
+  people?: number };
 export type Verdict =
   | { decision: "rejected"; why: "gone" | "same" | "duplicate" | "stoplist"; reason: string }
   | { decision: "apply"; reason: string }
+  | { decision: "create"; reason: string; title_id: string | null }
+  | { decision: "with_person"; reason: string; name_id: string }
   | { decision: "queued"; why: string };
 
 const blank = (v: unknown): boolean => v == null || String(v).trim() === "" || String(v).trim().toLowerCase() === "not verified";
@@ -101,19 +114,34 @@ const sameValue = (kind: string, a: string, b: string): boolean =>
   PERSON_KINDS.has(kind) ? squash(a) === squash(b) : kind === "company_name" ? sameLegalName(a, b) : kind in KIND_COLUMN ? sameFieldValue(kind as Parameters<typeof sameFieldValue>[0], a, b) : a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The four auto-apply conditions; the first that fails is the reason the value waits for the owner. */
-export function applyBlocker(c: DrainCand, co: DrainCompany, person?: DrainPerson): string | null {
+export function applyBlocker(c: DrainCand, co: DrainCompany, person?: DrainPerson, listed = false): string | null {
   if (!AUTO_KINDS.has(c.kind)) return `kind ${c.kind}: not auto-applied (owner decides)`;
   if (PERSON_KINDS.has(c.kind)) {
     if (!person) return "no person on file for this value (owner decides whether to add one)";
     if (!blank(personOnFile(c, person))) return "field already filled with a different value (never overwritten)";
   } else if (!blank(onFileOf(c.kind, co))) return "field already filled with a different value (never overwritten)";
-  if (!AUTO_SOURCES.has(c.source_type ?? "")) return `source ${c.source_type ?? "none"}: not own site / own social / registry / linkedin`;
+  if (c.source_type === "google_place" && !PERSON_KINDS.has(c.kind)) return listingBlocker(c, co, listed);
+  return ownEvidenceBlocker(c, co);
+}
+
+/** Own evidence: an own source and an evidence_url on the company's own registrable domain. Never relaxed (ROUND 179.1). */
+export function ownEvidenceBlocker(c: DrainCand, co: DrainCompany): string | null {
+  if (!OWN_SOURCES.has(c.source_type ?? "")) return `source ${c.source_type ?? "none"}: not own site / own social / registry / linkedin`;
   if (blank(c.source_url)) return "no evidence_url";
   const ev = registrable(c.source_url);
   const own = [registrable(co.website), registrable(co.domain)].filter((x): x is string => !!x);
   if (!own.length) return "company has no own website or domain to match the evidence against";
   if (!ev || !own.includes(ev)) return "evidence_url is not on the company's own domain";
   return null;
+}
+
+/** ROUND 179.6 — a value from the company's Google listing: evidence_url present AND the company carries that listing — a place id / maps
+ *  link on file, one applied in this same drain (listed), or the value is itself the listing id / link. */
+export function listingBlocker(c: DrainCand, co: DrainCompany, listed: boolean): string | null {
+  if (blank(c.source_url)) return "no evidence_url";
+  if (LISTING_KINDS.has(c.kind)) return null;
+  if (!blank(co.fields.google_place_id) || !blank(co.fields.maps_uri) || listed) return null;
+  return "source google_place: the company has no Google place id or maps link for this listing";
 }
 
 /** Rank inside a duplicate group: the one kept is the one that could be applied, then the higher score, then the earlier find. */
@@ -160,20 +188,60 @@ export function judge(cands: DrainCand[], companies: Map<string, DrainCompany>, 
   // Two different values for one blank field: only the best-ranked may fill it; the other waits (the field is no longer blank).
   const filled = new Set<string>();
   kept.sort((a, b) => (before(rank(a, companies.get(a.company_id!)!, personOf(a, people)), rank(b, companies.get(b.company_id!)!, personOf(b, people))) ? -1 : 1));
-  for (const c of kept) {
+  // ROUND 179.6: the listing id / link is judged first, so a company's other Google values may lean on a listing applied in this run.
+  const listed = new Set<string>();
+  const judgeOne = (c: DrainCand) => {
     const co = companies.get(c.company_id!)!;
-    const blocker = applyBlocker(c, co, personOf(c, people));
+    const blocker = applyBlocker(c, co, personOf(c, people), listed.has(c.company_id!));
     const slot = slotOf(c);
     if (blocker) out.set(c.id, { decision: "queued", why: blocker });
     else if (filled.has(slot)) out.set(c.id, { decision: "queued", why: "another value for the same blank field was applied first (owner decides between them)" });
-    else { filled.add(slot); out.set(c.id, { decision: "apply", reason: REASON.applied }); }
-  }
+    else {
+      filled.add(slot);
+      if (LISTING_KINDS.has(c.kind)) listed.add(c.company_id!);
+      out.set(c.id, { decision: "apply", reason: c.source_type === "google_place" ? REASON.applied_listing : REASON.applied });
+    }
+  };
+  for (const c of kept) if (LISTING_KINDS.has(c.kind)) judgeOne(c);
+  for (const c of kept) if (!LISTING_KINDS.has(c.kind)) judgeOne(c);
+  createPeople(kept, companies, people, out);
   return out;
+}
+
+/**
+ * ROUND 179.6 — a company with NO people: its one found name becomes a person. The name already passed the 178.3 stoplist (judge rejects a
+ * refused one before this). It must also pass the own-evidence rule (own source, evidence on the company's own domain). Two different
+ * names for the company -> neither, both wait "two names compete". The title comes from the company's one company-level title with own
+ * evidence; two different titles -> no title (they wait). A company that has a person, or whose people were not counted, is untouched.
+ */
+function createPeople(kept: DrainCand[], companies: Map<string, DrainCompany>, people: Map<string, DrainPerson>, out: Map<string, Verdict>): void {
+  const byCo = new Map<string, { names: DrainCand[]; titles: DrainCand[] }>();
+  for (const c of kept) {
+    if (!PERSON_KINDS.has(c.kind) || personOf(c, people) || c.person_id) continue;
+    const co = companies.get(c.company_id!)!;
+    if (co.people !== 0) continue;
+    const v = out.get(c.id);
+    if (v?.decision !== "queued") continue;
+    const own = ownEvidenceBlocker(c, co);
+    if (own) { out.set(c.id, { decision: "queued", why: own }); continue; }
+    const g = byCo.get(co.id) ?? { names: [], titles: [] };
+    (c.kind === "person_name" ? g.names : g.titles).push(c);
+    byCo.set(co.id, g);
+  }
+  for (const g of byCo.values()) {
+    if (!g.names.length) continue;
+    if (g.names.length > 1) { for (const n of g.names) out.set(n.id, { decision: "queued", why: REASON.compete }); continue; }
+    const name = g.names[0]!;
+    const title = g.titles.length === 1 ? g.titles[0]! : null;
+    out.set(name.id, { decision: "create", reason: REASON.created, title_id: title?.id ?? null });
+    if (title) out.set(title.id, { decision: "with_person", reason: REASON.created, name_id: name.id });
+  }
 }
 
 export type DrainResult = { dry_run: boolean; queued_before: number; queued_after: number;
   applied: number; applied_by_kind: Record<string, number>;
   rejected: number; rejected_same: number; rejected_duplicate: number; rejected_gone: number; rejected_stoplist: number;
+  people_created: number; titles_with_person: number; google_place_applied: number; companies_two_names: number;
   still_queued: number; still_queued_by_reason: Record<string, number>; apply_refused: Record<string, number>;
   complete_before: number; complete_after: number; total_live: number };
 
@@ -194,6 +262,13 @@ export async function drainQueue(c: pg.PoolClient, uid: string, opts: z.infer<ty
         website: (r.website as string | null) ?? null, domain: (r.domain as string | null) ?? null, fields });
     }
   }
+  // ROUND 179.6: how many live people each company has (a person is created only where it is 0).
+  if (ids.length) {
+    for (const co of companies.values()) co.people = 0;
+    for (const r of (await c.query<{ company_id: string; n: number }>(
+      `SELECT company_id::text, count(*)::int AS n FROM perfume.contact_people WHERE company_id = ANY($1::uuid[]) AND archived_at IS NULL GROUP BY company_id`,
+      [ids])).rows) { const co = companies.get(r.company_id); if (co) co.people = r.n; }
+  }
   const personIds = [...new Set(cands.map((x) => x.person_id).filter((x): x is string => !!x))];
   const people = new Map<string, DrainPerson>();
   if (personIds.length) {
@@ -203,12 +278,41 @@ export async function drainQueue(c: pg.PoolClient, uid: string, opts: z.infer<ty
   const before0 = await contactsCompleteness(c, {});
   const verdicts = judge(cands, companies, people);
   const res: DrainResult = { dry_run: opts.dry_run, queued_before: cands.length, queued_after: 0, applied: 0, applied_by_kind: {}, rejected: 0,
-    rejected_same: 0, rejected_duplicate: 0, rejected_gone: 0, rejected_stoplist: 0, still_queued: 0, still_queued_by_reason: {}, apply_refused: {},
+    rejected_same: 0, rejected_duplicate: 0, rejected_gone: 0, rejected_stoplist: 0,
+    people_created: 0, titles_with_person: 0, google_place_applied: 0,
+    companies_two_names: new Set(cands.filter((x) => { const v = verdicts.get(x.id); return v?.decision === "queued" && v.why === REASON.compete; }).map((x) => x.company_id)).size,
+    still_queued: 0, still_queued_by_reason: {}, apply_refused: {},
     complete_before: before0.complete, complete_after: before0.complete, total_live: before0.total_live };
   const wait = (why: string) => { res.still_queued++; res.still_queued_by_reason[why] = (res.still_queued_by_reason[why] ?? 0) + 1; };
-  for (const cand of cands) {
+  // The listing id / link of a company is applied before its other Google values (they lean on it).
+  const order = [...cands].sort((a, b) => Number(!LISTING_KINDS.has(a.kind)) - Number(!LISTING_KINDS.has(b.kind)));
+  const listingRefused = new Set<string>();
+  for (const cand of order) {
     const v = verdicts.get(cand.id)!;
     if (v.decision === "queued") { wait(v.why); continue; }
+    if (v.decision === "with_person") continue;   // counted with its name below
+    if (v.decision === "create") {
+      const t = v.title_id ? cands.find((x) => x.id === v.title_id) : undefined;
+      if (opts.dry_run) { res.people_created++; res.applied++; if (t) { res.titles_with_person++; res.applied++; } continue; }
+      await c.query("SAVEPOINT drain_one");
+      try {
+        await createPersonFromQueue(c, uid, cand.id, v.title_id, v.reason);
+        await c.query("RELEASE SAVEPOINT drain_one");
+        res.people_created++; res.applied++; if (t) { res.titles_with_person++; res.applied++; }
+      } catch (e) {
+        await c.query("ROLLBACK TO SAVEPOINT drain_one");
+        if (!(e instanceof QueueDecideError)) throw e;
+        const why = `person not created: ${e.code}`;
+        res.apply_refused[why] = (res.apply_refused[why] ?? 0) + 1;
+        wait(why); if (t) wait(why);
+      }
+      continue;
+    }
+    // A Google value whose company leaned on a listing that was refused in this run waits.
+    if (v.decision === "apply" && cand.source_type === "google_place" && !LISTING_KINDS.has(cand.kind) && cand.company_id && listingRefused.has(cand.company_id)) {
+      const co = companies.get(cand.company_id)!;
+      if (blank(co.fields.google_place_id) && blank(co.fields.maps_uri)) { wait("source google_place: the listing id / link of this company was refused"); continue; }
+    }
     if (v.decision === "rejected") {
       res.rejected++;
       if (v.why === "same") res.rejected_same++; else if (v.why === "duplicate") res.rejected_duplicate++;
@@ -217,16 +321,22 @@ export async function drainQueue(c: pg.PoolClient, uid: string, opts: z.infer<ty
       continue;
     }
     // apply: the owner's one apply path, each in its own savepoint — a refusal leaves the value queued and is counted, never forced.
-    if (opts.dry_run) { res.applied++; res.applied_by_kind[cand.kind] = (res.applied_by_kind[cand.kind] ?? 0) + 1; continue; }
+    if (opts.dry_run) {
+      res.applied++; res.applied_by_kind[cand.kind] = (res.applied_by_kind[cand.kind] ?? 0) + 1;
+      if (cand.source_type === "google_place") res.google_place_applied++;
+      continue;
+    }
     await c.query("SAVEPOINT drain_one");
     try {
       const r = await decideQueueCandidate(c, uid, cand.id, { decision: "applied", reason: v.reason });
       await c.query("RELEASE SAVEPOINT drain_one");
       res.applied++; res.applied_by_kind[cand.kind] = (res.applied_by_kind[cand.kind] ?? 0) + 1;
+      if (cand.source_type === "google_place") res.google_place_applied++;
       if (!r.wrote) res.apply_refused["applied without a write (already equal)"] = (res.apply_refused["applied without a write (already equal)"] ?? 0) + 1;
     } catch (e) {
       await c.query("ROLLBACK TO SAVEPOINT drain_one");
       if (!(e instanceof QueueDecideError)) throw e;
+      if (LISTING_KINDS.has(cand.kind) && cand.company_id) listingRefused.add(cand.company_id);
       const why = `apply refused: ${e.code}`;
       res.apply_refused[why] = (res.apply_refused[why] ?? 0) + 1;
       wait(why);

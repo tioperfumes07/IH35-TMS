@@ -11,7 +11,7 @@
  * and the triggers in migration 202617800900.
  */
 import { logEvent } from "./leads.events.js";
-import { updatePerson } from "./company-people.service.js";
+import { addPerson, updatePerson } from "./company-people.service.js";
 import { GOOGLE_FIELD_SHAPE } from "./google-field-shape.js";
 import { promoteEmailNamedCompany } from "./email-named-company.js";
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
@@ -260,6 +260,39 @@ export function mayWriteField(onFile: unknown, overwrite: boolean | undefined): 
  * file unless overwrite is true, and then the replaced value is written into the reason so nothing is lost. "rejected" sets it
  * aside; "queued" re-opens a rejected one. On the ledger row only decision, reason, decided_at and decided_by change.
  */
+/**
+ * ROUND 179.6 — a found person name on a company with NO people creates that person through the owner's own path (addPerson, the
+ * service behind POST /companies/:id/people), with the title from one matching queued person_title when the drain found one.
+ * Re-checked here under the company lock: both candidates still queued, person_name / person_title of THIS company with no person_id,
+ * and the company still has no live person — a company that has one is never given a second. Both candidates are marked applied with
+ * the new person's id and their evidence url; only decision / reason change on the ledger rows.
+ */
+export async function createPersonFromQueue(c: pg.PoolClient, uid: string, nameId: string, titleId: string | null, reason: string):
+  Promise<{ person_id: string; title: string | null }> {
+  type Row = { id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_url: string | null };
+  const rows = (await c.query<Row>(
+    `SELECT id::text, company_id::text, person_id::text, kind, value, decision, source_url FROM perfume.research_candidates
+      WHERE id = ANY($1::uuid[]) FOR UPDATE`, [[nameId, ...(titleId ? [titleId] : [])]])).rows;
+  const name = rows.find((r) => r.id === nameId), title = titleId ? rows.find((r) => r.id === titleId) : undefined;
+  if (!name || name.kind !== "person_name" || name.person_id || !name.company_id) throw new QueueDecideError("not_applicable", "Not a company-level person name.");
+  if (titleId && (!title || title.kind !== "person_title" || title.person_id || title.company_id !== name.company_id))
+    throw new QueueDecideError("not_applicable", "The title is not a company-level title of the same company.");
+  if (name.decision !== "queued" || (title && title.decision !== "queued")) throw new QueueDecideError("bad_state", "Already decided.");
+  const co = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [name.company_id])).rows[0];
+  if (!co) throw new QueueDecideError("not_found", "The company of this value is not on file.");
+  const n = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_people WHERE company_id = $1::uuid AND archived_at IS NULL`,
+    [name.company_id])).rows[0]!.n;
+  if (n > 0) throw new QueueDecideError("field_not_blank", "This company already has a person: never a second one from here.");
+  const { person } = await addPerson(c as unknown as Parameters<typeof addPerson>[0], uid, name.company_id,
+    { name: name.value.trim().replace(/\s+/g, " "), title: title ? title.value.trim() : null });
+  const pid = String(person.id);
+  await logEvent(c, uid, { entity: "person", entity_id: pid, company_id: name.company_id, action: "person_created_from_research",
+    detail: { name_candidate: name.id, title_candidate: title?.id ?? null, evidence: [name.source_url, title?.source_url ?? null].filter(Boolean) } });
+  await decideCandidate(c, name.id, { decision: "applied", reason: `${reason} — created person ${pid}; evidence ${name.source_url}` }, uid);
+  if (title) await decideCandidate(c, title.id, { decision: "applied", reason: `${reason} — title of the person ${pid} created from ${name.id}; evidence ${title.source_url}` }, uid);
+  return { person_id: pid, title: person.title ?? null };
+}
+
 export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: string, body: z.infer<typeof queueDecideBody>):
   Promise<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }> {
   const cand = (await c.query<{ id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_type: string | null }>(
