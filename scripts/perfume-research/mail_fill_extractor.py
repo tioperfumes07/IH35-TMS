@@ -104,8 +104,10 @@ def written_fields(rec: dict) -> list[str]:
 
 def office_line(line: str, phone: str) -> bool:
     """The number is the company's line: the words printed before it name an office / main / phone line and none names a person's."""
-    before = line.split(phone, 1)[0][-30:]
-    return bool(OFFICE_LINE.search(before)) and not PERSON_LINE.search(before)
+    parts = line.split(phone)
+    befores = [parts[i][-30:] for i in range(len(parts) - 1)]
+    # The same number printed again as a mobile / direct ("P. 248-480-9870 M. 248-480-9870") is the person's number.
+    return bool(befores) and bool(OFFICE_LINE.search(befores[0])) and not any(PERSON_LINE.search(b) for b in befores)
 
 
 FREE = re.compile(r"^(?:gmail|googlemail|hotmail|outlook|live|yahoo|ymail|aol|icloud|me|msn|proton(?:mail)?|gmx|mail|zoho|yandex|qq|163|126)\.", re.I)
