@@ -603,10 +603,15 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
     // A full list REPLACES the vendor's older lists (owner 2026-11-12: "we cannot have old lists we replace with the new
     // ones"): they are voided — gone from the Lists tab, the grid and review — and kept only as the audit record.
     const why = `Replaced by ${body.file_name} (${body.list_date})`;
+    // L.159 (lead 12-16-2026, measured): a supplier's special list (labelled — new arrivals, specials) of the SAME day or newer is
+    // kept next to the full list; only older specials go with the old full list. PCA mails NEW-ARRIVALS + PRICE-LIST together
+    // every day; the price list voided that day's new arrivals each day (12-14, 12-15, 12-16) — 9 of 24 lines on 12-16 are
+    // priced only there. My own lists keep their saved-list rule above.
     const gone = await c.query<{ id: string }>(
       `UPDATE perfume.price_lists SET is_current = false, voided_at = now(), void_reason = $3
-        WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL RETURNING id`,
-      [vendor.id, listId, why]);
+        WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL
+          AND NOT ($4::boolean AND label IS NOT NULL AND list_date >= $5::date) RETURNING id`,
+      [vendor.id, listId, why, !own, body.list_date]);
     // Each list a new one replaced is in the void history, so the Lists tab can show it and bring it back.
     for (const g of gone.rows) await listEvent(c, g.id, "voided", why, userId, { replaced_by_list_id: listId });
   }
@@ -1521,9 +1526,18 @@ export async function healItems(c: PoolClient, heals0: Map<string, Identity>): P
 const HEAL_BOTTLES = [[100, 105, 106, 110, 118, 120], [80, 85], [236, 240], [125, 130], [200, 207]];
 function healSameBottle(a: number, b: number): boolean { return a === b || HEAL_BOTTLES.some((g) => g.includes(a) && g.includes(b)); }
 const HEAL_NOT_A_HOUSE = new Set(["BODY", "MIST", "SPRAY", "SET", "TESTER", "MINI", "GIFT", "LOTION", "FRESH", "SIGNATURE", "UNASSIGNED", "VARIOUS"]);
+/** L.158c: single letters the old reader kept as an item's name — the gender mark (M / W / U / L / F), never a fragrance word. */
+const HEAL_NOISE_LETTERS = new Set(["M", "W", "U", "L", "F"]);
+
 export function planHeal(ix: MatchIndex, cur: IndexItem, ids: Identity[], descriptions: string[] = []): Identity | null {
   const first = ids[0];
-  if (!first || !ids.every((x) => x.key === first.key) || !first.brand || !first.nameWords.length) return null;
+  if (!first || !ids.every((x) => x.key === first.key) || !first.brand) return null;
+  // L.158c: a house-only bottle ("4711 3.4 EDC U") reads no name words. It heals only an item whose name is nothing but
+  // noise — a gender letter the old reader kept as the name ("4711 · U", "JOCKEY · L") or the house's own words.
+  const curNameW = (cur.identityKey.split("|")[1] ?? "").split(" ").filter(Boolean);
+  const houseW = new Set(first.brand.split(/\s+/));
+  const brandOnly = !first.nameWords.length && curNameW.length > 0 && curNameW.every((w) => HEAL_NOISE_LETTERS.has(w) || houseW.has(w));
+  if (!first.nameWords.length && !brandOnly) return null;
   // The house must be one the line PRINTS (or its alias) — never one read from the product's name (L.83 hint only:
   // PARIS ROYALE "BLACK PETALS BLACK OPIUM" is a dupe house, not YSL), never a packaging word, never "UNASSIGNED".
   if (ids.some((x) => x.brandFrom === "product") || HEAL_NOT_A_HOUSE.has(first.brand)) return null;
@@ -1551,7 +1565,7 @@ export function planHeal(ix: MatchIndex, cur: IndexItem, ids: Identity[], descri
     description: [first.nameText, sizeMl != null ? `${sizeMl}ML` : "", conc, first.flags.join(" "), first.contents ? `+${first.contents}` : ""].filter(Boolean).join(" "),
     brand: first.brand, gender: gender === "M" ? "Men" : gender === "W" ? "Women" : gender === "U" ? "Unisex" : null, brandAliases: ix.brandAliases,
   });
-  if (!filled.brand || !filled.nameWords.length || filled.key === cur.identityKey) return null;
+  if (!filled.brand || (!filled.nameWords.length && !brandOnly) || filled.key === cur.identityKey) return null;
   const holderId = ix.byKey.get(filled.key);
   if (!holderId || holderId === cur.id) {
     // A RENAME (no other item holds the reading) only removes noise from the name — the house's own words once the house
@@ -1561,7 +1575,7 @@ export function planHeal(ix: MatchIndex, cur: IndexItem, ids: Identity[], descri
     const newW = (filled.key.split("|")[1] ?? "").split(" ").filter(Boolean);
     const brandW = new Set(filled.brand.split(/\s+/));
     if (newW.some((w) => !oldW.includes(w))) return null;
-    if (oldW.some((w) => !newW.includes(w) && !brandW.has(w) && !/^\d{8,}$/.test(w))) return null;
+    if (oldW.some((w) => !newW.includes(w) && !brandW.has(w) && !/^\d{8,}$/.test(w) && !(brandOnly && HEAL_NOISE_LETTERS.has(w)))) return null;
   }
   if (distinct(filled.flags) !== distinct(cur.flags)) return null;
   // The KIND of product never changes by a heal either (set / mini / body / various): a line that does not print

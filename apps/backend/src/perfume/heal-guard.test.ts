@@ -93,6 +93,20 @@ describe("an import heals only through planHeal (L.158b)", () => {
     const line = "LATTAFA PRIDE RAGHAD 100ML EDP SPRAY";
     expect(planHeal(ix, ix.items.get("l")!, [read(line, "LATTAFA PRIDE")], [line])).toBeNull();
   });
+  it("L.158c: a house-only line heals an item whose name is only a gender letter (4711 · U → 4711)", () => {
+    const ix = emptyIndex({});
+    addItem(ix, { id: "s", brand: "4711", name: "U", sizeMl: null, conc: "", gender: "", flags: [], identityKey: "HEALTEST|U|100|EDC|?|", looseKey: "HEALTEST|U|100|EDC|?|", displayName: "U" });
+    addItem(ix, { id: "o", brand: "4711", name: "ORIGINAL ROLLON", sizeMl: 10, conc: "EDC", gender: "U", flags: [], identityKey: "4711|ORIGINAL ROLLON|10|EDC|U|", looseKey: "x", displayName: "x" });
+    const line = "4711 3.4 EDC U  (130562) - Germany - 30pcs ByBox";
+    const next = planHeal(ix, ix.items.get("s")!, [read(line, "4711")], [line]);
+    expect(next?.key).toBe("4711||100|EDC|U|");
+    expect(next?.nameText).toBe("4711");
+  });
+  it("L.158c: a house-only line never renames an item that has a fragrance name", () => {
+    const ix = index([{ id: "h", brand: "PARIS HILTON", name: "HEIRESS", size: 100, conc: "EDP", gender: "W" }, { id: "z", brand: "PARIS HILTON", name: "CAN CAN", size: 100, conc: "EDP", gender: "W" }]);
+    const line = "PARIS HILTON 3.4 EDP L";
+    expect(planHeal(ix, ix.items.get("h")!, [read(line, "PARIS HILTON")], [line])).toBeNull();
+  });
   it("importList hands the heal pass only planHeal's reading", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./desk.service.ts", import.meta.url), "utf8");
