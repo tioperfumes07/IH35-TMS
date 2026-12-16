@@ -9,6 +9,7 @@
  * Nothing is deleted, nothing on file is changed.
  */
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
+import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
 import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema } from "./company-details.service.js";
@@ -60,12 +61,12 @@ async function ownQueued(c: pg.PoolClient, id: string): Promise<Cand> {
   if (bandOf(cand.score) !== "apply") throw new EngineError("score_too_low", `Score ${cand.score ?? "none"} is under ${APPLY_SCORE}: the owner decides this one.`);
   return cand;
 }
-async function decide(c: pg.PoolClient, id: string, decision: "applied" | "queued", reason: string): Promise<void> {
+async function decide(c: pg.PoolClient, id: string, decision: "applied" | "queued" | "rejected", reason: string): Promise<void> {
   await c.query(`UPDATE perfume.research_candidates SET decision = $2, reason = $3, decided_at = now(), decided_by = $4 WHERE id = $1::uuid`,
     [id, decision, reason.slice(0, 2000), ENGINE_ACTOR]);
 }
 
-export type EngineWrite = { id: string; decision: "applied" | "queued"; wrote: boolean; field?: string; reason: string };
+export type EngineWrite = { id: string; decision: "applied" | "queued" | "rejected"; wrote: boolean; field?: string; reason: string };
 
 /** Write the engine's candidate into the company's blank field. A filled field is never touched: the candidate stays queued, with why. */
 export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite> {
@@ -93,6 +94,14 @@ export async function engineFillBlank(c: pg.PoolClient, uid: string, candidateId
       const reason = "a legal name is taken only from the company's own site, an official registry or the owner's mail: the owner decides";
       await decide(c, cand.id, "queued", reason);
       return { id: cand.id, decision: "queued", wrote: false, field, reason };
+    }
+    // ROUND 175.3: the trade name written another way is not a registered name to add — except a registry's own form of it.
+    if (cand.source_type !== "registry") {
+      const trade = (await c.query<{ name: string | null }>(`SELECT name FROM perfume.contact_companies WHERE id = $1::uuid`, [cand.company_id])).rows[0]?.name ?? null;
+      if (sameLegalName(cand.value, trade)) {
+        await decide(c, cand.id, "rejected", SAME_NAME_REASON);
+        return { id: cand.id, decision: "rejected", wrote: false, field, reason: SAME_NAME_REASON };
+      }
     }
     const parsed = companyDetailsSchema.safeParse({ legal_name: cand.value });
     if (!parsed.success) throw new EngineError("value_not_accepted", parsed.error.issues[0]?.message ?? "This value does not fit the field.");
@@ -172,7 +181,12 @@ export async function engineNameSummary(c: pg.PoolClient) {
   const hasLegal = (await c.query(`SELECT 1 FROM information_schema.columns WHERE table_schema = 'perfume' AND table_name = 'contact_companies' AND column_name = 'legal_name'`)).rowCount === 1;
   const legal = hasLegal ? (await c.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM perfume.contact_companies WHERE archived_at IS NULL AND coalesce(btrim(legal_name), '') <> ''`)).rows[0]!.n : null;
-  return { company_name: byDecision, companies_with_legal_name: legal, legal_name_column: hasLegal };
+  // The trade name written another way and still queued (the 175.3 guard's --live check): 0 once the one pass ran.
+  const queued = (await c.query<{ value: string; name: string | null }>(
+    `SELECT rc.value, co.name FROM perfume.research_candidates rc JOIN perfume.contact_companies co ON co.id = rc.company_id
+      WHERE rc.kind = 'company_name' AND rc.decision = 'queued' AND rc.source_type IS DISTINCT FROM 'registry' AND co.archived_at IS NULL`)).rows;
+  const sameName = queued.filter((r) => sameLegalName(r.value, r.name)).length;
+  return { company_name: byDecision, companies_with_legal_name: legal, legal_name_column: hasLegal, queued_same_name: sameName };
 }
 export async function engineQueued(c: pg.PoolClient, companyId: string) {
   const rows = (await c.query<{ id: string; kind: string; value: string; score: number | null; source_url: string }>(

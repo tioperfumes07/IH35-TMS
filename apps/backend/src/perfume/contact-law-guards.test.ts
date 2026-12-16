@@ -13,8 +13,9 @@ const GUARDS = [
   ["L8", "scripts/verify-no-company-number-on-person.mjs"],
   ["L10", "scripts/verify-sister-link-not-merge.mjs"],
   ["L11", "scripts/verify-lane-yield-gate.mjs"],
+  ["R175-3", "scripts/verify-company-name-candidate-targets-legal-name.mjs"],
 ] as const;
-describe("contact research law guards (L7 L8 L10 L11)", () => {
+describe("contact research law guards (L7 L8 L10 L11, 175.3)", () => {
   for (const [law, script] of GUARDS) {
     it(`${law} ${path.basename(script)} passes and its self-test catches every plant`, () => {
       for (const args of [[], ["--selftest"]]) {

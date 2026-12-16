@@ -23,7 +23,8 @@ describe("companyDisplayName — the one rule", () => {
 describe("redecideName — a found company name against both names", () => {
   const co = { archived: false, merged_into: null };
   it("the trade name or the legal name -> confirms; no legal name -> Apply fills it; a different legal name -> both shown", () => {
-    expect(redecideName("JPA DUTY FREE", "JPA Duty Free", null, co).decision).toBe("applied");
+    // ROUND 175.3: the trade name written another way is rejected "same name, different spelling" (a registry's form is not).
+    expect(redecideName("JPA DUTY FREE", "JPA Duty Free", null, co)).toMatchObject({ decision: "rejected", reason: "same name, different spelling" });
     expect(redecideName("Jpa International LLC", "JPA Duty Free", "JPA INTERNATIONAL, LLC", co).decision).toBe("applied");
     expect(redecideName("JPA INTERNATIONAL, LLC", "JPA Duty Free", null, co)).toMatchObject({ decision: "queued", reason: expect.stringMatching(/legal name beside the trade name/) });
     expect(redecideName("Other Corp", "JPA Duty Free", "JPA INTERNATIONAL, LLC", co).reason).toMatch(/legal name on file JPA INTERNATIONAL, LLC/);
