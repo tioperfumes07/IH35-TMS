@@ -172,7 +172,14 @@ const ADDITIONAL_PAY_ITEMS: Array<[RegExp, string, "layover" | "other"]> = [
   [/Extra Pick/i, "Driver Pay-Extra Pick Up", "other"],
   [/Layover|Estancia/i, "Driver Pay-Layover-Estancia", "layover"],
   [/Bonus/i, "Driver Pay-Bonus", "other"],
+  [/Local Movement/i, "Driver Pay-Local Movement", "other"],
 ];
+
+/** The Driver Pay catalog item a printed additional-pay line names, or null when the line is not driver pay. */
+export function matchSignedAdditionalPay(desc: string): { itemName: string; payKind: "layover" | "other" } | null {
+  const hit = ADDITIONAL_PAY_ITEMS.find(([re]) => re.test(desc));
+  return hit ? { itemName: hit[1], payKind: hit[2] } : null;
+}
 
 async function itemIdByName(client: Q, co: string, name: string): Promise<string | null> {
   const r = await client.query<{ id: string }>(
@@ -548,10 +555,10 @@ export async function signedToCreatorDraft(
 
   const additional_pay: NonNullable<SettlementCreatorDraft["additional_pay"]> = [];
   for (const a of s.drv.add) {
-    const hit = ADDITIONAL_PAY_ITEMS.find(([re]) => re.test(a.desc));
-    const itemId = hit ? await itemIdByName(client, co, hit[1]) : null;
+    const hit = matchSignedAdditionalPay(a.desc);
+    const itemId = hit ? await itemIdByName(client, co, hit.itemName) : null;
     if (!itemId) refusals.push(`Additional pay "${a.desc}": no Driver Pay item maps it.`);
-    additional_pay.push({ description: a.desc, amount_cents: cents(a.amount), load_number: a.load, pay_kind: hit?.[2] ?? "other", item_id: itemId });
+    additional_pay.push({ description: a.desc, amount_cents: cents(a.amount), load_number: a.load, pay_kind: hit?.payKind ?? "other", item_id: itemId });
   }
   const deductions: SettlementCreatorDraft["deductions"] = [];
   const escrow: SettlementCreatorDraft["escrow"] = [];

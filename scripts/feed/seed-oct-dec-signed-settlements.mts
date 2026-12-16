@@ -16,6 +16,7 @@ import "../../apps/backend/src/dispatch/load-transition-bootstrap.js";
 import { withCurrentUser } from "../../apps/backend/src/auth/db.js";
 import { setScopedCompanyContext } from "../../apps/backend/src/_helpers/scoped-company-context.js";
 import {
+  matchSignedAdditionalPay,
   postSignedSettlementAsSigned,
   signedDocumentFootingErrors,
   signedToCreatorDraft,
@@ -105,7 +106,7 @@ async function stopsForLoad(client: Db, loadNo: string, settlementNo: string, tr
   const fromCsv = stops
     .filter((s) => s.awt_load_no === loadNo && (s.settlement_no === settlementNo || !s.settlement_no))
     .sort((a, b) => Number(a.stop_seq) - Number(b.stop_seq))
-    .filter((s) => s.scheduled_date && s.city && s.state)
+    .filter((s) => s.scheduled_date && s.city)
     .map((s): SignedStop => ({
       load: loadNo,
       type: s.stop_type === "Pickup" ? "PICKUP" : s.stop_type === "Deliver" ? "DELIVER" : "EMPTY",
@@ -130,13 +131,13 @@ async function stopsForLoad(client: Db, loadNo: string, settlementNo: string, tr
     [USMCA, loadNo],
   )).rows;
   const mapped: SignedStop[] = db
-    .filter((s) => s.city && s.state && s.day)
+    .filter((s) => s.city && s.day)
     .map((s) => ({
       load: loadNo,
       type: s.stop_type === "pickup" ? "PICKUP" : s.stop_type === "delivery" ? "DELIVER" : "EMPTY",
       date: s.day!,
       city: s.city!,
-      state: s.state!,
+      state: s.state ?? "",
       zip: s.zip ?? undefined,
       truck,
       trailer,
@@ -170,19 +171,32 @@ async function buildSigned(client: Db, no: string): Promise<{ doc: SignedSettlem
   const docLines = lines.filter((r) => r.settlement_no === no && r.settlement_type === "driver");
   const chargeLines = lines.filter((r) => r.settlement_no === no && r.settlement_type === "company" && r.line_category === "customer_charge");
   const salary = docLines.filter((r) => r.line_category === "salary");
-  const add = docLines.filter((r) => r.line_category === "additional_pay");
-  const reimb = docLines.filter((r) => r.line_category === "reimbursed_expense");
+  let add = docLines.filter((r) => r.line_category === "additional_pay");
+  let reimb = docLines.filter((r) => r.line_category === "reimbursed_expense");
   const ded = docLines.filter((r) => r.line_category === "deduction");
   const problems: string[] = [];
   if (!salary.length) problems.push(`${no}: no salary lines in settlement_lines.csv`);
+
+  // Excel header columns are the control. A printed line the CSV called additional pay, which names no Driver Pay
+  // item, is an expense when moving exactly those lines makes both columns equal the header. Amounts stay as printed.
+  const headerAdd = num(header.additional_driver_pay);
+  const headerReimb = num(header.expenses);
+  const notPay = add.filter((r) => !matchSignedAdditionalPay(r.item || r.description));
+  if (notPay.length) {
+    const payLines = add.filter((r) => matchSignedAdditionalPay(r.item || r.description));
+    const movedReimb = reimb.concat(notPay);
+    if (cents(sum(payLines.map((r) => num(r.amount)))) === cents(headerAdd)
+      && cents(sum(movedReimb.map((r) => num(r.amount)))) === cents(headerReimb)) {
+      add = payLines;
+      reimb = movedReimb;
+    }
+  }
 
   const salarySum = sum(salary.map((r) => num(r.amount)));
   const addSum = sum(add.map((r) => num(r.amount)));
   const reimbSum = sum(reimb.map((r) => num(r.amount)));
   const dedSum = sum(ded.map((r) => num(r.amount)));
   const headerSalary = num(header.driver_salary);
-  const headerAdd = num(header.additional_driver_pay);
-  const headerReimb = num(header.expenses);
   const headerDed = num(header.deductions);
   const headerDue = num(header.total_due);
   if (cents(salarySum) !== cents(headerSalary)) problems.push(`${no}: salary lines ${salarySum} ≠ Excel driver_salary ${headerSalary}`);

@@ -22,6 +22,13 @@ describe("queue item 8 (G-09) — PDF category -> item id map", () => {
     for (const c of ["Road Service-Trailer Tire Expense", "TRACTOR-Washout Expense", "Driver Reimbursement-TPE-Scale Expense", "Driver Reimbursement-TPE-Toll Expense"]) expect(id(c)).not.toBeNull();
   });
 
+  it("parking and the printed Love's product lines resolve to the existing items", () => {
+    expect(id("Bridge & Toll Expenses:OTR-Parking Expense")).toBe("9016ddcf-e6c2-452c-a939-93f01f0efcd2");
+    expect(id("OTR-Parking Expense")).toBe("9016ddcf-e6c2-452c-a939-93f01f0efcd2");
+    expect(id("LOVES 1ASC 9005 HALOGEN BU")).toBe("ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6");
+    expect(id("1ASC COIL RACK")).toBe("ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6");
+  });
+
   it("a mis-parsed 'Drv' description takes the category printed in the raw line; no keyword guessing", () => {
     expect(id("Drv", "LOVES 05/02 Driver Reimbursement-TPE-Scale Expense    Drv    Y    15.25")).toBe("a0a97d92-8e54-41e6-ab0c-37cd23f39869");
     expect(id("toll")).toBeNull();
