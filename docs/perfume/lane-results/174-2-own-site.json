@@ -1,0 +1,29 @@
+{
+ "lane": "174-2-own-site",
+ "mailable_before": 1919,
+ "mailable_after": 1920,
+ "complete_before": 1027,
+ "complete_after": 1027,
+ "before": {
+  "exported_at": "2026-12-15T15:27:24.140176+00:00",
+  "companies": 3204,
+  "mailable": 1919,
+  "complete": 1027,
+  "named_after_an_email": 458,
+  "email_no_named_person": 434
+ },
+ "after": {
+  "exported_at": "2026-12-16T11:33:58.165632+00:00",
+  "companies": 3204,
+  "mailable": 1920,
+  "complete": 1027,
+  "named_after_an_email": 458,
+  "email_no_named_person": 435
+ },
+ "note": "174.2 own-site lane: 48 in-scope companies with an own-domain address, judged; not applied yet",
+ "projected_if_applied_not_progress": {
+  "mailable_if_applied": 1967,
+  "complete_if_applied": 1036,
+  "no_email_if_applied": 1237
+ }
+}
