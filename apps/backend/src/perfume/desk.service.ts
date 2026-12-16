@@ -603,10 +603,15 @@ export async function importList(c: PoolClient, userId: string, body: ImportIn):
     // A full list REPLACES the vendor's older lists (owner 2026-11-12: "we cannot have old lists we replace with the new
     // ones"): they are voided — gone from the Lists tab, the grid and review — and kept only as the audit record.
     const why = `Replaced by ${body.file_name} (${body.list_date})`;
+    // L.159 (lead 12-16-2026, measured): a supplier's special list (labelled — new arrivals, specials) of the SAME day or newer is
+    // kept next to the full list; only older specials go with the old full list. PCA mails NEW-ARRIVALS + PRICE-LIST together
+    // every day; the price list voided that day's new arrivals each day (12-14, 12-15, 12-16) — 9 of 24 lines on 12-16 are
+    // priced only there. My own lists keep their saved-list rule above.
     const gone = await c.query<{ id: string }>(
       `UPDATE perfume.price_lists SET is_current = false, voided_at = now(), void_reason = $3
-        WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL RETURNING id`,
-      [vendor.id, listId, why]);
+        WHERE vendor_id = $1 AND id <> $2 AND voided_at IS NULL
+          AND NOT ($4::boolean AND label IS NOT NULL AND list_date >= $5::date) RETURNING id`,
+      [vendor.id, listId, why, !own, body.list_date]);
     // Each list a new one replaced is in the void history, so the Lists tab can show it and bring it back.
     for (const g of gone.rows) await listEvent(c, g.id, "voided", why, userId, { replaced_by_list_id: listId });
   }

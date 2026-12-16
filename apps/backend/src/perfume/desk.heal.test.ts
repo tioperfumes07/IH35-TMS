@@ -130,6 +130,24 @@ describeIntegration("a full list replaces the vendor's older lists (real Postgre
     expect(byId.get(addon.list_id)).toMatchObject({ is_current: false, voided: true });
     expect(byId.get(fresh.list_id)).toMatchObject({ is_current: true, voided: false });
   });
+
+  it("L.159: keeps a same-day special list (new arrivals) next to the full list; an older special goes", async () => {
+    const vendor = (await db.query<{ id: string }>(
+      `INSERT INTO perfume.vendors (name, kind) VALUES ('PCA SPECIAL TEST VENDOR', 'buy') RETURNING id`)).rows[0].id;
+    const line = (n: number) => ({ row_no: n, upc: `99887766553${n}`, brand: "4711", description: `4711 ORIGINAL ${n} 3.4 EDC U`, price: "10.00" });
+    const imp = (file: string, date: string, full: boolean, label: string | null) => importList(db as never, TEST_OWNER_USER_ID, {
+      vendor_id: vendor, list_date: date, file_name: file, source_kind: "xlsx", rows_read: 1, file_price_total_cents: 1000,
+      replaces_current: full, label, rows: [line(full ? 1 : 2)],
+    });
+    const oldArrivals = await imp("NEW-ARRIVALS-12-14.xls", "2026-12-15", false, "PCA new arrivals 12-14");
+    const arrivals = await imp("NEW-ARRIVALS-12-15.xls", "2026-12-16", false, "PCA new arrivals 12-15");
+    const full = await imp("PRICE-LIST-12-15.xls", "2026-12-16", true, null);
+    const st = async (id: string) => (await db.query<{ is_current: boolean; voided: boolean }>(
+      `SELECT is_current, voided_at IS NOT NULL AS voided FROM perfume.price_lists WHERE id = $1`, [id])).rows[0];
+    expect(await st(full.list_id)).toEqual({ is_current: true, voided: false });
+    expect(await st(arrivals.list_id)).toEqual({ is_current: true, voided: false });
+    expect(await st(oldArrivals.list_id)).toEqual({ is_current: false, voided: true });
+  });
 });
 
 describeIntegration("another vendor's list never renames an item; the UPC still links it (real Postgres, rolled back)", () => {
