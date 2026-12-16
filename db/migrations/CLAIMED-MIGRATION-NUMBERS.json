@@ -1841,7 +1841,8 @@
     "202617880000",
     "202617890000",
     "202617900000",
-    "202617910000"
+    "202617910000",
+    "202617920000"
   ],
   "202617710900": {
     "claimed_at": "2026-12-10",
@@ -1977,5 +1978,10 @@
     "claimed_at": "2026-12-16",
     "claimed_by": "cc-1",
     "purpose": "ROUND 178.1 perfume: free_mail_domains table; contact_companies.unresolved_individual flag (set at birth by trigger for a freemail-named company); flag existing, no row removed"
+  },
+  "202617920000": {
+    "claimed_at": "2026-12-16",
+    "claimed_by": "cc-1",
+    "purpose": "ROUND 179.4 perfume: fold vendor Sonia into Omni (rename the list holder, archive the empty twin, re-point its rows); no row deleted"
   }
 }
