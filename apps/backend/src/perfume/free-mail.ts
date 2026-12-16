@@ -33,5 +33,24 @@ export function isFreeMail(domain: string | null | undefined): boolean {
   if (!d) return false;
   return FREE_MAIL.has(d) || PROVIDER_ROOT.test(d) || ISP_SUFFIX.test(d);
 }
+/** ROUND 178.1: THE list is the table perfume.free_mail_domains (seeded from EXACT; the owner adds a domain without a deploy).
+ *  An ingest loads it once and asks this test; the database's perfume.is_free_mail() reads the same table. */
+export type FreeMailTest = (domain: string | null | undefined) => boolean;
+/** ROUND 178.1: is this would-be company name just an address at a freemail domain, on a row with no own domain? Such a row is a
+ *  PERSON, never a company — no ingest may create it (the database refuses it too: perfume.refuse_freemail_company). */
+export function freemailNamed(name: string | null | undefined, domain: string | null | undefined, free: FreeMailTest = isFreeMail): boolean {
+  const m = /^\s*[^@\s]+@([^@\s]+\.[^@\s]+)\s*$/.exec(String(name ?? ""));
+  if (!m || !free(m[1])) return false;
+  const d = String(domain ?? "").trim();
+  return !d || free(d);
+}
+export async function loadFreeMail(c: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }): Promise<FreeMailTest> {
+  const rows = (await c.query(`SELECT domain FROM perfume.free_mail_domains`)).rows as Array<{ domain?: string }>;
+  const table = new Set(rows.map((r) => String(r.domain ?? "").toLowerCase()).filter(Boolean));
+  return (domain) => {
+    const d = (domain ?? "").trim().toLowerCase().replace(/^www\./, "");
+    return !!d && (table.has(d) || isFreeMail(d));
+  };
+}
 /** The same list as an array, for SQL `<> ALL($1::text[])`. */
 export const FREE_MAIL_LIST: readonly string[] = EXACT;

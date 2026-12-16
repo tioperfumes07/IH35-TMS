@@ -10,7 +10,7 @@
  * each other. A match FILLS BLANKS only, merges the role (vendor + customer = both), adds its people (one email = one person,
  * never twice) and the new origin rows. Nothing is deleted.
  */
-import { isFreeMail } from "./free-mail.js";
+import { freemailNamed, isFreeMail, loadFreeMail, type FreeMailTest } from "./free-mail.js";
 import type pg from "pg";
 import { z } from "zod";
 import { ContactMatcher, nameKeys, phone10 } from "./contacts.matcher.js";
@@ -49,8 +49,10 @@ export const importRecordSchema = z.object({
 export type ImportRecord = z.infer<typeof importRecordSchema>;
 export type ImportTally = { records: number; inserted: number; matched: number; by: Record<string, number>; people_inserted: number; people_existing: number; origins: number;
   /** Records left out because the owner deleted that contact (every email on the record belongs only to deleted people). */
-  skipped_deleted?: number };
-export const emptyTally = (): ImportTally => ({ records: 0, inserted: 0, matched: 0, by: {}, people_inserted: 0, people_existing: 0, origins: 0, skipped_deleted: 0 });
+  skipped_deleted?: number;
+  /** ROUND 178.1: new records whose only name is an address at a freemail domain — a person, never minted as a company. */
+  skipped_freemail?: number };
+export const emptyTally = (): ImportTally => ({ records: 0, inserted: 0, matched: 0, by: {}, people_inserted: 0, people_existing: 0, origins: 0, skipped_deleted: 0, skipped_freemail: 0 });
 
 /** Personal / ISP mail domains — one list for the whole perfume desk (free-mail.ts). `.has` answers country and ISP variants too. */
 export const FREE_MAIL = { has: (d: string) => isFreeMail(d) } as const;
@@ -120,7 +122,7 @@ function brandDomainHit(rec: ImportRecord, brandDomains: Set<string>): string | 
   return null;
 }
 
-async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nameKey: string | null, owner: string, t: ImportTally, brandDomains: Set<string>, onCompany?: OnCompany) {
+async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nameKey: string | null, owner: string, t: ImportTally, brandDomains: Set<string>, onCompany?: OnCompany, free: FreeMailTest = isFreeMail) {
   const split = splitImportedCategories(rec0.company.main_category, rec0.company.categories ?? []);
   // L.70.2: if the company domain or any person email domain is in the brand domains catalog → vendor + Brand direct.
   const brandHit = brandDomainHit(rec0, brandDomains);
@@ -163,6 +165,8 @@ async function load(c: pg.PoolClient, m: ContactMatcher, rec0: ImportRecord, nam
     // L.70.2: brand domain match always forces vendor + Brand direct, regardless of current type.
     if (brandHit) await c.query(`UPDATE perfume.contact_companies SET role = 'vendor', vendor_type = 'Brand direct', updated_at = now() WHERE id = $1`, [id]);
   } else {
+    // ROUND 178.1: never mint a company from a freemail address (it is a person; its company is unknown).
+    if (freemailNamed(co.name as string | null, co.domain as string | null, free)) { t.skipped_freemail = (t.skipped_freemail ?? 0) + 1; return; }
     // 103.5: a new company whose only origins are from the Kumar shared list or a Parlux/QFG exposed list
     // defaults to role=customer. Never applies when a role or vendor_type is already set on the record.
     if (!co.role && !co.vendor_type && (rec.origins ?? []).length > 0 && (rec.origins ?? []).every(isKumarOrListOrigin)) {
@@ -235,6 +239,7 @@ export async function importRecords(c: pg.PoolClient, records: ImportRecord[], o
   const m = await ContactMatcher.load(c);
   const keys = await nameKeys(c, records.map((r) => r.company.name));
   const brandDomains = await activeBrandDomainSet(c);
-  for (const [i, rec] of records.entries()) { await load(c, m, rec, keys[i] || null, ownerUid, t, brandDomains, onCompany); t.records += 1; }
+  const free = await loadFreeMail(c);
+  for (const [i, rec] of records.entries()) { await load(c, m, rec, keys[i] || null, ownerUid, t, brandDomains, onCompany, free); t.records += 1; }
   return t;
 }
