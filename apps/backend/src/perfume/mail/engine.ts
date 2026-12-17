@@ -25,7 +25,7 @@ import { ImportCheckFailed, importList, invalidateGridCache, type ImportCheck } 
 import { attachmentsOf, header, MailReconnectError, senderAddress, type Attachment, type FetchLike, type GmailMessage } from "./gmail.js";
 import { gmailFromQuery, gmailSearchQuery, openSource, type MailProvider, type MailSource } from "./source.js";
 import { chooseReading, isOleXls, isSpecialList, PRICE_FILE_EXT, readPriceFile, type ReadFile, savedColumnsOf, UnreadableFileError, type Choice } from "./readers.js";
-import { downloadLink, downloadLinksOf, htmlOf, LINK_PREFIX, linkFileName, type DownloadImpl } from "./links.js";
+import { downloadLink, downloadLinksOf, extensionOf, htmlOf, LINK_PREFIX, linkFileName, type DownloadImpl } from "./links.js";
 
 export const PERFUME_MAIL_JOB = "perfume.mail_price_lists_cron";
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -101,6 +101,17 @@ async function recordFile(c: PoolClient, ctx: Ctx, f: FileMeta, o: Outcome, repl
       o.check ? JSON.stringify(o.check) : null, ctx.runId]);
 }
 
+/**
+ * L.164b (measured live 12-17-2026 14:28 CT): a link file recorded while its link still opened a web page is named without an
+ * extension ("Link · XLS"); re-read after the link was fixed, the bytes were a real .xlsx but the reader went by the name and held
+ * it "Not a price-list file type". The reader is told what the BYTES are when the name does not say it (the record keeps its name).
+ */
+export function readingName(fileName: string, buf: Buffer): string {
+  if (/\.(xlsx|xlsm|xls|csv|pdf)$/i.test(fileName)) return fileName;
+  const ext = extensionOf(buf, "");
+  return ext ? `${fileName}${ext}` : fileName;
+}
+
 /** Read one downloaded file and save it as the vendor's list (or hold it). Runs inside the owner's transaction. */
 export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: Buffer, rule: { id: string | null; vendor_id: string; special: boolean },
   opts: { force?: boolean; readInBrowser?: ReadFile } = {}): Promise<Outcome> {
@@ -120,7 +131,7 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
   try {
     // An old binary .xls is never parsed on the server (no SheetJS in the backend — #2686 / verify-xlsx-upload-magic-bytes).
     // The owner's browser reads its cells with the desk's own reader and hands them here; every check below still runs.
-    choice = chooseReading(opts.readInBrowser ?? (await readPriceFile(buf, f.fileName)), savedColumnsOf(v.column_mapping));
+    choice = chooseReading(opts.readInBrowser ?? (await readPriceFile(buf, readingName(f.fileName, buf))), savedColumnsOf(v.column_mapping));
   } catch (e) {
     if (e instanceof UnreadableFileError) return { ...base, status: "held", reason: HOLD_TEXT[e.reason] };
     return { ...base, status: "held", reason: `${HOLD_TEXT.unreadable} ${String((e as Error)?.message ?? e).slice(0, 160)}` };

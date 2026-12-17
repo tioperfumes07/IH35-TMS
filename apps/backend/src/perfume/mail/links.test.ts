@@ -128,3 +128,14 @@ describe("L.164 shared Google Drive links open to the file", () => {
     expect(!got.ok && got.reason).toMatch(/opened a web page/);
   });
 });
+
+// L.164b — a link file first recorded without an extension ("Link · XLS") is read by what its bytes are.
+import { readingName } from "./engine.js";
+describe("L.164b reading name of a link file", () => {
+  const xlsx = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(20)]);
+  it("adds the real extension when the recorded name has none", () => {
+    expect(readingName("Link · XLS", xlsx)).toBe("Link · XLS.xlsx");
+    expect(readingName("Link · ⬇ EXCEL.xlsx", xlsx)).toBe("Link · ⬇ EXCEL.xlsx");
+    expect(readingName("Link · XLS", Buffer.from("<html></html>"))).toBe("Link · XLS");
+  });
+});
