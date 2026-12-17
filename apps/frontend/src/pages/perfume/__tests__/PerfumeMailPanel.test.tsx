@@ -142,6 +142,18 @@ describe("Mail price lists", () => {
     mount();
     const boxes = await screen.findAllByTestId("perfume-mail-account");
     fireEvent.click(within(boxes[2]).getByTestId("perfume-mail-connect"));
-    expect(String(assign.mock.calls[0][0])).toContain("/api/v1/perfume/mail/microsoft/connect?returnTo=https%3A%2F%2Fapp.ih35dispatch.com");
+    expect(String(assign.mock.calls[0][0])).toContain("/api/v1/perfume/mail/microsoft/connect?returnTo=https%3A%2F%2Fapp.ih35dispatch.com&email=tio-perfumes%40hotmail.com");
+  });
+  it("L.161: jorges-perfumes@hotmail.com is a fourth mailbox; its Connect opens the Microsoft sign-in on that address", async () => {
+    state.mailboxes = ["tioperfumes07@gmail.com", "jpm@tioperfumes.com", "tio-perfumes@hotmail.com", "jorges-perfumes@hotmail.com"];
+    state.microsoft_mailboxes = ["tio-perfumes@hotmail.com", "jorges-perfumes@hotmail.com"];
+    state.microsoft_configured = true;
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", { value: { ...window.location, assign, origin: "https://app.ih35dispatch.com" }, writable: true });
+    mount();
+    const boxes = await screen.findAllByTestId("perfume-mail-account");
+    expect(boxes).toHaveLength(4);
+    fireEvent.click(within(boxes[3]).getByTestId("perfume-mail-connect"));
+    expect(String(assign.mock.calls[0][0])).toContain("/api/v1/perfume/mail/microsoft/connect?returnTo=https%3A%2F%2Fapp.ih35dispatch.com&email=jorges-perfumes%40hotmail.com");
   });
 });

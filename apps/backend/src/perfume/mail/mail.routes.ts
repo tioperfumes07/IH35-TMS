@@ -18,9 +18,10 @@ import { DAILY_SEND_CAP, MAX_ATTACHMENT_BYTES, MAX_RECIPIENTS_PER_SEND, parseRec
 
 export const PERFUME_MAIL_GRANT = "perfume_mail";
 /** The mailboxes the owner named (2026-11-25 17:32 CT; Hotmail 23:25 CT). Any other address he signs in with is refused. */
-export const PERFUME_MAILBOXES = ["tioperfumes07@gmail.com", "jpm@tioperfumes.com", "tio-perfumes@hotmail.com"];
+/** L.161 (owner 2026-12-17 14:19 ET): jorges-perfumes@hotmail.com added — vendors mail lists there too. */
+export const PERFUME_MAILBOXES = ["tioperfumes07@gmail.com", "jpm@tioperfumes.com", "tio-perfumes@hotmail.com", "jorges-perfumes@hotmail.com"];
 /** Read through Microsoft (Outlook.com), not Google. */
-export const PERFUME_MICROSOFT_MAILBOXES = ["tio-perfumes@hotmail.com"];
+export const PERFUME_MICROSOFT_MAILBOXES = ["tio-perfumes@hotmail.com", "jorges-perfumes@hotmail.com"];
 const MS_STATE_COOKIE = "perfume_ms_state";
 const MS_VERIFIER_COOKIE = "perfume_ms_verifier";
 const MS_RETURN_COOKIE = "perfume_ms_return";
@@ -278,13 +279,15 @@ export async function registerPerfumeMailRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const c = microsoftClient();
     if (!c) return reply.code(503).send({ error: "microsoft_oauth_not_configured" });
-    const q = z.object({ returnTo: z.string().max(300).optional() }).safeParse(req.query);
+    const q = z.object({ returnTo: z.string().max(300).optional(), email: z.string().max(200).optional() }).safeParse(req.query);
+    // L.161: the sign-in opens on the mailbox whose Connect was clicked (one of the owner's Hotmail mailboxes, else the first).
+    const hint = q.success && q.data.email && PERFUME_MICROSOFT_MAILBOXES.includes(q.data.email.toLowerCase()) ? q.data.email.toLowerCase() : PERFUME_MICROSOFT_MAILBOXES[0];
     const p = pkcePair();
     const opts = oauthPkceCookieOptions(600);
     reply.setCookie(MS_STATE_COOKIE, p.state, opts);
     reply.setCookie(MS_VERIFIER_COOKIE, p.verifier, opts);
     reply.setCookie(MS_RETURN_COOKIE, validateReturnTo(q.success ? q.data.returnTo : undefined), opts);
-    return reply.redirect(microsoftAuthorizeUrl(c, { state: p.state, challenge: p.challenge, loginHint: PERFUME_MICROSOFT_MAILBOXES[0] }));
+    return reply.redirect(microsoftAuthorizeUrl(c, { state: p.state, challenge: p.challenge, loginHint: hint }));
   });
 
   app.get("/api/v1/perfume/mail/microsoft/callback", RL_WRITE, async (req, reply) => {
@@ -309,7 +312,7 @@ export async function registerPerfumeMailRoutes(app: FastifyInstance) {
     if (!refreshToken) return back("mail_error=no_refresh_token");
     const email = tokens.email || (await new Outlook(tokens.accessToken, "").me().catch(() => ""));
     if (!email) return back("mail_error=no_email");
-    if (!PERFUME_MICROSOFT_MAILBOXES.includes(email)) return back(`mail_error=not_a_tio_mailbox&mail_email=${encodeURIComponent(email)}`);
+    if (!PERFUME_MICROSOFT_MAILBOXES.includes(email.toLowerCase())) return back(`mail_error=not_a_tio_mailbox&mail_email=${encodeURIComponent(email)}`);
     const uid = req.user.uuid;
     await withCurrentUser(uid, (c) => c.query(
       `INSERT INTO perfume.mail_accounts (email, refresh_token_enc, status, last_error, connected_by, connected_at, updated_at, can_send, provider)
