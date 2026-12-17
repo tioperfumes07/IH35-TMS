@@ -138,6 +138,8 @@ export async function seedFaroPurchaseReport(input: {
   csvText: string;
   sourceFilename: string;
   commit: boolean;
+  /** When set, only this purchase date (YYYY-MM-DD) is handed to the engine. Other dates in the file are not posted. */
+  onlyPurchaseDate?: string;
   /** Test seam: one transaction (defaults to withCompanyScope). */
   scope?: <T>(fn: (client: Q) => Promise<T>) => Promise<T>;
   /** Test seam: post-commit load sync (defaults to syncLoadsForFactoringAdvance). */
@@ -147,6 +149,25 @@ export async function seedFaroPurchaseReport(input: {
   const scope = input.scope ?? (<T>(fn: (client: Q) => Promise<T>) => withCompanyScope(input.actorUserId, oci, fn));
   const syncLoads = input.syncLoads ?? syncLoadsForFactoringAdvance;
   const parsed = parseFaroCsv(input.csvText);
+  if (input.onlyPurchaseDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.onlyPurchaseDate)) {
+      throw new FaroSeedError("faro_line_no_date", "onlyPurchaseDate must be YYYY-MM-DD. The purchase date is never guessed.");
+    }
+    parsed.lines = parsed.lines.filter((l) => l.due_on === input.onlyPurchaseDate);
+  }
+  if (!parsed.lines.length) {
+    return {
+      commit: input.commit,
+      line_count: 0,
+      gross_cents: 0,
+      net_advance_cents: 0,
+      already_present: { count: 0, gross_cents: 0 },
+      posted: { count: 0, gross_cents: 0, purchases: 0 },
+      held: { count: 0, gross_cents: 0 },
+      dates: [],
+      lines: [],
+    };
+  }
 
   for (const l of parsed.lines) {
     if (!l.due_on) throw new FaroSeedError("faro_line_no_date", `Faro Inv # ${l.invoice_number} has no Date — the purchase date is never guessed.`);
