@@ -85,7 +85,7 @@ function selfTest() {
     ["full names in one case only", edit(READER, "(?i:{_FULL})", "(?:{_FULL})")],
     ["the ZIP no longer checked", edit(READER, "if not code or not zip_fits(code, zip5):", "if not code:")],
     ["the page reader leaves the shared reader", edit(PAGE, "c = city_state_zip(", "c = own_reader(")],
-    ["the crawler leaves the shared reader", edit(CRAWLER, "m = city_state_zip(b)", "m = US_CITY_ZIP.search(b)")],
+    ["the crawler leaves the shared reader", { ...x, files: { ...x.files, [CRAWLER]: x.files[CRAWLER].replaceAll("= city_state_zip(", "= US_CITY_ZIP.search(") } }],
     ["a lane grows its own pattern", { ...x, files: { ...x.files, [`${DIR}/new_lane.py`]: 'Z = re.compile(r"(\\w+), ([A-Z]{2}) (\\d{5})")\n' } }],
     ["a state missing from the TS table", { ...x, rules: x.rules.replace('texas: "tx", ', "") }],
     ["name and code compared as different", { ...x, rules: x.rules.replace('if (kind === "state") return', 'if (kind === "never") return') }],

@@ -34,7 +34,7 @@ const today = (): string => new Date().toISOString().slice(0, 10);
 const blank = (v: unknown): boolean => v == null || String(v).trim() === "" || String(v).trim().toLowerCase() === "not verified";
 const sameText = (a: unknown, b: unknown): boolean => sameFieldValue("company_name", a, b);
 
-export type QueuedRow = { id: string; kind: string; value: string };
+export type QueuedRow = { id: string; kind: string; value: string; source_type?: string | null };
 export type OnProfile = { fields: Record<string, unknown>; other_phones: string[]; people: Array<{ name: string | null; title: string | null }> };
 
 /** "Name — Title" as the ledger stores a person's title. */
@@ -45,6 +45,8 @@ export function splitTitle(value: string): { name: string; title: string } {
 
 /** Is this queued value on the profile now? Pure: the one decision of this file, no database. */
 export function isWritten(row: QueuedRow, on: OnProfile): boolean {
+  // ROUND 180.3: which country code is right for a number ALREADY on file. It always equals a stored form; it is a question all the same.
+  if (row.source_type === "numbering_plan") return false;
   if (row.kind in FIELD_COLUMN) {
     const column = FIELD_COLUMN[row.kind as keyof typeof FIELD_COLUMN];
     // ROUND 175.1: a found company name is on the profile when it is the trade name OR the legal name.
@@ -80,7 +82,7 @@ export async function loadOnProfiles(c: Db, companyIds: ReadonlyArray<string>): 
 
 export async function reconcileCompanyOnWrite(c: Db, uid: string, companyId: string): Promise<{ applied: number }> {
   const queued = (await c.query<QueuedRow>(
-    `SELECT id::text, kind, value FROM perfume.research_candidates WHERE company_id = $1::uuid AND decision = 'queued' ORDER BY id FOR UPDATE`, [companyId])).rows;
+    `SELECT id::text, kind, value, source_type FROM perfume.research_candidates WHERE company_id = $1::uuid AND decision = 'queued' ORDER BY id FOR UPDATE`, [companyId])).rows;
   if (!queued.length) return { applied: 0 };
   const co = (await c.query<Record<string, unknown>>(
     `SELECT name, phone, other_phones, address, city, state, country, website, facebook, instagram, linkedin
