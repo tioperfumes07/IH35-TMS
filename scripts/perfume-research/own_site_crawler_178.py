@@ -304,12 +304,17 @@ SHORT_LABEL = re.compile(r"(?:^|[\s|])(?:t|p|m|tel|t[eé]l|mob|ph)\s*[:.]?\s*(?=
 FAX = re.compile(r"\bfax\b", re.I)
 FAX_BEFORE = re.compile(r"(?:\bfax|(?:^|[\s|])f)\s*[:.]?\s*$", re.I)
 NUMBER = re.compile(r"(?<![\w/.-])(\(?\+?\s?\(?\d[\d ().\-]{8,20}\d)(?![\w/-])")
+ID_LINE = re.compile(r"\b(nip|regon|krs|vat|abn|acn|rfc|cnpj|cif|nif|ein|duns|reg(?:istration)?\.?\s*(?:no|number|nr)|tax\s?id|rcs|siren|siret|hrb|iban|gst|"
+                     r"license|licencia)\b|등록번호|税号", re.I)          # a tax / registry number, never a phone
+CODE_LINE = re.compile(r"\{[%{]|%\}|\\u003|function\s*\(|\"\s*:\s*[\"\[{]")     # a template / JSON left in the page text
 PLACEHOLDER = ("1234567890", "0123456789", "9876543210", "5555555555")
 
 
 def phone_ok(raw: str) -> str:
     digits = re.sub(r"\D", "", raw)
     if not 10 <= len(digits) <= 15 or len(set(digits)) <= 2 or any(p in digits for p in PLACEHOLDER):
+        return ""
+    if re.match(r"\(?\+\s?0", raw.strip()) or (len(digits) > 12 and re.fullmatch(r"\d+", raw.strip())):     # "+00 ..." / a product code
         return ""
     if re.fullmatch(r"(19|20)\d{2}[ \-]?(19|20)\d{2}.*", raw.strip()):        # a year range, not a phone
         return ""
@@ -318,7 +323,8 @@ def phone_ok(raw: str) -> str:
 
 def bare_phone_line(ln: str) -> bool:
     """ROUND 179.8: a short line that is only a phone number (a footer / contact block prints "+1 (908) 222-8080" alone)."""
-    if len(ln) > 60 or not NUMBER.search(ln):
+    m = NUMBER.search(ln)
+    if len(ln) > 60 or not m or re.fullmatch(r"\d+", m.group(1).strip()):      # digits with no +, space, dash or dot say nothing
         return False
     rest = NUMBER.sub(" ", ln)
     return len(re.findall(r"[A-Za-zÀ-ÿ]{2,}", rest)) <= 2 and not re.search(r"[$€£@]|sku|isbn|order|#\s?\d", ln, re.I)
@@ -334,6 +340,8 @@ def phones(text: str) -> list[tuple[str, str]]:
     for i, ln in enumerate(lines):
         if ln.startswith("--- TEL LINKS"):
             break
+        if ID_LINE.search(ln) and not re.search(r"(?i)\b(tel|phone|t[eé]l)", ln) or CODE_LINE.search(ln) or len(ln) > 600:
+            continue
         if FAX.search(ln) and not PHONE_LABEL.search(ln.split("fax")[0] if "fax" in ln.lower() else ln):
             continue
         ctx = ln if (PHONE_LABEL.search(ln) or SHORT_LABEL.search(ln) or bare_phone_line(ln)) else ""
@@ -440,6 +448,8 @@ def addresses(text: str) -> list[dict]:
         eu = EU_ZIP_CITY.search(ln) if country_in(ln) not in ("", "United States") else None
         if eu and (country_in(eu.group(2)) or not re.search(r"[A-Za-zÀ-ÿ]{3,}", eu.group(2))):
             eu = None                                       # "31010 Italia": the country, not a city
+        if eu and (re.fullmatch(r"(19|20)\d{2}", eu.group(1)) or len(ln) > 100):
+            eu = None                                       # "En 2013 La Marina ... Forbes México": a year in a sentence
         if not (us or cp or eu):
             continue
         head = ln[:(m.start() if us else cp.start() if cp else eu.start())]
@@ -453,7 +463,7 @@ def addresses(text: str) -> list[dict]:
             block = []                                      # only city / state / zip / country: those fields, no street address
         rec = {"evidence_text": " | ".join(block or [ln])[:400]}
         if block:
-            rec["address"] = ", ".join(x.strip(" ,") for x in block)[:300]
+            rec["address"] = re.sub(r"(?i)^(?:address|direcci[oó]n|adresse|domicilio|office)\s*:\s*", "", ", ".join(x.strip(" ,") for x in block))[:300]
         if us:
             rec.update(city=city_of(m.group(1)), state=m.group(2), zip=m.group(3), country="United States")
         if cp:
@@ -571,6 +581,8 @@ def plausible(kind: str, value: str) -> str:
             return "an organisation / place / department word, not a person's name"
         if not 2 <= len(words) <= 4:
             return "not a first + last name"
+    if kind == "address" and (len(words) > 25 or PHONE_LABEL.match(value) or CODE_LINE.search(value)):
+        return "a sentence or a phone line, not a postal block"
     if kind == "company_name":
         core = re.sub(SUFFIX + r"\.?$", "", value).strip(" ,.")
         if len(norm_words(core)) < 1 or re.match(r"(?i)^(private|public|limited|establishment|incorporated|company|the)\b", core):
@@ -637,14 +649,22 @@ def addr_key(a: str) -> tuple[str, str]:
     return (num.group(1) if num else "", z[-1] if z else "")
 
 
+def street_words(a: str) -> set[str]:
+    """the words of the street after the house number, without street types / directions / units"""
+    m = re.match(r"\s*\d{1,6}[A-Za-z]?\b(.*)", a or "")
+    words = re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", (m.group(1) if m else "").split(",")[0]).encode("ascii", "ignore").decode().lower())
+    return {re.sub(r"(?<=\d)(st|nd|rd|th)$", "", w) for w in words} - {"st", "street", "ave", "avenue", "blvd", "boulevard", "rd", "road", "dr", "drive",
+            "ln", "lane", "way", "n", "s", "e", "w", "nw", "ne", "sw", "se", "north", "south", "east", "west", "suite", "ste", "unit", "pkwy", "hwy", "ct", "pl"}
+
+
 def addr_same(on: str, found: str) -> bool:
     """ROUND 179.8: 179.2 compared the whole normalised text, so the address on file printed with its city / zip (or "Rd" as
-    "Road") was logged as a conflict — and blocked the city / state / zip fill. Same house number, or same zip where one side
-    has no house number, is the same place; two different numbers, or two different zips, stay a conflict."""
+    "Road") was logged as a conflict — and blocked the city / state / zip fill. The same place = same house number AND a shared
+    street word, and no two different zips. Everything else stays a conflict (a same city or a same number alone proves nothing)."""
     (n1, z1), (n2, z2) = addr_key(on), addr_key(found)
-    if n1 and n2:
-        return n1 == n2 and (not z1 or not z2 or z1 == z2)
-    return bool(z1 and z2 and z1 == z2)
+    if z1 and z2 and z1 != z2:
+        return False
+    return bool(n1 and n1 == n2 and street_words(on) & street_words(found))
 
 
 def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
@@ -690,7 +710,7 @@ def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
             add("phone", v, url, path, ev)
         for a in addresses(text):
             on_addr = norm_val("address", co.get("address") or "")
-            if not a.get("address") and on_addr and not any(a.get(k) and norm_val(k, a[k]) in on_addr for k in ("zip", "city")):
+            if not a.get("address") and on_addr and not (a.get("zip") and norm_val("zip", a["zip"]) in on_addr):
                 continue          # a city line that is not the address on file never fills its city / zip / country
             if a.get("address") and add("address", a["address"], url, path, a["evidence_text"]) == "conflict":
                 continue          # a block that is not the address on file never fills its city / zip / country
@@ -760,11 +780,17 @@ SELFTEST = [
     ("phone", "1 234 567 890", []),
     ("phone", "eingetragen im RCS von Paris unter der Nummer 539 328 526, mit Sitz in 91 rue de Grenelle, 75007 Paris", []),
     ("address", "107 Westwing Aly\nMedia, PA 19063", ["107 Westwing Aly, Media, PA 19063|Media|PA|19063"]),   # cff994fa/01-southeastfragrance.com.txt
-    ("address", "Address: 74943 CA-111, Indian Wells, CA 92210", ["Address: 74943 CA-111, Indian Wells, CA 92210|Indian Wells|CA|92210"]),
+    ("address", "Address: 74943 CA-111, Indian Wells, CA 92210", ["74943 CA-111, Indian Wells, CA 92210|Indian Wells|CA|92210"]),
     ("address", "16A ORCHARD ST. NEW YORK, NY 10002", ["16A ORCHARD ST. NEW YORK, NY 10002|NEW YORK|NY|10002"]),   # c8db8a8d/01-aedesdevenustas.com.txt
     ("address", "PALM DESERT, CA 92260", ["|PALM DESERT|CA|92260"]),                                          # 3260eba6/01-www.thebodydeli.com.txt
     ("address", "31010 Italia", []),
     ("address", "Free shipping on orders, Austin, TX 78701", []),
+    ("phone", "NIP: 725-191-32-33", []),                                                     # Beauty Gallery: the Polish tax number
+    ("phone", "사업자등록번호 120-81-26337", []),                                             # Thehandsome: the Korean business number
+    ("phone", "10579154206901", []),                                                          # Kitsch: a product code
+    ("phone", "Mobile : +00 234 678 9012", []),                                               # Hollywood Style USA: a template number
+    ("address", "En 2013 La Marina y El Bodegón reconocidas por Forbes México.", []),         # Bodesa: a year
+    ("addr_same", "100 Main St\n100 Broadway, New York, NY 10005", [False]),
     ("person", "Owner\nMaria E Reyna - Certified Trichologist, Hair Stylist (51 yrs)", ["Maria E Reyna"]),   # 001faa23/03-www.neopelproducts.com.txt
     ("person", "Missy McDaniels\nFounder, Missy Hair Boutique®", ["Missy McDaniels"]),                       # 0e19f2bc/03-missyhairboutique.com.txt
     ("person", "Perry Antelman CEO, Founder", ["Perry Antelman"]),                                           # 6444bc90/01-www.aidanceproducts.com.txt
@@ -773,6 +799,7 @@ SELFTEST = [
     ("person", "Meet Our Founder / CEO", []),
     ("person", "Sales Manager", []),
     ("addr_same", "6990 NW 25th St.\n6990 NW 25th St., Miami, Florida 33122", [True]),       # was logged as a conflict in 179.2
+    ("addr_same", "6453 W Rogers Cir Ste S9, Boca Raton, FL 33487\n6453 West Rogers Circle, Suite S-9, Boca Raton, FLORIDA 33487 - USA", [True]),
     ("addr_same", "2141 Palomar Airport Rd Ste 200, Carlsbad, CA 92011-1425\n2141 Palomar Airport Road", [True]),
     ("addr_same", "13507 Auburn Oaks, San Antonio, TX 78247-3708\n13482 San Pedro Ave #103", [False]),
 ]
