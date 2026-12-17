@@ -1843,7 +1843,8 @@
     "202617900000",
     "202617910000",
     "202617920000",
-    "202617920900"
+    "202617920900",
+    "202617930900"
   ],
   "202617710900": {
     "claimed_at": "2026-12-10",
@@ -1989,5 +1990,10 @@
     "claimed_at": "2026-12-16",
     "claimed_by": "cc-3",
     "purpose": "ROUND 179.10 perfume: a person the engine added from the owner's mail takes the sender's address already stored on its source (blank email only); no row deleted; CC-3 band HH=09"
+  },
+  "202617930900": {
+    "claimed_at": "2026-12-17",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 180.3 perfume: perfume.research_candidates source_type CHECK gains numbering_plan (the phone region resolver; 180.2 and 180.3 both store it); constraint only, no row changed; CC-3 band HH=09"
   }
 }
