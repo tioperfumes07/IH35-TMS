@@ -8,6 +8,8 @@
  *   2. apply a person value onto a person who already has a name / title, onto no person, or onto a person at another company —
  *      applyBlocker's person check or decideQueueCandidate's person branch (field_not_blank, never overwrite) is gone;
  *   3. the 178.3 stoplist itself lost its department words (ventas, compras, gerencia, info, admin, contabilidad, sales, purchasing).
+ *   4. (ROUND 179.9) put a title on a person it does not name, write "Name — Title" whole into the title, or apply a title the matcher
+ *      only reported (person-title-match.ts names the person or the ambiguity; it stays queued).
  * Self-test: every check is run again on planted copies with the protection removed; each plant must be caught.
  * Run: node scripts/verify-drain-person-name-not-department.mjs   (exit 0 = clean)
  */
@@ -52,6 +54,11 @@ export function check({ drain, ledger, rules }) {
     if (!/throw new QueueDecideError\("field_not_blank"/.test(br)) p.push("[2] decideQueueCandidate's person branch no longer refuses a filled name / title");
     if (!/per\.company_id !== cand\.company_id/.test(br)) p.push("[2] decideQueueCandidate's person branch does not check the person's company");
   }
+  // 4. a title belongs to the person it names
+  if (!/out\.set\(c\.id, \{ decision: "queued", why: TITLE_BUCKET\[title\.status\], title \}\)/.test(d)) p.push("[4] a matched title no longer stays queued");
+  if (!/nameKey\(splitTitle\(t\.value\)\.name\) === nameKey\(name\.value\)/.test(d)) p.push("[4] a created person can take a title that names somebody else");
+  if (!/nameKey\(split\.name\) !== nameKey\(per\.name\)\) throw/.test(l) || !/nameKey\(found\.name\) !== nameKey\(name\.value\)\) throw/.test(l)) p.push("[4] the write path no longer refuses a title that names another person");
+  if (!/const value = split\?\.title \? split\.title : cand\.value\.trim\(\)/.test(l) || !/\{ \[field\]: value \}/.test(l)) p.push("[4] the whole \"Name — Title\" text could be written as the title");
   // 3. the stoplist words
   const list = /export const DEPARTMENT_STOPLIST = \[([\s\S]*?)\] as const/.exec(r)?.[1] ?? "";
   for (const w of CORE_DEPARTMENTS) if (!new RegExp(`"${w}"`).test(list)) p.push(`[3] DEPARTMENT_STOPLIST lost "${w}"`);
@@ -73,6 +80,8 @@ const PLANTS = [
   ["refused name not rejected", { ...src, drain: src.drain.replace('if (refused) out.set(c.id, { decision: "rejected", why: "stoplist"', 'if (false) out.set(c.id, { decision: "rejected", why: "stoplist"') }],
   ["named person overwritten", { ...src, drain: src.drain.replace('if (!blank(personOnFile(c, person))) return "field already filled', 'if (false) return "field already filled') }],
   ["owner path overwrites a name", { ...src, ledger: src.ledger.replace(/(cand\.kind in PERSON_FIELD\) \{)/, "$1 const overwrite = body.overwrite;") }],
+  ["matched title applied", { ...src, drain: src.drain.replace('{ decision: "queued", why: TITLE_BUCKET[title.status], title }', '{ decision: "apply", reason: REASON.applied }') }],
+  ["title of another person", { ...src, ledger: src.ledger.replace("nameKey(split.name) !== nameKey(per.name)", "false") }],
   ["ventas dropped from stoplist", { ...src, rules: src.rules.replace('"ventas", ', "") }],
 ];
 if (!problems.length) for (const [name, s] of PLANTS) if (!check(s).length) problems.push(`[self-test] plant "${name}" was not caught`);
