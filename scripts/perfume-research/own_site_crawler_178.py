@@ -306,6 +306,7 @@ FAX_BEFORE = re.compile(r"(?:\bfax|(?:^|[\s|])f)\s*[:.]?\s*$", re.I)
 NUMBER = re.compile(r"(?<![\w/.-])(\(?\+?\s?\(?\d[\d ().\-]{8,20}\d)(?![\w/-])")
 ID_LINE = re.compile(r"\b(nip|regon|krs|vat|abn|acn|rfc|cnpj|cif|nif|ein|duns|reg(?:istration)?\.?\s*(?:no|number|nr)|tax\s?id|rcs|siren|siret|hrb|iban|gst|"
                      r"license|licencia)\b|등록번호|税号", re.I)          # a tax / registry number, never a phone
+PHONE_WORD = re.compile(r".*\b(tel|phone|t[eé]l)", re.I)
 CODE_LINE = re.compile(r"\{[%{]|%\}|\\u003|function\s*\(|\"\s*:\s*[\"\[{]")     # a template / JSON left in the page text
 PLACEHOLDER = ("1234567890", "0123456789", "9876543210", "5555555555")
 
@@ -342,7 +343,7 @@ def phones(text: str) -> list[tuple[str, str]]:
     for i, ln in enumerate(lines):
         if ln.startswith("--- TEL LINKS"):
             break
-        if ID_LINE.search(ln) and not re.search(r"(?i)\b(tel|phone|t[eé]l)", ln) or CODE_LINE.search(ln) or len(ln) > 600:
+        if ID_LINE.search(ln) and not PHONE_WORD.match(ln) or CODE_LINE.search(ln) or len(ln) > 600:
             continue
         if FAX.search(ln) and not PHONE_LABEL.search(ln.split("fax")[0] if "fax" in ln.lower() else ln):
             continue
