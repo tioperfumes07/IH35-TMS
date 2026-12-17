@@ -12,7 +12,7 @@ import { oauthPkceCookieOptions } from "../../auth/session-cookie-policy.js";
 import { encrypt } from "../../lib/encryption.js";
 import { exchangeMicrosoftCode, microsoftAuthorizeUrl, microsoftClient, Outlook, pkcePair } from "./outlook.js";
 import { deskAllowed } from "../desk.routes.js";
-import { scanState, startSenderScan } from "./sender-scan.js";
+import { firstStep, scanPage, scanState, startSenderScan } from "./sender-scan.js";
 import { downloadMailFile, MailFileError, mailRunInProgress, reprocessMailFile, runMailImport } from "./engine.js";
 import { GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE, googleClient, MailReconnectError } from "./gmail.js";
 import { DAILY_SEND_CAP, MAX_ATTACHMENT_BYTES, MAX_RECIPIENTS_PER_SEND, parseRecipients, PERFUME_SENDER, SEND_FOOTER, SendError, startSend } from "./send.js";
@@ -283,6 +283,18 @@ export async function registerPerfumeMailRoutes(app: FastifyInstance) {
     // L.167: every connected mailbox (both Hotmail + both Gmail), all list emails.
     if (!startSenderScan(uid, [], b.data.years)) return reply.code(409).send({ error: "scan_already_running" });
     return reply.code(202).send({ started: true, years: b.data.years, mailboxes: PERFUME_MAILBOXES });
+  });
+
+  // L.167b: the scan one page per request (restart-proof). Body { mailbox } starts a mailbox; { step } continues it.
+  app.post("/api/v1/perfume/mail/sender-scan/page", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ mailbox: z.string().email().optional(), years: z.number().int().min(1).max(25).default(25),
+      step: z.object({ mailbox: z.string().email(), step: z.string().max(40), cursor: z.string().max(4000).nullable() }).optional() }).safeParse(req.body ?? {});
+    if (!b.success || (!b.data.mailbox && !b.data.step)) return reply.code(400).send({ error: "validation_error" });
+    const step = b.data.step ?? firstStep(b.data.mailbox!.toLowerCase());
+    if (!PERFUME_MAILBOXES.includes(step.mailbox.toLowerCase())) return reply.code(400).send({ error: "not_a_tio_mailbox" });
+    try { return await scanPage(uid, step, b.data.years); }
+    catch (e) { if (e instanceof MailReconnectError) return reply.code(409).send({ error: "mailbox_reconnect", message: e.message }); throw e; }
   });
 
   app.get("/api/v1/perfume/mail/sender-scan", RL_READ, async (req, reply) => {
