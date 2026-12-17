@@ -23,6 +23,7 @@ import {
   COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL,
   NET_REVENUE_DEDUCTION_LINE_TYPES,
   NET_REVENUE_SALARY_LINE_TYPES,
+  reimbursementContainedInLoadExpensesCte,
 } from "../../apps/backend/src/accounting/company-settlement-report.service.js";
 import { enteredFuelRowHash } from "../../apps/backend/src/fuel/fuel-provider-reference.js";
 import { insertOfficeFuelPurchaseInClientTx } from "../../apps/backend/src/fuel/office-fuel-purchase.service.js";
@@ -240,6 +241,7 @@ export async function writeCompanySettlementFoot(client: { query: (sql: string, 
           AND ${COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL}
         GROUP BY lk.cs_id
       ),
+      ${reimbursementContainedInLoadExpensesCte()},
       fuel AS (
         SELECT cl.cs_id, SUM(ROUND(ft.total_cost * 100)::bigint) AS cents
         FROM cs_loads cl
@@ -264,10 +266,11 @@ export async function writeCompanySettlementFoot(client: { query: (sql: string, 
              COALESCE(r.cents, 0)::text AS inv,
              COALESCE(f.cents, 0)::text AS fuel,
              COALESCE(x.cents, 0)::text AS exp,
-             (COALESCE(r.cents, 0) - COALESCE(lc.cents, 0) - COALESCE(f.cents, 0) - COALESCE(x.cents, 0))::text AS net
+             (COALESCE(r.cents, 0) - (COALESCE(lc.cents, 0) - COALESCE(rc.contained_cents, 0)) - COALESCE(f.cents, 0) - COALESCE(x.cents, 0))::text AS net
       FROM cs
       LEFT JOIN revenue r ON r.cs_id = cs.id
       LEFT JOIN line_cost lc ON lc.cs_id = cs.id
+      LEFT JOIN reimb_contained rc ON rc.cs_id = cs.id
       LEFT JOIN fuel f ON f.cs_id = cs.id
       LEFT JOIN expense x ON x.cs_id = cs.id
       ORDER BY cs.display_id::int
@@ -310,7 +313,7 @@ export async function writeCompanySettlementFoot(client: { query: (sql: string, 
   const body = [
     `RUN company-settlement-foot remeasure`,
     `branch cursor/seed-nov-dec-awt-loads-8dac`,
-    `formula live_net = invoiced(charge lines or rate_total) - salary line types (${NET_REVENUE_SALARY_LINE_TYPES.join(", ")}) - deduction line types (${NET_REVENUE_DEDUCTION_LINE_TYPES.join(", ")}) except a deduction whose posting account is Income (admin fee credits 7200) - fuel.fuel_transactions on those loads - accounting.expenses on those loads excluding the fuel-transaction twin`,
+    `formula live_net = invoiced(charge lines or rate_total) - salary line types (${NET_REVENUE_SALARY_LINE_TYPES.join(", ")}) - deduction line types (${NET_REVENUE_DEDUCTION_LINE_TYPES.join(", ")}) except a deduction whose posting account is Income (admin fee credits 7200) and except reimbursement cents already inside that load's driver-reimbursed-expense shortfall - fuel.fuel_transactions on those loads - accounting.expenses on those loads excluding the fuel-transaction twin`,
     `CSV fuel and expenses stored negative; compared as absolute cents. CSV net kept signed.`,
     `ALREADY posted in window display_id 5826..5906 voided_at IS NULL: ${res.rows.length}`,
     `MATCH invoiced=${invM} fuel=${fuelM} expenses=${expM} net=${netM} all_four=${all4} of ${res.rows.length}`,

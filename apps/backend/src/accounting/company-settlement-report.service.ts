@@ -267,6 +267,79 @@ export function companyNetOmitsIncomeDeduction(line: { line_type: string; accoun
 }
 
 /**
+ * The load-file driver reimbursed expense, posted as one accounting.expenses row per load
+ * (memo from post-awt-company-settlement-load-shortfall). Those cents already include the
+ * driver-settlement reimbursement lines for that load. Company net subtracts expenses, so
+ * subtracting the same reimbursement lines again counts the cost twice.
+ *
+ * Only this lump contains those cents. A larger unrelated expense on the load (a different
+ * receipt, a card-discount row) does not. Reimbursement cents above the lump, and every
+ * reimbursement on a load with no lump, still reduce company net. Quick Pay is not involved.
+ */
+export const DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK = "driver reimbursed expense shortfall";
+
+export function expenseMemoIsDriverReimbursedShortfall(memo: string | null | undefined): boolean {
+  return String(memo ?? "").toLowerCase().includes(DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK);
+}
+
+/** Cents of positive reimbursement lines whose load's shortfall lump already holds them. */
+export function reimbursementCentsAlreadyInLoadExpenses(
+  lines: ReadonlyArray<{ load_id: string | null; line_type: string; amount_cents: number }>,
+  expenses: ReadonlyArray<{ load_id: string | null; description: string | null; amount_cents: number }>,
+): number {
+  const reimbByLoad = new Map<string, number>();
+  for (const line of lines) {
+    if (line.line_type !== "reimbursement" || !line.load_id || line.amount_cents <= 0) continue;
+    reimbByLoad.set(line.load_id, (reimbByLoad.get(line.load_id) ?? 0) + line.amount_cents);
+  }
+  const lumpByLoad = new Map<string, number>();
+  for (const expense of expenses) {
+    if (!expense.load_id || expense.amount_cents <= 0) continue;
+    if (!expenseMemoIsDriverReimbursedShortfall(expense.description)) continue;
+    lumpByLoad.set(expense.load_id, (lumpByLoad.get(expense.load_id) ?? 0) + expense.amount_cents);
+  }
+  let contained = 0;
+  for (const [loadId, reimb] of reimbByLoad) {
+    const lump = lumpByLoad.get(loadId) ?? 0;
+    if (lump > 0) contained += Math.min(reimb, lump);
+  }
+  return contained;
+}
+
+/**
+ * Set-based twin of reimbursementCentsAlreadyInLoadExpenses. `links` must expose cs_id and ds_id.
+ * Company id is $1. Adds back only the reimbursement cents the load's shortfall lump already holds.
+ */
+export function reimbursementContainedInLoadExpensesCte(): string {
+  const memoLike = `'%${DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK}%'`;
+  return `reimb_contained AS (
+        SELECT rb.cs_id,
+               COALESCE(SUM(LEAST(rb.reimb_cents, COALESCE(lb.lump_cents, 0))), 0)::bigint AS contained_cents
+        FROM (
+          SELECT lk.cs_id, sl.load_id,
+                 SUM(ROUND(sl.amount * 100)::bigint) AS reimb_cents
+          FROM links lk
+          JOIN driver_finance.settlement_lines sl ON sl.settlement_id = lk.ds_id
+          WHERE sl.is_active = true
+            AND sl.line_type = 'reimbursement'
+            AND sl.load_id IS NOT NULL
+            AND ROUND(sl.amount * 100) > 0
+          GROUP BY lk.cs_id, sl.load_id
+        ) rb
+        LEFT JOIN (
+          SELECT e.load_id, SUM(ROUND(e.total_amount_cents)::bigint) AS lump_cents
+          FROM accounting.expenses e
+          WHERE e.operating_company_id = $1::uuid
+            AND e.voided_at IS NULL
+            AND e.memo ILIKE ${memoLike}
+            AND ${expenseIsNotCountedFuelSql("e", "$1::uuid", "ARRAY(SELECT DISTINCT slx.load_id FROM links lkx JOIN driver_finance.settlement_lines slx ON slx.settlement_id = lkx.ds_id WHERE slx.is_active = true AND slx.line_type = 'reimbursement' AND slx.load_id IS NOT NULL)")}
+          GROUP BY e.load_id
+        ) lb ON lb.load_id = rb.load_id
+        GROUP BY rb.cs_id
+      )`;
+}
+
+/**
  * LEAD 443.320 (row 103) — net revenue (section 6 of buildCompanySettlementReport) for MANY company
  * settlements in ONE set-based query. The list route used to build the whole 10-section report per row
  * (14 queries each; 81 USMCA rows ~ 121 s measured 10-24) to read this one number.
@@ -275,6 +348,7 @@ export function companyNetOmitsIncomeDeduction(line: { line_type: string; accoun
  *   loads    = DISTINCT active settlement_lines.load_id of the linked driver settlements
  *   revenue  = Σ ROUND(dispatch.load_charge_lines.amount_cents) on those loads (this company, load exists)
  *   lines    = Σ ROUND(settlement_lines.amount × 100) for NET_REVENUE_SALARY + NET_REVENUE_DEDUCTION types
+ *              minus reimbursement cents already inside that load's driver-reimbursed-expense shortfall
  *   fuel     = Σ ROUND(fuel.fuel_transactions.total_cost × 100) on those loads (this company)
  *   expenses = Σ ROUND(accounting.expenses.total_amount_cents) on those loads (this company, not voided)
  *   net      = revenue − lines − fuel − expenses
@@ -329,6 +403,7 @@ export async function computeCompanySettlementNetRevenueCents(
           AND ${COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL}
         GROUP BY lk.cs_id
       ),
+      ${reimbursementContainedInLoadExpensesCte()},
       fuel AS (
         SELECT cl.cs_id, SUM(ROUND(ft.total_cost * 100)::bigint) AS cents
         FROM cs_loads cl
@@ -343,10 +418,11 @@ export async function computeCompanySettlementNetRevenueCents(
         GROUP BY cl.cs_id
       )
       SELECT cs.id::text AS company_settlement_id,
-             (COALESCE(r.cents, 0) - COALESCE(lc.cents, 0) - COALESCE(f.cents, 0) - COALESCE(x.cents, 0))::text AS net_revenue_cents
+             (COALESCE(r.cents, 0) - (COALESCE(lc.cents, 0) - COALESCE(rc.contained_cents, 0)) - COALESCE(f.cents, 0) - COALESCE(x.cents, 0))::text AS net_revenue_cents
       FROM cs
       LEFT JOIN revenue r ON r.cs_id = cs.id
       LEFT JOIN line_cost lc ON lc.cs_id = cs.id
+      LEFT JOIN reimb_contained rc ON rc.cs_id = cs.id
       LEFT JOIN fuel f ON f.cs_id = cs.id
       LEFT JOIN expense x ON x.cs_id = cs.id
     `,
@@ -650,6 +726,8 @@ export async function buildCompanySettlementReport(
   // An admin-fee deduction is the same class of mistake from the other side: the settlement
   // engine credits it to 7200 income, so it is not a company cost. Lines whose posting account
   // is Income are omitted. A deduction that posts anywhere else stays a cost.
+  // A reimbursement line is omitted only for the cents already inside that load's
+  // driver-reimbursed-expense shortfall (one expense row). The rest still reduces net.
   const deductionLineTypes = new Set<string>(NET_REVENUE_DEDUCTION_LINE_TYPES);
   const salaryLineTypes = new Set<string>(NET_REVENUE_SALARY_LINE_TYPES);
   const driverSalaryCents = allLines
@@ -658,7 +736,10 @@ export async function buildCompanySettlementReport(
   const otherDeductionsCents = allLines
     .filter((l) => deductionLineTypes.has(l.line_type) && !companyNetOmitsIncomeDeduction(l))
     .reduce((sum, l) => sum + l.amount_cents, 0);
-  const netRevenueCents = revenueCents - driverSalaryCents - otherDeductionsCents - fuelTotal - expensesTotal;
+  // A reimbursement line whose cents are already in the load's driver-reimbursed-expense
+  // shortfall is not a second cost. Cents the lump does not hold stay in the deduction.
+  const reimbursementAlreadyExpensedCents = reimbursementCentsAlreadyInLoadExpenses(allLines, expenseRows);
+  const netRevenueCents = revenueCents - driverSalaryCents - (otherDeductionsCents - reimbursementAlreadyExpensedCents) - fuelTotal - expensesTotal;
 
   // 7) MILES + MPG
   //
