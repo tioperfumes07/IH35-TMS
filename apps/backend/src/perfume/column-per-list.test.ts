@@ -35,3 +35,12 @@ describe("L.165b a list column's file replaces that column's previous list", () 
     expect(isSpecialFile(true, true, false, "x.xlsx", null)).toBe(false);  // keeps-items vendors never special (L.131)
   });
 });
+
+describe("L.165c a list column follows its parent by name", () => {
+  it("Perfume Source's list columns come right after it, before Perfumes USA", () => {
+    const v = (short_name: string | null, name: string) => ({ short_name, name });
+    const order = orderVendors([v("PERF USA", "Perfumes USA"), v("PERFSRC ARAB", "Perfume Source Inc — ARABIC LINES"), v("PERF SOURCE", "Perfume Source Inc"),
+      v("PERFSRC GIFT", "Perfume Source Inc — GIFT SETS"), v("PCA SETS", "Perfume Center of America (Kanak) — GIFT SETS"), v("PCA", "Perfume Center of America (Kanak)"), v("MTZ", "MTZ")]);
+    expect(order.map((x) => x.short_name)).toEqual(["PCA", "PCA SETS", "MTZ", "PERF SOURCE", "PERFSRC ARAB", "PERFSRC GIFT", "PERF USA"]);
+  });
+});
