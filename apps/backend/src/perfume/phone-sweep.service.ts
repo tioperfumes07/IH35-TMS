@@ -19,7 +19,7 @@ import { updateCompanyDetails } from "./company-details.service.js";
 import { updatePerson } from "./company-people.service.js";
 import { loadPhoneLists, storedCode, type PhoneList } from "./double-country-code.service.js";
 import { placeHintsFor, type PlaceHints } from "./phone-place-hints.service.js";
-import { resolvePhoneRegion, type PhoneVerdict } from "./phone-region.service.js";
+import { resolvePhoneRegion, type PhoneVerdict } from "./phone-e164.js";
 import { BULK_MAX, insertCandidates, type CandidateInput } from "./research-ledger.service.js";
 
 export const phoneSweepBody = z.object({ dry_run: z.boolean().default(true) }).strict();

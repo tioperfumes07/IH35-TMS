@@ -23,7 +23,7 @@ vi.mock("./company-details.service.js", async (o) => ({ ...(await o<typeof impor
 import { registerPerfumeContactsRoutes } from "./contacts.routes.js";
 import { registerPerfumeResearchEngineRoutes } from "./research-engine.routes.js";
 import { changeOf, judgePhones, sweepPhoneRegions } from "./phone-sweep.service.js";
-import { resolvePhoneRegion } from "./phone-region.service.js";
+import { resolvePhoneRegion } from "./phone-e164.js";
 
 const URL = "/api/v1/perfume/contacts/phones/resolve-regions";
 const NONE = { country: null, state: null, city: null, website: null };
