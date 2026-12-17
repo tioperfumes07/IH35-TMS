@@ -411,7 +411,7 @@ def country_in(block: str) -> str:
 SKIP_ADDR = re.compile(r"©|copyright|cookie|privacy|shipping|free shipping|\$\d|order|cart|subscribe|newsletter|http|www\.|@", re.I)
 
 
-ADDR_LABEL = re.compile(r"(?i)^(?:(?:showroom|office|our|store|mailing|registered)\s+)?(?:address|office|direcci[oó]n|adresse|domicilio|headquarters)\s*:\s*")
+ADDR_LABEL = re.compile(r"(?i)^(?:(?:showroom|office|our|store|mailing|registered|physical)\s+)?(?:address|office|direcci[oó]n|adresse|domicilio|headquarters)\s*:\s*")
 
 
 def addresses(text: str) -> list[dict]:
@@ -620,7 +620,9 @@ def persons(text: str, name: str) -> list[tuple[str, str, str]]:
                 if before_title or after_colon:
                     cands.append((p, ln))
         if len(ln.split()) <= 8 and not re.search(r"\d{3,}|\d[\d,.]*\s*(?:years?|yrs|a[ñn]os)", ln):   # a line that is ONLY a title: the name is the line beside it
-            for j in (i - 1, i + 1):
+            above = lines[i - 1].strip(" ,.") if i else ""
+            # ROUND 179.8: "Fabrice Adolphe / Chief Executive Officer / Idah Muthama / Sales Manager": a name above owns the title
+            for j in ((i - 1,) if PERSON.match(above) and is_person(above) else (i - 1, i + 1)):
                 if 0 <= j < len(lines) and lines[j] and len(lines[j]) <= 90 and not TITLE.search(re.split(r"\s+[-–|]\s+", lines[j])[0]):
                     # ROUND 179.8: "Maria E Reyna - Certified Trichologist" beside "Owner": the name is the part before the dash
                     cands.append((re.split(r"\s+[-–|]\s+|,\s", lines[j])[0], f"{lines[min(i, j)]} | {lines[max(i, j)]}"))
@@ -827,6 +829,7 @@ SELFTEST = [
     ("person", "Perry Antelman CEO, Founder", ["Perry Antelman"]),                                           # 6444bc90/01-www.aidanceproducts.com.txt
     ("person", "-Katherine Patch Sleipnes (President)", ["Katherine Patch Sleipnes"]),                        # 7ae6d3b2/02-www.internationalbrandbuilders.com.txt
     ("person", "Timur Solodov,\nfounder & perfumer", ["Timur Solodov"]),                                      # 3fd97f92/03-noseperfumes.com.txt
+    ("person", "Fabrice Adolphe\nChief Executive Officer\nIdah Muthama", ["Fabrice Adolphe"]),    # Harleysltd: not two CEOs
     ("person", "Meet Our Founder / CEO", []),
     ("person", "Sales Manager", []),
     ("addr_same", "6990 NW 25th St.\n6990 NW 25th St., Miami, Florida 33122", [True]),       # was logged as a conflict in 179.2
