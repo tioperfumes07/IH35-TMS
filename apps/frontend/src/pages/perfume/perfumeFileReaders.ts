@@ -25,9 +25,9 @@ export type ReadFile = { kind: "xlsx" | "xls" | "csv" | "pdf_text" | "image"; sh
 const GUESS: Record<Field, RegExp[]> = {
   upc: [/upc/, /ean/, /barcode/, /gtin/, /c[oó]digo de barras/],
   code: [/internal/, /interno/],
-  sku: [/\bsku\b/, /^item$/, /item\s*(#|no|code|number)/, /\bref\b|referencia/, /\bcode\b|c[oó]digo/, /model|style|part/],
+  sku: [/\bsku\b/, /^item$/, /item\s*(#|no|code|number)/, /\bref\b|referencia/, /\bcode\b|c[oó]digo/, /model|style|\bpart\b/],
   brand: [/brand/, /marca/, /designer/, /manufacturer/, /house/, /product\s*line/, /^line$/],
-  desc: [/desc/, /product/, /item name/, /name/, /nombre/, /art[ií]culo/, /fragrance/],
+  desc: [/desc/, /product/, /item name/, /name/, /nombre/, /art[ií]culo/, /fragrance/, /particular/],
   size: [/^size$/, /tama[nñ]o/, /volume/, /contenido/],
   type: [/^type$/, /^tipo$/, /concentration/],
   gender: [/gender/, /g[eé]nero/, /\bsex\b/, /item\s*type/],

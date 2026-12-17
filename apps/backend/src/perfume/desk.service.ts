@@ -1576,6 +1576,15 @@ export function planHeal(ix: MatchIndex, cur: IndexItem, ids: Identity[], descri
     const brandW = new Set(filled.brand.split(/\s+/));
     if (newW.some((w) => !oldW.includes(w))) return null;
     if (oldW.some((w) => !newW.includes(w) && !brandW.has(w) && !/^\d{8,}$/.test(w) && !(brandOnly && HEAL_NOISE_LETTERS.has(w)))) return null;
+    // L.158e (measured 12-16 French Perfumes import): the same words in another order is not a heal (AFNAN "HIS HIGHNESS X
+    // BROWN" → "X HIS HIGHNESS BROWN"), and a heal never repeats a word the name already has ("NAGHAM CONCENTRATED OIL" →
+    // "… OIL OIL", KHADLAJ / LATTAFA concentrated oils).
+    if (newW.join(" ") !== oldW.join(" ") && newW.length === oldW.length && [...newW].sort().join(" ") === [...oldW].sort().join(" ")) return null;
+  }
+  {
+    const count = (s: string) => { const m = new Map<string, number>(); for (const w of s.toUpperCase().split(/\s+/).filter(Boolean)) m.set(w, (m.get(w) ?? 0) + 1); return m; };
+    const before = count(cur.name ?? ""), after = count(filled.nameText ?? "");
+    if ([...after].some(([w, n]) => n > 1 && n > (before.get(w) ?? 0))) return null;
   }
   if (distinct(filled.flags) !== distinct(cur.flags)) return null;
   // The KIND of product never changes by a heal either (set / mini / body / various): a line that does not print

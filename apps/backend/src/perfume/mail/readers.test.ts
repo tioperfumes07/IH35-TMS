@@ -195,6 +195,12 @@ describe("L.135 price headers USD / LSP", () => {
 });
 
 describe("L.158d a banner row above the header", () => {
+  it("L.158f French Perfumes 12-16: PARTICULARS is the description column, never the SKU", () => {
+    const m = guessMapping(["PARTICULARS", "UPC", "QTY", "PRICE"]);
+    expect(m).toMatchObject({ desc: 0, upc: 1, qty: 2, price: 3 });
+    expect(m.sku).toBeUndefined();
+    expect(guessMapping(["Part #", "Description", "Price"])).toMatchObject({ sku: 0, desc: 1, price: 2 });
+  });
   it("Perfumora 12-14: the header is the first row naming a description and a price", () => {
     const sheet = { name: "NJ Designer Brands", cells: [
       ["PERFUMORA - December 14", null, "Subject to Stock Availability", null, "Please fill your order qty before sending in the order form."],
