@@ -153,11 +153,16 @@ def chrome(url: str) -> str:
 LINK_WORD = re.compile(r"contact|contacto|cont[aá]ctanos|about|nosotros|quienes|qui[eé]nes|acerca|kontakt|impressum|team|equipo|our-story|historia", re.I)
 
 
+NOT_A_PAGE = ("mailto:", "tel:", "javascript:")
+
+
 def contact_links(dom: str, page_url: str, site: str) -> list[str]:
     out = []
     for m in re.finditer(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', dom, re.I | re.S):
         href, label = html.unescape(m.group(1)).strip(), re.sub(r"<[^>]+>", " ", m.group(2))
-        if not (LINK_WORD.search(href) or LINK_WORD.search(label)) or href.lower().startswith(("mailto:", "tel:", "javascript:")):
+        if href.lower().startswith(NOT_A_PAGE):
+            continue
+        if not (LINK_WORD.search(href) or LINK_WORD.search(label)):
             continue
         u = urllib.parse.urljoin(page_url, href).split("#")[0]
         if registrable(u) == site and u not in out and not re.search(r"\.(pdf|jpg|png|zip)$", u, re.I):
