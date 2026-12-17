@@ -16,13 +16,15 @@ export const ALWAYSTRACK_PORTAL_LOGIN_KEYS = [
   "ALWAYSTRACK_PORTAL_BASE_URL",
   "ALWAYSTRACK_PORTAL_USERNAME",
   "ALWAYSTRACK_PORTAL_PASSWORD",
+  // The live login form posts a six-digit Account (txtAccountLogin1) with the username and password.
+  "ALWAYSTRACK_PORTAL_ACCOUNT",
 ] as const;
 
 export type PortalLoginKey = (typeof FARO_PORTAL_LOGIN_KEYS)[number] | (typeof ALWAYSTRACK_PORTAL_LOGIN_KEYS)[number];
 
 export type PortalLogin =
   | { configured: false; missing: string[] }
-  | { configured: true; baseUrl: string; username: string; password: string };
+  | { configured: true; baseUrl: string; username: string; password: string; account: string | null };
 
 function readKey(env: NodeJS.ProcessEnv, key: string): string {
   return String(env[key] ?? "").trim();
@@ -38,5 +40,6 @@ export function readPortalLogin(env: NodeJS.ProcessEnv, keys: readonly string[])
     baseUrl: base,
     username: readKey(env, keys[1]!),
     password: readKey(env, keys[2]!),
+    account: keys[3] ? readKey(env, keys[3]) : null,
   };
 }
