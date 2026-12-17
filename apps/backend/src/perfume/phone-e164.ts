@@ -131,6 +131,45 @@ function fromPlace(nsn: string, valid: HomeRegion[], place: PlaceHints): { regio
   return hits.find((hit) => hit !== null && valid.includes(hit.region)) ?? null;
 }
 
+/**
+ * ROUND 180.1c: +1 is the whole North American Numbering Plan, not only the US and Canada. These area codes belong to its Caribbean and
+ * Pacific territories (order of the lead, 12-17-2026); several are also Mexican LADAs (345 Cayman, 721 Sint Maarten, 868 Trinidad, 664
+ * Montserrat and Tijuana), so a territory number with no record to decide it must never fall through to Mexico.
+ */
+const NANP_TERRITORY: Readonly<Record<string, CountryCode>> = {
+  "242": "BS", "246": "BB", "264": "AI", "268": "AG", "284": "VG", "340": "VI", "345": "KY", "441": "BM", "473": "GD", "649": "TC", "658": "JM",
+  "664": "MS", "670": "MP", "671": "GU", "684": "AS", "721": "SX", "758": "LC", "767": "DM", "784": "VC", "787": "PR", "809": "DO", "829": "DO",
+  "849": "DO", "868": "TT", "869": "KN", "876": "JM", "939": "PR",
+};
+/** Territories of the United States: a record whose country says US is in them. */
+const US_TERRITORY = new Set<CountryCode>(["PR", "VI", "GU", "MP", "AS"]);
+const REGION_NAME = [new Intl.DisplayNames(["en"], { type: "region" }), new Intl.DisplayNames(["es"], { type: "region" })];
+/** A country field compared as words: "St." is "saint", "&" and "and" / "y" drop out, "U.S." is "us". */
+const countryWords = (value: string | null | undefined): string =>
+  ` ${plain((value ?? "").replace(/&/g, " "))} `.replace(/ st /g, " saint ").replace(/ (and|y) /g, " ").replace(/\s+/g, " ").trim();
+const US_NAMES = new Set(["us", "usa", "united states", "united states of america", "estados unidos"]);
+function namesTerritory(country: string | null | undefined, territory: CountryCode): boolean {
+  const c = countryWords(country);
+  if (!c) return false;
+  if (c === territory.toLowerCase()) return true;
+  if (US_TERRITORY.has(territory) && US_NAMES.has(c)) return true;
+  return REGION_NAME.some((names) => countryWords(names.of(territory)) === c);
+}
+
+/**
+ * A number on a territory area code. Certain for the territory when the record's own country names it, or when the digits are not
+ * also a valid Mexican number. A Mexican hint decides Mexico only when the digits are valid there. Anything else is ambiguous: queued.
+ */
+function territoryVerdict(nsn: string, territory: CountryCode, place: PlaceHints): PhoneVerdict {
+  const inTerritory = (basis: string): PhoneVerdict => ({ e164: `+1${nsn}`, region: territory, decision: "certain", basis });
+  if (namesTerritory(place.country, territory)) return inTerritory(`NANP territory ${territory}; country ${place.country!.trim()}`);
+  if (place.state && plain(place.state).toUpperCase() === territory) return inTerritory(`NANP territory ${territory}; state ${place.state.trim()}`);
+  if (!validRegions(nsn).includes("MX")) return inTerritory(`NANP territory ${territory}; not a Mexican number`);
+  const mexico = fromPlace(nsn, ["MX"], place);
+  if (mexico) return certain(nsn, "MX", `NANP territory ${territory} and a Mexican LADA; ${mexico.rule}`);
+  return { e164: null, region: null, decision: "ambiguous", basis: `NANP territory ${territory} and a Mexican LADA; the record does not decide` };
+}
+
 const certain = (nsn: string, region: HomeRegion, basis: string): PhoneVerdict => ({
   e164: `+${CALLING_CODE[region]}${nsn}`,
   region,
@@ -142,6 +181,9 @@ export function resolvePhoneRegion(raw: string, place: PlaceHints): PhoneVerdict
   const read = national(raw);
   if ("verdict" in read) return read.verdict;
   const { nsn } = read;
+
+  const territory = NANP_TERRITORY[nsn.slice(0, 3)];
+  if (territory) return territoryVerdict(nsn, territory, place);
 
   const valid = validRegions(nsn);
   if (valid.length === 0) return { e164: null, region: null, decision: "malformed", basis: "valid in no plan (MX, US, CA)" };
