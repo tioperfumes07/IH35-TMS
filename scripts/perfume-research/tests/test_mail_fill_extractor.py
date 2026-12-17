@@ -116,5 +116,44 @@ class ScaleTest(unittest.TestCase):
         self.assertEqual(set(only_gap), {"h"})
 
 
+class AddressStateTest(unittest.TestCase):
+    """ROUND 179.10: a state printed "Ca", "ca" or "California" lost the city, the state and the ZIP in every lane."""
+
+    def test_the_real_l_and_d_signature_keeps_its_city_state_and_zip(self):
+        sig = ["Jane Roe", "L&D Distributors Inc/ A&P Company Inc.", "998 Wall St.", "Los Angeles, Ca 90015", "Cell: (213) 555-0100"]
+        import mail_signatures as ms
+        b = ms.extract(sig, "Jane Roe", "buyer@example.com"); b["sig"], b["date"] = sig, "2021-07-19"
+        rec = X.record_from_blocks({"id": "c", "name": "L & D Distributors INC", "missing": ["phone", "address", "website"]}, "buyer@example.com", [b, {**b, "date": "2021-07-12"}], ms)   # printed in more than one message
+        self.assertEqual({k: rec.get(k) for k in ("address", "city", "state", "zip", "phone")},
+                         {"address": "998 Wall St.", "city": "Los Angeles", "state": "CA", "zip": "90015", "phone": None})
+        self.assertIn('"Los Angeles, Ca 90015"', rec["evidence"])
+
+    def test_the_shared_reader_takes_any_case_and_the_full_name(self):
+        import us_address as U
+        for text, want in (("Los Angeles, Ca 90015", ("Los Angeles", "CA", "90015")),
+                           ("los angeles, ca 90015", ("los angeles", "CA", "90015")),
+                           ("Los Angeles, California 90015", ("Los Angeles", "California", "90015")),
+                           ("BROOKLYN, NEW YORK 11201-1234", ("BROOKLYN", "New York", "11201")),
+                           ("Charleston, West Virginia 25301", ("Charleston", "West Virginia", "25301")),
+                           ("Irvine, CA 92618", ("Irvine", "CA", "92618")), ("Roma, RM 00184", ("Roma", "RM", "00184"))):
+            self.assertEqual(U.city_state_zip(text), want, text)
+        # Two ordinary small words before a foreign postal code are not a state: the ZIP must be that state's.
+        for text in ("Centro, de 06350", "Centro, la 45050", "Milano, Mi 20121", "Hello there, in 46", "Los Angeles, Cal 90015"):
+            self.assertIsNone(U.city_state_zip(text), text)
+        self.assertEqual((U.state_zip("fl 33147"), U.state_zip("20121 MI"), U.state_zip("06350 de")), (("FL", "33147"), ("MI", "20121"), None))
+        self.assertEqual((U.state_code("california"), U.state_code("Ca."), U.state_code("Jalisco")), ("CA", "CA", ""))
+
+    def test_the_page_reader_and_the_own_site_crawler_read_through_it(self):
+        from runners.extract import address_in
+        import own_site_crawler_178 as C
+        self.assertEqual(address_in("998 Wall St., Los Angeles, California 90015"), ("998 Wall St.", {"city": "Los Angeles", "state": "California", "zip": "90015"}))
+        self.assertEqual(address_in("10 Peachtree St, Atlanta, Georgia, 30301")[1], {"city": "Atlanta", "state": "Georgia", "zip": "30301"})   # the state, not the country
+        self.assertEqual(address_in("12 Main Street\nTbilisi, Georgia")[1], {"country": "Georgia"})
+        a = C.addresses("998 Wall Street\nLos Angeles, Ca 90015")[0]
+        self.assertEqual((a["city"], a["state"], a["zip"], a["country"]), ("Los Angeles", "CA", "90015", "United States"))
+        self.assertEqual(C.norm_val("state", "California"), C.norm_val("state", "CA"))
+        self.assertEqual(C.addresses("12 Main Street\nSan Juan, PR 00901")[0]["state"], "PR")
+
+
 if __name__ == "__main__":
     unittest.main()

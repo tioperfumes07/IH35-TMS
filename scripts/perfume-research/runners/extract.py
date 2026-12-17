@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from us_address import city_state_zip, state_zip
+
 from .base import Lead, Page, candidate, host_of
 
 # A phone is read inside ONE printed line (never across a line break), in the formats real contact pages print:
@@ -27,7 +29,6 @@ STREET = re.compile(
 STREET_FIRST = re.compile(r"^(?:Calle|C/|Av\.|Avda\.?|Avenida|Blvd\.?|Boulevard|Carrera|Cra\.?|Paseo|Calzada|Carretera|Camino|Via|Viale|Piazza|Corso|Rue|Rua|Chemin)[ \t]+\S.*\d", re.I)
 # A line that only says an address follows: the next printed line is the address.
 ADDRESS_LABEL = re.compile(r"^(?:store[ \t]+location|our[ \t]+location|location|address|direcci[oó]n|domicilio|ubicaci[oó]n|adresse|adres|indirizzo|endere[cç]o|find[ \t]+us|visit[ \t]+us|адрес)[ \t]*:?[ \t]*(.*)$", re.I)
-CITY_STATE_ZIP = re.compile(r"([A-Z][A-Za-z .'-]{2,30}),\s*([A-Z]{2})\.?\s+(\d{5})(?:-\d{4})?")
 COUNTRIES = frozenset(c.casefold() for c in (
     "USA", "U.S.A.", "United States", "United States of America", "Estados Unidos", "Canada", "Mexico", "México", "Dominican Republic", "República Dominicana",
     "Republica Dominicana", "Puerto Rico", "Panama", "Panamá", "Colombia", "Venezuela", "Peru", "Perú", "Chile", "Argentina", "Brazil", "Brasil", "Ecuador", "Guatemala",
@@ -107,22 +108,21 @@ def _place_after(lines: list[str], i: int, street: str, host: str = "") -> dict:
     place: dict = {}
     rest = lines[i].split(street, 1)[1] if street in lines[i] else ""
     nxt = lines[i + 1].strip() if i + 1 < len(lines) and len(lines[i + 1]) < 90 else ""
-    c = CITY_STATE_ZIP.search(rest + "\n" + nxt)
+    c = city_state_zip(rest + "\n" + nxt)   # ROUND 179.10: "Ca", "ca" and "California" are states too
     if c:
-        place = {"city": c.group(1).strip(), "state": c.group(2), "zip": c.group(3)}
+        place = dict(zip(("city", "state", "zip"), c))
     segs = [x.strip(" \t.;") for x in (rest + "," + nxt).split(",") if x.strip(" \t.;")]
     for k, seg in enumerate(segs):
-        m = re.match(r"^(\d{5})[ \t]+([A-Z]{2})$", seg) or re.match(r"^([A-Z]{2})[ \t]+(\d{5})(?:-\d{4})?$", seg)
-        if m and "state" not in place:
-            st, zp = (m.group(2), m.group(1)) if m.group(1).isdigit() else (m.group(1), m.group(2))
-            place.update(state=st, zip=zp)
+        sz = state_zip(seg)
+        if sz and "state" not in place:
+            place.update(state=sz[0], zip=sz[1])
             if k > 0 and "city" not in place and re.fullmatch(r"[^\W\d_][^\d,]{1,39}", segs[k - 1]):
                 place["city"] = segs[k - 1]
             continue
         m = re.match(r"^(\d{4,5})[ \t]+([^\W\d_][^\d,]{1,39})$", seg)  # "06350 Ciudad de México", "16452 Athens"
-        if m and "city" not in place:
+        if m and not sz and "city" not in place:
             place.update(zip=m.group(1), city=m.group(2).split(" (")[0].strip())
-        if seg.casefold() in COUNTRIES and "country" not in place:
+        if seg.casefold() in COUNTRIES and "country" not in place and seg.casefold() != str(place.get("state", "")).casefold():   # "Atlanta, Georgia, 30301"
             place["country"] = seg
     if "country" not in place:
         for j in (i - 1, i + 1, i + 2):

@@ -31,6 +31,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from runners import RUNNERS  # noqa: E402
+from us_address import state_code  # noqa: E402
 from runners.base import (Context, EvidenceError, Lead, NoProvider, PagetextFetcher, RateLimited, Rules, SEARCH_METHODS, SpendLimit, attempt,  # noqa: E402
                           company_emails, finish, host_of)
 
@@ -243,7 +244,6 @@ def decide(company: dict, kept: list[dict], rules: Rules, at: str) -> list[dict]
     return kept
 
 
-US_STATES = frozenset("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 DERIVED_COUNTRY = "derived from the state and ZIP printed"
 
 
@@ -256,7 +256,7 @@ def derive_country(company: dict, kept: list[dict]) -> list[dict]:
         return []
     for c in kept:
         place = c.get("place") or {}
-        if (c["kind"] == "state" and c.get("decision") in ("applied", "queued") and not c.get("confirms") and c["value"] in US_STATES
+        if (c["kind"] == "state" and c.get("decision") in ("applied", "queued") and not c.get("confirms") and state_code(c["value"])
                 and place.get("state") == c["value"] and re.fullmatch(r"\d{5}", str(place.get("zip") or "")) and not place.get("country")):
             return [{**c, "kind": "country", "value": "USA", "derived": True,
                      "reason": f"{DERIVED_COUNTRY} ({c['value']} {place['zip']}); the state: {c['reason']}"}]
