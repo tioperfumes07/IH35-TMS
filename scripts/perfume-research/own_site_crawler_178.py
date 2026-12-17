@@ -30,6 +30,7 @@ import html
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,8 @@ from harvest_names import is_person  # noqa: E402
 import pagetext as pt  # noqa: E402
 
 PATHS = ["", "/contact", "/contacto", "/contact-us", "/about", "/about-us", "/impressum", "/kontakt", "/nosotros"]
+# ROUND 179.8: a Shopify store answers 404 to every guessed path above; its contact data lives on these
+SHOPIFY_PATHS = ["", "/policies/contact-information", "/pages/contact", "/pages/contact-us", "/pages/about-us"]
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 _lock = threading.Lock()
 
@@ -180,6 +183,26 @@ def refuse(root: str, cid: str, url: str, why: str) -> None:
             fh.write(json.dumps({"company_id": cid, "url": url, "reason": why, "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n")
 
 
+SHOPIFY_EDGE = "23.227.38."          # every Shopify store answers from this range, and it counts requests per CLIENT, not per store
+EDGE_PACE = float(os.environ.get("OWN_SITE_EDGE_PACE", "0.5"))
+_edge_lock, _edge_next = threading.Lock(), [0.0]
+
+
+def on_shopify(url: str) -> bool:
+    try:
+        return socket.gethostbyname(urllib.parse.urlparse(url).hostname or "").startswith(SHOPIFY_EDGE)
+    except (OSError, UnicodeError):
+        return False
+
+
+def edge_wait(extra: float = 0.0) -> None:
+    """One queue for ALL Shopify stores: 20 workers on 20 stores are one client to that edge (HTTP 429 on 72 home pages, 179.2)."""
+    with _edge_lock:
+        at = max(time.monotonic(), _edge_next[0])
+        _edge_next[0] = at + EDGE_PACE + extra
+    time.sleep(max(0.0, at - time.monotonic()))
+
+
 THROTTLED = {429, 403, 503}
 PACE = float(os.environ.get("OWN_SITE_PACE", "0.8"))      # seconds between two pages of ONE site (178.2 sent nine at once: HTTP 429)
 
@@ -192,11 +215,15 @@ def canonical_ok(dom: str, url: str) -> bool:
     return True
 
 
-def fetch(url: str) -> tuple[int, str, str, str]:
+def fetch(url: str, shopify: bool = False) -> tuple[int, str, str, str]:
     """(code, final, dom, how). A 429 / 403 / 503 is tried ONCE more after a pause, then ONCE in headless Chrome — never a loop."""
+    if shopify:
+        edge_wait()
     code, final, dom = curl(url)
     how = "plain HTTP GET"
     if code in THROTTLED:
+        if shopify:
+            edge_wait(5 if code == 429 else 0)     # the whole edge waits, not this store alone
         time.sleep(6 if code == 429 else 2)
         code, final, dom = curl(url)
         if code in THROTTLED and os.path.exists(pt.CHROME) and registrable(final) == registrable(url):
@@ -214,7 +241,8 @@ def crawl(row: dict, root: str) -> dict:
     """Fetch the nine paths of one company's own site; save the guarded pages. -> {pages:[(url,path,text)], refused:[...]}"""
     base, site = row["root"], registrable(row["root"])
     pages, refused, seen = [], [], set()
-    code, final, dom, how = fetch(base)
+    shopify = on_shopify(base)
+    code, final, dom, how = fetch(base, shopify)
     if code == 0:                                  # ROUND 179.8: the root gave no answer — the same host a second way, once each
         first = final
         for alt in root_variants(base):
@@ -228,7 +256,7 @@ def crawl(row: dict, root: str) -> dict:
                 refuse(root, row["company_id"], url, why)
             return {"pages": [], "refused": refused}
     first_answer = (code, final, dom, how)
-    queue, tried = [base + p for p in PATHS], set()
+    queue, tried = [base + p for p in (SHOPIFY_PATHS if shopify else PATHS)], set()
     while queue:
         url = queue.pop(0)
         if url.rstrip("/").lower() in tried:
@@ -239,17 +267,21 @@ def crawl(row: dict, root: str) -> dict:
             first_answer = None
         else:
             time.sleep(PACE)
-            code, final, dom, how = fetch(url)
+            code, final, dom, how = fetch(url, shopify)
         if code == 0:
             refused.append((url, final))
             continue
         if registrable(final) != site:
             refused.append((url, f"redirected off the company's own site to {urllib.parse.urlparse(final).netloc}"))
+            if url == base:
+                break          # the whole site moved to another host
             continue
         copy = page_copy(dom)
         why = pg.page_verdict(text_of(dom), code if not how.startswith("headless Chrome (") else 200)
         if why:
             refused.append((url, why))
+            if url == base and why.startswith(("blocked", "parked")):
+                break          # ROUND 179.8: the home page refused us twice and Chrome too, or the domain is for sale
             continue
         h = hashlib.sha1(copy.encode()).hexdigest()
         if h in seen:          # /contacto answered with the home page again
