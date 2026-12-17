@@ -1186,6 +1186,7 @@
     "handlebars": "^4.7.10",
     "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.3",
+    "libphonenumber-js": "1.13.17",
     "lucia": "3.2.2",
     "luxon": "^3.5.0",
     "mammoth": "^1.13.0",
