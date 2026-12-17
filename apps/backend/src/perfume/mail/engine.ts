@@ -114,6 +114,14 @@ export function readingName(fileName: string, buf: Buffer): string {
   return ext ? `${fileName}${ext}` : fileName;
 }
 
+/** Is this file a special list kept next to the vendor's list (true) or the list that replaces it (false)? */
+export function isSpecialFile(keeps: boolean, ruleSpecial: boolean, listColumn: boolean, fileName: string, subject: string | null): boolean {
+  if (keeps) return false;
+  if (ruleSpecial) return true;
+  if (listColumn) return false;
+  return isSpecialList(fileName, subject);
+}
+
 /** Read one downloaded file and save it as the vendor's list (or hold it). Runs inside the owner's transaction. */
 export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: Buffer, rule: { id: string | null; vendor_id: string; special: boolean },
   opts: { force?: boolean; readInBrowser?: ReadFile } = {}): Promise<Outcome> {
@@ -144,7 +152,12 @@ export async function importMailFile(c: PoolClient, ctx: Ctx, f: FileMeta, buf: 
   // L.131: a vendor that keeps items until replaced sends partial daily offers — none is "special" and none is held for being
   // small; each offer becomes the list in use and carries the older offers' items it does not price (importList).
   const keeps = v.keeps_items_until_replaced === true;
-  const special = !keeps && (rule.special || isSpecialList(f.fileName, f.subject));
+  // L.165b (measured live 12-17-2026 15:39 CT): a list that has its OWN column (a rule naming a file-name text — PCA NEW-ARRIVALS,
+  // JIZAN NEW ARRIVALS, Elegance ARABIC, United EXPORT) is that column's full list: it replaces the column's previous list. Read
+  // as a "special" by its words ("new arrivals"), each day's list piled up next to the last — the merging the owner ruled out.
+  const listColumn = rule.id ? Boolean((await c.query<{ file_text: string | null }>(
+    `SELECT file_text FROM perfume.mail_rules WHERE id = $1`, [rule.id])).rows[0]?.file_text) : false;
+  const special = isSpecialFile(keeps, rule.special, listColumn, f.fileName, f.subject);
   if (!special && !opts.force) {
     // The newest full list is the one in use: an older email (the first look-back reads weeks of mail, newest first)
     // never replaces it and is not imported at all (owner 2026-11-26 15:26 CT: "replaced by the newest one").

@@ -25,3 +25,13 @@ describe("L.165 a column per list", () => {
     expect(ruleFor(rules, "kanak@perfume-center.com", "SETS.PRICE-LIST.12-17-2026.xls")?.id).toBe("pca-sets");
   });
 });
+
+import { isSpecialFile } from "./mail/engine.js";
+describe("L.165b a list column's file replaces that column's previous list", () => {
+  it("NEW ARRIVALS in its own column is the column's full list; in the parent column it stays a special", () => {
+    expect(isSpecialFile(false, false, true, "JIZAN NEW ARRIVALS 17.12.2026.xlsx", "JIZAN NEW ARRIVALS")).toBe(false);
+    expect(isSpecialFile(false, false, false, "JIZAN NEW ARRIVALS 17.12.2026.xlsx", "JIZAN NEW ARRIVALS")).toBe(true);
+    expect(isSpecialFile(false, true, true, "x.xlsx", null)).toBe(true);   // a rule the owner marked special stays special
+    expect(isSpecialFile(true, true, false, "x.xlsx", null)).toBe(false);  // keeps-items vendors never special (L.131)
+  });
+});
