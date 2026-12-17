@@ -630,6 +630,114 @@ export function nameQuestion(found: unknown, onFile: unknown): QueueVerdict {
 }
 
 const OWN_PAGE_SOURCES: ReadonlySet<string> = new Set(["own_site", "own_social", "registry"]);
+
+/* ------------------------------------------------------------------ *
+ * R0 — DOES THIS PAGE BELONG TO THIS COMPANY?
+ *
+ * Owner finding 2026-12-17: "when you did the research you added the wrong data to the profile."
+ * Miami Perfume (contact_code 30140) carries website bestperfumesmiami.com, which is a DIFFERENT
+ * company already in the book — Best Perfumes Miami (10675). The own_site lane read that site and
+ * wrote its zip 33142 and its address 2410 NW 20th St onto Miami Perfume as "own_site" evidence.
+ *
+ * The lane trusts the `website` field. When that field is wrong it reads another company's site,
+ * and every value it finds is attributed to the wrong profile. `valueInEvidence` cannot catch it:
+ * the value IS on the page — it is simply somebody else's page.
+ *
+ * Ownership is proven two ways and no others:
+ *   1. the page's domain is a domain the company already owns (one of its own e-mail domains), or
+ *   2. the company's own name is printed on the page.
+ * Anything else is not proof, and an own_site/own_social value from such a page is QUEUED,
+ * never applied.
+ * ------------------------------------------------------------------ */
+
+const FREE_MAIL: ReadonlySet<string> = new Set(["gmail.com", "hotmail.com", "hotmail.es", "yahoo.com", "yahoo.com.mx", "yahoo.ca",
+  "outlook.com", "live.com", "msn.com", "aol.com", "icloud.com", "me.com", "mac.com", "prodigy.net.mx", "comcast.net", "att.net",
+  "sbcglobal.net", "bellsouth.net", "verizon.net", "mail.com", "gmx.com", "protonmail.com", "proton.me", "yandex.com", "qq.com", "163.com"]);
+
+/** The registrable part of a host: "www.shop.acme.co" -> "acme.co". Empty when it cannot be read. */
+export function coreDomain(value: unknown): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  let host = raw;
+  const m = raw.match(/^[a-z][a-z0-9+.-]*:\/\//i);
+  if (m) { try { host = new URL(raw).hostname; } catch { return ""; } }
+  else if (raw.includes("@")) host = raw.slice(raw.lastIndexOf("@") + 1);
+  else host = raw.split("/")[0];
+  host = host.trim().toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  if (!host || !host.includes(".") || /\s/.test(host)) return "";
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length < 2) return "";
+  const SECOND = new Set(["com", "co", "net", "org", "gob", "gov", "edu", "ac"]);
+  if (parts.length >= 3 && SECOND.has(parts[parts.length - 2])) return parts.slice(-3).join(".");
+  return parts.slice(-2).join(".");
+}
+
+/** The company's own domains, taken from its e-mail addresses. Free mailboxes prove nothing. */
+export function ownDomainsOf(c: { emails?: ReadonlyArray<unknown> | null }): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const e of c.emails ?? []) {
+    const s = String(e ?? "");
+    if (!s.includes("@")) continue;
+    const d = s.slice(s.lastIndexOf("@") + 1).trim().toLowerCase();
+    if (!d || FREE_MAIL.has(d)) continue;
+    const core = coreDomain(d);
+    if (core) out.add(core);
+  }
+  return out;
+}
+
+export type OwnershipProof = "email-domain" | "name-on-page" | null;
+
+/**
+ * R0 — the page must belong to THIS company before anything on it is own-site evidence.
+ * Returns the proof that was found, or null with the reason it is not proven.
+ */
+export function siteBelongsToCompany(
+  c: { name?: unknown; legalName?: unknown; emails?: ReadonlyArray<unknown> | null },
+  page: { url?: unknown; text?: unknown },
+): { belongs: boolean; by: OwnershipProof; reason: string } {
+  const host = coreDomain(page.url);
+  const own = ownDomainsOf(c);
+  if (host && own.has(host)) return { belongs: true, by: "email-domain", reason: `the page is on ${host}, a domain the company already uses` };
+
+  const text = String(page.text ?? "");
+  if (text) {
+    const hay = nameTokens(noPlace(text));
+    for (const n of [c.name, c.legalName]) {
+      const needle = nameTokens(noPlace(String(n ?? "")));
+      if (needle.length && hay.length && containsRun(hay, needle)) {
+        return { belongs: true, by: "name-on-page", reason: `the company's own name is printed on the page` };
+      }
+    }
+  }
+
+  const expected = own.size ? [...own].join(", ") : "none on file";
+  return {
+    belongs: false,
+    by: null,
+    reason: `the page ${host || "(unreadable address)"} is not proven to be this company: its name is not printed on it and its own domains are ${expected}`,
+  };
+}
+
+/**
+ * Gate every own_site / own_social verdict through R0. A value from a page that is not proven to
+ * belong to the company is a question for the owner, never an applied fact — whatever the inner
+ * rule decided.
+ */
+export function gateOwnPageVerdict(
+  sourceType: unknown,
+  c: { name?: unknown; legalName?: unknown; emails?: ReadonlyArray<unknown> | null },
+  page: { url?: unknown; text?: unknown },
+  inner: QueueVerdict,
+): QueueVerdict {
+  const src = String(sourceType ?? "");
+  if (src !== "own_site" && src !== "own_social") return inner;
+  if (inner.decision === "rejected") return inner;
+  const owned = siteBelongsToCompany(c, page);
+  if (owned.belongs) return inner;
+  return { decision: "queued", reason: `not this company's page: ${owned.reason}`.slice(0, 1500), rule: "site:not-own" };
+}
+
 /** A "name" that is a mailbox word (Info, Sales Department, Customer Service) is not a person. */
 export function isMailboxName(name: unknown): boolean {
   const t = strip(name).replace(/[^a-z ]+/g, " ").split(" ").filter(Boolean);
