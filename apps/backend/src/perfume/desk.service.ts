@@ -154,6 +154,10 @@ export function kindOfRoles(roles: readonly VendorRole[], kind: VendorRow["kind"
  *  elegance, mr distributors, then the rest in alphabetical order." By the vendor's short name (its column header). */
 // Owner 2026-11-16 17:41 CT: Elegance's ARABIC list is its own list, kept next to Elegance (as PPW BLK FRI sits by PPW).
 export const VENDOR_FIRST = ["PCA", "MTZ", "ELEGANCE", "ELEGANCE ARB", "M&R DIST"];
+/** The vendor column's date line: "List 12/16/2026 · Imported 12/17/2026" (L.166). */
+export function listDateLine(listDate: string, importedDate: string | null): string {
+  return importedDate ? `List ${listDate} · Imported ${importedDate}` : `List ${listDate}`;
+}
 export function orderVendors<V extends { name: string; short_name: string | null }>(vs: readonly V[]): V[] {
   // L.165 (owner 2026-12-17 15:31 CT: "for Kanak and those type of vendors … a column per list instead of merging into one"): a
   // vendor's own list column ("PCA NEW ARR", "PCA SETS") sits right after its parent ("PCA"), as ELEGANCE ARB sits by ELEGANCE.
@@ -2647,13 +2651,18 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
   const { myLines, theirLines } = await buildAnalysisLines(c, { rows, items: items.rows, myLineQ: myLineQ.rows, theirLineQ: theirLineQ.rows, anByItem, vendors, rules, minMargin });
   // Owner 2026-11-26 15:38 CT: "i want to have the list date on a row on bottom of the vendor name" — every vendor
   // column carries the date of that vendor's list in use (the newest, when a special list sits next to it).
-  const listDates = new Map((await c.query<{ vendor_id: string; d: string }>(
-    `SELECT vendor_id, to_char(max(list_date), 'MM/DD/YYYY') AS d FROM perfume.price_lists WHERE voided_at IS NULL AND is_current GROUP BY vendor_id`)).rows
-    .map((r) => [r.vendor_id, r.d]));
+  // L.166 (owner 2026-12-17 16:06 CT: "the app must always show for each vendor the last import date for that list, and the
+  // reports as well"): the date the list in use was last imported (Laredo time) rides next to the list's own date. The Excel
+  // reports print this same line in their group row (exportWorkbook), so app and reports always agree.
+  const listDates = new Map((await c.query<{ vendor_id: string; d: string; imp: string }>(
+    `SELECT vendor_id, to_char(max(list_date), 'MM/DD/YYYY') AS d,
+            to_char(max(imported_at) AT TIME ZONE 'America/Chicago', 'MM/DD/YYYY') AS imp
+       FROM perfume.price_lists WHERE voided_at IS NULL AND is_current GROUP BY vendor_id`)).rows
+    .map((r) => [r.vendor_id, listDateLine(r.d, r.imp)]));
   for (const col of cols) {
     const vid = /^[a-z]+:([0-9a-f-]{36}):/.exec(col.key)?.[1];
     const d = vid ? listDates.get(vid) : undefined;
-    if (d) col.sub = `List ${d}`;
+    if (d) col.sub = d;
   }
   // L.106.1 — bulk-attach suggested prices from the engine (same suggestPrice as /pricing/suggested).
   const mktMap = await marketInputs(c, rows.map((r) => String(r.id)));
