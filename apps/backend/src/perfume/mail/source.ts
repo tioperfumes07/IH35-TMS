@@ -71,17 +71,21 @@ export function outlookSource(o: Outlook): MailSource {
 
 export { PRICE_EXT };
 
+/** A Hotmail mailbox signed in from its stored grant; Microsoft's rotated refresh token is stored at once. */
+export async function openOutlook(ownerUid: string, acct: { email: string; refresh_token_enc: Buffer | null }, fetchImpl?: FetchLike): Promise<Outlook> {
+  const refresh = decrypt(acct.refresh_token_enc ?? null) ?? "";
+  const t = await refreshMicrosoft(refresh, fetchImpl);
+  if (t.refreshToken && t.refreshToken !== refresh) {
+    await withCurrentUser(ownerUid, (c) => c.query(
+      `UPDATE perfume.mail_accounts SET refresh_token_enc = $2, updated_at = now() WHERE email = $1`, [acct.email, encrypt(t.refreshToken!)]));
+  }
+  return new Outlook(t.accessToken, acct.email, fetchImpl);
+}
+
 /** The mailbox as a source, signed in from its stored grant. Microsoft's rotated refresh token is stored at once. */
 export async function openSource(ownerUid: string, acct: { email: string; provider: MailProvider | null; refresh_token_enc: Buffer | null },
   fetchImpl?: FetchLike): Promise<MailSource> {
   const refresh = decrypt(acct.refresh_token_enc ?? null) ?? "";
-  if (acct.provider === "microsoft") {
-    const t = await refreshMicrosoft(refresh, fetchImpl);
-    if (t.refreshToken && t.refreshToken !== refresh) {
-      await withCurrentUser(ownerUid, (c) => c.query(
-        `UPDATE perfume.mail_accounts SET refresh_token_enc = $2, updated_at = now() WHERE email = $1`, [acct.email, encrypt(t.refreshToken!)]));
-    }
-    return outlookSource(new Outlook(t.accessToken, acct.email, fetchImpl));
-  }
+  if (acct.provider === "microsoft") return outlookSource(await openOutlook(ownerUid, acct, fetchImpl));
   return gmailSource(new Gmail(await accessTokenFor(refresh, fetchImpl), fetchImpl));
 }

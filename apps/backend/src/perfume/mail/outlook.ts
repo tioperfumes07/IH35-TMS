@@ -132,6 +132,23 @@ export class Outlook {
     return out.filter((m) => (m.from?.emailAddress?.address ?? "").toLowerCase() !== this.self).slice(0, max);
   }
 
+  /**
+   * L.162 (owner 2026-12-17 14:49 ET: "check the last 20 years in jorges and Tio and find other contacts"): every message WITH
+   * attachments since `sinceIso`, newest first, with its attachment names — one page at a time so the caller can report
+   * progress. Read-only; the owner's own mail is left out by the caller. `$expand=attachments($select=name)` returns names only,
+   * never file bytes.
+   */
+  async attachmentPage(sinceIso: string, next?: string): Promise<{ rows: Array<{ from: string; name: string; subject: string; received: string; files: string[] }>; next?: string }> {
+    const url = next ?? `/messages?$filter=${encodeURIComponent(`receivedDateTime ge ${sinceIso} and hasAttachments eq true`)}`
+      + `&$select=subject,from,receivedDateTime&$expand=${encodeURIComponent("attachments($select=name)")}&$top=50&$orderby=receivedDateTime desc`;
+    const r: { value?: Array<GraphMessage & { attachments?: Array<{ name?: string }> }>; "@odata.nextLink"?: string } = await this.get(url);
+    const rows = (r.value ?? []).map((m) => ({
+      from: (m.from?.emailAddress?.address ?? "").toLowerCase(), name: m.from?.emailAddress?.name ?? "", subject: m.subject ?? "",
+      received: m.receivedDateTime ?? "", files: (m.attachments ?? []).map((a) => a.name ?? "").filter(Boolean),
+    }));
+    return { rows, next: r["@odata.nextLink"] };
+  }
+
   async message(id: string): Promise<GmailMessage> {
     const m = await this.get<GraphMessage>(`/messages/${encodeURIComponent(id)}?$select=id,subject,from,receivedDateTime,hasAttachments,body`);
     const atts = m.hasAttachments
