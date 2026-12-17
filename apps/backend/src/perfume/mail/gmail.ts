@@ -94,6 +94,11 @@ export class Gmail {
     return ids.slice(0, max);
   }
 
+  /** L.167: headers only (From, Subject) + date — for the all-time sender scan; never the body. */
+  metadata(id: string): Promise<GmailMessage> {
+    return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
+  }
+
   message(id: string): Promise<GmailMessage> {
     return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=full`);
   }

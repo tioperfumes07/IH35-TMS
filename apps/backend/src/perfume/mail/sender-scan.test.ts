@@ -27,3 +27,17 @@ describe("L.162 sender scan summary", () => {
     expect(s[0].display_names).toEqual([]);
   });
 });
+
+import { GMAIL_LIST_SUBJECT_Q, GMAIL_PRICE_FILE_Q, OUTLOOK_SUBJECT_WORDS, parseFrom } from "./sender-scan.js";
+describe("L.167 every mailbox, every list email", () => {
+  it("reads the sender from a Gmail From header", () => {
+    expect(parseFrom('"Bobby Bhasin" <bobby@polartradingnyc.com>')).toEqual({ name: "Bobby Bhasin", from: "bobby@polartradingnyc.com" });
+    expect(parseFrom("Perfumes of the World <sales-perfumesoftheworldus.com@shared1.ccsend.com>").from).toBe("sales-perfumesoftheworldus.com@shared1.ccsend.com");
+    expect(parseFrom("kanak@perfume-center.com")).toEqual({ name: "", from: "kanak@perfume-center.com" });
+  });
+  it("searches price-file attachments AND list subjects (link-only vendors), never sent mail", () => {
+    expect(GMAIL_PRICE_FILE_Q).toMatch(/filename:xlsx/); expect(GMAIL_PRICE_FILE_Q).toMatch(/-in:sent/);
+    expect(GMAIL_LIST_SUBJECT_Q).toMatch(/"price list"/); expect(GMAIL_LIST_SUBJECT_Q).toMatch(/-in:sent/);
+    expect(OUTLOOK_SUBJECT_WORDS).toContain("stock list");
+  });
+});

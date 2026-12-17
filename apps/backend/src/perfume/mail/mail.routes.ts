@@ -280,8 +280,9 @@ export async function registerPerfumeMailRoutes(app: FastifyInstance) {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = z.object({ years: z.number().int().min(1).max(25).default(20) }).safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    if (!startSenderScan(uid, PERFUME_MICROSOFT_MAILBOXES, b.data.years)) return reply.code(409).send({ error: "scan_already_running" });
-    return reply.code(202).send({ started: true, years: b.data.years, mailboxes: PERFUME_MICROSOFT_MAILBOXES });
+    // L.167: every connected mailbox (both Hotmail + both Gmail), all list emails.
+    if (!startSenderScan(uid, [], b.data.years)) return reply.code(409).send({ error: "scan_already_running" });
+    return reply.code(202).send({ started: true, years: b.data.years, mailboxes: PERFUME_MAILBOXES });
   });
 
   app.get("/api/v1/perfume/mail/sender-scan", RL_READ, async (req, reply) => {
