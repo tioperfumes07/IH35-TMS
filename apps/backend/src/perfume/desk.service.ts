@@ -173,6 +173,11 @@ export const vendorLabel = (v: Pick<VendorRow, "name" | "short_name" | "exw_coun
   const base = v.name?.trim() || v.short_name?.trim() || "";
   return v.exw_country ? `${base} · EXW ${v.exw_country.toUpperCase()}` : base;
 };
+/** A vendor with this name is already on file (perfume.vendors name is unique). */
+export class VendorNameTaken extends Error {
+  constructor(readonly vendorName: string) { super(`A vendor named "${vendorName}" already exists`); }
+}
+
 export async function upsertVendor(c: PoolClient, userId: string, v: VendorInput): Promise<VendorRow> {
   const kind0 = v.kind ?? "buy";
   const own = kind0 === "offer" || kind0 === "inventory";
@@ -180,17 +185,24 @@ export async function upsertVendor(c: PoolClient, userId: string, v: VendorInput
   const vals = [v.name.trim(), kindOfRoles(roles, kind0), v.cushion_lo_cents ?? null, v.cushion_hi_cents ?? null, v.freight_lo_cents ?? null,
     v.freight_hi_cents ?? null, v.earn_pct ?? null, v.sells_by_box ?? false, v.contact ?? null, JSON.stringify(v.column_mapping ?? {}),
     v.short_name?.trim() ? v.short_name.trim().toUpperCase() : null, roles];
+  // L.163 (measured 12-17-2026 15:05 CT): a second vendor with a name already on file hit vendors_name_uq and came back as a bare 500.
+  // It is the owner's answer to give ("that vendor already exists"), so it is raised as VendorNameTaken and the route answers 409.
+  const run = <T>(q: Promise<T>): Promise<T> => q.catch((e: unknown) => {
+    const err = e as { code?: string; constraint?: string };
+    if (err?.code === "23505" && (!err.constraint || err.constraint === "vendors_name_uq")) throw new VendorNameTaken(v.name.trim());
+    throw e;
+  });
   const r = v.id
-    ? await c.query<VendorRow>(
+    ? await run(c.query<VendorRow>(
       `UPDATE perfume.vendors SET name=$2, kind=$3, cushion_lo_cents=$4, cushion_hi_cents=$5, freight_lo_cents=$6, freight_hi_cents=$7,
               earn_pct=$8, sells_by_box=$9, contact=$10, column_mapping=$11::jsonb, short_name=$12, roles=$13::text[], updated_at=now()
         WHERE id=$1 RETURNING id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping`,
-      [v.id, ...vals])
-    : await c.query<VendorRow>(
+      [v.id, ...vals]))
+    : await run(c.query<VendorRow>(
       `INSERT INTO perfume.vendors (name, kind, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct, sells_by_box, contact, column_mapping, short_name, roles, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::text[],$13)
        RETURNING id, name, short_name, kind, roles, cushion_lo_cents, cushion_hi_cents, freight_lo_cents, freight_hi_cents, earn_pct::text, sells_by_box, contact, column_mapping`,
-      [...vals, userId]);
+      [...vals, userId]));
   if (!r.rows[0]) throw new Error("vendor_not_found");
   return r.rows[0];
 }
