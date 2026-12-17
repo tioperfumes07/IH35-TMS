@@ -12,6 +12,7 @@ import { oauthPkceCookieOptions } from "../../auth/session-cookie-policy.js";
 import { encrypt } from "../../lib/encryption.js";
 import { exchangeMicrosoftCode, microsoftAuthorizeUrl, microsoftClient, Outlook, pkcePair } from "./outlook.js";
 import { deskAllowed } from "../desk.routes.js";
+import { scanState, startSenderScan } from "./sender-scan.js";
 import { downloadMailFile, MailFileError, mailRunInProgress, reprocessMailFile, runMailImport } from "./engine.js";
 import { GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE, googleClient, MailReconnectError } from "./gmail.js";
 import { DAILY_SEND_CAP, MAX_ATTACHMENT_BYTES, MAX_RECIPIENTS_PER_SEND, parseRecipients, PERFUME_SENDER, SEND_FOOTER, SendError, startSend } from "./send.js";
@@ -271,6 +272,21 @@ export async function registerPerfumeMailRoutes(app: FastifyInstance) {
     await withCurrentUser(uid, (c) => c.query(
       `UPDATE perfume.mail_optouts SET removed_at = now(), removed_by = $2 WHERE email = $1 AND removed_at IS NULL`, [b.data.email.toLowerCase(), uid]));
     return { ok: true };
+  });
+
+  // L.162 (owner 2026-12-17 14:49 ET): sender scan of both Hotmail mailboxes back up to 20 years — read-only, attachment names
+  // only, result kept in memory. POST starts it in the background; GET returns progress and the senders.
+  app.post("/api/v1/perfume/mail/sender-scan", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = z.object({ years: z.number().int().min(1).max(25).default(20) }).safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error" });
+    if (!startSenderScan(uid, PERFUME_MICROSOFT_MAILBOXES, b.data.years)) return reply.code(409).send({ error: "scan_already_running" });
+    return reply.code(202).send({ started: true, years: b.data.years, mailboxes: PERFUME_MICROSOFT_MAILBOXES });
+  });
+
+  app.get("/api/v1/perfume/mail/sender-scan", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    return scanState();
   });
 
   // Hotmail (owner 2026-11-25 23:25 CT): Microsoft sign-in, Mail.Read + offline_access, read-only. Same rules as Google:
