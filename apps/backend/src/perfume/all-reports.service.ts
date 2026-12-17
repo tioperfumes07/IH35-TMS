@@ -14,6 +14,7 @@ import { tierQuery, vendorPriceTiers } from "./reports.service.js";
 import { exwLabel, exwTariffCents, isLaredoOutlier, isListNameExpired, landedCents, suggestPrice, type MarketInputs } from "./market-price.js";
 import { addDeskReportTabs, DESK_REPORT_TABS } from "./desk-report-tabs.js";
 import { addMyListTabs } from "./all-reports-mylist-tabs.js";
+import { addHouseTab } from "./all-reports-house-tab.js";
 import { addConditionsSheet, ALL_REPORT_TABS, hasItemConditions, hkNumberFacts, keepItem, NO_CONDITIONS, wantTab, type AllReportsOptions } from "./all-reports-conditions.js";
 
 export const WHOLESALE_LEVEL_ID = "12d3f375-7fcc-4907-9d4c-f99c5003e4ff";
@@ -736,6 +737,8 @@ export async function buildAllReportsWorkbook(c: pg.PoolClient, o: AllReportsOpt
 
   // ── L.155 Tab 1: every item in stock at Laredo 008, bottles and testers together (owner 12-12 14:04 CT) ──
   if (wantTab(o, "laredo")) addLaredoSheet(wb, rows);
+  // ── L.160 By house and brand: my cost vs the 3 cheapest vendors, yellow where a vendor sells below my cost (owner 12-17 13:44 ET) ──
+  await addHouseTab(wb, c, o);
   // ── L.155 the desk's reports, built by the desk's own export ──
   await addDeskReportTabs(wb, c, o);
   // ── L.158 My list / On hand change / Aging over 90 Nov vs now (owner 12-14 16:42 CT) ──
