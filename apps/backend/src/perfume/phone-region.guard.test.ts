@@ -52,7 +52,9 @@ describe("PHONE-REGION-180.1", () => {
     const forms = ["8125681559", "+52 81 2568 1559", "+52 1 81 2568 1559", "+1 812 568 1559", "00528125681559", "044 81 2568 1559"];
     for (const place of [{}, { state: "NL" }, { state: "IN" }]) {
       const verdicts = forms.map((form) => resolvePhoneRegion(form, place));
-      for (const verdict of verdicts) expect(verdict).toEqual(verdicts[0]);
+      // The basis may name a stripped dialling prefix (180.1d); the answer itself is the same.
+      const answer = ({ e164, region, decision }: PhoneVerdict) => ({ e164, region, decision });
+      for (const verdict of verdicts) expect(answer(verdict)).toEqual(answer(verdicts[0]!));
     }
     expect(resolvePhoneRegion(forms[3]!, { state: "NL" }).e164).toBe("+528125681559");
     expect(resolvePhoneRegion(forms[1]!, { state: "IN" }).e164).toBe("+18125681559");
@@ -125,8 +127,37 @@ describe("PHONE-REGION-180.1", () => {
     }
   });
 
+  // 180.1d: dialling forms found in the owner's own Mac contacts. They come off before the plan decides, and the basis names each one.
+  it.each<[string, PhoneVerdict["decision"], string | null, RegExp, string | null]>([
+    ["+5215552173661", "certain", "+525552173661", /^dropped the legacy \+52 1 mobile digit; numbering plan$/, "+525552173661"],
+    ["5215552173661", "certain", "+525552173661", /legacy \+52 1 mobile digit/, "+525552173661"],
+    ["0115218671301318", "certain", "+528671301318", /^dropped the 011 international dialling prefix; dropped the legacy \+52 1 mobile digit; numbering plan$/, "+528671301318"],
+    // 867 735 is both Nuevo Laredo and the Northwest Territories, and the 52 behind 011 is set aside like any stored +52.
+    ["011528677350256", "ambiguous", null, /^dropped the 011 international dialling prefix; both plans \(MX, CA\)/, "+528677350256"],
+    ["011 52 1 (81) 1639 3828", "certain", "+528116393828", /011 international dialling prefix; dropped the legacy \+52 1 mobile digit/, "+528116393828"],
+    // Twelve digits are left after the prefixes: 52 and eight. Too short, and said so.
+    ["+10115281837821", "malformed", null, /^dropped a \+1 typed in front of 011; dropped the 011 international dialling prefix; not ten national digits$/, null],
+    ["00 52 1 55 5217 3661", "certain", "+525552173661", /^dropped the 00 international dialling prefix; dropped the legacy \+52 1 mobile digit/, "+525552173661"],
+    ["01 81 2150 3565", "certain", "+528121503565", /^dropped the 01 Mexican long-distance prefix; numbering plan$/, "+528121503565"],
+    ["044 55 5217 3661", "certain", "+525552173661", /^dropped the old 044 Mexican mobile prefix; numbering plan$/, "+525552173661"],
+    ["045 867 130 1318", "certain", "+528671301318", /^dropped the old 045 Mexican mobile prefix/, "+528671301318"],
+    ["72*627237*1", "not_a_number", null, /^Nextel radio ID, not a phone number$/, null],
+    ["725-5557", "ambiguous", null, /^7-digit local number with no area code$/, null],
+  ])("dialling form %s is %s %s", (input, decision, e164, basis, normalized) => {
+    const verdict = resolvePhoneRegion(input, {});
+    expect(verdict).toMatchObject({ decision, e164 });
+    expect(verdict.basis).toMatch(basis);
+    expect(normalizePhoneE164(input)).toBe(normalized);
+  });
+
+  it("a 7-digit number stays queued even where Laredo and Nuevo Laredo both fit", () => {
+    for (const place of [{}, { state: "TX", city: "Laredo" }, { country: "Mexico", city: "Nuevo Laredo" }]) {
+      expect(resolvePhoneRegion("725 5557", place)).toMatchObject({ decision: "ambiguous", e164: null });
+    }
+  });
+
   it("too few or too many digits is malformed", () => {
-    for (const bad of ["", "n/a", "+52 867 712 34", "712 3456", "+52 55 1988 6253 99"]) {
+    for (const bad of ["", "n/a", "+52 867 712 34", "+52 55 1988 6253 99"]) {
       expect(resolvePhoneRegion(bad, { country: "Mexico" })).toMatchObject({ decision: "malformed", e164: null });
     }
   });

@@ -21,7 +21,8 @@ export type PhoneVerdict = {
   e164: string | null;
   /** MX, US or CA from the plans; any other country only when its own code was stored. */
   region: CountryCode | null;
-  decision: "certain" | "ambiguous" | "malformed";
+  /** not_a_number: not a telephone number at all (a Nextel radio ID), as opposed to a phone number that is malformed. */
+  decision: "certain" | "ambiguous" | "malformed" | "not_a_number";
   basis: string;
 };
 
@@ -54,37 +55,61 @@ function plain(value: string | null | undefined): string {
     .trim();
 }
 
-type National = { nsn: string; code: "52" | "1" | null } | { verdict: PhoneVerdict };
+type National = { nsn: string; code: "52" | "1" | null; notes: string[] } | { verdict: PhoneVerdict };
 
-const malformed = (basis: string): National => ({ verdict: { e164: null, region: null, decision: "malformed", basis } });
+const verdictOf = (decision: PhoneVerdict["decision"], basis: string, notes: ReadonlyArray<string>): National =>
+  ({ verdict: { e164: null, region: null, decision, basis: [...notes, basis].join("; ") } });
 
-/** Rule 1: the ten national digits, with a stored 52 or 1 (and the old Mexican 01 / 044 / 045 / 1 dialling prefix) taken off. */
+/**
+ * Rule 1, ROUND 180.1d: dialling forms come off BEFORE any plan is consulted, and every strip is named in the basis.
+ * 011 (US / Canada) and 00 (most other countries) are how you dial out, never part of the number; a +1 typed in front of 011 is one too
+ * many. 01 is the old Mexican long-distance prefix, 044 / 045 the old Mexican mobile ones, and the 1 after 52 the mobile digit retired
+ * in the 2019 plan change. Then the stored 52 or 1 is set aside, and what is left must be the ten national digits.
+ */
 function national(raw: string): National {
+  const notes: string[] = [];
+  // A Nextel / iDEN radio ID ("72*627237*1") is not a telephone number at all.
+  if (raw.includes("*")) return verdictOf("not_a_number", "Nextel radio ID, not a phone number", notes);
   const text = raw.trim().replace(/\s*(?:ext\.?|x|#)\s*\d{1,6}\s*$/i, "");
   let digits = text.replace(/\D/g, "");
   let coded = text.replace(/^[^+\d]+/, "").startsWith("+");
-  if (coded || digits.startsWith("00")) {
-    digits = digits.replace(/^0+/, "");
-    coded = true;
-  }
-  if (!coded && digits.length === 10) return { nsn: digits, code: null };
+  const drop = (n: number, note: string): void => { digits = digits.slice(n); notes.push(note); };
 
-  // Two codes in a row ("+1 52 867..."): the inner one is the number's.
-  const own = /^(52|1)(?:(52)1?|01|044|045|1)?(\d{10})$/.exec(digits);
-  if (own) return { nsn: own[3]!, code: (own[2] ?? own[1]) as "52" | "1" };
-  const trunk = coded ? null : /^(?:01|044|045)(\d{10})$/.exec(digits);
-  if (trunk) return { nsn: trunk[1]!, code: null };
-  if (!coded || /^(?:52|1)/.test(digits)) return malformed("not ten national digits");
+  if (coded && digits.startsWith("1011") && digits.length > 13) drop(1, "dropped a +1 typed in front of 011");
+  if (digits.startsWith("011") && digits.length > 11) { drop(3, "dropped the 011 international dialling prefix"); coded = true; }
+  else if (digits.startsWith("00") && digits.length > 11) { drop(2, "dropped the 00 international dialling prefix"); coded = true; }
+  else if (coded && digits.startsWith("0")) drop(digits.length - digits.replace(/^0+/, "").length, "dropped the 0 after the +");
+
+  if (!coded) {
+    if (digits.length === 10) return { nsn: digits, code: null, notes };
+    if (digits.length === 7) return verdictOf("ambiguous", "7-digit local number with no area code", notes);
+    if (digits.length === 12 && digits.startsWith("01")) return { nsn: digits.slice(2), code: null, notes: [...notes, "dropped the 01 Mexican long-distance prefix"] };
+    if (digits.length === 13 && /^04[45]/.test(digits)) return { nsn: digits.slice(3), code: null, notes: [...notes, `dropped the old ${digits.slice(0, 3)} Mexican mobile prefix`] };
+    if (!/^(?:1\d{10}|52\d{10,11})$/.test(digits)) return verdictOf("malformed", "not ten national digits", notes);
+  }
+
+  // A stored 52 or 1, with what may sit between it and the ten digits.
+  const own = /^(52|1)(52|1|01|044|045)?(\d{10})$/.exec(digits);
+  if (own) {
+    const [, code, mid, nsn] = own as unknown as [string, "52" | "1", string | undefined, string];
+    if (mid === "52") return { nsn, code: "52", notes: [...notes, `dropped a +${code} typed in front of +52`] };
+    if (mid === "1" && code === "52") return { nsn, code, notes: [...notes, "dropped the legacy +52 1 mobile digit"] };
+    if (mid === "1") return { nsn, code, notes: [...notes, "dropped a second 1"] };
+    if (mid === "01") return { nsn, code, notes: [...notes, "dropped the 01 Mexican long-distance prefix"] };
+    if (mid) return { nsn, code, notes: [...notes, `dropped the old ${mid} Mexican mobile prefix`] };
+    return { nsn, code, notes };
+  }
+  if (/^(?:52|1)/.test(digits)) return verdictOf("malformed", "not ten national digits", notes);
 
   // Any other stored code is trusted. A calling code shared by several countries can be valid with no single country to name.
   const stored = parsePhoneNumberFromString(`+${digits}`, metadata);
-  if (!stored?.isValid()) return malformed("stored country code, number not valid there");
+  if (!stored?.isValid()) return verdictOf("malformed", "stored country code, number not valid there", notes);
   return {
     verdict: {
       e164: stored.number,
       region: stored.country ?? null,
       decision: "certain",
-      basis: "stored country code, not a handset default",
+      basis: [...notes, "stored country code, not a handset default"].join("; "),
     },
   };
 }
@@ -180,7 +205,11 @@ const certain = (nsn: string, region: HomeRegion, basis: string): PhoneVerdict =
 export function resolvePhoneRegion(raw: string, place: PlaceHints): PhoneVerdict {
   const read = national(raw);
   if ("verdict" in read) return read.verdict;
-  const { nsn } = read;
+  const v = decide(read.nsn, place);
+  return read.notes.length ? { ...v, basis: [...read.notes, v.basis].join("; ") } : v;
+}
+
+function decide(nsn: string, place: PlaceHints): PhoneVerdict {
 
   const territory = NANP_TERRITORY[nsn.slice(0, 3)];
   if (territory) return territoryVerdict(nsn, territory, place);

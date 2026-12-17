@@ -14,7 +14,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { placeHintsFor, type PlaceHints } from "./phone-place-hints.service.js";
-import { resolvePhoneRegion } from "./phone-e164.js";
+import { resolvePhoneRegion, type PhoneVerdict } from "./phone-e164.js";
 import { insertCandidates, type CandidateInput } from "./research-ledger.service.js";
 
 type Db = Pick<pg.PoolClient, "query">;
@@ -23,7 +23,7 @@ export const doubleCodeBody = z.object({ dry_run: z.boolean().default(true) }).s
 export type PhoneList = { record_type: "person" | "company"; record_id: string; name: string | null; company_id: string; company: string | null; phones: string[] };
 export type Holder = Omit<PhoneList, "phones"> & { stored: string[]; codes: string[] };
 export type DoubleCode = { digits: string; codes: string[]; holders: Holder[] };
-type Answer = { e164: string | null; region: string | null; decision: "certain" | "ambiguous" | "malformed"; basis: string };
+type Answer = { e164: string | null; region: string | null; decision: PhoneVerdict["decision"]; basis: string };
 export type DoubleCodeRow = { record_type: "person" | "company"; record_id: string; name: string | null; company: string | null; digits: string; stored: string[];
   verdict: Answer["decision"]; basis: string; candidate_id: string | null; also_on: Array<{ record_type: string; record_id: string }> };
 
