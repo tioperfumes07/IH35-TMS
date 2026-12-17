@@ -45,7 +45,9 @@ export function ruleFor(rules: MailRule[], sender: string, fileName: string): Ma
     && (!r.file_text || name.includes(r.file_text.toLowerCase())));
   if (!fits.length) return null;
   const score = (r: MailRule) => (r.from_address === addr ? 2 : 0) + (r.file_text ? 1 : 0);
-  return fits.sort((a, b) => score(b) - score(a))[0];
+  // L.165: two file-name rules can both fit ("Reduced Pricing To Move Short List" fits "Reduced Pricing" and "Short List") — the
+  // longer, more exact text wins, so every list lands in its own column and never by the order rules were saved.
+  return fits.sort((a, b) => score(b) - score(a) || (b.file_text?.length ?? 0) - (a.file_text?.length ?? 0))[0];
 }
 
 /** A received-at instant → the list date in Laredo (America/Chicago), YYYY-MM-DD. */
