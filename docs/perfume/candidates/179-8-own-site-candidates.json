@@ -1538,5 +1538,82 @@
   "evidence_text": "+1-800-736-0220",
   "evidence_file": "fdcb44db-6c98-4fb2-b1b5-e345aa4b84b9/04-www.leasedirect.com.txt",
   "source_type": "own_site"
+ },
+ {
+  "company_id": "2bb3a974-9dc8-43c9-bd5f-664a506093c0",
+  "company": "Cranial Mantra Health & Beauty LLC",
+  "company_website": "https://cranialmantra.glossgenius.com/",
+  "kind": "zip",
+  "value": "06473",
+  "evidence_url": "https://cranialmantra.glossgenius.com/",
+  "evidence_text": "278 State Street, North Haven, CT, 06473",
+  "evidence_file": "2bb3a974-9dc8-43c9-bd5f-664a506093c0/05-cranialmantra.glossgenius.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "3eb94a1b-e6f2-4c5c-bab0-6f7bd4fdd2ed",
+  "company": "Koky Beauty Supply",
+  "company_website": "https://www.kokybeautysupply.com/",
+  "kind": "zip",
+  "value": "33174",
+  "evidence_url": "https://kokybeautysupply.com/",
+  "evidence_text": "300 SW 107th Ave STE 112 Sweetwater, Florida 33174",
+  "evidence_file": "3eb94a1b-e6f2-4c5c-bab0-6f7bd4fdd2ed/05-kokybeautysupply.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "5e04f0f8-39c3-4ecc-8d6a-dabbfdaaf505",
+  "company": "Hana Cosmetics",
+  "company_website": "https://hanahaircosmetics.com/",
+  "kind": "zip",
+  "value": "92614",
+  "evidence_url": "https://hanahaircosmetics.com/",
+  "evidence_text": "17925 Sky Park Cir, Ste J | Irvine, CA, 92614",
+  "evidence_file": "5e04f0f8-39c3-4ecc-8d6a-dabbfdaaf505/07-hanahaircosmetics.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "6dbc5ac5-db8b-42e2-bb5d-40afef72b1b1",
+  "company": "Scentostock",
+  "company_website": "www.scentostock.com",
+  "kind": "zip",
+  "value": "07945",
+  "evidence_url": "https://scentostock.com/",
+  "evidence_text": "27 Mountainside Road | Mendham, New Jersey 07945 | United States",
+  "evidence_file": "6dbc5ac5-db8b-42e2-bb5d-40afef72b1b1/01-scentostock.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "728449fb-7afd-411c-8251-ee75522db0a2",
+  "company": "Fragrance Depot (Dallas)",
+  "company_website": "https://fragranceyourway.com",
+  "kind": "zip",
+  "value": "75116",
+  "evidence_url": "https://www.fragranceyourway.com/",
+  "evidence_text": "247 South Cedar Ridge Drive | Duncanville, Texas 75116",
+  "evidence_file": "728449fb-7afd-411c-8251-ee75522db0a2/04-www.fragranceyourway.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "d9fd21cb-ee6b-4024-8910-c203e35adfdd",
+  "company": "Wakashe Group, LLC",
+  "company_website": "https://wakashegroup.com/",
+  "kind": "zip",
+  "value": "33154",
+  "evidence_url": "https://www.wakashegroup.com/",
+  "evidence_text": "1108 Kane Concourse #205A, Bay Harbor Islands, FL, 33154",
+  "evidence_file": "d9fd21cb-ee6b-4024-8910-c203e35adfdd/04-www.wakashegroup.com.txt",
+  "source_type": "own_site"
+ },
+ {
+  "company_id": "ef42dc99-9152-47b6-a8d4-18ff6dde7d26",
+  "company": "Miami Perfume",
+  "company_website": "http://www.bestperfumesmiami.com/",
+  "kind": "zip",
+  "value": "33142",
+  "evidence_url": "https://bestperfumesmiami.com/pages/about",
+  "evidence_text": "2410 NW 20th St Miami, Florida, 33142",
+  "evidence_file": "ef42dc99-9152-47b6-a8d4-18ff6dde7d26/07-bestperfumesmiami.com.txt",
+  "source_type": "own_site"
  }
 ]
