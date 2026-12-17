@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolvePhoneRegion, type PhoneVerdict, type PlaceHints } from "./phone-region.service.js";
+import { normalizePhoneE164, resolvePhoneRegion, type PhoneVerdict, type PlaceHints } from "./phone-e164.js";
 
 type Vector = [input: string, place: PlaceHints, decision: PhoneVerdict["decision"], region: PhoneVerdict["region"], basis?: RegExp];
 
@@ -68,6 +68,23 @@ describe("PHONE-REGION-180.1", () => {
       // 867 is Nuevo Laredo, but +86 is China's code and the number is not valid there.
       expect(resolvePhoneRegion("+8677123456", place)).toMatchObject({ decision: "malformed", region: null, e164: null });
     }
+  });
+
+  // 180.1b: the hand table flipped a real New York number to +52 because the company said Mexico.
+  it("the company country never flips a stored code the number is valid under", () => {
+    expect(normalizePhoneE164("+1 646 555 0123", "Mexico")).toBe("+16465550123");
+    expect(normalizePhoneE164("1 646 555 0123", "Mexico")).toBe("+16465550123");
+    expect(normalizePhoneE164("+1 866 850 9400", "Mexico")).toBe("+18668509400");
+    expect(normalizePhoneE164("+52 81 2568 1559", "USA")).toBe("+528125681559");
+    // Trinidad 868 is also Matamoros; the +1 is valid as stored.
+    expect(normalizePhoneE164("+1 868 622 1234", "Mexico")).toBe("+18686221234");
+  });
+
+  it("a number with no code and no hint is never stamped +1", () => {
+    expect(normalizePhoneE164("646 555 0123")).toBeNull();
+    expect(normalizePhoneE164("646 555 0123", "Mexico")).toBe("+526465550123");
+    expect(normalizePhoneE164("646 555 0123", "USA")).toBe("+16465550123");
+    expect(normalizePhoneE164("664 104 1751")).toBe("+526641041751");
   });
 
   it("too few or too many digits is malformed", () => {

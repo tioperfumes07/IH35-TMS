@@ -10,8 +10,31 @@
  * from an address).
  */
 import { withCurrentUser } from "../../auth/db.js";
-import type { FetchLike } from "./gmail.js";
+import { decrypt } from "../../lib/encryption.js";
+import { accessTokenFor, attachmentsOf, Gmail, header, type FetchLike } from "./gmail.js";
 import { openOutlook, senderFits } from "./source.js";
+
+/**
+ * L.167 (owner 2026-12-17 16:31 CT: "i need to have every single vendor that has ever offered a list in my mails, so they never
+ * get lost"): the scan covers EVERY connected mailbox — the two Hotmail (Graph) and the two Gmail (jpm@tioperfumes.com,
+ * tioperfumes07@gmail.com) — all time, and two kinds of list email: a price-file attachment, and a SUBJECT that offers a list
+ * (vendors that send a download link: Constant Contact buttons). Read-only, headers and attachment names only.
+ */
+export const GMAIL_PRICE_FILE_Q = "has:attachment {filename:xlsx filename:xls filename:csv filename:pdf filename:xlsm} -in:sent -in:drafts";
+export const GMAIL_LIST_SUBJECT_Q = 'subject:("price list" OR pricelist OR "stock list" OR stocklist OR "lista de precios" OR "new arrivals" OR offer OR "stock offer") -in:sent -in:drafts';
+export const OUTLOOK_SUBJECT_WORDS = ["price list", "pricelist", "stock list", "stocklist", "lista de precios", "new arrivals", "offer"];
+
+/** "Name <addr@x.com>" → { name, from }. */
+export function parseFrom(v: string): { name: string; from: string } {
+  const m = v.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  if (m) return { name: m[1]!.trim(), from: m[2]!.trim().toLowerCase() };
+  return { name: "", from: v.trim().toLowerCase() };
+}
+
+async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const t = items[i++]!; await fn(t); } }));
+}
 
 export const PRICE_FILE = /\.(xlsx|xlsm|xls|csv|pdf)$/i;
 /** Subject or file words that mark a price / stock list. */
@@ -63,30 +86,56 @@ type ScanState = {
 const state: ScanState = { running: false, started_at: null, finished_at: null, years: 0, progress: {}, senders: [] };
 export const scanState = (): ScanState => state;
 
-/** Starts the scan in the background; false when one is already running. */
+/** Starts the scan in the background; false when one is already running. Every connected mailbox when `mailboxes` is empty. */
 export function startSenderScan(ownerUid: string, mailboxes: string[], years: number, fetchImpl?: FetchLike): boolean {
   if (state.running) return false;
   Object.assign(state, { running: true, started_at: new Date().toISOString(), finished_at: null, years, progress: {}, senders: [] });
   void (async () => {
     const rows: ScanRow[] = [];
+    const seen = new Set<string>();
+    const add = (mailbox: string, id: string, r: Omit<ScanRow, "mailbox">) => { const k = `${mailbox}|${id}`; if (seen.has(k)) return false; seen.add(k); rows.push({ mailbox, ...r }); return true; };
     try {
-      const accounts = await withCurrentUser(ownerUid, async (c) => (await c.query<{ email: string; refresh_token_enc: Buffer }>(
-        `SELECT email, refresh_token_enc FROM perfume.mail_accounts WHERE status = 'connected' AND provider = 'microsoft' AND email = ANY($1) ORDER BY email`,
+      const accounts = await withCurrentUser(ownerUid, async (c) => (await c.query<{ email: string; refresh_token_enc: Buffer; provider: string | null }>(
+        `SELECT email, refresh_token_enc, provider FROM perfume.mail_accounts WHERE status = 'connected' AND (cardinality($1::text[]) = 0 OR email = ANY($1)) ORDER BY email`,
         [mailboxes])).rows);
-      const since = new Date(Date.now() - years * 365.25 * 86_400_000).toISOString();
+      const since = new Date(Date.now() - years * 365.25 * 86_400_000);
       for (const a of accounts) {
         const p: ScanState["progress"][string] = { messages: 0, oldest: null, done: false, error: null };
         state.progress[a.email] = p;
+        const note = (received: string) => { p.messages++; if (received && (!p.oldest || received < p.oldest)) p.oldest = received; };
         try {
-          const o = await openOutlook(ownerUid, a, fetchImpl);
-          let next: string | undefined;
-          do {
-            const page = await o.attachmentPage(since, next);
-            for (const r of page.rows) rows.push({ mailbox: a.email, ...r });
-            p.messages += page.rows.length;
-            p.oldest = page.rows.at(-1)?.received ?? p.oldest;
-            next = page.next;
-          } while (next);
+          if (a.provider === "microsoft") {
+            const o = await openOutlook(ownerUid, a, fetchImpl);
+            let next: string | undefined;
+            do {
+              const page = await o.attachmentPage(since.toISOString(), next);
+              for (const r of page.rows) if (add(a.email, `${r.from}|${r.received}|${r.subject}`, r)) note(r.received);
+              next = page.next;
+            } while (next);
+            for (const words of OUTLOOK_SUBJECT_WORDS) {
+              let nx: string | undefined;
+              do {
+                const page = await o.subjectSearchPage(words, nx);
+                for (const r of page.rows) if (r.received >= since.toISOString() && add(a.email, `${r.from}|${r.received}|${r.subject}`, r)) note(r.received);
+                nx = page.next;
+              } while (nx);
+            }
+          } else {
+            const g = new Gmail(await accessTokenFor(decrypt(a.refresh_token_enc ?? null) ?? "", fetchImpl), fetchImpl);
+            const after = `after:${since.getUTCFullYear()}/${since.getUTCMonth() + 1}/${since.getUTCDate()}`;
+            const fileIds = await g.listIds(`${GMAIL_PRICE_FILE_Q} ${after}`, 40_000);
+            await pool(fileIds, 6, async (id) => {
+              const m = await g.message(id).catch(() => null); if (!m) return;
+              const f = parseFrom(header(m, "From")); const received = new Date(Number(m.internalDate)).toISOString();
+              if (add(a.email, id, { ...f, subject: header(m, "Subject"), received, files: attachmentsOf(m).map((x) => x.fileName) })) note(received);
+            });
+            const subjIds = (await g.listIds(`${GMAIL_LIST_SUBJECT_Q} ${after}`, 40_000)).filter((id) => !seen.has(`${a.email}|${id}`));
+            await pool(subjIds, 8, async (id) => {
+              const m = await g.metadata(id).catch(() => null); if (!m) return;
+              const f = parseFrom(header(m, "From")); const received = new Date(Number(m.internalDate)).toISOString();
+              if (add(a.email, id, { ...f, subject: header(m, "Subject"), received, files: [] })) note(received);
+            });
+          }
           p.done = true;
         } catch (e) {
           p.error = String((e as Error)?.message ?? e).slice(0, 300);

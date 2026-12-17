@@ -14,6 +14,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { logEvent } from "./leads.events.js";
 import { FREE_MAIL_LIST } from "./free-mail.js";
+import { loadOurIdentity, ourOwnRefusal } from "./our-identity.service.js";
 
 const s = (n: number) => z.string().trim().min(1).max(n).nullable().optional();
 export const mailFillRecordSchema = z.object({
@@ -35,10 +36,13 @@ export const evidenceQuotes = (evidence: string, value: string): boolean => !!va
 export const mailFillSchema = z.object({ records: z.array(mailFillRecordSchema).min(1).max(300) });
 export type MailFillRecord = z.infer<typeof mailFillRecordSchema>;
 export type MailFillTally = { records: number; companies_filled: number; address: number; phone: number; website: number;
-  unmatched: number; ambiguous: number; nothing_new: number };
+  unmatched: number; ambiguous: number; nothing_new: number;
+  /** ROUND 180.3c: phones / websites that are ours (our own signature or letterhead read in the thread), never written. */
+  ours: number };
 
 export async function fillFromMail(c: pg.PoolClient, uid: string, records: MailFillRecord[]): Promise<MailFillTally> {
-  const t: MailFillTally = { records: 0, companies_filled: 0, address: 0, phone: 0, website: 0, unmatched: 0, ambiguous: 0, nothing_new: 0 };
+  const t: MailFillTally = { records: 0, companies_filled: 0, address: 0, phone: 0, website: 0, unmatched: 0, ambiguous: 0, nothing_new: 0, ours: 0 };
+  const ours = await loadOurIdentity(c);
   for (const r of records) {
     t.records += 1;
     const cos = (await c.query<{ id: string }>(
@@ -55,8 +59,11 @@ export async function fillFromMail(c: pg.PoolClient, uid: string, records: MailF
       set.address = r.address;
       for (const k of ["city", "state", "zip", "country"] as const) if (r[k]) set[k] = r[k]!;
     }
-    if (!cur.phone && r.phone) set.phone = r.phone;
-    if (!cur.website && r.website) set.website = r.website;
+    // ROUND 180.3c: our own line / domain read in the thread is ours, never the counterparty's.
+    const oursPhone = !!r.phone && !!ourOwnRefusal("phone", r.phone, ours), oursSite = !!r.website && !!ourOwnRefusal("website", r.website, ours);
+    t.ours += (oursPhone ? 1 : 0) + (oursSite ? 1 : 0);
+    if (!cur.phone && r.phone && !oursPhone) set.phone = r.phone;
+    if (!cur.website && r.website && !oursSite) set.website = r.website;
     const keys = Object.keys(set);
     if (!keys.length) { t.nothing_new += 1; continue; }
     await c.query(`UPDATE perfume.contact_companies SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")}, updated_at = now() WHERE id = $1`,

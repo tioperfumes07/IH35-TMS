@@ -7,6 +7,7 @@
  *   · Rejected — read-only, with the reason and Re-open (back to Needs your eye).
  * ResearchStrip is the six-number summary shown on the Leads home.
  */
+import { ApiError } from "../../api/client";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { decidePerfumeResearchCandidate, getPerfumeResearchCards, getPerfumeResearchSummary, type PerfumeResearchCard,
@@ -22,6 +23,7 @@ const FIELD: Record<string, string> = { phone: "Phone", address: "Address", city
   instagram: "Instagram", linkedin: "LinkedIn", person_name: "Person name", person_title: "Person title", company_name: "Company name", belongs_to_company: "Belongs to company" };
 const SOURCE: Record<string, string> = { own_site: "Own site", own_social: "Own social page", tenant_page: "Mall / exhibitor page", registry: "Official registry", linkedin: "LinkedIn",
   owner_mail: "Your mail", owner_phone_card: "Your phone card", owner_ruling: "Your ruling", search_summary: "Search summary", directory: "Directory", people_search: "People search", press: "Press", import: "Import", numbering_plan: "Numbering plan" };
+type DecideBody = { decision: "applied" | "rejected" | "queued"; reason?: string; overwrite?: boolean; page_confirmed?: boolean };
 const num = (v: number | null | undefined) => (v == null ? DASH : v.toLocaleString("en-US"));
 
 const GROUP: Record<string, string> = { address: "Address", phone: "Phone", website: "Website", facebook: "Facebook", instagram: "Instagram", linkedin: "LinkedIn",
@@ -42,18 +44,28 @@ export function PerfumeResearchCards({ onChanged, mode = "queued" }: { onChanged
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 250); return () => clearTimeout(t); }, [text]);
   const [busy, setBusy] = useState<string | null>(null);
   const [askReplace, setAskReplace] = useState<{ card: PerfumeResearchCard; lines: PerfumeResearchCardLine[] } | null>(null);
+  // ROUND 180.3b: values read on a page not proven to be this company's — the owner says whether it is, before anything is written.
+  const [askPage, setAskPage] = useState<{ card: PerfumeResearchCard; ids: string[]; why: string; body: DecideBody } | null>(null);
   const list = useQuery({ queryKey: ["perfume", "research-cards", mode, q], queryFn: () => getPerfumeResearchCards({ decision: mode, q: q || undefined, limit: 500 }) });
   const refresh = async () => { await list.refetch(); void qc.invalidateQueries({ queryKey: ["perfume", "research-summary"] }); void qc.invalidateQueries({ queryKey: ["perfume", "research-cards"] }); onChanged?.(); };
   const rejected = mode === "rejected";
   const key = (c: PerfumeResearchCard) => c.company_id ?? c.company ?? "none";
   /** One POST per candidate behind the lines. */
-  const run = async (card: PerfumeResearchCard, lines: PerfumeResearchCardLine[], body: { decision: "applied" | "rejected" | "queued"; reason?: string; overwrite?: boolean }, done: string) => {
-    setBusy(key(card)); let failed = 0;
-    for (const l of lines) for (const id of l.candidate_ids) {
-      try { await decidePerfumeResearchCandidate(id, body); } catch { failed += 1; }
+  const run = async (card: PerfumeResearchCard, lines: PerfumeResearchCardLine[], body: DecideBody, done: string) => {
+    await runIds(card, lines.flatMap((l) => l.candidate_ids), body, done);
+  };
+  const runIds = async (card: PerfumeResearchCard, ids: string[], body: DecideBody, done: string) => {
+    setBusy(key(card)); let failed = 0; const notProven: string[] = []; let why = "";
+    for (const id of ids) {
+      try { await decidePerfumeResearchCandidate(id, body); } catch (e) {
+        const data = e instanceof ApiError ? (e.data as { error?: string; message?: string } | null) : null;
+        if (data?.error === "site_not_proven") { notProven.push(id); why ||= data.message ?? ""; } else failed += 1;
+      }
     }
     setBusy(null);
-    pushToast(failed ? `${done} — ${failed} value(s) not done` : done, failed ? "error" : "success");
+    if (notProven.length) setAskPage({ card, ids: notProven, why, body });
+    const left = failed + notProven.length;
+    pushToast(left ? `${done} — ${left} value(s) not done${notProven.length ? ` (${notProven.length} wait for you: whose page?)` : ""}` : done, failed ? "error" : "success");
     await refresh();
   };
   const accept = (card: PerfumeResearchCard, lines: PerfumeResearchCardLine[]) => {
@@ -135,6 +147,20 @@ export function PerfumeResearchCards({ onChanged, mode = "queued" }: { onChanged
         </section>
       ))}
       {d ? <div className="text-xs text-[#64748B]">{`Showing ${d.cards.length.toLocaleString("en-US")} of ${d.cards_total.toLocaleString("en-US")} companies`}</div> : null}
+      {askPage ? (
+        <Modal open onClose={() => setAskPage(null)} title="Is this page the company's own?" size="sm" data-testid="perfume-research-page-modal">
+          <div className="space-y-3 text-xs">
+            <p className="font-semibold">{askPage.card.company ?? "The company"}</p>
+            <p>{askPage.why}</p>
+            <p>{`${askPage.ids.length} value(s) were read on that page. They are written only if the page is this company's.`}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setAskPage(null)}>Not theirs — leave them</Button>
+              <Button type="button" variant="primary" className="h-[34px] px-3 text-xs" data-testid="perfume-research-page-confirm"
+                onClick={() => { const a = askPage; setAskPage(null); void runIds(a.card, a.ids, { ...a.body, page_confirmed: true }, `Accepted on ${a.card.company ?? "the company"}`); }}>It is their page — apply</Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
       {askReplace ? (
         <Modal open onClose={() => setAskReplace(null)} title="Some fields already have a value" size="sm" data-testid="perfume-research-replace-modal">
           <div className="space-y-3 text-xs">

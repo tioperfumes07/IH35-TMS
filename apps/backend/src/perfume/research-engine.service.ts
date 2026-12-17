@@ -8,6 +8,8 @@
  *   - every write is marked: decided_by = 'engine' on the ledger row and one perfume.lead_events row.
  * Nothing is deleted, nothing on file is changed.
  */
+import { ownPageRefusalFor } from "./own-page-gate.service.js";
+import { ourOwnRefusalFor } from "./our-identity.service.js";
 import { GOOGLE_FIELD_SHAPE } from "./google-field-shape.js";
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
@@ -109,6 +111,10 @@ export async function engineEmailNamed(c: pg.PoolClient) {
 async function fillBlankOnce(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite> {
   const cand = await ownQueued(c, candidateId);
   if (!(cand.kind in ENGINE_FIELD)) throw new EngineError("not_applicable", "This kind of value is not a company field the engine may fill.");
+  const ours = await ourOwnRefusalFor(c, cand.kind, cand.value);   // ROUND 180.3c: our own value is wrong on any counterparty
+  if (ours) { await decide(c, cand.id, "rejected", ours); return { id: cand.id, decision: "rejected", wrote: false, field: ENGINE_FIELD[cand.kind as EngineKind], reason: ours }; }
+  const notOurs = await ownPageRefusalFor(c, cand);   // ROUND 180.3b: another company's page is never this one's evidence
+  if (notOurs) { await decide(c, cand.id, "queued", notOurs); return { id: cand.id, decision: "queued", wrote: false, field: ENGINE_FIELD[cand.kind as EngineKind], reason: notOurs }; }
   const field = ENGINE_FIELD[cand.kind as EngineKind];
   let value: string;
   const shape = GOOGLE_FIELD_SHAPE[field];
@@ -180,6 +186,8 @@ async function fillBlankOnce(c: pg.PoolClient, uid: string, candidateId: string)
 export async function engineAddPerson(c: pg.PoolClient, uid: string, candidateId: string): Promise<EngineWrite & { person_id?: string }> {
   const cand = await ownQueued(c, candidateId);
   if (cand.kind !== "person_name") throw new EngineError("not_applicable", "Only a person's name can be added as a person.");
+  const notOurs = await ownPageRefusalFor(c, cand);
+  if (notOurs) { await decide(c, cand.id, "queued", notOurs); return { id: cand.id, decision: "queued", wrote: false, reason: notOurs }; }
   const name = cand.value.trim().replace(/\s+/g, " ");
   if (name.length < 3 || name.length > 200) throw new EngineError("value_not_accepted", "This is not a usable name.");
   const co = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.company_id])).rows[0];

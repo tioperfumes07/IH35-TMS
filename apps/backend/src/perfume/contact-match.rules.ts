@@ -686,6 +686,67 @@ export function ownDomainsOf(c: { emails?: ReadonlyArray<unknown> | null }): Rea
   return out;
 }
 
+/* ------------------------------------------------------------------ *
+ * R0b — OUR OWN NUMBER / OUR OWN ADDRESS IS NEVER A COUNTERPARTY'S.
+ *
+ * Owner finding 2026-12-17: (956) 725-5557 is TIO Perfumes' own line. It is on file as the main
+ * phone of AB Diversified (contact_code 30024) AND of DJR Trading (30395), both imported from the
+ * Master Database. A counterparty record can never legitimately carry our own switchboard, our
+ * own e-mail or our own domain — it means the field was filled from our side of the correspondence
+ * (a signature block, a letterhead, a reply-to) instead of theirs.
+ *
+ * This is a refusal, not a question: the value is wrong on that profile by definition.
+ * ------------------------------------------------------------------ */
+
+/** Our own identifiers, supplied by the caller from tenant configuration — never hardcoded here. */
+export type OurIdentity = {
+  phones?: ReadonlyArray<unknown> | null;
+  emails?: ReadonlyArray<unknown> | null;
+  domains?: ReadonlyArray<unknown> | null;
+};
+
+const last10 = (v: unknown): string => {
+  const d = String(v ?? "").replace(/\D/g, "");
+  return d.length >= 10 ? d.slice(-10) : "";
+};
+
+/**
+ * True when a found value is one of OUR identifiers. Phones compare on the last ten digits so the
+ * country code and the formatting do not matter; e-mails compare whole; domains compare on the
+ * registrable part, so `mail.ours.com` is ours.
+ */
+export function isOurOwnValue(kind: string, value: unknown, ours: OurIdentity): boolean {
+  if (kind === "phone") {
+    const k = last10(value);
+    return k !== "" && (ours.phones ?? []).some((p) => last10(p) === k);
+  }
+  if (kind === "email") {
+    const v = String(value ?? "").trim().toLowerCase();
+    if (!v) return false;
+    if ((ours.emails ?? []).some((e) => String(e ?? "").trim().toLowerCase() === v)) return true;
+    const core = coreDomain(v);
+    return core !== "" && (ours.domains ?? []).some((d) => coreDomain(d) === core);
+  }
+  if (kind === "website" || kind === "domain") {
+    const core = coreDomain(value);
+    return core !== "" && (ours.domains ?? []).some((d) => coreDomain(d) === core);
+  }
+  return false;
+}
+
+/**
+ * Gate every found value against our own identity. Our own number on somebody else's profile is
+ * refused outright — it is not a question for the owner, it is a known-wrong value.
+ */
+export function gateOurOwnValue(kind: string, value: unknown, ours: OurIdentity, inner: QueueVerdict): QueueVerdict {
+  if (!isOurOwnValue(kind, value, ours)) return inner;
+  return {
+    decision: "rejected",
+    reason: `this is our own ${kind}, not the company's — it came from our side of the correspondence`.slice(0, 1500),
+    rule: "ours:not-theirs",
+  };
+}
+
 export type OwnershipProof = "email-domain" | "name-on-page" | null;
 
 /**

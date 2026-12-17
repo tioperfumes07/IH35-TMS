@@ -1,3 +1,4 @@
+import { ownPageProofAnswer } from "./own-page-proof.fake.js";
 import { describe, expect, it } from "vitest";
 import { closeName, matchTitle, TITLE_BUCKET } from "./person-title-match.js";
 import { judge, NO_PERSON, type DrainCand, type DrainCompany } from "./drain-queue.service.js";
@@ -53,13 +54,14 @@ describe("the write path", () => {
   const fake = (rows: unknown[], person: unknown) => {
     const writes: unknown[][] = [];
     const query = async (s: string, p: unknown[]) => {
+      const proof = ownPageProofAnswer(s, "acme.com"); if (proof) return proof;
       if (/FROM perfume\.research_candidates/.test(s)) return { rows };
       if (/^SELECT name, title, company_id::text FROM perfume\.contact_people/.test(s)) return { rows: [person] };
       writes.push([s, p]); throw new Error("stop");
     };
     return { c: { query } as never, writes };
   };
-  const row = { id: "t1", company_id: "c1", person_id: "p1", kind: "person_title", value: "Eva Gil — Buyer", decision: "queued", source_type: "own_site", source_url: "u" };
+  const row = { id: "t1", company_id: "c1", person_id: "p1", kind: "person_title", value: "Eva Gil — Buyer", decision: "queued", source_type: "own_site", source_url: "https://acme.com/team" };
   it("a title that names another person is refused, nothing written", async () => {
     const f = fake([row], { name: "Ana Ruiz", title: null, company_id: "c1" });
     expect(await decideQueueCandidate(f.c, "u", "t1", { decision: "applied" } as never).catch((e) => e)).toBeInstanceOf(QueueDecideError);

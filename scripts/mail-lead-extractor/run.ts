@@ -43,11 +43,11 @@ function writeConflict(email: string, field: string, inFile: string, fromMail: s
 }
 
 /** Determine country hint for phone normalization based on email domain TLD or company country. */
-function countryHint(emailDomain: string): "US" | "MX" | "CA" {
+function countryHint(emailDomain: string): "MX" | "CA" | null {
   const tld = emailDomain.split(".").at(-1)?.toLowerCase() ?? "";
   if (tld === "mx") return "MX";
   if (tld === "ca") return "CA";
-  return "US";
+  return null; // a .com says nothing about the country
 }
 
 /** Extract the domain from an email address. */
@@ -126,7 +126,7 @@ async function main() {
     const sigBlock = extractSigBlock(msg.body);
     if (!sigBlock.trim()) continue;
 
-    const hint = externals.length > 0 ? countryHint(domain(externals[0]!)) : "US";
+    const hint = externals.length > 0 ? countryHint(domain(externals[0]!)) : null;
     const parsed = parseSig(sigBlock, hint);
 
     // Build fill record for the first external sender email
