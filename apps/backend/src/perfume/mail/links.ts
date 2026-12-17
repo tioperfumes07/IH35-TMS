@@ -98,10 +98,78 @@ const defaultDownload: DownloadImpl = async (url) => {
   return { status: res.status, contentType: res.headers.get("content-type") ?? "", finalUrl: res.url || url, buf };
 };
 
+/**
+ * L.164 (measured 12-17-2026 14:20 CT): Perfumes of the World's "XLS" button (Constant Contact) lands on a PUBLIC Google Drive
+ * FOLDER ("Perfumes of The World Pricelist") holding "POTW Updated Price List 12.17.2026.xlsx" + the .pdf — a web page, so the
+ * engine held the list every day. A shared Drive folder, a shared Drive file and a shared Google Sheet are now opened to the file:
+ * the folder page names its files ("<id>",["<folder id>"],"<name>","<mime>"); the spreadsheet with the latest date in its name
+ * (else the first one listed) is downloaded from Google's direct-download address. Still only public https, same size cap.
+ */
+const SHEET_MIMES = /spreadsheetml|ms-excel|text\/csv|google-apps\.spreadsheet/i;
+export type DriveFile = { id: string; name: string; mime: string };
+
+/** The files a shared Google Drive folder page lists (only those directly inside that folder). */
+export function driveFolderFiles(html: string, folderId: string): DriveFile[] {
+  const t = html.replace(/\\x22/g, '"').replace(/\\x5b/g, "[").replace(/\\x5d/g, "]").replace(/\\\//g, "/");
+  const out: DriveFile[] = [];
+  const seen = new Set<string>();
+  const re = new RegExp(`"([A-Za-z0-9_-]{20,})",\\["${folderId.replace(/[^A-Za-z0-9_-]/g, "")}"\\],"([^"]+)","([^"]+)"`, "g");
+  for (const m of t.matchAll(re)) if (!seen.has(m[1]!)) { seen.add(m[1]!); out.push({ id: m[1]!, name: m[2]!, mime: m[3]! }); }
+  return out;
+}
+
+/** A date in a file name (12.17.2026, 12-17-26, 2026-12-17) as yyyymmdd, for "the newest list". */
+export function nameDate(name: string): number {
+  const iso = name.match(/(20\d{2})[-_.](\d{1,2})[-_.](\d{1,2})/);
+  if (iso) return Number(iso[1]) * 10000 + Number(iso[2]) * 100 + Number(iso[3]);
+  const us = name.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{2,4})/);
+  if (us) { const y = Number(us[3]!.length === 2 ? `20${us[3]}` : us[3]); return y * 10000 + Number(us[1]) * 100 + Number(us[2]); }
+  return 0;
+}
+
+/** The newest spreadsheet of a Drive folder listing. */
+export function pickDriveSheet(files: DriveFile[]): DriveFile | null {
+  const sheets = files.filter((f) => SHEET_MIMES.test(f.mime) || /\.(xlsx|xlsm|xls|csv)$/i.test(f.name));
+  if (!sheets.length) return null;
+  return [...sheets].sort((a, b) => nameDate(b.name) - nameDate(a.name))[0]!;
+}
+
+/** Where to fetch the file behind a Google share address, or null when it is not one. */
+export function googleDirectUrl(pageUrl: string, html: string): string | null {
+  const u = safeUrl(pageUrl);
+  if (!u) return null;
+  const h = u.hostname.toLowerCase();
+  const folder = h === "drive.google.com" ? u.pathname.match(/\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)/) : null;
+  if (folder) {
+    const f = pickDriveSheet(driveFolderFiles(html, folder[1]!));
+    if (!f) return null;
+    return /google-apps\.spreadsheet/i.test(f.mime)
+      ? `https://docs.google.com/spreadsheets/d/${f.id}/export?format=xlsx`
+      : `https://drive.usercontent.google.com/download?id=${f.id}&export=download&confirm=t`;
+  }
+  const file = h === "drive.google.com" ? u.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/) ?? (u.pathname === "/open" || u.pathname === "/uc" ? [null, u.searchParams.get("id")] : null) : null;
+  if (file?.[1]) return `https://drive.usercontent.google.com/download?id=${file[1]}&export=download&confirm=t`;
+  const sheet = h === "docs.google.com" ? u.pathname.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/) : null;
+  if (sheet && !/\/export$/.test(u.pathname)) return `https://docs.google.com/spreadsheets/d/${sheet[1]}/export?format=xlsx`;
+  return null;
+}
+
 export async function downloadLink(link: DownloadLink, maxBytes: number, impl: DownloadImpl = defaultDownload): Promise<Downloaded> {
+  const first = await fetchFile(link.url, maxBytes, impl);
+  if (first.ok || !("page" in first)) return first;
+  // A web page: a shared Google Drive folder / file / Sheet is opened to its spreadsheet (one hop, never a loop).
+  const direct = googleDirectUrl(first.page.finalUrl, first.page.html);
+  if (!direct) return { ok: false, reason: first.reason };
+  const second = await fetchFile(direct, maxBytes, impl);
+  if (second.ok) return second;
+  return { ok: false, reason: "page" in second ? "The vendor's Google Drive link opened, but its file came back as a web page — open it from the email." : second.reason };
+}
+
+type Fetched = Downloaded | { ok: false; reason: string; page: { finalUrl: string; html: string } };
+async function fetchFile(url: string, maxBytes: number, impl: DownloadImpl): Promise<Fetched> {
   let r: Awaited<ReturnType<DownloadImpl>>;
   try {
-    r = await impl(link.url);
+    r = await impl(url);
   } catch (e) {
     return { ok: false, reason: `The download link did not answer (${String((e as Error)?.message ?? e).slice(0, 120)}).` };
   }
@@ -109,6 +177,7 @@ export async function downloadLink(link: DownloadLink, maxBytes: number, impl: D
   if (r.status >= 400) return { ok: false, reason: `The download link answered ${r.status} — the vendor's file may have expired.` };
   if (r.buf.length > maxBytes) return { ok: false, reason: "The linked file is larger than 20 MB." };
   const ext = extensionOf(r.buf, r.contentType);
-  if (!ext) return { ok: false, reason: "The download link opened a web page, not a price-list file — open it from the email and add the file on the Lists tab." };
+  if (!ext) return { ok: false, reason: "The download link opened a web page, not a price-list file — open it from the email and add the file on the Lists tab.",
+    page: { finalUrl: r.finalUrl, html: r.buf.toString("utf8") } };
   return { ok: true, buf: r.buf, ext };
 }

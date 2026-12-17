@@ -81,3 +81,50 @@ describe("which emails are checked for links", () => {
     expect(ruleFor(rules, "info@elegancedistributors.net", "Elegance Distributors Price List November 25TH Download PriceList in Excel")?.id).toBe("eleg");
   });
 });
+
+// L.164 — Perfumes of the World's "XLS" button lands on a shared Google Drive folder (measured 12-17-2026).
+import { downloadLink as dl164, driveFolderFiles, googleDirectUrl, nameDate, pickDriveSheet } from "./links.js";
+describe("L.164 shared Google Drive links open to the file", () => {
+  const FOLDER = "1xp8grEPFOkmCd95IMVmcvxFuj2cD4P31";
+  // The folder page carries its listing as escaped JS data, exactly like this.
+  const page = `<title>Perfumes of The World Pricelist - Google Drive</title><script>var d='[\\x22AAAAAAAAAAAAAAAAAAAAAAAAPDF1\\x22,\\x5b\\x22${FOLDER}\\x22\\x5d,\\x22POTW Updated Price List 12.17.2026.pdf\\x22,\\x22application/pdf\\x22],`
+    + `[\\x22BBBBBBBBBBBBBBBBBBBBBBBBOLD1\\x22,\\x5b\\x22${FOLDER}\\x22\\x5d,\\x22POTW Updated Price List 12.16.2026.xlsx\\x22,\\x22application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\\x22],`
+    + `[\\x22CCCCCCCCCCCCCCCCCCCCCCCCNEW1\\x22,\\x5b\\x22${FOLDER}\\x22\\x5d,\\x22POTW Updated Price List 12.17.2026.xlsx\\x22,\\x22application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\\x22]';</script>`;
+  const folderUrl = `https://drive.google.com/drive/folders/${FOLDER}?usp=sharing`;
+
+  it("reads the folder listing and picks the newest spreadsheet", () => {
+    const files = driveFolderFiles(page, FOLDER);
+    expect(files.map((f) => f.name)).toEqual(["POTW Updated Price List 12.17.2026.pdf", "POTW Updated Price List 12.16.2026.xlsx", "POTW Updated Price List 12.17.2026.xlsx"]);
+    expect(pickDriveSheet(files)?.id).toBe("CCCCCCCCCCCCCCCCCCCCCCCCNEW1");
+    expect(nameDate("POTW Updated Price List 12.17.2026.xlsx")).toBe(20261217);
+    expect(nameDate("SPECIAL LIST 12-11-26.xlsx")).toBe(20261211);
+  });
+
+  it("maps folder, file and Sheet share links to Google's download address; anything else stays a web page", () => {
+    expect(googleDirectUrl(folderUrl, page)).toBe("https://drive.usercontent.google.com/download?id=CCCCCCCCCCCCCCCCCCCCCCCCNEW1&export=download&confirm=t");
+    expect(googleDirectUrl("https://drive.google.com/file/d/FILEIDFILEIDFILEIDFILEID1/view?usp=sharing", "")).toBe("https://drive.usercontent.google.com/download?id=FILEIDFILEIDFILEIDFILEID1&export=download&confirm=t");
+    expect(googleDirectUrl("https://docs.google.com/spreadsheets/d/SHEETIDSHEETIDSHEETID1/edit#gid=0", "")).toBe("https://docs.google.com/spreadsheets/d/SHEETIDSHEETIDSHEETID1/export?format=xlsx");
+    expect(googleDirectUrl("https://example.com/prices", "<html></html>")).toBeNull();
+    expect(googleDirectUrl(folderUrl, "<html>no files</html>")).toBeNull();
+  });
+
+  it("downloadLink follows the Constant Contact link → Drive folder → the .xlsx", async () => {
+    const xlsx = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(100)]);
+    const asked: string[] = [];
+    const impl = async (url: string) => {
+      asked.push(url);
+      if (url.startsWith("https://ki7j7aqab.cc.rs6.net/")) return { status: 200, contentType: "text/html", finalUrl: folderUrl, buf: Buffer.from(page) };
+      return { status: 200, contentType: "application/octet-stream", finalUrl: url, buf: xlsx };
+    };
+    const got = await dl164({ label: "XLS", url: "https://ki7j7aqab.cc.rs6.net/tn.jsp?f=abc", kind: "excel" }, 20_000_000, impl);
+    expect(got).toEqual({ ok: true, buf: xlsx, ext: ".xlsx" });
+    expect(asked[1]).toBe("https://drive.usercontent.google.com/download?id=CCCCCCCCCCCCCCCCCCCCCCCCNEW1&export=download&confirm=t");
+  });
+
+  it("a page that is not a Google share stays held with the same reason", async () => {
+    const impl = async (url: string) => ({ status: 200, contentType: "text/html", finalUrl: url, buf: Buffer.from("<html>sign up</html>") });
+    const got = await dl164({ label: "XLS", url: "https://example.com/x", kind: "excel" }, 20_000_000, impl);
+    expect(got.ok).toBe(false);
+    expect(!got.ok && got.reason).toMatch(/opened a web page/);
+  });
+});
