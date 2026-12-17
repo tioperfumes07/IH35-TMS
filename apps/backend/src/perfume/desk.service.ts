@@ -154,6 +154,10 @@ export function kindOfRoles(roles: readonly VendorRole[], kind: VendorRow["kind"
  *  elegance, mr distributors, then the rest in alphabetical order." By the vendor's short name (its column header). */
 // Owner 2026-11-16 17:41 CT: Elegance's ARABIC list is its own list, kept next to Elegance (as PPW BLK FRI sits by PPW).
 export const VENDOR_FIRST = ["PCA", "MTZ", "ELEGANCE", "ELEGANCE ARB", "M&R DIST"];
+/** The vendors that get grid / report columns: those with a list in use (L.166b). My own lists (offer / inventory) keep theirs. */
+export function vendorsWithLists<V extends { id: string; kind: string }>(vs: readonly V[], withList: ReadonlySet<string>): V[] {
+  return vs.filter((v) => v.kind === "offer" || v.kind === "inventory" || withList.has(v.id));
+}
 /** The vendor column's date line: "List 12/16/2026 · Imported 12/17/2026" (L.166). */
 export function listDateLine(listDate: string, importedDate: string | null): string {
   return importedDate ? `List ${listDate} · Imported ${importedDate}` : `List ${listDate}`;
@@ -2154,7 +2158,12 @@ async function buildGridUncached(c: PoolClient, opts: { targetPct?: number | nul
   const target = targetPctOf(rules, opts.targetPct);
   // Typed on the Trading tab: one % for every vendor. Not typed: each vendor's own saved %, else the rule.
   const earnTyped = opts.earnPct == null ? null : earnPctOf(rules, opts.earnPct);
-  const vendors = await listVendors(c);
+  // L.166b (measured 12-17-2026 16:20 CT): every purchase/trading vendor drew its columns even with no list in use — the 18 suppliers
+  // found in the 20-year Hotmail scan and the QFG PACKAGES column would print as empty columns in the grid and every report.
+  // A vendor shows columns only while it has a list in use; the vendor itself stays, and its column appears with its first list.
+  const withList = new Set((await c.query<{ vendor_id: string }>(
+    `SELECT DISTINCT vendor_id::text FROM perfume.price_lists WHERE voided_at IS NULL AND is_current`)).rows.map((r) => r.vendor_id));
+  const vendors = vendorsWithLists(await listVendors(c), withList);
   // Owner 2026-11-23 12:32 CT: each tab reads only the vendors switched on for it — suppliers (PCA, MTZ …) for Purchase
   // and Trading, wholesalers (Esperanza, Broadway, Omni) for Wholesale, Competition and List analysis.
   const buyV = vendors.filter((v) => hasRole(v, "purchase"));
