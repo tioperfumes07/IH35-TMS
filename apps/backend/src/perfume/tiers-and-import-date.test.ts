@@ -43,3 +43,11 @@ describe("L.166 every vendor shows the last import date of its list", () => {
     expect(vendorCell({ vendor: "UNIV PARF ES", exw_country: "SPAIN", imported: "12/17/2026" })).toMatch(/^UNIV PARF ES · .*SPAIN.* · imported 12\/17\/2026$/);
   });
 });
+
+import { vendorsWithLists } from "./desk.service.js";
+describe("L.166b no empty vendor columns", () => {
+  it("only vendors with a list in use get columns; my own lists always keep theirs", () => {
+    const vs = [{ id: "pca", kind: "buy" }, { id: "kts", kind: "buy" }, { id: "packages", kind: "buy" }, { id: "my-offer", kind: "offer" }];
+    expect(vendorsWithLists(vs, new Set(["pca"])).map((v) => v.id)).toEqual(["pca", "my-offer"]);
+  });
+});
