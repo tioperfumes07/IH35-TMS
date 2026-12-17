@@ -46,6 +46,7 @@ import lane_gate  # noqa: E402
 from research_law import OUT, company_scope, name_from_address  # noqa: E402
 from harvest_names import is_person  # noqa: E402
 import pagetext as pt  # noqa: E402
+from us_address import city_state_zip, state_code  # noqa: E402
 
 PATHS = ["", "/contact", "/contacto", "/contact-us", "/about", "/about-us", "/impressum", "/kontakt", "/nosotros"]
 # ROUND 179.8: a Shopify store answers 404 to every guessed path above; its contact data lives on these
@@ -366,9 +367,6 @@ def phones(text: str) -> list[tuple[str, str]]:
     return out
 
 
-US_STATES = {"AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA",
-             "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN",
-             "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY", "DC", "PR"}
 COUNTRIES = {"united states": "United States", "usa": "United States", "u.s.a.": "United States", "estados unidos": "United States",
              "mexico": "Mexico", "méxico": "Mexico", "canada": "Canada", "united kingdom": "United Kingdom", "uk": "United Kingdom",
              "england": "United Kingdom", "france": "France", "spain": "Spain", "españa": "Spain", "italy": "Italy", "italia": "Italy",
@@ -390,7 +388,6 @@ STREET = re.compile(r"\b(\d{1,6}[A-Za-z]?\s+[\w.' -]{2,40}\s(st|street|ave|avenu
                     r"cir|circle|ter|terrace|sq|square)\b\.?|\b(calle|av\.?|avenida|blvd\.?|boulevard|calzada|carretera|privada|col\.?|colonia)\s+[\w.]"
                     r"|\b[\w-]+(stra(ss|ß)e|str\.|weg|gasse|platz|laan|straat|ulica|ul\.|rue|via|viale|corso|carrer|rua)\b\s*\d"
                     r"|\b(suite|ste\.?|unit|piso|oficina|local)\s*#?\d)", re.I)
-US_CITY_ZIP = re.compile(r"([A-Z][A-Za-z .'-]{1,30}),\s*([A-Z]{2})\.?\s+(\d{5})(?:-\d{4})?\b")
 MX_CP = re.compile(r"\bC\.?\s?P\.?\s*:?\s*(\d{5})\b", re.I)
 EU_ZIP_CITY = re.compile(r"\b(\d{4,5}|\d{2}-\d{3})\s+([A-ZÄÖÜÉ][\wäöüéèàçñ' -]{2,30})\b")
 
@@ -428,16 +425,16 @@ def addresses(text: str) -> list[dict]:
             continue
         block = [ln]
         for nxt in lines[i + 1:i + 3]:     # a postal block carries on for at most two short lines
-            if len(nxt) <= 80 and not SKIP_ADDR.search(nxt) and not STREET.search(nxt) and (US_CITY_ZIP.search(nxt) or MX_CP.search(nxt) or EU_ZIP_CITY.search(nxt) or country_in(nxt)):
+            if len(nxt) <= 80 and not SKIP_ADDR.search(nxt) and not STREET.search(nxt) and (city_state_zip(nxt) or MX_CP.search(nxt) or EU_ZIP_CITY.search(nxt) or country_in(nxt)):
                 block.append(nxt)
             else:
                 break
         b = ", ".join(x.strip(" ,") for x in block)
         b = ADDR_LABEL.sub("", b)
         rec = {"address": b[:300], "evidence_text": " | ".join(block)[:400]}
-        m = US_CITY_ZIP.search(b)
-        if m and m.group(2) in US_STATES:
-            rec.update(city=city_of(m.group(1)), state=m.group(2), zip=m.group(3), country="United States")
+        m = city_state_zip(b)             # ROUND 179.10: the shared reader ("Ca", "ca", "California")
+        if m and (state_code(m[1]) or m[1] == "PR"):
+            rec.update(city=city_of(m[0]), state=m[1], zip=m[2], country="United States")
         cp = MX_CP.search(b)
         if cp:
             rec.update(zip=cp.group(1))
@@ -454,8 +451,8 @@ def addresses(text: str) -> list[dict]:
     for i, ln in enumerate(lines):
         if i in used or len(ln) > 160 or SKIP_ADDR.search(ln):
             continue
-        m = US_CITY_ZIP.search(ln)
-        us = bool(m and m.group(2) in US_STATES)
+        m = city_state_zip(ln)
+        us = bool(m and (state_code(m[1]) or m[1] == "PR"))
         cp = MX_CP.search(ln)
         eu = EU_ZIP_CITY.search(ln) if country_in(ln) not in ("", "United States") else None
         if eu and (country_in(eu.group(2)) or not re.search(r"[A-Za-zÀ-ÿ]{3,}", eu.group(2))):
@@ -466,7 +463,7 @@ def addresses(text: str) -> list[dict]:
             eu = None                                       # "En 2013 La Marina ... Forbes México": a year in a sentence
         if not (us or cp or eu):
             continue
-        head = ln[:(m.start() if us else cp.start() if cp else eu.start())]
+        head = ln[:(ln.find(m[0]) if us else cp.start() if cp else eu.start())]
         prev = lines[i - 1].strip() if i else ""
         if re.search(r"\d", head) and re.search(r"[A-Za-z]{3,}", head):
             block = [ln]                                    # the street is on the same line, before the city
@@ -479,7 +476,7 @@ def addresses(text: str) -> list[dict]:
         if block:
             rec["address"] = ADDR_LABEL.sub("", ", ".join(x.strip(" ,") for x in block))[:300]
         if us:
-            rec.update(city=city_of(m.group(1)), state=m.group(2), zip=m.group(3), country="United States")
+            rec.update(city=city_of(m[0]), state=m[1], zip=m[2], country="United States")
         if cp:
             rec["zip"] = cp.group(1)
         c = country_in(ln)
@@ -654,6 +651,8 @@ FIELDS = ("phone", "address", "city", "state", "zip", "country")
 def norm_val(kind: str, v: str) -> str:
     if kind == "phone":
         return re.sub(r"\D", "", v)[-10:]
+    if kind == "state" and state_code(v):
+        return state_code(v).lower()      # "California" found and "CA" on file are one state, not a conflict
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().lower())
 
 
@@ -818,6 +817,7 @@ SELFTEST = [
     ("address", "107 Westwing Aly\nMedia, PA 19063", ["107 Westwing Aly, Media, PA 19063|Media|PA|19063"]),   # cff994fa/01-southeastfragrance.com.txt
     ("address", "Address: 74943 CA-111, Indian Wells, CA 92210", ["74943 CA-111, Indian Wells, CA 92210|Indian Wells|CA|92210"]),
     ("address", "16A ORCHARD ST. NEW YORK, NY 10002", ["16A ORCHARD ST. NEW YORK, NY 10002|NEW YORK|NY|10002"]),   # c8db8a8d/01-aedesdevenustas.com.txt
+    ("address", "107 Westwing Aly\nMedia, Pennsylvania 19063", ["107 Westwing Aly, Media, Pennsylvania 19063|Media|Pennsylvania|19063"]),    # 179.10
     ("address", "PALM DESERT, CA 92260", ["|PALM DESERT|CA|92260"]),                                          # 3260eba6/01-www.thebodydeli.com.txt
     ("address", "31010 Italia", []),
     ("address", "Free shipping on orders, Austin, TX 78701", []),

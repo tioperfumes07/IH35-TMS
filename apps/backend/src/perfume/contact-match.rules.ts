@@ -511,6 +511,17 @@ const COUNTRY_NAMES: Readonly<Record<string, string>> = {
   "great britain": "united kingdom", england: "united kingdom", es: "spain", espana: "spain", it: "italy", italia: "italy", fr: "france", de: "germany", deutschland: "germany",
   nl: "netherlands", "the netherlands": "netherlands", holland: "netherlands", ae: "united arab emirates", uae: "united arab emirates", cn: "china", hk: "hong kong", tr: "turkey", turkiye: "turkey",
 };
+/** ROUND 179.10: a US state by name and by code is one state ("California" found, "CA" on file). The same table as us_address.py
+ *  (guard: verify-address-state-case-insensitive). */
+const US_STATE_CODES: Readonly<Record<string, string>> = {
+  alabama: "al", alaska: "ak", arizona: "az", arkansas: "ar", california: "ca", colorado: "co", connecticut: "ct", delaware: "de",
+  "district of columbia": "dc", florida: "fl", georgia: "ga", hawaii: "hi", idaho: "id", illinois: "il", indiana: "in", iowa: "ia",
+  kansas: "ks", kentucky: "ky", louisiana: "la", maine: "me", maryland: "md", massachusetts: "ma", michigan: "mi", minnesota: "mn",
+  mississippi: "ms", missouri: "mo", montana: "mt", nebraska: "ne", nevada: "nv", "new hampshire": "nh", "new jersey": "nj", "new mexico": "nm",
+  "new york": "ny", "north carolina": "nc", "north dakota": "nd", ohio: "oh", oklahoma: "ok", oregon: "or", pennsylvania: "pa", "rhode island": "ri",
+  "south carolina": "sc", "south dakota": "sd", tennessee: "tn", texas: "tx", utah: "ut", vermont: "vt", virginia: "va", washington: "wa",
+  "west virginia": "wv", wisconsin: "wi", wyoming: "wy",
+};
 const UNIT_WORDS = new Set(["suite", "unit", "apartment", "local", "piso", "floor", "bldg", "building", "int", "interior"]);
 const STREET_TYPES = new Set(["street", "avenue", "road", "boulevard", "drive", "lane", "court", "place", "highway", "parkway", "way", "plaza", "terrace", "trail"]);
 const fieldTokens = (v: unknown, address: boolean): string[] =>
@@ -559,6 +570,7 @@ export function sameFieldValue(kind: Candidate["kind"], a: unknown, b: unknown):
   if (kind !== "address") {
     const x = fieldTokens(a, false).join(" "), y = fieldTokens(b, false).join(" ");
     if (!x || !y) return false;
+    if (kind === "state") return (US_STATE_CODES[x] ?? x) === (US_STATE_CODES[y] ?? y);
     return kind === "country" ? (COUNTRY_NAMES[x] ?? x) === (COUNTRY_NAMES[y] ?? y) : x === y;
   }
   const x = addressParts(fieldTokens(a, true)), y = addressParts(fieldTokens(b, true));

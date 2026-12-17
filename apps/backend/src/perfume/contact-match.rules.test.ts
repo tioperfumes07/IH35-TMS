@@ -425,6 +425,12 @@ describe("sameFieldValue — an equal value is a confirmation, never a question 
     expect(sameFieldValue("country", "México", "MX")).toBe(true);
     expect(sameFieldValue("country", "Mexico", "United States")).toBe(false);
   });
+  it("a US state by name equals its code, in any case (ROUND 179.10)", () => {
+    expect(sameFieldValue("state", "California", "CA")).toBe(true);
+    expect(sameFieldValue("state", "ny", "New York")).toBe(true);
+    expect(sameFieldValue("state", "Baja California", "CA")).toBe(false);
+    expect(sameFieldValue("state", "TX", "Florida")).toBe(false);
+  });
   it("social page on host and path", () => {
     expect(sameFieldValue("facebook", "https://www.facebook.com/joesperfumes/", "facebook.com/JoesPerfumes")).toBe(true);
     expect(sameFieldValue("facebook", "https://www.facebook.com/joesperfumes", "https://www.facebook.com/joes")).toBe(false);

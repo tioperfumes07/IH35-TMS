@@ -19,8 +19,8 @@ import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
 import type pg from "pg";
 import { z } from "zod";
 import { companyDetailsSchema, updateCompanyDetails } from "./company-details.service.js";
-import { sameFieldValue } from "./contact-match.rules.js";
-import { isWritten, loadOnProfiles } from "./research-reconcile.service.js";
+import { nameKey, sameFieldValue } from "./contact-match.rules.js";
+import { isWritten, loadOnProfiles, splitTitle } from "./research-reconcile.service.js";
 import { researchStatusCounts } from "./research-status.service.js";
 
 type Db = Pick<pg.PoolClient, "query">;
@@ -277,6 +277,9 @@ export async function createPersonFromQueue(c: pg.PoolClient, uid: string, nameI
   if (!name || name.kind !== "person_name" || name.person_id || !name.company_id) throw new QueueDecideError("not_applicable", "Not a company-level person name.");
   if (titleId && (!title || title.kind !== "person_title" || title.person_id || title.company_id !== name.company_id))
     throw new QueueDecideError("not_applicable", "The title is not a company-level title of the same company.");
+  // ROUND 179.9: "Name — Title" names its person; only that person gets it, and only the title part is written.
+  const found = title ? splitTitle(title.value) : null;
+  if (found?.title && nameKey(found.name) !== nameKey(name.value)) throw new QueueDecideError("not_applicable", "The title names another person.");
   if (name.decision !== "queued" || (title && title.decision !== "queued")) throw new QueueDecideError("bad_state", "Already decided.");
   const co = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [name.company_id])).rows[0];
   if (!co) throw new QueueDecideError("not_found", "The company of this value is not on file.");
@@ -284,7 +287,7 @@ export async function createPersonFromQueue(c: pg.PoolClient, uid: string, nameI
     [name.company_id])).rows[0]!.n;
   if (n > 0) throw new QueueDecideError("field_not_blank", "This company already has a person: never a second one from here.");
   const { person } = await addPerson(c as unknown as Parameters<typeof addPerson>[0], uid, name.company_id,
-    { name: name.value.trim().replace(/\s+/g, " "), title: title ? title.value.trim() : null });
+    { name: name.value.trim().replace(/\s+/g, " "), title: found ? found.title || found.name : null });
   const pid = String(person.id);
   await logEvent(c, uid, { entity: "person", entity_id: pid, company_id: name.company_id, action: "person_created_from_research",
     detail: { name_candidate: name.id, title_candidate: title?.id ?? null, evidence: [name.source_url, title?.source_url ?? null].filter(Boolean) } });
@@ -314,11 +317,14 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
     const per = cand.person_id ? (await c.query<{ name: string | null; title: string | null; company_id: string }>(
       `SELECT name, title, company_id::text FROM perfume.contact_people WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [cand.person_id])).rows[0] : undefined;
     if (!per || per.company_id !== cand.company_id) throw new QueueDecideError("not_applicable", "No person on file for this value: the owner decides whether to add one.");
+    const split = cand.kind === "person_title" ? splitTitle(cand.value) : null;
+    const value = split?.title ? split.title : cand.value.trim();   // ROUND 179.9: "Name — Title" writes the title, not the whole text
+    if (split?.title && !isBlank(per.name) && nameKey(split.name) !== nameKey(per.name)) throw new QueueDecideError("not_applicable", "The title names another person.", per.name);
     const onFile = isBlank(per[field]) ? null : String(per[field]);
     if (onFile !== null) {
-      if (onFile.trim().toLowerCase() !== cand.value.trim().toLowerCase()) throw new QueueDecideError("field_not_blank", `This person already has a ${field}.`, onFile);
+      if (onFile.trim().toLowerCase() !== value.toLowerCase()) throw new QueueDecideError("field_not_blank", `This person already has a ${field}.`, onFile);
     } else {
-      await updatePerson(c as unknown as Parameters<typeof updatePerson>[0], uid, cand.person_id!, { [field]: cand.value.trim() });
+      await updatePerson(c as unknown as Parameters<typeof updatePerson>[0], uid, cand.person_id!, { [field]: value });
       wrote = true;
     }
   } else if (body.decision === "applied" && cand.kind in GOOGLE_FIELD_SHAPE) {

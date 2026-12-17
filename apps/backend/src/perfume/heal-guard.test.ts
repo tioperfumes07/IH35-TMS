@@ -93,6 +93,22 @@ describe("an import heals only through planHeal (L.158b)", () => {
     const line = "LATTAFA PRIDE RAGHAD 100ML EDP SPRAY";
     expect(planHeal(ix, ix.items.get("l")!, [read(line, "LATTAFA PRIDE")], [line])).toBeNull();
   });
+  it("L.158e: a heal never only reorders a name (AFNAN HIS HIGHNESS X BROWN)", () => {
+    const ix = emptyIndex({});
+    addItem(ix, { id: "a", brand: "AFNAN", name: "HIS HIGHNESS X BROWN", sizeMl: 100, conc: "EDP", gender: "M", flags: [], identityKey: "AFNAN|HIS HIGHNESS X BROWN|100|EDP|M|", looseKey: "HIS HIGHNESS X BROWN|100|EDP|M|", displayName: "x" });
+    addItem(ix, { id: "z", brand: "AFNAN", name: "9PM", sizeMl: 100, conc: "EDP", gender: "M", flags: [], identityKey: "AFNAN|9PM|100|EDP|M|", looseKey: "x", displayName: "x" });
+    const line = "AFNAN - X HIS HIGHNESS BROWN M 3.4 EDP SP.";
+    expect(planHeal(ix, ix.items.get("a")!, [read(line, "AFNAN")], [line])).toBeNull();
+  });
+  it("L.158e: a heal never repeats a word in the name (KHADLAJ NAGHAM CONCENTRATED OIL → … OIL OIL)", () => {
+    const ix = emptyIndex({});
+    addItem(ix, { id: "k", brand: "KHADLAJ", name: "NAGHAM CONCENTRATED OIL", sizeMl: 18, conc: "PARFUM", gender: "M", flags: ["OIL"], identityKey: "KHADLAJ|NAGHAM CONCENTRATED OIL|18|PARFUM|M|OIL", looseKey: "x", displayName: "x" });
+    addItem(ix, { id: "z", brand: "KHADLAJ", name: "HAREEM", sizeMl: 100, conc: "EDP", gender: "W", flags: [], identityKey: "KHADLAJ|HAREEM|100|EDP|W|", looseKey: "y", displayName: "y" });
+    const line = "KHADLAJ - NAGHAM 18ML CONCENTRATED PERFUME OIL";
+    const r = read(line, "KHADLAJ");
+    const next = planHeal(ix, ix.items.get("k")!, [r], [line]);
+    expect(next == null || !/\bOIL OIL\b/.test(next.nameText)).toBe(true);
+  });
   it("L.158c: a house-only line heals an item whose name is only a gender letter (4711 · U → 4711)", () => {
     const ix = emptyIndex({});
     addItem(ix, { id: "s", brand: "4711", name: "U", sizeMl: null, conc: "", gender: "", flags: [], identityKey: "HEALTEST|U|100|EDC|?|", looseKey: "HEALTEST|U|100|EDC|?|", displayName: "U" });
