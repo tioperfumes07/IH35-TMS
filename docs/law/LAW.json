@@ -1662,5 +1662,14 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/drain-queue.service.ts"
+  },
+  {
+    "id": "R179-10-ADDRESS-STATE-CASE-INSENSITIVE",
+    "title": "A US state printed in any case or by its full name (\"Ca\", \"ca\", \"California\") is read with its city and ZIP in every contact lane, through ONE reader (us_address.py): no lane keeps its own capitals-only state pattern; a state not printed in two capitals counts only when the ZIP is that state's; a state by name equals its code when compared with the value on file (Python and TS tables agree)",
+    "guard": "scripts/verify-address-state-case-insensitive.mjs",
+    "owner": "CC-3",
+    "added": "2026-12-16",
+    "type": "enforced",
+    "source_file": "scripts/perfume-research/us_address.py"
   }
 ]

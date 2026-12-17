@@ -44,6 +44,7 @@ import lane_gate  # noqa: E402
 from research_law import OUT, company_scope, name_from_address  # noqa: E402
 from harvest_names import is_person  # noqa: E402
 import pagetext as pt  # noqa: E402
+from us_address import city_state_zip, state_code  # noqa: E402
 
 PATHS = ["", "/contact", "/contacto", "/contact-us", "/about", "/about-us", "/impressum", "/kontakt", "/nosotros"]
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -241,9 +242,6 @@ def phones(text: str) -> list[tuple[str, str]]:
     return out
 
 
-US_STATES = {"AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA",
-             "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN",
-             "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY", "DC", "PR"}
 COUNTRIES = {"united states": "United States", "usa": "United States", "u.s.a.": "United States", "estados unidos": "United States",
              "mexico": "Mexico", "méxico": "Mexico", "canada": "Canada", "united kingdom": "United Kingdom", "uk": "United Kingdom",
              "england": "United Kingdom", "france": "France", "spain": "Spain", "españa": "Spain", "italy": "Italy", "italia": "Italy",
@@ -265,7 +263,6 @@ STREET = re.compile(r"\b(\d{1,6}\s+[\w.' -]{2,40}\s(st|street|ave|avenue|blvd|bo
                     r"cir|circle|ter|terrace|sq|square)\b\.?|\b(calle|av\.?|avenida|blvd\.?|boulevard|calzada|carretera|privada|col\.?|colonia)\s+[\w.]"
                     r"|\b[\w-]+(stra(ss|ß)e|str\.|weg|gasse|platz|laan|straat|ulica|ul\.|rue|via|viale|corso|carrer|rua)\b\s*\d"
                     r"|\b(suite|ste\.?|unit|piso|oficina|local)\s*#?\d)", re.I)
-US_CITY_ZIP = re.compile(r"([A-Z][A-Za-z .'-]{1,30}),\s*([A-Z]{2})\.?\s+(\d{5})(?:-\d{4})?\b")
 MX_CP = re.compile(r"\bC\.?\s?P\.?\s*:?\s*(\d{5})\b", re.I)
 EU_ZIP_CITY = re.compile(r"\b(\d{4,5}|\d{2}-\d{3})\s+([A-ZÄÖÜÉ][\wäöüéèàçñ' -]{2,30})\b")
 
@@ -291,15 +288,15 @@ def addresses(text: str) -> list[dict]:
             continue
         block = [ln]
         for nxt in lines[i + 1:i + 3]:     # a postal block carries on for at most two short lines
-            if len(nxt) <= 80 and not SKIP_ADDR.search(nxt) and not STREET.search(nxt) and (US_CITY_ZIP.search(nxt) or MX_CP.search(nxt) or EU_ZIP_CITY.search(nxt) or country_in(nxt)):
+            if len(nxt) <= 80 and not SKIP_ADDR.search(nxt) and not STREET.search(nxt) and (city_state_zip(nxt) or MX_CP.search(nxt) or EU_ZIP_CITY.search(nxt) or country_in(nxt)):
                 block.append(nxt)
             else:
                 break
         b = ", ".join(x.strip(" ,") for x in block)
         rec = {"address": b[:300], "evidence_text": " | ".join(block)[:400]}
-        m = US_CITY_ZIP.search(b)
-        if m and m.group(2) in US_STATES:
-            rec.update(city=m.group(1).strip(), state=m.group(2), zip=m.group(3), country="United States")
+        m = city_state_zip(b)             # ROUND 179.10: the shared reader ("Ca", "ca", "California")
+        if m and (state_code(m[1]) or m[1] == "PR"):
+            rec.update(city=m[0], state=m[1], zip=m[2], country="United States")
         cp = MX_CP.search(b)
         if cp:
             rec.update(zip=cp.group(1))
@@ -460,6 +457,8 @@ FIELDS = ("phone", "address", "city", "state", "zip", "country")
 def norm_val(kind: str, v: str) -> str:
     if kind == "phone":
         return re.sub(r"\D", "", v)[-10:]
+    if kind == "state" and state_code(v):
+        return state_code(v).lower()      # "California" found and "CA" on file are one state, not a conflict
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().lower())
 
 

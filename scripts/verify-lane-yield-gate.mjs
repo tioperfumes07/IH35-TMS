@@ -50,8 +50,9 @@ export function checkLanes(files) {
       const nums = m[1].split(",").slice(1).map((x) => Number(x.trim()));
       if ((nums[0] !== undefined && nums[0] > 100) || (nums[1] !== undefined && nums[1] < 0.1)) f.push(`${name}: weakens the yield floor (${m[1]})`);
     }
+    const said = s.replace(/["']tel:["']/g, '""');   // the "tel:" link prefix a crawler skips is not a phone search (ROUND 179.10)
     const gated = /require_owner_order\(|owner_order\(/.test(s);
-    if (!gated && /(google|bing)\.[a-z.]+\/search[^\n]*(phone|tel)|search\w*\([^\n]*\b(phone|tel)\b[^\n]*\)|"\{phone\}"|f'"\{p(hone)?\}"'/i.test(s)) f.push(`${name}: searches a phone number (caller-ID pages are not evidence) — stopped`);
+    if (!gated && /(google|bing)\.[a-z.]+\/search[^\n]*(phone|tel)|search\w*\([^\n]*\b(phone|tel)\b[^\n]*\)|"\{phone\}"|f'"\{p(hone)?\}"'/i.test(said)) f.push(`${name}: searches a phone number (caller-ID pages are not evidence) — stopped`);
     if (!gated && /site:facebook\.com|facebook\.com\/search|facebook[^\n]{0,40}(company|business)[^\n]{0,40}search/i.test(s)) f.push(`${name}: searches Facebook for companies — stopped`);
   }
   return f;
