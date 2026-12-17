@@ -103,7 +103,7 @@ def curl(url: str) -> tuple[int, str, str]:
         except subprocess.TimeoutExpired:
             return 0, "timeout: no answer", ""
         code, _, final = (out.stdout or "000 ").partition(" ")
-        if int(code or 0) == 0:
+        if int(code or 0) == 0 or (out.returncode and code.startswith("3")):      # a redirect whose target never answered (bad certificate ...)
             return 0, curl_fail(out.returncode), ""
         body = open(tmp.name, "rb").read(3_000_000).decode("utf-8", "ignore")
     return int(code or 0), final.strip() or url, body
