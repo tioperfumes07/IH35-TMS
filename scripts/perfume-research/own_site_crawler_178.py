@@ -314,6 +314,8 @@ def phone_ok(raw: str) -> str:
     digits = re.sub(r"\D", "", raw)
     if not 10 <= len(digits) <= 15 or len(set(digits)) <= 2 or any(p in digits for p in PLACEHOLDER):
         return ""
+    if re.match(r"(19|20)\d{2}[.\-/](0?[1-9]|1[0-2])[.\-/]?\d", raw.strip()) or re.search(r"(?:\b\d\s+){4}", raw):      # a date / version, a pager
+        return ""
     if re.match(r"\(?\+\s?0", raw.strip()) or (len(digits) > 12 and re.fullmatch(r"\d+", raw.strip())):     # "+00 ..." / a product code
         return ""
     if re.fullmatch(r"(19|20)\d{2}[ \-]?(19|20)\d{2}.*", raw.strip()):        # a year range, not a phone
@@ -448,6 +450,8 @@ def addresses(text: str) -> list[dict]:
         eu = EU_ZIP_CITY.search(ln) if country_in(ln) not in ("", "United States") else None
         if eu and (country_in(eu.group(2)) or not re.search(r"[A-Za-zÀ-ÿ]{3,}", eu.group(2))):
             eu = None                                       # "31010 Italia": the country, not a city
+        if eu and len(eu.group(1)) == 4 and country_in(ln) in ("Mexico", "France", "Italy", "Spain", "Germany", "Greece", "Turkey", "Poland"):
+            eu = None                                       # five-digit countries: "Acebo 5224 Los Encinos" is a house number
         if eu and (re.fullmatch(r"(19|20)\d{2}", eu.group(1)) or len(ln) > 100):
             eu = None                                       # "En 2013 La Marina ... Forbes México": a year in a sentence
         if not (us or cp or eu):
@@ -525,7 +529,7 @@ NAME_THEN_TITLE = re.compile(r"^[-–•·*\s]*([A-ZÁÉÍÓÚÑÄÖÜ][\w'’.\
                              r"general manager|director|gerente|fundador|presidente|propietari)\b)", re.I)
 HONORIFIC_NAME = re.compile(r"\b(?:Mr|Mrs|Ms|Sr|Sra|Dr)\.?\s+([A-ZÁÉÍÓÚÑ][\w'’\-]+(?:\s[A-ZÁÉÍÓÚÑ][\w'’\-]+){1,2})")   # "CEO Mr. Maty Av-Zuk"
 TITLE_THEN_NAME = re.compile(r"(?:gerente general|director(?:a)? general|ceo|founder|owner|president(?:e)?|fundador(?:a)?)\s*[-–]\s*([A-ZÁÉÍÓÚÑ][\w'’.\- ]{3,40}?)\s*:?\s*$", re.I)
-NOT_PERSON_WORD = re.compile(r"^(contact|about|our|the|team|store|shop|sales|customer|service|support|home|news|privacy|terms|policy|"
+NOT_PERSON_WORD = re.compile(r"^(maison|malware|contact|about|our|the|team|store|shop|sales|customer|service|support|home|news|privacy|terms|policy|"
                              r"perfume|fragrance|beauty|cosmetics|collection|new|best|gift|shipping|returns|free|call|email|phone|address|"
                              r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|hours|open|closed|follow|meet|read|more|learn|"
                              r"united|states|mexico|city|street|avenue|suite|director|manager|founder|owner|president|mi|mis|tu|su|cuenta|pedido|pedidos|"
@@ -785,6 +789,9 @@ SELFTEST = [
     ("address", "PALM DESERT, CA 92260", ["|PALM DESERT|CA|92260"]),                                          # 3260eba6/01-www.thebodydeli.com.txt
     ("address", "31010 Italia", []),
     ("address", "Free shipping on orders, Austin, TX 78701", []),
+    ("phone", "2026.05.04 11:14", []),                                                       # Kmonds: a date
+    ("phone", "1 2 3 4 5 6 7 8 9 10 11 12", []),                                              # Walgreens: a pager
+    ("address", "Acebo 5224 Los Encinos, Nuevo Laredo,Tamaulipas,Mexico.", []),
     ("phone", "NIP: 725-191-32-33", []),                                                     # Beauty Gallery: the Polish tax number
     ("phone", "사업자등록번호 120-81-26337", []),                                             # Thehandsome: the Korean business number
     ("phone", "10579154206901", []),                                                          # Kitsch: a product code
