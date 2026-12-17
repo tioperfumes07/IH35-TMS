@@ -155,7 +155,15 @@ export function kindOfRoles(roles: readonly VendorRole[], kind: VendorRow["kind"
 // Owner 2026-11-16 17:41 CT: Elegance's ARABIC list is its own list, kept next to Elegance (as PPW BLK FRI sits by PPW).
 export const VENDOR_FIRST = ["PCA", "MTZ", "ELEGANCE", "ELEGANCE ARB", "M&R DIST"];
 export function orderVendors<V extends { name: string; short_name: string | null }>(vs: readonly V[]): V[] {
-  const rank = (v: V) => { const i = VENDOR_FIRST.indexOf((v.short_name ?? "").trim().toUpperCase()); return i < 0 ? VENDOR_FIRST.length : i; };
+  // L.165 (owner 2026-12-17 15:31 CT: "for Kanak and those type of vendors … a column per list instead of merging into one"): a
+  // vendor's own list column ("PCA NEW ARR", "PCA SETS") sits right after its parent ("PCA"), as ELEGANCE ARB sits by ELEGANCE.
+  const rank = (v: V) => {
+    const s = (v.short_name ?? "").trim().toUpperCase();
+    const i = VENDOR_FIRST.indexOf(s);
+    if (i >= 0) return i;
+    const parent = VENDOR_FIRST.findIndex((f) => s.startsWith(`${f} `));
+    return parent >= 0 ? parent + 0.5 : VENDOR_FIRST.length;
+  };
   const label = (v: V) => (v.short_name?.trim() || v.name).toLowerCase();
   return [...vs].sort((a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b)) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
