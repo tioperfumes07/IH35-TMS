@@ -22,7 +22,7 @@ vi.mock("./company-details.service.js", async (o) => ({ ...(await o<typeof impor
 
 import { registerPerfumeContactsRoutes } from "./contacts.routes.js";
 import { registerPerfumeResearchEngineRoutes } from "./research-engine.routes.js";
-import { changeOf, judgePhones, otherNanpCountry, sourceOf, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { changeOf, judgePhones, sourceOf, sweepPhoneRegions } from "./phone-sweep.service.js";
 import { parsePhoneNumberFromString } from "libphonenumber-js/core";
 import metadata from "libphonenumber-js/max/metadata";
 import { resolvePhoneRegion } from "./phone-e164.js";
@@ -109,12 +109,15 @@ describe("PHONE-SWEEP-180.2", () => {
     const territory = ["+1 345 949 1234", "+1 (721) 542 1234", "3459491234", "+52 721 542 1234"];
     for (const stored of territory) {
       expect(parsePhoneNumberFromString(`+1${stored.replace(/\D/g, "").slice(-10)}`, metadata)?.country, stored).toMatch(/^(KY|SX)$/);
-      for (const place of [NONE, MEX, { ...NONE, country: "USA" }]) {
+      for (const place of [NONE, MEX, { ...NONE, country: "USA" }, { ...NONE, country: "Cayman Islands" }, { ...NONE, country: "Sint Maarten" }]) {
         const [row] = judgePhones(person(stored), place);
         expect([stored, row!.action], JSON.stringify(place)).not.toEqual([stored, "applied"]);
       }
     }
-    expect(otherNanpCountry(resolvePhoneRegion("+1 345 949 1234", NONE))).toBe("KY");
+    // The resolver (180.1c) is the one place a territory is decided; the sweep never second-guesses it.
+    expect(resolvePhoneRegion("+1 345 949 1234", NONE).decision).not.toBe("certain");
+    // Owner ruling 180.1c: 664 is Tijuana, never Montserrat.
+    expect(judgePhones(person("+1 664 491 2345"), NONE)[0]).toMatchObject({ action: "applied", e164: "+526644912345", region: "MX" });
     h.place = NONE; onFile(...territory);
     expect((await run(false)).written).toMatchObject({ phones_applied: 0 });
     expect(h.person).not.toHaveBeenCalled();
