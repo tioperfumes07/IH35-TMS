@@ -54,8 +54,8 @@ describe("normalizePhoneE164 — MX numbers", () => {
   it("MX 10-digit 664 Tijuana with MX hint", () => {
     expect(normalizePhoneE164("( 664) 104 1751", "MX")).toBe("+526641041751");
   });
-  it("MX 10-digit 664 no hint → MX, the only plan it is valid in", () => {
-    expect(normalizePhoneE164("6641041751")).toBe("+526641041751");
+  it("664 no hint → null: Tijuana and Montserrat share it (180.1c), the record decides", () => {
+    expect(normalizePhoneE164("6641041751")).toBeNull();
   });
   it("MX 10-digit 686 Mexicali with MX hint", () => {
     expect(normalizePhoneE164("6861234567", "MX")).toBe("+526861234567");

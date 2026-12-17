@@ -84,7 +84,42 @@ describe("PHONE-REGION-180.1", () => {
     expect(normalizePhoneE164("646 555 0123")).toBeNull();
     expect(normalizePhoneE164("646 555 0123", "Mexico")).toBe("+526465550123");
     expect(normalizePhoneE164("646 555 0123", "USA")).toBe("+16465550123");
-    expect(normalizePhoneE164("664 104 1751")).toBe("+526641041751");
+    expect(normalizePhoneE164("664 104 1751")).toBeNull(); // Tijuana or Montserrat (180.1c)
+    expect(normalizePhoneE164("664 104 1751", "Mexico")).toBe("+526641041751");
+  });
+
+  // 180.1c: +1 is the whole NANP. Live 180.2 dry run proposed Kirkfreeport (Cayman) and Sintmaarten as Mexican.
+  it.each<Vector>([
+    ["+1 345 815-7466", {}, "ambiguous", null, /NANP territory KY and a Mexican LADA/],
+    ["+1 (721) 523-3373", {}, "ambiguous", null, /NANP territory SX/],
+    ["+1 345 815-7466", { country: "Cayman Islands" }, "certain", "KY", /country Cayman Islands/],
+    ["+1 (721) 523-3373", { country: "SX" }, "certain", "SX"],
+    ["+52 664 123 4567", { country: "MX", city: "Tijuana" }, "certain", "MX", /country MX/],
+    ["664 123 4567", {}, "ambiguous", null],
+    ["664 123 4567", { country: "Montserrat" }, "certain", "MS"],
+    ["+1 787 234 5678", { country: "US", city: "Bayamon" }, "certain", "PR", /NANP territory PR/],
+    ["787 234 5678", { country: "Puerto Rico" }, "certain", "PR"],
+    ["+1 809 555 1234", { country: "Dominican Republic" }, "certain", "DO", /country Dominican Republic/],
+    ["+1 809 555 1234", {}, "certain", "DO", /not a Mexican number/],
+    ["+52 809 555 1234", { country: "República Dominicana" }, "certain", "DO"],
+    ["+1 868 622 1234", { country: "TT" }, "certain", "TT"],
+    ["+1 868 622 1234", { country: "Trinidad and Tobago" }, "certain", "TT"],
+    ["+1 868 622 1234", {}, "ambiguous", null],
+    ["+1 345 815-7466", { country: "USA" }, "ambiguous", null],
+    ["+1 869 465 1234", { country: "St Kitts & Nevis" }, "certain", "KN"],
+  ])("NANP territory: %s %j is %s %s", (input, place, decision, region, basis) => {
+    const verdict = resolvePhoneRegion(input, place);
+    expect(verdict).toMatchObject({ decision, region });
+    if (basis) expect(verdict.basis).toMatch(basis);
+    if (decision === "certain") expect(verdict.e164).toBe(`+${region === "MX" ? "52" : "1"}${input.replace(/\D/g, "").slice(-10)}`);
+    else expect(verdict.e164).toBeNull();
+  });
+
+  it("a territory number is never proposed as Mexican without the record saying Mexico", () => {
+    for (const n of ["+1 345 815-7466", "+1 (721) 523-3373", "+1 868 622 1234", "+1 664 123 4567", "+52 345 815 7466"]) {
+      expect(resolvePhoneRegion(n, {}).region).not.toBe("MX");
+      if (n.startsWith("+1")) expect(normalizePhoneE164(n, "Mexico") ?? "").not.toMatch(/^\+52/); // a stored +52 valid as stored is kept, never flipped
+    }
   });
 
   it("too few or too many digits is malformed", () => {
