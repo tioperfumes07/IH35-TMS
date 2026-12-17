@@ -411,6 +411,9 @@ def country_in(block: str) -> str:
 SKIP_ADDR = re.compile(r"©|copyright|cookie|privacy|shipping|free shipping|\$\d|order|cart|subscribe|newsletter|http|www\.|@", re.I)
 
 
+ADDR_LABEL = re.compile(r"(?i)^(?:(?:showroom|office|our|store|mailing|registered)\s+)?(?:address|office|direcci[oó]n|adresse|domicilio|headquarters)\s*:\s*")
+
+
 def addresses(text: str) -> list[dict]:
     lines = text.split("--- TEL LINKS ON THIS PAGE ---", 1)[0].splitlines()    # the page text, not the tel: link list
     out, used = [], set()
@@ -424,6 +427,7 @@ def addresses(text: str) -> list[dict]:
             else:
                 break
         b = ", ".join(x.strip(" ,") for x in block)
+        b = ADDR_LABEL.sub("", b)
         rec = {"address": b[:300], "evidence_text": " | ".join(block)[:400]}
         m = US_CITY_ZIP.search(b)
         if m and m.group(2) in US_STATES:
@@ -467,7 +471,7 @@ def addresses(text: str) -> list[dict]:
             block = []                                      # only city / state / zip / country: those fields, no street address
         rec = {"evidence_text": " | ".join(block or [ln])[:400]}
         if block:
-            rec["address"] = re.sub(r"(?i)^(?:address|direcci[oó]n|adresse|domicilio|office)\s*:\s*", "", ", ".join(x.strip(" ,") for x in block))[:300]
+            rec["address"] = ADDR_LABEL.sub("", ", ".join(x.strip(" ,") for x in block))[:300]
         if us:
             rec.update(city=city_of(m.group(1)), state=m.group(2), zip=m.group(3), country="United States")
         if cp:
@@ -645,17 +649,37 @@ def norm_val(kind: str, v: str) -> str:
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().lower())
 
 
+ISO = {"us": "United States", "usa": "United States", "mx": "Mexico", "ca": "Canada", "gb": "United Kingdom", "uk": "United Kingdom", "it": "Italy",
+       "es": "Spain", "fr": "France", "de": "Germany", "ch": "Switzerland", "hk": "Hong Kong", "ae": "United Arab Emirates", "uae": "United Arab Emirates",
+       "in": "India", "cn": "China", "nl": "Netherlands", "be": "Belgium", "pl": "Poland", "pt": "Portugal", "br": "Brazil", "co": "Colombia", "pa": "Panama"}
+
+
+def country_same(on: str, found: str) -> bool:
+    """ROUND 179.8: "US" / "U.S.A." on file and "United States" on the page are one country (86 of 100 logged conflicts)."""
+    f = lambda v: ISO.get(re.sub(r"[^a-z]", "", v.lower())) or COUNTRIES.get(v.strip().lower()) or v.strip()
+    return f(on) == f(found)
+
+
+STREET_AT = re.compile(r"(?<![\w#-])(\d{1,6})[A-Za-z]?\s+(?=[A-Za-z0-9])")
+
+
+def from_number(a: str) -> str:
+    """the address from its house number on: a label or the firm's name printed before it is not the street"""
+    m = STREET_AT.search(a or "")
+    return a[m.start():] if m else (a or "")
+
+
 def addr_key(a: str) -> tuple[str, str]:
     """(house number, 5-digit zip) of an address: "6990 NW 25th St." and "6990 NW 25th St., Miami, Florida 33122" are one place."""
     a = re.sub(r"(?i)\b(?:suite|ste|unit|#|apt|piso|local|oficina)\s*[#-]?\s*\w+", " ", a or "")
-    num = re.match(r"\s*(\d{1,6})[A-Za-z]?\b", a)
+    num = re.match(r"\s*(\d{1,6})[A-Za-z]?\b", from_number(a))
     z = re.findall(r"\b(\d{5})(?:-\d{4})?\b", a)
     return (num.group(1) if num else "", z[-1] if z else "")
 
 
 def street_words(a: str) -> set[str]:
     """the words of the street after the house number, without street types / directions / units"""
-    m = re.match(r"\s*\d{1,6}[A-Za-z]?\b(.*)", a or "")
+    m = re.match(r"\s*\d{1,6}[A-Za-z]?\b(.*)", from_number(a))
     words = re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", (m.group(1) if m else "").split(",")[0]).encode("ascii", "ignore").decode().lower())
     return {re.sub(r"(?<=\d)(st|nd|rd|th)$", "", w) for w in words} - {"st", "street", "ave", "avenue", "blvd", "boulevard", "rd", "road", "dr", "drive",
             "ln", "lane", "way", "n", "s", "e", "w", "nw", "ne", "sw", "se", "north", "south", "east", "west", "suite", "ste", "unit", "pkwy", "hwy", "ct", "pl"}
@@ -694,7 +718,7 @@ def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
             if value.lower() in people_on:
                 return
         elif on:
-            if kind == "address" and addr_same(on, value):
+            if (kind == "address" and addr_same(on, value)) or (kind == "country" and country_same(on, value)):
                 return
             if norm_val(kind, on) != norm_val(kind, value):
                 conflict(kind, value, on, url)
@@ -807,6 +831,9 @@ SELFTEST = [
     ("person", "Sales Manager", []),
     ("addr_same", "6990 NW 25th St.\n6990 NW 25th St., Miami, Florida 33122", [True]),       # was logged as a conflict in 179.2
     ("addr_same", "6453 W Rogers Cir Ste S9, Boca Raton, FL 33487\n6453 West Rogers Circle, Suite S-9, Boca Raton, FLORIDA 33487 - USA", [True]),
+    ("addr_same", "10133 USA Today Way, Miramar, FL 33025\nAddress: 10133 Usa Today Way, Miramar Florida 33025 United States", [True]),
+    ("country_same", "US\nUnited States", [True]),
+    ("country_same", "France\nUnited States", [False]),
     ("addr_same", "2141 Palomar Airport Rd Ste 200, Carlsbad, CA 92011-1425\n2141 Palomar Airport Road", [True]),
     ("addr_same", "13507 Auburn Oaks, San Antonio, TX 78247-3708\n13482 San Pedro Ave #103", [False]),
 ]
@@ -817,6 +844,8 @@ def selftest() -> list[str]:
     for kind, text, want in SELFTEST:
         if kind == "phone":
             got = [v for v, _ in phones(text)]
+        elif kind == "country_same":
+            got = [country_same(*text.split("\n"))]
         elif kind == "addr_same":
             got = [addr_same(*text.split("\n"))]
         elif kind == "address":
