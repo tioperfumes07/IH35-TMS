@@ -8,6 +8,7 @@
   "dependencies": {
     "cron-parser": "^5.0.7",
     "handlebars": "^4.7.10",
+    "libphonenumber-js": "1.13.17",
     "luxon": "^3.5.0",
     "puppeteer": "^25.16.0",
     "resend": "^6.12.3"
