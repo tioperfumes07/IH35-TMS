@@ -358,7 +358,7 @@ export type PerfumeMailState = { configured: boolean; microsoft_configured?: boo
 export const getPerfumeMail = () => apiRequest<PerfumeMailState>("/api/v1/perfume/mail");
 /** Google sign-in for one TIO mailbox (read-only; jpm@tioperfumes.com also asks for send). A page navigation, not a fetch. */
 export function perfumeMailConnectUrl(email: string, send = false, microsoft = false): string {
-  if (microsoft) return resolveApiUrl(`/api/v1/perfume/mail/microsoft/connect?${new URLSearchParams({ returnTo: window.location.origin }).toString()}`);
+  if (microsoft) return resolveApiUrl(`/api/v1/perfume/mail/microsoft/connect?${new URLSearchParams({ returnTo: window.location.origin, email }).toString()}`);
   const q = new URLSearchParams({ email, returnTo: window.location.origin, ...(send ? { send: "1" } : {}) });
   return resolveApiUrl(`/api/v1/perfume/mail/connect?${q.toString()}`);
 }
