@@ -152,3 +152,56 @@ export function startSenderScan(ownerUid: string, mailboxes: string[], years: nu
   })();
   return true;
 }
+
+/**
+ * L.167b (measured 12-17-2026 16:41 CT: other seats' merges redeployed the API every few minutes and each restart killed the
+ * in-memory scan): the scan runs ONE PAGE per request — the caller holds the cursor and keeps the rows, so a restart costs at most
+ * one page, retried. Steps per mailbox: Hotmail "files" (attachment messages), then "subject:0..n" (list subjects); Gmail "files"
+ * (price-file attachments, names read) then "subjects" (list subjects, headers only). Read-only, as the whole scan.
+ */
+export type ScanStep = { mailbox: string; step: string; cursor: string | null };
+export type ScanPage = { rows: ScanRow[]; next: ScanStep | null };
+
+export function firstStep(mailbox: string): ScanStep { return { mailbox, step: "files", cursor: null }; }
+
+/** The step after a finished one (cursor exhausted). */
+export function stepAfter(provider: "microsoft" | "google", s: ScanStep): ScanStep | null {
+  if (provider === "microsoft") {
+    if (s.step === "files") return { mailbox: s.mailbox, step: "subject:0", cursor: null };
+    const i = Number(s.step.split(":")[1] ?? -1) + 1;
+    return i < OUTLOOK_SUBJECT_WORDS.length ? { mailbox: s.mailbox, step: `subject:${i}`, cursor: null } : null;
+  }
+  return s.step === "files" ? { mailbox: s.mailbox, step: "subjects", cursor: null } : null;
+}
+
+export async function scanPage(ownerUid: string, s: ScanStep, years: number, fetchImpl?: FetchLike): Promise<ScanPage> {
+  const a = await withCurrentUser(ownerUid, async (c) => (await c.query<{ email: string; refresh_token_enc: Buffer; provider: string | null }>(
+    `SELECT email, refresh_token_enc, provider FROM perfume.mail_accounts WHERE status = 'connected' AND email = $1`, [s.mailbox])).rows[0]);
+  if (!a) throw new Error("mailbox_not_connected");
+  const since = new Date(Date.now() - years * 365.25 * 86_400_000);
+  const provider = a.provider === "microsoft" ? "microsoft" : "google";
+  const done = (rows: ScanRow[], cursor: string | null | undefined): ScanPage =>
+    ({ rows, next: cursor ? { ...s, cursor } : stepAfter(provider, s) });
+  if (provider === "microsoft") {
+    const o = await openOutlook(ownerUid, a, fetchImpl);
+    if (s.step === "files") {
+      const p = await o.attachmentPage(since.toISOString(), s.cursor ?? undefined);
+      return done(p.rows.map((r) => ({ mailbox: a.email, ...r })), p.next);
+    }
+    const words = OUTLOOK_SUBJECT_WORDS[Number(s.step.split(":")[1])] ?? "";
+    const p = await o.subjectSearchPage(words, s.cursor ?? undefined);
+    return done(p.rows.filter((r) => !r.received || r.received >= since.toISOString()).map((r) => ({ mailbox: a.email, ...r })), p.next);
+  }
+  const g = new Gmail(await accessTokenFor(decrypt(a.refresh_token_enc ?? null) ?? "", fetchImpl), fetchImpl);
+  const after = `after:${since.getUTCFullYear()}/${since.getUTCMonth() + 1}/${since.getUTCDate()}`;
+  const files = s.step === "files";
+  const page = await g.listPage(`${files ? GMAIL_PRICE_FILE_Q : GMAIL_LIST_SUBJECT_Q} ${after}`, s.cursor);
+  const rows: ScanRow[] = [];
+  await pool(page.ids, 8, async (id) => {
+    const m = await (files ? g.message(id) : g.metadata(id)).catch(() => null); if (!m) return;
+    const f = parseFrom(header(m, "From"));
+    rows.push({ mailbox: a.email, ...f, subject: header(m, "Subject"), received: new Date(Number(m.internalDate)).toISOString(),
+      files: files ? attachmentsOf(m).map((x) => x.fileName) : [] });
+  });
+  return done(rows, page.next);
+}

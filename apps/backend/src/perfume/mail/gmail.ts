@@ -94,6 +94,13 @@ export class Gmail {
     return ids.slice(0, max);
   }
 
+  /** L.167b: one page (≤100) of message ids for a search, and the token for the next page. */
+  async listPage(q: string, pageToken?: string | null): Promise<{ ids: string[]; next: string | null }> {
+    const r = await this.get<{ messages?: Array<{ id: string }>; nextPageToken?: string }>(
+      `/messages?q=${encodeURIComponent(q)}&maxResults=100&includeSpamTrash=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+    return { ids: (r.messages ?? []).map((m) => m.id), next: r.nextPageToken ?? null };
+  }
+
   /** L.167: headers only (From, Subject) + date — for the all-time sender scan; never the body. */
   metadata(id: string): Promise<GmailMessage> {
     return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);

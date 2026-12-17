@@ -41,3 +41,15 @@ describe("L.167 every mailbox, every list email", () => {
     expect(OUTLOOK_SUBJECT_WORDS).toContain("stock list");
   });
 });
+
+import { firstStep, stepAfter } from "./sender-scan.js";
+describe("L.167b the scan runs one page per request and walks every step", () => {
+  it("Hotmail: attachments, then every list-subject word; Gmail: attachments, then list subjects", () => {
+    let s = firstStep("tio-perfumes@hotmail.com"); const seen = [s.step];
+    for (let n = stepAfter("microsoft", s); n; n = stepAfter("microsoft", n)) seen.push(n.step);
+    expect(seen).toEqual(["files", ...OUTLOOK_SUBJECT_WORDS.map((_, i) => `subject:${i}`)]);
+    s = firstStep("jpm@tioperfumes.com");
+    expect(stepAfter("google", s)?.step).toBe("subjects");
+    expect(stepAfter("google", { ...s, step: "subjects" })).toBeNull();
+  });
+});
