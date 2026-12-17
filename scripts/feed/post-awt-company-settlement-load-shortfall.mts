@@ -14,10 +14,13 @@
  *   npx tsx scripts/feed/post-awt-company-settlement-load-shortfall.mts --apply    # one batch, then remeasure
  */
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { getPool } from "../../apps/backend/src/auth/db.js";
 import { withCompanyScope } from "../../apps/backend/src/accounting/db-scope.js";
 import { createExpenseInClientTx } from "../../apps/backend/src/accounting/expense-writer.service.js";
 import {
+  COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL,
   NET_REVENUE_DEDUCTION_LINE_TYPES,
   NET_REVENUE_SALARY_LINE_TYPES,
 } from "../../apps/backend/src/accounting/company-settlement-report.service.js";
@@ -234,6 +237,7 @@ export async function writeCompanySettlementFoot(client: { query: (sql: string, 
         JOIN driver_finance.settlement_lines sl ON sl.settlement_id = lk.ds_id
         JOIN driver_finance.driver_settlements ds ON ds.id = sl.settlement_id AND ds.operating_company_id = $1::uuid
         WHERE sl.is_active = true AND sl.line_type = ANY($3::text[])
+          AND ${COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL}
         GROUP BY lk.cs_id
       ),
       fuel AS (
@@ -306,7 +310,7 @@ export async function writeCompanySettlementFoot(client: { query: (sql: string, 
   const body = [
     `RUN company-settlement-foot remeasure`,
     `branch cursor/seed-nov-dec-awt-loads-8dac`,
-    `formula live_net = invoiced(charge lines or rate_total) - salary line types (${NET_REVENUE_SALARY_LINE_TYPES.join(", ")}) - deduction line types (${NET_REVENUE_DEDUCTION_LINE_TYPES.join(", ")}) - fuel.fuel_transactions on those loads - accounting.expenses on those loads excluding the fuel-transaction twin`,
+    `formula live_net = invoiced(charge lines or rate_total) - salary line types (${NET_REVENUE_SALARY_LINE_TYPES.join(", ")}) - deduction line types (${NET_REVENUE_DEDUCTION_LINE_TYPES.join(", ")}) except a deduction whose posting account is Income (admin fee credits 7200) - fuel.fuel_transactions on those loads - accounting.expenses on those loads excluding the fuel-transaction twin`,
     `CSV fuel and expenses stored negative; compared as absolute cents. CSV net kept signed.`,
     `ALREADY posted in window display_id 5826..5906 voided_at IS NULL: ${res.rows.length}`,
     `MATCH invoiced=${invM} fuel=${fuelM} expenses=${expM} net=${netM} all_four=${all4} of ${res.rows.length}`,
@@ -470,18 +474,21 @@ async function main() {
   }
 }
 
-let exitCode = 0;
-main()
-  .catch((err) => {
-    if (String(err?.message) === "PROBE_ROLLBACK") {
-      console.log("probe rolled back");
-      exitCode = 0;
-      return;
-    }
-    console.error(err);
-    exitCode = 1;
-  })
-  .finally(async () => {
-    await getPool().end().catch(() => undefined);
-    process.exit(exitCode);
-  });
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invokedDirectly) {
+  let exitCode = 0;
+  main()
+    .catch((err) => {
+      if (String(err?.message) === "PROBE_ROLLBACK") {
+        console.log("probe rolled back");
+        exitCode = 0;
+        return;
+      }
+      console.error(err);
+      exitCode = 1;
+    })
+    .finally(async () => {
+      await getPool().end().catch(() => undefined);
+      process.exit(exitCode);
+    });
+}

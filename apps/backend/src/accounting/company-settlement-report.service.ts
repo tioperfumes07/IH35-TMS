@@ -253,6 +253,20 @@ export const NET_REVENUE_DEDUCTION_LINE_TYPES = [
 ] as const;
 
 /**
+ * A driver deduction the settlement engine credits to an Income account is company income, not a
+ * company cost. The admin fee is that case: Dr driver payable / Cr 7200 Driver Admin Fee &
+ * Chargeback Income (settlement-creator.service.ts). Subtracting it understates company net the
+ * same way subtracting escrow did. Other deduction lines (a fine, a permit) stay in the cost.
+ * `sl` is the settlement_lines alias. The in-memory rollup uses companyNetOmitsIncomeDeduction.
+ */
+export const COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL =
+  "NOT (sl.line_type = 'deduction' AND EXISTS (SELECT 1 FROM catalogs.accounts inc WHERE inc.id = sl.posting_account_id AND inc.account_type = 'Income'))";
+
+export function companyNetOmitsIncomeDeduction(line: { line_type: string; account_type?: string | null }): boolean {
+  return line.line_type === "deduction" && line.account_type === "Income";
+}
+
+/**
  * LEAD 443.320 (row 103) — net revenue (section 6 of buildCompanySettlementReport) for MANY company
  * settlements in ONE set-based query. The list route used to build the whole 10-section report per row
  * (14 queries each; 81 USMCA rows ~ 121 s measured 10-24) to read this one number.
@@ -312,6 +326,7 @@ export async function computeCompanySettlementNetRevenueCents(
         JOIN driver_finance.settlement_lines sl ON sl.settlement_id = lk.ds_id
         JOIN driver_finance.driver_settlements ds ON ds.id = sl.settlement_id AND ds.operating_company_id = $1::uuid
         WHERE sl.is_active = true AND sl.line_type = ANY($3::text[])
+          AND ${COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL}
         GROUP BY lk.cs_id
       ),
       fuel AS (
@@ -487,15 +502,18 @@ export async function buildCompanySettlementReport(
     line_type: string;
     description: string | null;
     amount_dollars: string;
+    account_type: string | null;
   }>(
     `
       SELECT sl.load_id::text AS load_id, l.load_number, ds.driver_id::text AS driver_id,
              NULLIF(TRIM(COALESCE(dr.first_name, '') || ' ' || COALESCE(dr.last_name, '')), '') AS driver_name,
-             sl.line_type, sl.description, sl.amount::text AS amount_dollars
+             sl.line_type, sl.description, sl.amount::text AS amount_dollars,
+             acc.account_type
       FROM driver_finance.settlement_lines sl
       JOIN driver_finance.driver_settlements ds ON ds.id = sl.settlement_id
       LEFT JOIN mdata.loads l ON l.id = sl.load_id
       LEFT JOIN mdata.drivers dr ON dr.id = ds.driver_id AND dr.operating_company_id = ds.operating_company_id
+      LEFT JOIN catalogs.accounts acc ON acc.id = sl.posting_account_id
       WHERE sl.settlement_id = ANY($1::uuid[])
         AND sl.is_active = true
       ORDER BY l.load_number NULLS LAST, sl.line_type
@@ -510,6 +528,7 @@ export async function buildCompanySettlementReport(
     line_type: r.line_type,
     description: r.description,
     amount_cents: Math.round(Number(r.amount_dollars) * 100),
+    account_type: r.account_type,
   }));
   const driverPaymentLineTypes = new Set(["earnings", "extra_pay", "team_split_primary", "team_split_secondary", "deadhead_pay", "detention_pay"]);
   const driverPaymentRows: CompanySettlementDriverPaymentRow[] = allLines
@@ -628,13 +647,16 @@ export async function buildCompanySettlementReport(
   // understating netRevenueCents by the escrowed amount (live example: CS-2026-0013 displayed
   // $2,639.85 vs the correct $2,664.85, a $25 escrow-driven distortion). This does NOT touch any
   // journal entry or posted GL amount -- reporting classification only.
+  // An admin-fee deduction is the same class of mistake from the other side: the settlement
+  // engine credits it to 7200 income, so it is not a company cost. Lines whose posting account
+  // is Income are omitted. A deduction that posts anywhere else stays a cost.
   const deductionLineTypes = new Set<string>(NET_REVENUE_DEDUCTION_LINE_TYPES);
   const salaryLineTypes = new Set<string>(NET_REVENUE_SALARY_LINE_TYPES);
   const driverSalaryCents = allLines
     .filter((l) => salaryLineTypes.has(l.line_type))
     .reduce((sum, l) => sum + l.amount_cents, 0);
   const otherDeductionsCents = allLines
-    .filter((l) => deductionLineTypes.has(l.line_type))
+    .filter((l) => deductionLineTypes.has(l.line_type) && !companyNetOmitsIncomeDeduction(l))
     .reduce((sum, l) => sum + l.amount_cents, 0);
   const netRevenueCents = revenueCents - driverSalaryCents - otherDeductionsCents - fuelTotal - expensesTotal;
 
