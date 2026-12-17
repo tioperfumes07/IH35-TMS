@@ -11,7 +11,7 @@ import { filterFacets, searchRows, splitPicks, type FacetPicks, type GridRow } f
 import { categoryOf } from "./normalize.js";
 
 export const ALL_REPORT_TABS = [
-  ["laredo", "Laredo 008 stock"], ["buy", "Purchase · compare vendors"], ["trade", "Trading · sell to my vendors"],
+  ["laredo", "Laredo 008 stock"], ["house", "By house and brand"], ["buy", "Purchase · compare vendors"], ["trade", "Trading · sell to my vendors"],
   ["wholesale", "Wholesale · vs competition"], ["analysis", "List analysis"], ["summary", "Summary"], ["perfumes", "Perfumes & body"],
   ["accessories", "Accessories & other"], ["novdec", "Nov vs Dec 008 Laredo"], ["novdecsum", "Nov vs Dec summary"],
   ["invstatus", "Inventory status"], ["pricebook", "Price book"], ["tiers", "Vendor tiers"], ["families", "Families"],

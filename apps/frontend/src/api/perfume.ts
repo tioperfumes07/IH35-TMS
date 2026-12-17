@@ -691,7 +691,7 @@ export async function downloadPerfumeFile(path: string, fallbackName: string) {
 /** L.159 (owner 12-12 14:35 CT "all these reports in one excel tab by tab … with all the conditions selected"): the all-reports
  *  workbook with the price desk's conditions. Empty lists = all. */
 export const ALL_REPORT_TABS: ReadonlyArray<readonly [string, string]> = [
-  ["laredo", "Laredo 008 stock"], ["buy", "Purchase · compare vendors"], ["trade", "Trading · sell to my vendors"],
+  ["laredo", "Laredo 008 stock"], ["house", "By house and brand"], ["buy", "Purchase · compare vendors"], ["trade", "Trading · sell to my vendors"],
   ["wholesale", "Wholesale · vs competition"], ["analysis", "List analysis"], ["summary", "Summary"], ["perfumes", "Perfumes & body"],
   ["accessories", "Accessories & other"], ["novdec", "Nov vs Dec 008 Laredo"], ["novdecsum", "Nov vs Dec summary"],
   ["invstatus", "Inventory status"], ["pricebook", "Price book"], ["tiers", "Vendor tiers"], ["families", "Families"],

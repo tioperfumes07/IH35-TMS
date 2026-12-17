@@ -38,6 +38,31 @@ export function workbookColumn(view: GridView, key: string): boolean {
 }
 
 /** Copies the export's data sheet (values, formulas, styles, merges, widths, frozen panes, filter) into `wb` as `name`. */
+/** L.160 (owner 12-17 13:44 ET "if someone is cheaper than my cost i need that in yellow"): on the Purchase tab, a vendor's
+ *  List price + Cushion cells turn yellow where its selling price (list − cushion) is below My avg cost. Returns the cells marked. */
+export function markBelowMyCost(ws: ExcelJS.Worksheet, headerRow = 2): number {
+  const heads: string[] = [];
+  ws.getRow(headerRow).eachCell({ includeEmpty: true }, (cell, cn) => { heads[cn] = String(cell.value ?? ""); });
+  const avgCol = heads.indexOf("My avg cost");
+  if (avgCol < 1) return 0;
+  const pairs = heads.map((h, cn) => (h === "List price" && heads[cn + 1] === "Cushion" ? cn : -1)).filter((cn) => cn > 0);
+  const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  let marked = 0;
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const avg = num(row.getCell(avgCol).value);
+    if (avg == null || avg <= 0) continue;
+    for (const cn of pairs) {
+      const p = num(row.getCell(cn).value); if (p == null) continue;
+      if (p - (num(row.getCell(cn + 1).value) ?? 0) < avg) {
+        for (const k of [cn, cn + 1]) row.getCell(k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
+        marked++;
+      }
+    }
+  }
+  return marked;
+}
+
 async function copyFirstSheet(wb: ExcelJS.Workbook, buf: Buffer, name: string): Promise<{ rows: number }> {
   const src = new ExcelJS.Workbook();
   await src.xlsx.load(buf as never);
@@ -81,6 +106,7 @@ export async function addDeskReportTabs(wb: ExcelJS.Workbook, c: pg.PoolClient, 
     const { cols, added } = exportColumnsWithInputs(view === "analysis" ? shown : withUpcColumns(shown), g.cols);
     const buf = await exportWorkbook(cols, rows, g.rules, name, added);
     await copyFirstSheet(wb, buf, name);
+    if (view === "buy") markBelowMyCost(wb.getWorksheet(name.slice(0, 31))!);
     out.push({ tab: name, rows: rows.length });
   }
   return out;
