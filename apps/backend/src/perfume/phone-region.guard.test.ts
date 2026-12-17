@@ -84,7 +84,7 @@ describe("PHONE-REGION-180.1", () => {
     expect(normalizePhoneE164("646 555 0123")).toBeNull();
     expect(normalizePhoneE164("646 555 0123", "Mexico")).toBe("+526465550123");
     expect(normalizePhoneE164("646 555 0123", "USA")).toBe("+16465550123");
-    expect(normalizePhoneE164("664 104 1751")).toBeNull(); // Tijuana or Montserrat (180.1c)
+    expect(normalizePhoneE164("664 104 1751")).toBe("+526641041751"); // Tijuana, always (owner ruling 16:56 CT)
     expect(normalizePhoneE164("664 104 1751", "Mexico")).toBe("+526641041751");
   });
 
@@ -94,9 +94,11 @@ describe("PHONE-REGION-180.1", () => {
     ["+1 (721) 523-3373", {}, "ambiguous", null, /NANP territory SX/],
     ["+1 345 815-7466", { country: "Cayman Islands" }, "certain", "KY", /country Cayman Islands/],
     ["+1 (721) 523-3373", { country: "SX" }, "certain", "SX"],
-    ["+52 664 123 4567", { country: "MX", city: "Tijuana" }, "certain", "MX", /country MX/],
-    ["664 123 4567", {}, "ambiguous", null],
-    ["664 123 4567", { country: "Montserrat" }, "certain", "MS"],
+    ["+52 664 123 4567", { country: "MX", city: "Tijuana" }, "certain", "MX", /^numbering plan$/],
+    // Owner ruling 16:56 CT: 664 is Tijuana, always.
+    ["664 123 4567", {}, "certain", "MX", /^numbering plan$/],
+    ["+1 664 123 4567", {}, "certain", "MX", /^numbering plan$/],
+    ["664 123 4567", { country: "Montserrat" }, "certain", "MX"],
     ["+1 787 234 5678", { country: "US", city: "Bayamon" }, "certain", "PR", /NANP territory PR/],
     ["787 234 5678", { country: "Puerto Rico" }, "certain", "PR"],
     ["+1 809 555 1234", { country: "Dominican Republic" }, "certain", "DO", /country Dominican Republic/],
@@ -106,7 +108,8 @@ describe("PHONE-REGION-180.1", () => {
     ["+1 868 622 1234", { country: "Trinidad and Tobago" }, "certain", "TT"],
     ["+1 868 622 1234", {}, "ambiguous", null],
     ["+1 345 815-7466", { country: "USA" }, "ambiguous", null],
-    ["+1 869 465 1234", { country: "St Kitts & Nevis" }, "certain", "KN"],
+    ["+1 876 555 1234", { country: "Jamaica" }, "certain", "JM"],
+    ["+1 829 555 1234", { country: "Republica Dominicana" }, "certain", "DO"],
   ])("NANP territory: %s %j is %s %s", (input, place, decision, region, basis) => {
     const verdict = resolvePhoneRegion(input, place);
     expect(verdict).toMatchObject({ decision, region });
@@ -116,7 +119,7 @@ describe("PHONE-REGION-180.1", () => {
   });
 
   it("a territory number is never proposed as Mexican without the record saying Mexico", () => {
-    for (const n of ["+1 345 815-7466", "+1 (721) 523-3373", "+1 868 622 1234", "+1 664 123 4567", "+52 345 815 7466"]) {
+    for (const n of ["+1 345 815-7466", "+1 (721) 523-3373", "+1 868 622 1234", "+52 345 815 7466"]) {
       expect(resolvePhoneRegion(n, {}).region).not.toBe("MX");
       if (n.startsWith("+1")) expect(normalizePhoneE164(n, "Mexico") ?? "").not.toMatch(/^\+52/); // a stored +52 valid as stored is kept, never flipped
     }

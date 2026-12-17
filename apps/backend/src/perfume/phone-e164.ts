@@ -132,14 +132,14 @@ function fromPlace(nsn: string, valid: HomeRegion[], place: PlaceHints): { regio
 }
 
 /**
- * ROUND 180.1c: +1 is the whole North American Numbering Plan, not only the US and Canada. These area codes belong to its Caribbean and
- * Pacific territories (order of the lead, 12-17-2026); several are also Mexican LADAs (345 Cayman, 721 Sint Maarten, 868 Trinidad, 664
- * Montserrat and Tijuana), so a territory number with no record to decide it must never fall through to Mexico.
+ * ROUND 180.1c: +1 is the whole North American Numbering Plan, not only the US and Canada. Some area codes belong to its Caribbean
+ * territories, and several are also Mexican LADAs (345 Cayman, 721 Sint Maarten, 868 Trinidad), so a territory number with no record to
+ * decide it must never fall through to Mexico.
+ * Owner ruling 2026-12-17 16:56 CT: only the territories his book actually holds (measured on his 3,603 companies) are kept. 664 is
+ * Tijuana, always ("i dont know where montserrat is"), so it is a Mexican LADA and not listed.
  */
 const NANP_TERRITORY: Readonly<Record<string, CountryCode>> = {
-  "242": "BS", "246": "BB", "264": "AI", "268": "AG", "284": "VG", "340": "VI", "345": "KY", "441": "BM", "473": "GD", "649": "TC", "658": "JM",
-  "664": "MS", "670": "MP", "671": "GU", "684": "AS", "721": "SX", "758": "LC", "767": "DM", "784": "VC", "787": "PR", "809": "DO", "829": "DO",
-  "849": "DO", "868": "TT", "869": "KN", "876": "JM", "939": "PR",
+  "345": "KY", "658": "JM", "721": "SX", "787": "PR", "809": "DO", "829": "DO", "849": "DO", "868": "TT", "876": "JM", "939": "PR",
 };
 /** Territories of the United States: a record whose country says US is in them. */
 const US_TERRITORY = new Set<CountryCode>(["PR", "VI", "GU", "MP", "AS"]);
