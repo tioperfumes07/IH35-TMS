@@ -111,8 +111,47 @@ export function locationColumns(header: unknown[], codes: string[]): Map<number,
 
 /** L.142: summary lines of an order / quote / invoice are never products ("Net Order:", "Order Total:", "Subtotal", "Tax", "Shipping"…). */
 export const TOTAL_LINE_RE = /^\s*(sub\s*-?\s*total|grand\s*total|net\s*order|order\s*total|net\s*total|total|sales\s*tax|tax|shipping|freight|handling|discount|balance(\s*due)?|amount\s*due)\b[\s:.$0-9,-]*$/i;
+/**
+ * L.166 (owner 2026-12-17 16:06 CT: "if a vendor has tiers, always calculate the lowest price") — same rule as the server
+ * reader (apps/backend/src/perfume/mail/readers.ts): an unmapped column headed by a quantity (144, 288+, 600 pcs) or a tier word
+ * (tier, offer, special, price, wholesale, net), never MSRP / retail / total / order, whose numbers sit within 50 %–105 % of the
+ * line's price on 80 % of the lines that carry both, is a TIER; each line takes the lowest of its price and its tiers.
+ */
+const TIER_HEAD = /^\d{2,5}\s*\+?\s*(pcs?|units?|und|piezas)?\.?$|\btier\b|offer|oferta|special|\bprice\b|precio|wholesale|mayoreo|\bnet\b|\bqty\s*\d|\d+\s*\+/i;
+const NOT_TIER_HEAD = /msrp|retail|\bsrp\b|total|order|amount|subtotal|\bext\b|extended|\bmargin\b|%|stock|avail|existencia/i;
+export function tierColumns(sheet: Sheet, headerRow: number, map: Mapping): number[] {
+  if (map.price == null) return [];
+  const mapped = new Set(Object.values(map).filter((v): v is number => typeof v === "number"));
+  const head = sheet.cells[headerRow] ?? [];
+  const out: number[] = [];
+  for (let k = 0; k < head.length; k++) {
+    if (mapped.has(k)) continue;
+    const h = String(head[k] ?? "").trim();
+    if (!h || NOT_TIER_HEAD.test(h) || !TIER_HEAD.test(h)) continue;
+    let both = 0, fit = 0;
+    for (let i = headerRow + 1; i < sheet.cells.length; i++) {
+      const r = sheet.cells[i] ?? [];
+      const p = priceToCents(r[map.price]), t = priceToCents(r[k]);
+      if (p == null || t == null || p <= 0) continue;
+      both++;
+      if (t >= p * 0.5 && t <= p * 1.05) fit++;
+    }
+    if (both > 0 && fit / both >= 0.8) out.push(k);
+  }
+  return out;
+}
+export function lowestPriceCents(r: unknown[], priceCol: number | undefined, tiers: number[]): number | null {
+  const base = priceCol == null ? null : priceToCents(r[priceCol]);
+  if (base == null) return null;
+  let low = base;
+  for (const k of tiers) { const t = priceToCents(r[k]); if (t != null && t > 0 && t < low) low = t; }
+  return low;
+}
+
 export function extractRows(sheet: Sheet, headerRow: number, map: Mapping, opts: { keepPriceless?: boolean; locationCodes?: string[] } = {}): Extracted {
   const rows: PerfumeImportRow[] = [];
+  // My own lists (keepPriceless) carry my costs, not a vendor's tiers.
+  const tiers = opts.keepPriceless ? [] : tierColumns(sheet, headerRow, map);
   const locCols = opts.locationCodes?.length ? locationColumns(sheet.cells[headerRow] ?? [], opts.locationCodes) : new Map<number, string>();
   let section = "";
   let rowsRead = 0, total = 0, sections = 0;
@@ -121,7 +160,7 @@ export function extractRows(sheet: Sheet, headerRow: number, map: Mapping, opts:
     const r = sheet.cells[i] ?? [];
     const nonEmpty = r.filter((c) => String(c ?? "").trim() !== "");
     if (!nonEmpty.length) continue;
-    const priceCents = priceToCents(get(r, "price"));
+    const priceCents = lowestPriceCents(r, map.price, tiers);
     if (!cellText(get(r, "upc")) && !cellText(get(r, "sku")) && TOTAL_LINE_RE.test(cellText(get(r, "desc")) || nonEmpty.map(cellText).join(" "))) continue;
     const namesItem = Boolean(cellText(get(r, "desc")) || cellText(get(r, "upc")) || cellText(get(r, "sku")));
     if (priceCents == null && !(opts.keepPriceless && namesItem && nonEmpty.length > 2)) {

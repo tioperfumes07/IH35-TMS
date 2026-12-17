@@ -82,9 +82,14 @@ export function kindOfLine(hkCategory: string | null, gender: string | null, fla
   return null;
 }
 
-export type VendorOffer = { vendor: string; price_cents: number; exw_country: string | null; landed_cents: number };
+export type VendorOffer = { vendor: string; price_cents: number; exw_country: string | null; landed_cents: number; imported?: string | null };
+/** The vendor cell: name · EXW country · the date its list in use was last imported (L.166). */
+export function vendorCell(v: Pick<VendorOffer, "vendor" | "exw_country" | "imported">): string {
+  const base = v.exw_country ? `${v.vendor} · ${exwLabel(v.exw_country)}` : v.vendor;
+  return v.imported ? `${base} · imported ${v.imported}` : base;
+}
 /** The 3 cheapest vendors for an item, landed in Laredo (one row per vendor: its lowest line). */
-export function cheapest3(rows: Array<{ vendor: string; price_cents: number; exw_country: string | null }>): VendorOffer[] {
+export function cheapest3(rows: Array<{ vendor: string; price_cents: number; exw_country: string | null; imported?: string | null }>): VendorOffer[] {
   const best = new Map<string, VendorOffer>();
   for (const r of rows) {
     const o = { ...r, landed_cents: landedCents(r.price_cents, r.exw_country) };
@@ -136,8 +141,10 @@ export async function addHouseTab(wb: ExcelJS.Workbook, c: pg.PoolClient, o: All
     .filter((l) => l.kind != null && keepItem(o, { brand: l.brand, gender: l.gender, flags: l.flags, size_ml: l.size_ml, display_name: l.display_name,
       item_number: l.item_number, upc: l.upc }));
   const ids = [...new Set(kept.map((l) => l.item_id))];
-  const buy = ids.length ? (await c.query<{ item_id: string; vendor: string; price_cents: number; exw_country: string | null }>(
-    `SELECT r.item_id::text, coalesce(v.short_name, v.name) AS vendor, min(r.price_cents)::int AS price_cents, v.exw_country
+  // L.166 (owner 2026-12-17 16:06 CT): every vendor shows the date its list in use was last imported — the reports as well.
+  const buy = ids.length ? (await c.query<{ item_id: string; vendor: string; price_cents: number; exw_country: string | null; imported: string | null }>(
+    `SELECT r.item_id::text, coalesce(v.short_name, v.name) AS vendor, min(r.price_cents)::int AS price_cents, v.exw_country,
+            to_char(max(l.imported_at) AT TIME ZONE 'America/Chicago', 'MM/DD/YYYY') AS imported
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind IN ('buy','both') AND v.archived_at IS NULL
         AND r.price_cents >= 100
@@ -153,7 +160,7 @@ export async function addHouseTab(wb: ExcelJS.Workbook, c: pg.PoolClient, o: All
        FROM perfume.price_list_rows r JOIN perfume.price_lists l ON l.id = r.list_id JOIN perfume.vendors v ON v.id = l.vendor_id
       WHERE r.item_id = ANY($1::uuid[]) AND l.is_current AND l.voided_at IS NULL AND v.kind = 'offer' AND v.archived_at IS NULL AND r.price_cents > 0`,
     [ids])).rows : [];
-  const buyBy = new Map<string, Array<{ vendor: string; price_cents: number; exw_country: string | null }>>();
+  const buyBy = new Map<string, Array<{ vendor: string; price_cents: number; exw_country: string | null; imported: string | null }>>();
   for (const r of buy) { if (!buyBy.has(r.item_id)) buyBy.set(r.item_id, []); buyBy.get(r.item_id)!.push(r); }
   const larBy = new Map<string, number>(lar.map((r) => [`${r.item_id}|${r.vendor}`, r.price_cents]));
   const offerBy = new Map<string, number>(); const offerSku = new Map<string, number>();
@@ -200,7 +207,7 @@ export async function addHouseTab(wb: ExcelJS.Workbook, c: pg.PoolClient, o: All
       const v = three[n];
       if (!v) { vals.push(null, null, null, null, null, null); continue; }
       const { cushion, selling } = sellingCents(v.landed_cents, rules.competitor_cushion_tiers);
-      vals.push(v.exw_country ? `${v.vendor} · ${exwLabel(v.exw_country)}` : v.vendor, v.landed_cents / 100, cushion / 100, selling / 100,
+      vals.push(vendorCell(v), v.landed_cents / 100, cushion / 100, selling / 100,
         avg != null ? (selling - avg) / 100 : null, avg != null && selling > 0 ? (selling - avg) / selling : null);
     }
     for (const [name] of LAREDO) { const p = larBy.get(`${l.item_id}|${name}`); vals.push(p != null ? p / 100 : null); }
