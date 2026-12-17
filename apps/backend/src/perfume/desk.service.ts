@@ -165,7 +165,17 @@ export function orderVendors<V extends { name: string; short_name: string | null
     return parent >= 0 ? parent + 0.5 : VENDOR_FIRST.length;
   };
   const label = (v: V) => (v.short_name?.trim() || v.name).toLowerCase();
-  return [...vs].sort((a, b) => rank(a) - rank(b) || label(a).localeCompare(label(b)) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  // L.165c: a list column is named "<parent name> — <LIST>" (Perfume Source Inc — ARABIC LINES); it takes its parent's place and
+  // follows it, whatever its short name (measured 12-17: "PERF USA" sorted between PERF SOURCE and PERFSRC ARAB).
+  const parentOf = (v: V) => vs.find((p) => p !== v && v.name.startsWith(`${p.name} — `)) ?? null;
+  const key = (v: V): [number, string, number, string] => {
+    const p = parentOf(v);
+    return p ? [rank(p), label(p), 1, label(v)] : [rank(v), label(v), 0, ""];
+  };
+  return [...vs].sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    return ka[0] - kb[0] || ka[1].localeCompare(kb[1]) || ka[2] - kb[2] || ka[3].localeCompare(kb[3]) || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+  });
 }
 export async function listVendors(c: PoolClient): Promise<VendorRow[]> {
   return orderVendors((await c.query<VendorRow>(
