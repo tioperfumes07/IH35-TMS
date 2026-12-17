@@ -149,12 +149,14 @@ function nameRelation(a: unknown, b: unknown): NameRelation {
 
 // ---------------------------------------------------------------------------------------------------- scoring
 export type SourceType = "own_site" | "own_social" | "tenant_page" | "registry" | "linkedin" | "owner_mail" | "owner_phone_card" | "owner_ruling"
-  | "search_summary" | "directory" | "people_search" | "press" | "import" | "google_place";
+  | "search_summary" | "directory" | "people_search" | "press" | "import" | "google_place" | "numbering_plan";
 export const SOURCE_WEIGHT: Readonly<Record<SourceType, number>> = {
   own_site: 30, owner_mail: 30, owner_phone_card: 30, own_social: 25, registry: 25, tenant_page: 20, linkedin: 15, owner_ruling: 100,
   search_summary: 0, directory: 0, people_search: 0, press: 0, import: 0,
   // ROUND 162.3: a Google business listing never scores through scoreCandidate — googlePlaceVerdict() alone decides it.
   google_place: 0,
+  // ROUND 180.3: the numbering plan says which country a number on file belongs to; it finds no new value and never scores.
+  numbering_plan: 0,
 };
 /** Never evidence: they may only suggest where to look next. */
 const NOT_EVIDENCE: ReadonlySet<SourceType> = new Set<SourceType>(["search_summary", "directory", "people_search", "press"]);

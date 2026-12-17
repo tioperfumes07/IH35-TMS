@@ -29,9 +29,9 @@ export const CANDIDATE_KINDS = ["phone", "address", "city", "state", "country", 
   "person_name", "person_title", "company_name", "belongs_to_company", "zip", "google_place_id", "maps_uri"] as const;
 import type { SourceType } from "./contact-match.rules.js";
 
-/** The same 13 values as SourceType in contact-match.rules.ts and the table's CHECK (guard: research-ledger-append-only). */
+/** The same 15 values as SourceType in contact-match.rules.ts and the table's CHECK (guard: research-ledger-append-only). */
 export const SOURCE_TYPES = ["own_site", "own_social", "tenant_page", "registry", "linkedin", "owner_mail", "owner_phone_card",
-  "owner_ruling", "search_summary", "directory", "people_search", "press", "import", "google_place"] as const satisfies readonly SourceType[];
+  "owner_ruling", "search_summary", "directory", "people_search", "press", "import", "google_place", "numbering_plan"] as const satisfies readonly SourceType[];
 /** ROUND 162.3: only the engine's google-place route writes these rows, after googlePlaceVerdict() judged the listing. */
 export const ROUTE_ONLY_SOURCE_TYPES: ReadonlySet<string> = new Set(["google_place"]);
 export const FOUND_BY = ["engine", "cc1", "cc2", "cc3", "lead"] as const;
@@ -106,7 +106,7 @@ export async function insertCandidates(c: Db, rows: CandidateInput[], decidedBy:
     const profiles = await loadOnProfiles(c, ok.flatMap((r) => ((r.decision ?? "queued") === "queued" && r.company_id ? [r.company_id] : [])));
     const same = new Set(ok.filter((r) => {
       const on = (r.decision ?? "queued") === "queued" && r.company_id ? profiles.get(r.company_id) : undefined;
-      return !!on && isWritten({ id: "", kind: r.kind, value: r.value }, on);
+      return !!on && isWritten({ id: "", kind: r.kind, value: r.value, source_type: r.source_type }, on);
     }));
     confirmed = same.size;
     const payload = ok.map((r) => (same.has(r) ? { ...r, decision: "applied" as const, reason: SAME_AS_ON_FILE } : r)).map((r) => ({
@@ -352,6 +352,8 @@ export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: st
     }
   } else if (body.decision === "applied") {
     if (cand.decision === "applied") throw new QueueDecideError("bad_state", "This value was already applied.");
+    // ROUND 180.3: a person's number is that person's; it is never written into the company's phone.
+    if (cand.source_type === "numbering_plan" && cand.person_id) throw new QueueDecideError("not_applicable", "This number is on a person: correct it on the person.");
     if (!cand.company_id || !(cand.kind in KIND_COLUMN)) throw new QueueDecideError("not_applicable", "This kind of value is not a company field — it cannot be applied from here.");
     const column = KIND_COLUMN[cand.kind as AppliableKind];
     const cur = (await c.query<{ on_file: string | null }>(
@@ -488,6 +490,8 @@ export async function redecideQueue(c: Db, uid: string, opts: z.infer<typeof red
       if (r.kind === "person_title") d = redecideTitle(r.value, ppl);
       else if (r.kind === "person_name") d = redecidePerson(r.value, ppl, co);
       else if (r.kind === "company_name") d = redecideName(r.value, r.on_file_name, r.on_file, co, r.source_type);
+      // ROUND 180.3: a country-code question equals a form on file by nature; only a company that is gone closes it.
+      else if (r.source_type === "numbering_plan" && !co.archived && !co.merged_into) d = null;
       else if (r.kind in KIND_COLUMN) d = redecideField(r.kind, r.value, r.on_file, co);
     }
     const decision = d?.decision ?? "queued", reason = d?.reason ?? r.reason;

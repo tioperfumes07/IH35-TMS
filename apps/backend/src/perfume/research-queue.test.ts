@@ -28,7 +28,7 @@ function fakeDb(company: Record<string, unknown>, cand: Record<string, unknown>)
       for (const set of sets) { const m = /^(\w+) = \$(\d+)/.exec(set)!; co[m[1]!] = params[Number(m[2]) - 1]; }
       return { rows: [], rowCount: 1 };
     }
-    if (/^SELECT id::text, kind, value FROM perfume\.research_candidates WHERE company_id/.test(s)) return { rows: [], rowCount: 0 }; // ROUND 148.1: reconcile on write finds no other queued row
+    if (/^SELECT id::text, kind, value, source_type FROM perfume\.research_candidates WHERE company_id/.test(s)) return { rows: [], rowCount: 0 }; // ROUND 148.1: reconcile on write finds no other queued row
     if (/^INSERT INTO perfume\.lead_events/.test(s)) { events.push(params); return { rows: [], rowCount: 1 }; }
     if (/^UPDATE perfume\.research_candidates SET decision = \$2, reason = \$3, decided_at = now\(\), decided_by = \$4 WHERE id = \$1::uuid/.test(s)) {
       rc.decision = params[1]; rc.reason = params[2]; rc.decided_by = params[3]; return { rows: [], rowCount: 1 };

@@ -42,7 +42,7 @@ function fakeDb(queued: Array<{ id: string; kind: string; value: string }>, comp
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   const query = async (sql: string, params: unknown[] = []) => {
     const s = sql.replace(/\s+/g, " ").trim(); calls.push({ sql: s, params });
-    if (/^SELECT id::text, kind, value FROM perfume\.research_candidates/.test(s)) return { rows: queued, rowCount: queued.length };
+    if (/^SELECT id::text, kind, value, source_type FROM perfume\.research_candidates/.test(s)) return { rows: queued, rowCount: queued.length };
     if (/FROM perfume\.contact_companies WHERE id = \$1::uuid AND archived_at IS NULL$/.test(s)) return { rows: company ? [company] : [], rowCount: company ? 1 : 0 };
     if (/^SELECT name, title FROM perfume\.contact_people/.test(s)) return { rows: people, rowCount: people.length };
     if (/^UPDATE perfume\.research_candidates SET /.test(s)) return { rows: [], rowCount: Array.isArray(params[0]) ? (params[0] as unknown[]).length : 0 };

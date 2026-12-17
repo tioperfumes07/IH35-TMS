@@ -114,7 +114,7 @@ describe("research ledger service (no database)", () => {
     expect(candidatesBody.safeParse({ candidates: Array.from({ length: BULK_MAX + 1 }, () => phone()) }).success).toBe(false);
     expect(candidatesBody.safeParse({ candidates: [phone({ kind: "fax" as never })] }).success).toBe(false);
     expect(candidatesBody.safeParse({ candidates: [phone({ source_type: "billboard" as never })] }).success).toBe(false);
-    expect(SOURCE_TYPES).toHaveLength(14);
+    expect(SOURCE_TYPES).toHaveLength(15);
     for (const source_type of SOURCE_TYPES) expect(candidatesBody.safeParse({ candidates: [phone({ source_type })] }).success).toBe(true);
     expect(candidatesBody.safeParse({ candidates: [phone({ company_id: null })] }).success).toBe(false);
     expect(candidatesBody.safeParse({ candidates: [phone({ value: "   " })] }).success).toBe(false);

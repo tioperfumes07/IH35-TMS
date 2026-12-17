@@ -52,7 +52,7 @@ export function buildCards(rows: ReadonlyArray<CardRow>, profiles: ReadonlyMap<s
   const byCompany = new Map<string, CardRow[]>();
   for (const r of rows) {
     const on = r.company_id ? profiles.get(r.company_id) : undefined;
-    if (on && isWritten({ id: r.id, kind: r.kind, value: r.value }, on)) { hidden += 1; continue; }
+    if (on && isWritten({ id: r.id, kind: r.kind, value: r.value, source_type: r.source_type }, on)) { hidden += 1; continue; }
     const key = r.company_id ?? `none:${r.company ?? ""}`;
     (byCompany.get(key) ?? byCompany.set(key, []).get(key)!).push(r);
   }

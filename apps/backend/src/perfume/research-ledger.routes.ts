@@ -12,6 +12,7 @@ import { deskAllowed } from "./desk.routes.js";
 import { engineAllowed } from "./research-engine.routes.js";
 import { ENGINE_ACTOR, ENGINE_ROLE } from "./research-engine.service.js";
 import { listResearchStatus, statusQuery } from "./research-status.service.js";
+import { doubleCodeBody, queueDoubleCountryCodes } from "./double-country-code.service.js";
 import { drainBody, drainQueue } from "./drain-queue.service.js";
 import { cardsQuery, listQueueCards } from "./research-queue-cards.service.js";
 import { attemptsBody, candidatesBody, decideQueueCandidate, insertAttempts, insertCandidates, ledgerSummary, listForCompany, listQueue, queueDecideBody, queueListQuery,
@@ -103,6 +104,13 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
     const b = drainBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => drainQueue(c, uid, b.data));
+  });
+  // ROUND 180.3: numbers on file under two country codes -> one queued question each. dry_run is the default; no profile is written.
+  app.post("/api/v1/perfume/research/double-country-codes", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = doubleCodeBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => queueDoubleCountryCodes(c, uid, "cc3", b.data));
   });
   // ROUND 140.3: look at every queued value again against what is on file now. Decision and reason only — no profile field
   // is written. dry_run (the default) returns the counts and changes nothing.

@@ -21,7 +21,7 @@ import { ctl, DASH } from "./perfumeDocParts";
 const FIELD: Record<string, string> = { phone: "Phone", address: "Address", city: "City", state: "State", country: "Country", website: "Website", facebook: "Facebook",
   instagram: "Instagram", linkedin: "LinkedIn", person_name: "Person name", person_title: "Person title", company_name: "Company name", belongs_to_company: "Belongs to company" };
 const SOURCE: Record<string, string> = { own_site: "Own site", own_social: "Own social page", tenant_page: "Mall / exhibitor page", registry: "Official registry", linkedin: "LinkedIn",
-  owner_mail: "Your mail", owner_phone_card: "Your phone card", owner_ruling: "Your ruling", search_summary: "Search summary", directory: "Directory", people_search: "People search", press: "Press", import: "Import" };
+  owner_mail: "Your mail", owner_phone_card: "Your phone card", owner_ruling: "Your ruling", search_summary: "Search summary", directory: "Directory", people_search: "People search", press: "Press", import: "Import", numbering_plan: "Numbering plan" };
 const num = (v: number | null | undefined) => (v == null ? DASH : v.toLocaleString("en-US"));
 
 const GROUP: Record<string, string> = { address: "Address", phone: "Phone", website: "Website", facebook: "Facebook", instagram: "Instagram", linkedin: "LinkedIn",

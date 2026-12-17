@@ -162,6 +162,9 @@ const before = (a: [number, number, string, string], b: [number, number, string,
   return false;
 };
 
+/** ROUND 180.3: it always equals a form on file, and is never a find of its own — not "same", not a "duplicate", never applied here. */
+export const PLAN_QUESTION = "which country code is right for a number on file (owner decides)";
+
 /** Judge every queued candidate at once (pure: no database). */
 export function judge(cands: DrainCand[], companies: Map<string, DrainCompany>, people: Map<string, DrainPerson> = new Map()): Map<string, Verdict> {
   const out = new Map<string, Verdict>();
@@ -171,6 +174,7 @@ export function judge(cands: DrainCand[], companies: Map<string, DrainCompany>, 
     if (!co) out.set(c.id, { decision: "rejected", why: "gone", reason: REASON.gone_missing });
     else if (co.merged) out.set(c.id, { decision: "rejected", why: "gone", reason: REASON.gone_merged });
     else if (co.archived) out.set(c.id, { decision: "rejected", why: "gone", reason: REASON.gone_archived });
+    else if (c.source_type === "numbering_plan") out.set(c.id, { decision: "queued", why: PLAN_QUESTION });
     else if (sameAsOnFile(c, co, personOf(c, people))) out.set(c.id, { decision: "rejected", why: "same", reason: REASON.same });
     else {
       const refused = c.kind === "person_name" ? personNameRefusal(c.value, co) : null;
