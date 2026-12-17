@@ -11,6 +11,7 @@
  * argument. Also checks the crawler (scripts/perfume-research/own_site_crawler_178.py) still writes evidence_url and fetches
  * only its own host. --selftest runs the case table, including the cases that must FAIL.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,6 +104,14 @@ function staticChecks() {
   if (!src.includes('"evidence_text": ev')) bad.push(`${rel}: a candidate no longer carries evidence_text = the saved line`);
   if (!src.includes("registrable(final) != site")) bad.push(`${rel}: a page that redirects off the company's own site is no longer refused`);
   if (!src.includes("pg.page_verdict(")) bad.push(`${rel}: pages are no longer judged by page_guard before they are saved`);
+  // ROUND 179.8: the lines the 179.2 extractor missed on saved own-site pages (a bare phone line, "T:" / "Tél" labels, a street
+  // line above "City, ST 12345", a name with a middle initial ...) stay found, and the refusals stay refused.
+  if (!src.includes("def selftest()")) bad.push(`${rel}: the extractor case table (--selftest, ROUND 179.8) is gone`);
+  else {
+    const r = spawnSync("python3", ["-W", "ignore", p, "--selftest"], { encoding: "utf8", timeout: 60000 });
+    if (r.error) bad.push(`${rel} --selftest could not run: ${r.error.message}`);
+    else if (r.status !== 0) bad.push(`${rel} --selftest: ${(r.stdout + r.stderr).trim().split("\n").slice(0, 8).join(" / ")}`);
+  }
   return bad;
 }
 
