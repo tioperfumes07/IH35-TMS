@@ -22,7 +22,9 @@ vi.mock("./company-details.service.js", async (o) => ({ ...(await o<typeof impor
 
 import { registerPerfumeContactsRoutes } from "./contacts.routes.js";
 import { registerPerfumeResearchEngineRoutes } from "./research-engine.routes.js";
-import { changeOf, judgePhones, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { changeOf, judgePhones, otherNanpCountry, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { parsePhoneNumberFromString } from "libphonenumber-js/core";
+import metadata from "libphonenumber-js/max/metadata";
 import { resolvePhoneRegion } from "./phone-e164.js";
 
 const URL = "/api/v1/perfume/contacts/phones/resolve-regions";
@@ -102,6 +104,21 @@ describe("PHONE-SWEEP-180.2", () => {
     h.known = false; h.file = { phone: null, list: ["+1 55 1988 6254"] };
     expect((await run(false)).written).toMatchObject({ phones_applied: 0, records_refused: 1 });
     expect(h.person).not.toHaveBeenCalled();
+  });
+  it("a number whose area code is a +1 territory (345 Cayman, 721 Sint Maarten) never reaches applied", async () => {
+    const territory = ["+1 345 949 1234", "+1 (721) 542 1234", "3459491234", "+52 721 542 1234"];
+    for (const stored of territory) {
+      expect(parsePhoneNumberFromString(`+1${stored.replace(/\D/g, "").slice(-10)}`, metadata)?.country, stored).toMatch(/^(KY|SX)$/);
+      for (const place of [NONE, MEX, { ...NONE, country: "USA" }]) {
+        const [row] = judgePhones(person(stored), place);
+        expect([stored, row!.action], JSON.stringify(place)).not.toEqual([stored, "applied"]);
+      }
+    }
+    expect(otherNanpCountry(resolvePhoneRegion("+1 345 949 1234", NONE))).toBe("KY");
+    h.place = NONE; onFile(...territory);
+    expect((await run(false)).written).toMatchObject({ phones_applied: 0 });
+    expect(h.person).not.toHaveBeenCalled();
+    expect(h.ledger.every((r) => r.decision === "queued")).toBe(true);
   });
   it("already right -> nothing; scanned is the sum of the actions", async () => {
     h.place = NONE; onFile("+13055550102", "(305) 555-0100", "+1 305 555 0101");

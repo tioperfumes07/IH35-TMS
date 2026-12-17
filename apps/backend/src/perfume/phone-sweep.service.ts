@@ -14,6 +14,8 @@
  * holds is never written again, so a number the owner corrected by hand is not fought over by a second run. Nothing is deleted.
  */
 import type pg from "pg";
+import { parsePhoneNumberFromString } from "libphonenumber-js/core";
+import metadata from "libphonenumber-js/max/metadata";
 import { z } from "zod";
 import { updateCompanyDetails } from "./company-details.service.js";
 import { updatePerson } from "./company-people.service.js";
@@ -47,6 +49,16 @@ export function changeOf(stored: string, v: PhoneVerdict): SweepChange | null {
   return have === `1${nsn}` || have === `52${nsn}` ? "country_code_changed" : null;
 }
 
+/**
+ * ROUND 180.2 (lead 12-17 22:4x UTC): the +1 plan is more than the US and Canada. A number the resolver calls Mexican may be valid in a +1
+ * territory it does not test (345 Cayman, 721 Sint Maarten, 787 Puerto Rico ...). Its country per libphonenumber, else null. Never applied.
+ */
+export function otherNanpCountry(v: PhoneVerdict): string | null {
+  if (v.region !== "MX" || !v.e164) return null;
+  const n = parsePhoneNumberFromString(`+1${v.e164.slice(-10)}`, metadata);
+  return n?.isValid() && n.country && n.country !== "US" && n.country !== "CA" ? n.country : null;
+}
+
 /** Pure: one record's numbers -> one row each. */
 export function judgePhones(rec: PhoneList, place: PlaceHints): SweepRow[] {
   const { phones, ...who } = rec;
@@ -57,6 +69,8 @@ export function judgePhones(rec: PhoneList, place: PlaceHints): SweepRow[] {
     if (v.decision === "ambiguous") return { ...row, action: "queued_ambiguous", reason: REASON_AMBIGUOUS };
     if (v.decision === "malformed" || !v.e164) return { ...row, action: "queued_malformed", reason: REASON_MALFORMED };
     if (stored === v.e164) return { ...row, action: "already_right", reason: "" };
+    const nanp = otherNanpCountry(v);
+    if (nanp) return { ...row, action: "queued_review", reason: `also a valid +1 number in ${nanp}, a +1 territory the resolver does not test; the owner decides` };
     if (verdicts.some((o, j) => j !== i && o.e164 === v.e164))
       return { ...row, action: "queued_review", reason: "the same number is stored twice on this record; the owner picks the one to keep" };
     const change = changeOf(stored, v);
