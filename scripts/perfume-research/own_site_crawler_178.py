@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 import urllib.parse
 
@@ -78,17 +79,40 @@ def site_root(website: str) -> str:
 
 
 # ---------- fetch ------------------------------------------------------------------------------------------------------
+CURL_FAIL = {6: "dns: host does not resolve", 7: "connect: connection refused", 28: "timeout: no answer", 52: "error: empty reply",
+             56: "error: connection reset", 47: "error: redirect loop"}
+TLS_EXIT = {35, 51, 53, 54, 58, 59, 60, 77, 80, 83, 90, 91}
+
+
+def curl_fail(exit_code: int) -> str:
+    """ROUND 179.8: why a GET got no HTTP answer, from curl's exit code (178.2 logged every one of these as a timeout)."""
+    if exit_code in TLS_EXIT:
+        return f"tls: certificate / handshake failed (curl {exit_code})"
+    return CURL_FAIL.get(exit_code, f"timeout: no answer (curl {exit_code})")
+
+
 def curl(url: str) -> tuple[int, str, str]:
-    """(http code, final url, html) by a plain GET (this Python carries no CA bundle; curl does)."""
+    """(http code, final url, html) by a plain GET (this Python carries no CA bundle; curl does). No answer: (0, why, '')."""
     with tempfile.NamedTemporaryFile(suffix=".html") as tmp:
         try:
             out = subprocess.run(["curl", "-sL", "--max-redirs", "6", "-m", "20", "-A", UA, "-H", "Accept-Language: en-US,en;q=0.8,es;q=0.6",
                                   "-o", tmp.name, "-w", "%{http_code} %{url_effective}", url], capture_output=True, text=True, timeout=30)
         except subprocess.TimeoutExpired:
-            return 0, url, ""
+            return 0, "timeout: no answer", ""
         code, _, final = (out.stdout or "000 ").partition(" ")
+        if int(code or 0) == 0:
+            return 0, curl_fail(out.returncode), ""
         body = open(tmp.name, "rb").read(3_000_000).decode("utf-8", "ignore")
     return int(code or 0), final.strip() or url, body
+
+
+def root_variants(base: str) -> list[str]:
+    """ROUND 179.8: the same host a second way when the root gives no answer — www. on / off, and http:// after a TLS failure.
+    Never another registrable host."""
+    u = urllib.parse.urlparse(base)
+    host = u.netloc
+    other = host[4:] if host.startswith("www.") else "www." + host
+    return [f"{u.scheme}://{other}", f"http://{host}", f"http://{other}"]
 
 
 def text_of(dom: str) -> str:
@@ -156,33 +180,74 @@ def refuse(root: str, cid: str, url: str, why: str) -> None:
             fh.write(json.dumps({"company_id": cid, "url": url, "reason": why, "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n")
 
 
+THROTTLED = {429, 403, 503}
+PACE = float(os.environ.get("OWN_SITE_PACE", "0.8"))      # seconds between two pages of ONE site (178.2 sent nine at once: HTTP 429)
+
+
+def canonical_ok(dom: str, url: str) -> bool:
+    """Chrome does not say where a redirect landed: a page whose canonical / og:url names another host is not this site's page."""
+    for m in re.finditer(r'<(?:link[^>]+rel=["\']canonical["\'][^>]*href|meta[^>]+property=["\']og:url["\'][^>]*content)=["\']([^"\']+)', dom, re.I):
+        if m.group(1).startswith("http") and registrable(m.group(1)) != registrable(url):
+            return False
+    return True
+
+
+def fetch(url: str) -> tuple[int, str, str, str]:
+    """(code, final, dom, how). A 429 / 403 / 503 is tried ONCE more after a pause, then ONCE in headless Chrome — never a loop."""
+    code, final, dom = curl(url)
+    how = "plain HTTP GET"
+    if code in THROTTLED:
+        time.sleep(6 if code == 429 else 2)
+        code, final, dom = curl(url)
+        if code in THROTTLED and os.path.exists(pt.CHROME) and registrable(final) == registrable(url):
+            cdom = chrome(final)
+            if len(text_of(cdom).split()) >= 60 and not pg.page_verdict(text_of(cdom), 200) and canonical_ok(cdom, url):
+                return 200, final, cdom, "headless Chrome (plain GET answered HTTP 429/403/503)"
+    if code and code < 400 and len(text_of(dom).split()) < 60 and os.path.exists(pt.CHROME) and registrable(final) == registrable(url):
+        cdom = chrome(final)
+        if len(text_of(cdom).split()) > len(text_of(dom).split()) and canonical_ok(cdom, url):
+            dom, how = cdom, "headless Chrome"
+    return code, final, dom, how
+
+
 def crawl(row: dict, root: str) -> dict:
     """Fetch the nine paths of one company's own site; save the guarded pages. -> {pages:[(url,path,text)], refused:[...]}"""
     base, site = row["root"], registrable(row["root"])
     pages, refused, seen = [], [], set()
+    code, final, dom, how = fetch(base)
+    if code == 0:                                  # ROUND 179.8: the root gave no answer — the same host a second way, once each
+        first = final
+        for alt in root_variants(base):
+            code, final, dom, how = fetch(alt)
+            if code:
+                base = alt
+                break
+        if code == 0:
+            refused.append((row["root"], first))
+            for url, why in refused:
+                refuse(root, row["company_id"], url, why)
+            return {"pages": [], "refused": refused}
+    first_answer = (code, final, dom, how)
     queue, tried = [base + p for p in PATHS], set()
     while queue:
         url = queue.pop(0)
         if url.rstrip("/").lower() in tried:
             continue
         tried.add(url.rstrip("/").lower())
-        p = "" if url == base else url
-        code, final, dom = curl(url)
+        if first_answer:
+            code, final, dom, how = first_answer
+            first_answer = None
+        else:
+            time.sleep(PACE)
+            code, final, dom, how = fetch(url)
         if code == 0:
-            refused.append((url, "timeout: no answer"))
-            if p == "":
-                break          # the root does not answer: the other paths will not either
+            refused.append((url, final))
             continue
         if registrable(final) != site:
             refused.append((url, f"redirected off the company's own site to {urllib.parse.urlparse(final).netloc}"))
             continue
-        how = "plain HTTP GET"
-        if code < 400 and len(text_of(dom).split()) < 60 and os.path.exists(pt.CHROME):
-            cdom = chrome(url)
-            if len(text_of(cdom).split()) > len(text_of(dom).split()):
-                dom, how = cdom, "headless Chrome"
         copy = page_copy(dom)
-        why = pg.page_verdict(text_of(dom), code)
+        why = pg.page_verdict(text_of(dom), code if not how.startswith("headless Chrome (") else 200)
         if why:
             refused.append((url, why))
             continue
@@ -200,19 +265,31 @@ def crawl(row: dict, root: str) -> dict:
 
 
 # ---------- extract ----------------------------------------------------------------------------------------------------
-PHONE_LABEL = re.compile(r"\b(phone|tel[eé]?f?o?n?o?|tel\.?|t:|call( us)?|ll[aá]manos|whats ?app|celular|cel\.?|mobile|m[oó]vil|"
-                         r"telephone|toll[- ]free|office|oficina|ph\.?)\b", re.I)
+PHONE_LABEL = re.compile(r"(?<![\w])(phone|t[eé]l[eé]?f?o?n?o?s?|tel\.?|call( us)?|ll[aá]m[ae]nos|whats ?app|celular|cel\.?|mobile|m[oó]vil|"
+                         r"telephone|toll[- ]free|office|oficina|ph\.?|hotline|text( to [a-z]+)?|sms|전화|contacto|contact( us)?( at)?:?)(?![\w])", re.I)
+# ROUND 179.8: the one-letter labels a contact block prints before a number ("T: +357 25310125", "P: 480-968-7980", "M +39 ...")
+SHORT_LABEL = re.compile(r"(?:^|[\s|])(?:t|p|m|tel|t[eé]l|mob|ph)\s*[:.]?\s*(?=[+(]?\d)", re.I)
 FAX = re.compile(r"\bfax\b", re.I)
-NUMBER = re.compile(r"(?<![\w/.-])(\+?\(?\d[\d ().\-]{8,20}\d)(?![\w/-])")
+FAX_BEFORE = re.compile(r"(?:\bfax|(?:^|[\s|])f)\s*[:.]?\s*$", re.I)
+NUMBER = re.compile(r"(?<![\w/.-])(\(?\+?\s?\(?\d[\d ().\-]{8,20}\d)(?![\w/-])")
+PLACEHOLDER = ("1234567890", "0123456789", "9876543210", "5555555555")
 
 
 def phone_ok(raw: str) -> str:
     digits = re.sub(r"\D", "", raw)
-    if not 10 <= len(digits) <= 15 or len(set(digits)) <= 2:
+    if not 10 <= len(digits) <= 15 or len(set(digits)) <= 2 or any(p in digits for p in PLACEHOLDER):
         return ""
     if re.fullmatch(r"(19|20)\d{2}[ \-]?(19|20)\d{2}.*", raw.strip()):        # a year range, not a phone
         return ""
     return raw.strip().strip(".,;:")
+
+
+def bare_phone_line(ln: str) -> bool:
+    """ROUND 179.8: a short line that is only a phone number (a footer / contact block prints "+1 (908) 222-8080" alone)."""
+    if len(ln) > 60 or not NUMBER.search(ln):
+        return False
+    rest = NUMBER.sub(" ", ln)
+    return len(re.findall(r"[A-Za-zÀ-ÿ]{2,}", rest)) <= 2 and not re.search(r"[$€£@]|sku|isbn|order|#\s?\d", ln, re.I)
 
 
 def phones(text: str) -> list[tuple[str, str]]:
@@ -227,13 +304,13 @@ def phones(text: str) -> list[tuple[str, str]]:
             break
         if FAX.search(ln) and not PHONE_LABEL.search(ln.split("fax")[0] if "fax" in ln.lower() else ln):
             continue
-        ctx = ln if PHONE_LABEL.search(ln) else ""
+        ctx = ln if (PHONE_LABEL.search(ln) or SHORT_LABEL.search(ln) or bare_phone_line(ln)) else ""
         if not ctx and i and PHONE_LABEL.fullmatch(lines[i - 1].strip(" :")):
             ctx = lines[i - 1] + " " + ln
         if not ctx:
             continue
         for m in NUMBER.finditer(ln):
-            if FAX.search(ln[max(0, m.start() - 12):m.start()]):
+            if FAX_BEFORE.search(ln[max(0, m.start() - 12):m.start()]):
                 continue
             v = phone_ok(m.group(1))
             if v:
@@ -261,13 +338,22 @@ COUNTRIES = {"united states": "United States", "usa": "United States", "u.s.a.":
              "pakistan": "Pakistan", "bangladesh": "Bangladesh", "vietnam": "Vietnam", "thailand": "Thailand", "philippines": "Philippines",
              "indonesia": "Indonesia", "malaysia": "Malaysia", "czech republic": "Czech Republic", "hungary": "Hungary", "romania": "Romania",
              "bulgaria": "Bulgaria", "ukraine": "Ukraine", "lithuania": "Lithuania", "latvia": "Latvia", "estonia": "Estonia"}
-STREET = re.compile(r"\b(\d{1,6}\s+[\w.' -]{2,40}\s(st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|pkwy|parkway|hwy|highway|ct|court|pl|place|"
+STREET = re.compile(r"\b(\d{1,6}[A-Za-z]?\s+[\w.' -]{2,40}\s(st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|pkwy|parkway|hwy|highway|ct|court|pl|place|"
                     r"cir|circle|ter|terrace|sq|square)\b\.?|\b(calle|av\.?|avenida|blvd\.?|boulevard|calzada|carretera|privada|col\.?|colonia)\s+[\w.]"
                     r"|\b[\w-]+(stra(ss|ß)e|str\.|weg|gasse|platz|laan|straat|ulica|ul\.|rue|via|viale|corso|carrer|rua)\b\s*\d"
                     r"|\b(suite|ste\.?|unit|piso|oficina|local)\s*#?\d)", re.I)
 US_CITY_ZIP = re.compile(r"([A-Z][A-Za-z .'-]{1,30}),\s*([A-Z]{2})\.?\s+(\d{5})(?:-\d{4})?\b")
 MX_CP = re.compile(r"\bC\.?\s?P\.?\s*:?\s*(\d{5})\b", re.I)
 EU_ZIP_CITY = re.compile(r"\b(\d{4,5}|\d{2}-\d{3})\s+([A-ZÄÖÜÉ][\wäöüéèàçñ' -]{2,30})\b")
+
+
+CITY_CUT = re.compile(r"(?i)^.*\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|pkwy|parkway|hwy|highway|ct|court|pl|place|aly|alley|"
+                      r"suite|ste|unit|floor|fl|#\s?\d+)\b\.?,?\s+")
+
+
+def city_of(raw: str) -> str:
+    """ROUND 179.8: the city of "City, ST 12345" is the words after the street ("16A ORCHARD ST. NEW YORK, NY" -> NEW YORK)."""
+    return CITY_CUT.sub("", raw).strip(" .,")
 
 
 def country_in(block: str) -> str:
@@ -284,8 +370,8 @@ SKIP_ADDR = re.compile(r"©|copyright|cookie|privacy|shipping|free shipping|\$\d
 
 
 def addresses(text: str) -> list[dict]:
-    lines = [ln for ln in text.splitlines() if not ln.startswith("--- TEL")]
-    out = []
+    lines = text.split("--- TEL LINKS ON THIS PAGE ---", 1)[0].splitlines()    # the page text, not the tel: link list
+    out, used = [], set()
     for i, ln in enumerate(lines):
         if len(ln) > 220 or SKIP_ADDR.search(ln) or not STREET.search(ln):
             continue
@@ -299,7 +385,7 @@ def addresses(text: str) -> list[dict]:
         rec = {"address": b[:300], "evidence_text": " | ".join(block)[:400]}
         m = US_CITY_ZIP.search(b)
         if m and m.group(2) in US_STATES:
-            rec.update(city=m.group(1).strip(), state=m.group(2), zip=m.group(3), country="United States")
+            rec.update(city=city_of(m.group(1)), state=m.group(2), zip=m.group(3), country="United States")
         cp = MX_CP.search(b)
         if cp:
             rec.update(zip=cp.group(1))
@@ -309,6 +395,43 @@ def addresses(text: str) -> list[dict]:
             rec["country"] = c
         if not (m or cp or EU_ZIP_CITY.search(b) or c):
             continue                  # a street line without a postal code or a country is not a postal block
+        used.update(range(i, i + len(block)))
+        out.append(rec)
+    # ROUND 179.8: a "City, ST 12345" / "C.P. 12345" / "75007 Paris, France" line the street rule above did not see — a street
+    # word it does not know ("107 Westwing Aly", "74943 CA-111", "DIAZ MIRON, 1819/NO. 311 ... C.P. 22000"), or no street line.
+    for i, ln in enumerate(lines):
+        if i in used or len(ln) > 160 or SKIP_ADDR.search(ln):
+            continue
+        m = US_CITY_ZIP.search(ln)
+        us = bool(m and m.group(2) in US_STATES)
+        cp = MX_CP.search(ln)
+        eu = EU_ZIP_CITY.search(ln) if country_in(ln) not in ("", "United States") else None
+        if eu and (country_in(eu.group(2)) or not re.search(r"[A-Za-zÀ-ÿ]{3,}", eu.group(2))):
+            eu = None                                       # "31010 Italia": the country, not a city
+        if not (us or cp or eu):
+            continue
+        head = ln[:(m.start() if us else cp.start() if cp else eu.start())]
+        prev = lines[i - 1].strip() if i else ""
+        if re.search(r"\d", head) and re.search(r"[A-Za-z]{3,}", head):
+            block = [ln]                                    # the street is on the same line, before the city
+        elif prev and i - 1 not in used and len(prev) <= 80 and re.match(r"^\s*\d{1,6}[A-Za-z]?\b|^\s*[A-Za-z].*\b\d{1,6}\b", prev) \
+                and not SKIP_ADDR.search(prev) and not bare_phone_line(prev) and not PHONE_LABEL.search(prev) and not TITLE.search(prev):
+            block = [prev, ln]                              # the street line right above
+        else:
+            block = []                                      # only city / state / zip / country: those fields, no street address
+        rec = {"evidence_text": " | ".join(block or [ln])[:400]}
+        if block:
+            rec["address"] = ", ".join(x.strip(" ,") for x in block)[:300]
+        if us:
+            rec.update(city=city_of(m.group(1)), state=m.group(2), zip=m.group(3), country="United States")
+        if cp:
+            rec["zip"] = cp.group(1)
+        c = country_in(ln)
+        if c:
+            rec["country"] = c
+        if eu and not us and not cp:
+            rec.update(zip=eu.group(1), city=eu.group(2).strip(" ,"))
+        used.add(i)
         out.append(rec)
     return out
 
@@ -352,8 +475,14 @@ def legal_names(text: str, name: str, site: str) -> list[tuple[str, str]]:
 
 TITLE = re.compile(r"\b(ceo|cfo|coo|cto|founder|co-?founder|owner|president|vice president|vp|director|managing director|general manager|"
                    r"manager|gerente|director(a)? general|directora?|fundador(a)?|propietari[oa]|due[ñn]o|presidente|"
-                   r"sales manager|account manager|head of [a-z]+|gesch[aä]ftsf[uü]hrer(in)?|inhaber(in)?|chief [a-z]+ officer)\b", re.I)
-PERSON = re.compile(r"^([A-ZÁÉÍÓÚÑÄÖÜ][a-záéíóúñäöüß'’\-]+(?:\s(?:de|del|la|van|von|da|di)?\s?[A-ZÁÉÍÓÚÑÄÖÜ][a-záéíóúñäöüß'’\-]+){1,3})$")
+                   r"sales manager|account manager|head of [a-z]+|gesch[aä]ftsf[uü]hrer(in)?|inhaber(in)?|chief [a-z]+ officer)\b(?!['’]s)", re.I)
+PERSON = re.compile(r"^([A-ZÁÉÍÓÚÑÄÖÜ](?:[a-z]{1,2}[A-Z])?[a-záéíóúñäöüß'’\-]+(?:-[A-ZÁÉÍÓÚÑ][a-záéíóúñäöüß]+)?(?:\s[A-Z]\.?)?(?:\s(?:de|del|la|van|von|da|di)?\s?[A-ZÁÉÍÓÚÑÄÖÜ](?:[a-z]{1,2}[A-Z])?[a-záéíóúñäöüß'’\-]+(?:-[A-ZÁÉÍÓÚÑ][a-záéíóúñäöüß]+)?){1,3})$")     # McDaniels / MacDonald (179.8)
+# ROUND 179.8: "Perry Antelman CEO, Founder" / "Adolfo Castro Rivas CHIEF EXECUTIVE OFFICER" (the name, then the title, no comma),
+# "Katherine Patch Sleipnes (President)", "Gerente General-Raúl Suárez"
+NAME_THEN_TITLE = re.compile(r"^[-–•·*\s]*([A-ZÁÉÍÓÚÑÄÖÜ][\w'’.\- ]{3,40}?)\s*\(?\s*(?=(?:co-?)?(?:ceo|cfo|coo|cto|founder|owner|president|chief|managing director|"
+                             r"general manager|director|gerente|fundador|presidente|propietari)\b)", re.I)
+HONORIFIC_NAME = re.compile(r"\b(?:Mr|Mrs|Ms|Sr|Sra|Dr)\.?\s+([A-ZÁÉÍÓÚÑ][\w'’\-]+(?:\s[A-ZÁÉÍÓÚÑ][\w'’\-]+){1,2})")   # "CEO Mr. Maty Av-Zuk"
+TITLE_THEN_NAME = re.compile(r"(?:gerente general|director(?:a)? general|ceo|founder|owner|president(?:e)?|fundador(?:a)?)\s*[-–]\s*([A-ZÁÉÍÓÚÑ][\w'’.\- ]{3,40}?)\s*:?\s*$", re.I)
 NOT_PERSON_WORD = re.compile(r"^(contact|about|our|the|team|store|shop|sales|customer|service|support|home|news|privacy|terms|policy|"
                              r"perfume|fragrance|beauty|cosmetics|collection|new|best|gift|shipping|returns|free|call|email|phone|address|"
                              r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|hours|open|closed|follow|meet|read|more|learn|"
@@ -427,6 +556,10 @@ def persons(text: str, name: str) -> list[tuple[str, str, str]]:
         if not ln or len(ln) > 90 or len(ln.split()) > 10 or "©" in ln or not TITLE.search(ln):
             continue
         cands = []
+        for rx in (NAME_THEN_TITLE, TITLE_THEN_NAME, HONORIFIC_NAME):
+            mm = rx.search(ln)
+            if mm and not TITLE.search(mm.group(1)):
+                cands.append((mm.group(1), ln))
         parts = re.split(r"\s*[,|–—:]\s*|\s+-\s+|\s{2,}", ln)
         if len(parts) >= 2:                       # "Director internacional: Santiago Letamendia" / "Jane Roe, CEO"
             for k, p in enumerate(parts):
@@ -434,17 +567,18 @@ def persons(text: str, name: str) -> list[tuple[str, str, str]]:
                 after_colon = k > 0 and TITLE.search(parts[k - 1]) and re.search(re.escape(parts[k - 1]) + r"\s*:", ln)
                 if before_title or after_colon:
                     cands.append((p, ln))
-        if len(ln.split()) <= 6 and not re.search(r"\d", ln):   # a line that is ONLY a title: the name is the line beside it
+        if len(ln.split()) <= 8 and not re.search(r"\d{3,}|\d[\d,.]*\s*(?:years?|yrs|a[ñn]os)", ln):   # a line that is ONLY a title: the name is the line beside it
             for j in (i - 1, i + 1):
-                if 0 <= j < len(lines) and lines[j] and len(lines[j]) <= 40 and not TITLE.search(lines[j]):
-                    cands.append((lines[j], f"{lines[min(i, j)]} | {lines[max(i, j)]}"))
+                if 0 <= j < len(lines) and lines[j] and len(lines[j]) <= 90 and not TITLE.search(re.split(r"\s+[-–|]\s+", lines[j])[0]):
+                    # ROUND 179.8: "Maria E Reyna - Certified Trichologist" beside "Owner": the name is the part before the dash
+                    cands.append((re.split(r"\s+[-–|]\s+|,\s", lines[j])[0], f"{lines[min(i, j)]} | {lines[max(i, j)]}"))
         for c, ev in cands:
-            c = c.strip(" .")
+            c = re.sub(r"\s+[A-Z]{2,4}$", "", c.strip(" .,;:-–•·*()")).strip(" ,")     # "Michael F. Albanese CPA" -> the name, as printed
             m = PERSON.match(c)
             if not m or any(NOT_PERSON_WORD.match(w) for w in c.split()) or TITLE.search(c) or not is_person(c):
                 continue
-            if set(norm_words(c)) & set(norm_words(name)):
-                continue          # the company's own name, not a person
+            if norm_words(c) and set(norm_words(c)) <= set(norm_words(name)):
+                continue          # the company's own name, not a person ("Missy McDaniels" of Missy Hair Boutique is a person)
             key = c.lower()
             if key in seen:
                 continue
@@ -461,6 +595,24 @@ def norm_val(kind: str, v: str) -> str:
     if kind == "phone":
         return re.sub(r"\D", "", v)[-10:]
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", v or "").encode("ascii", "ignore").decode().lower())
+
+
+def addr_key(a: str) -> tuple[str, str]:
+    """(house number, 5-digit zip) of an address: "6990 NW 25th St." and "6990 NW 25th St., Miami, Florida 33122" are one place."""
+    a = re.sub(r"(?i)\b(?:suite|ste|unit|#|apt|piso|local|oficina)\s*[#-]?\s*\w+", " ", a or "")
+    num = re.match(r"\s*(\d{1,6})[A-Za-z]?\b", a)
+    z = re.findall(r"\b(\d{5})(?:-\d{4})?\b", a)
+    return (num.group(1) if num else "", z[-1] if z else "")
+
+
+def addr_same(on: str, found: str) -> bool:
+    """ROUND 179.8: 179.2 compared the whole normalised text, so the address on file printed with its city / zip (or "Rd" as
+    "Road") was logged as a conflict — and blocked the city / state / zip fill. Same house number, or same zip where one side
+    has no house number, is the same place; two different numbers, or two different zips, stay a conflict."""
+    (n1, z1), (n2, z2) = addr_key(on), addr_key(found)
+    if n1 and n2:
+        return n1 == n2 and (not z1 or not z2 or z1 == z2)
+    return bool(z1 and z2 and z1 == z2)
 
 
 def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
@@ -486,6 +638,8 @@ def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
             if value.lower() in people_on:
                 return
         elif on:
+            if kind == "address" and addr_same(on, value):
+                return
             if norm_val(kind, on) != norm_val(kind, value):
                 conflict(kind, value, on, url)
                 return "conflict"
@@ -503,7 +657,10 @@ def judge(row: dict, crawled: dict) -> tuple[list[dict], list[dict]]:
         for v, ev in phones(text):
             add("phone", v, url, path, ev)
         for a in addresses(text):
-            if add("address", a["address"], url, path, a["evidence_text"]) == "conflict":
+            on_addr = norm_val("address", co.get("address") or "")
+            if not a.get("address") and on_addr and not any(a.get(k) and norm_val(k, a[k]) in on_addr for k in ("zip", "city")):
+                continue          # a city line that is not the address on file never fills its city / zip / country
+            if a.get("address") and add("address", a["address"], url, path, a["evidence_text"]) == "conflict":
                 continue          # a block that is not the address on file never fills its city / zip / country
             for k in ("city", "state", "zip", "country"):
                 if a.get(k):
@@ -559,7 +716,59 @@ def targets(export: dict, leaked: list[dict] | None) -> list[dict]:
     return out
 
 
+# ROUND 179.8: lines the 179.2 extractor missed on saved own-site pages (file named), and lines it must keep refusing.
+SELFTEST = [
+    ("phone", "+1 (908) 222-8080", ["+1 (908) 222-8080"]),                                  # 025a5cf0/02-mbfragrances.com.txt
+    ("phone", "Tél : (+91) 044-49721021", ["(+91) 044-49721021"]),                           # 003dbfd4/02-sfpsons.com.txt
+    ("phone", "T: +357 25310125", ["+357 25310125"]),                                         # 39b73559/02-www.scentscity.eu.txt
+    ("phone", "P: 480-968-7980", ["480-968-7980"]),                                           # 5ce0e5f6/03-www.makabeauty.com.txt
+    ("phone", "Llámenos: (507) 474-3606 / 474-3607", ["(507) 474-3606"]),                    # 7356ae8d/01-www.aeroboutiquepanama.com.txt
+    ("phone", "or contact our customer service representative at: 1-866-267-4437.", ["1-866-267-4437"]),
+    ("phone", "FAX 02-6078-2856", []),
+    ("phone", "1 234 567 890", []),
+    ("phone", "eingetragen im RCS von Paris unter der Nummer 539 328 526, mit Sitz in 91 rue de Grenelle, 75007 Paris", []),
+    ("address", "107 Westwing Aly\nMedia, PA 19063", ["107 Westwing Aly, Media, PA 19063|Media|PA|19063"]),   # cff994fa/01-southeastfragrance.com.txt
+    ("address", "Address: 74943 CA-111, Indian Wells, CA 92210", ["Address: 74943 CA-111, Indian Wells, CA 92210|Indian Wells|CA|92210"]),
+    ("address", "16A ORCHARD ST. NEW YORK, NY 10002", ["16A ORCHARD ST. NEW YORK, NY 10002|NEW YORK|NY|10002"]),   # c8db8a8d/01-aedesdevenustas.com.txt
+    ("address", "PALM DESERT, CA 92260", ["|PALM DESERT|CA|92260"]),                                          # 3260eba6/01-www.thebodydeli.com.txt
+    ("address", "31010 Italia", []),
+    ("address", "Free shipping on orders, Austin, TX 78701", []),
+    ("person", "Owner\nMaria E Reyna - Certified Trichologist, Hair Stylist (51 yrs)", ["Maria E Reyna"]),   # 001faa23/03-www.neopelproducts.com.txt
+    ("person", "Missy McDaniels\nFounder, Missy Hair Boutique®", ["Missy McDaniels"]),                       # 0e19f2bc/03-missyhairboutique.com.txt
+    ("person", "Perry Antelman CEO, Founder", ["Perry Antelman"]),                                           # 6444bc90/01-www.aidanceproducts.com.txt
+    ("person", "-Katherine Patch Sleipnes (President)", ["Katherine Patch Sleipnes"]),                        # 7ae6d3b2/02-www.internationalbrandbuilders.com.txt
+    ("person", "Timur Solodov,\nfounder & perfumer", ["Timur Solodov"]),                                      # 3fd97f92/03-noseperfumes.com.txt
+    ("person", "Meet Our Founder / CEO", []),
+    ("person", "Sales Manager", []),
+    ("addr_same", "6990 NW 25th St.\n6990 NW 25th St., Miami, Florida 33122", [True]),       # was logged as a conflict in 179.2
+    ("addr_same", "2141 Palomar Airport Rd Ste 200, Carlsbad, CA 92011-1425\n2141 Palomar Airport Road", [True]),
+    ("addr_same", "13507 Auburn Oaks, San Antonio, TX 78247-3708\n13482 San Pedro Ave #103", [False]),
+]
+
+
+def selftest() -> list[str]:
+    bad = []
+    for kind, text, want in SELFTEST:
+        if kind == "phone":
+            got = [v for v, _ in phones(text)]
+        elif kind == "addr_same":
+            got = [addr_same(*text.split("\n"))]
+        elif kind == "address":
+            got = [f"{a.get('address', '')}|{a.get('city', '')}|{a.get('state', '')}|{a.get('zip', '')}" for a in addresses(text)]
+        else:
+            got = [v for v, _, _ in persons(text, "Missy Hair Boutique" if "Missy" in text else "Acme")]
+        if got != want:
+            bad.append(f"{kind} {text[:50]!r}: want {want}, got {got}")
+    return bad
+
+
 def main(argv=None) -> int:
+    if argv is None and sys.argv[1:] == ["--selftest"]:
+        bad = selftest()
+        print(f"own_site_crawler_178 --selftest: {'FAIL' if bad else 'PASS'} ({len(SELFTEST)} cases)")
+        for b in bad:
+            print("  - " + b)
+        return 1 if bad else 0
     home = os.path.expanduser("~/Downloads/_claude-work/applists")
     ap = argparse.ArgumentParser()
     ap.add_argument("--export", required=True)
@@ -598,7 +807,7 @@ def main(argv=None) -> int:
                 continue
             res = f.result()
             c, k = judge(r, res)
-            answered = bool(res["pages"]) or any(not w.startswith("timeout") for _, w in res["refused"])
+            answered = bool(res["pages"]) or any(not w.startswith(("timeout", "dns", "tls", "connect")) for _, w in res["refused"])
             gate.record(answered, bool(c))
             if gate.stop() and not n["stopped_by_yield_gate"]:
                 n["stopped_by_yield_gate"] = 1
