@@ -129,7 +129,7 @@ export async function registerPerfumeResearchLedgerRoutes(app: FastifyInstance):
     try { return await withCurrentUser(uid, (c) => decideQueueCandidate(c, uid, p.data.id, b.data)); }
     catch (e) {
       if (e instanceof QueueDecideError) {
-        const status = e.code === "not_found" ? 404 : e.code === "field_not_blank" || e.code === "bad_state" ? 409 : 400;
+        const status = e.code === "not_found" ? 404 : e.code === "site_not_proven" || e.code === "our_own_value" || e.code === "field_not_blank" || e.code === "bad_state" ? 409 : 400;
         return reply.code(status).send({ error: e.code, message: e.message, ...(e.code === "field_not_blank" ? { on_file: e.on_file } : {}) });
       }
       throw e;

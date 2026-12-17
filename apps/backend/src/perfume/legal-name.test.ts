@@ -1,3 +1,4 @@
+import { ownPageProofAnswer } from "./own-page-proof.fake.js";
 import { describe, expect, it } from "vitest";
 import { companyDisplayName, legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import { CompanyDetailsError, updateCompanyDetails } from "./company-details.service.js";
@@ -59,6 +60,7 @@ describe("engineFillBlank — company_name fills legal_name, never name", () => 
     const ran: Array<{ sql: string; params: unknown[] }> = [];
     const c = { query: async (sql: string, params: unknown[] = []) => {
       ran.push({ sql, params });
+      const proof = ownPageProofAnswer(sql, "jpadutyfree.com"); if (proof) return proof;
       if (/FROM perfume\.research_candidates WHERE id = \$1::uuid FOR UPDATE/.test(sql)) return { rows: [{ id: "k1", company_id: "c1", kind: "company_name", value: "JPA INTERNATIONAL, LLC",
         score: 90, decision: "queued", found_by: ENGINE_ACTOR, source_url: "https://jpadutyfree.com/about", source_type: "own_site", ...cand }], rowCount: 1 };
       if (/SELECT legal_name AS on_file/.test(sql)) return { rows: [{ on_file: onFile }], rowCount: 1 };

@@ -1671,5 +1671,23 @@
     "added": "2026-12-16",
     "type": "enforced",
     "source_file": "scripts/perfume-research/us_address.py"
+  },
+  {
+    "id": "R180-3B-OWN-PAGE-PROVEN-BEFORE-WRITE",
+    "title": "No own_site / own_social value is written onto a company unless the page is proven to be that company's: its domain is one of the company's own e-mail domains (live people, free mail ignored) or the company's own trade or legal name was read on that same page. The website field proves nothing. Every write path asks (owner apply, person from queue, engine fill-blank, engine add-person, the drain); only the owner's explicit page_confirmed applies an unproven page, never the drain",
+    "guard": "apps/backend/src/perfume/own-page-gate.test.ts",
+    "owner": "CC-3",
+    "added": "2026-12-17",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/own-page-gate.service.ts"
+  },
+  {
+    "id": "R180-3C-OUR-OWN-VALUE-NEVER-A-COUNTERPARTY",
+    "title": "Our own phone / e-mail / domain is never written onto a counterparty: owner apply (409 our_own_value, even with overwrite), engine fill-blank and the drain reject it, mail-fill counts and skips it. The identity is tenant config (perfume.settings rules -> our_identity, migration 202617940900), never hardcoded in the rules module or the service",
+    "guard": "apps/backend/src/perfume/our-identity.test.ts",
+    "owner": "CC-3",
+    "added": "2026-12-17",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/our-identity.service.ts"
   }
 ]

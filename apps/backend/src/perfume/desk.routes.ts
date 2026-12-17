@@ -80,6 +80,9 @@ const rulesSchema = z.object({
   group_margins: z.record(z.enum(["new_launch", "exclusive", "tester", "set", "mini", "regular"]), z.number().min(0).max(99).nullable()).optional(),
   group_earn: z.record(z.enum(["new_launch", "exclusive", "tester", "set", "mini", "regular"]), z.number().min(0).max(99).nullable()).optional(),
   columns: z.record(z.string(), z.array(z.string()).max(200)).optional(),
+  // ROUND 180.3c: our own identity (tenant config read by our-identity.service.ts). Replaced whole when sent.
+  our_identity: z.object({ phones: z.array(z.string().trim().min(7).max(40)).max(20).optional(), emails: z.array(z.string().trim().toLowerCase().email().max(320)).max(20).optional(),
+    domains: z.array(z.string().trim().toLowerCase().min(3).max(120)).max(20).optional() }).strict().optional(),
 });
 const rowSchema = z.object({
   sheet: z.string().max(120).nullable().optional(),

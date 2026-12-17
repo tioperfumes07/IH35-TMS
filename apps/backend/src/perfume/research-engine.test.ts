@@ -120,7 +120,9 @@ describe("engineFillBlank", () => {
     await engineFillBlank(pg, ENGINE, CAND);
     for (const q of m.sql) {
       expect(q.sql).not.toMatch(/\bDELETE\b/i);
-      expect(q.sql.match(/perfume\.[a-z_]+/g)!.every((t) => ["perfume.research_candidates", "perfume.contact_companies", "perfume.lead_events"].includes(t))).toBe(true);
+      // ROUND 180.3b/c: it also READS the people's e-mails (whose page is it) and the settings row (our own identity) — reads only.
+      const allowed = ["perfume.research_candidates", "perfume.contact_companies", "perfume.lead_events", ...(/^\s*SELECT\b/i.test(q.sql) ? ["perfume.contact_people", "perfume.settings"] : [])];
+      expect(q.sql.match(/perfume\.[a-z_]+/g)!.every((t) => allowed.includes(t))).toBe(true);
     }
   });
 });

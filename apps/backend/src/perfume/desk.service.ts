@@ -41,6 +41,8 @@ export type DeskRules = {
   group_margins?: Partial<Record<MarginGroup, number | null>>;
   group_earn?: Partial<Record<MarginGroup, number | null>>;
   columns?: Record<string, string[]>;
+  /** ROUND 180.3c: our own phones / e-mails / domains — never written onto a counterparty (our-identity.service.ts). */
+  our_identity?: { phones?: string[]; emails?: string[]; domains?: string[] };
 };
 export const MARGIN_GROUPS = ["new_launch", "exclusive", "tester", "set", "mini", "regular"] as const;
 export type MarginGroup = (typeof MARGIN_GROUPS)[number];

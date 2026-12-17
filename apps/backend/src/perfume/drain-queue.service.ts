@@ -24,6 +24,8 @@ import { z } from "zod";
 import { sameFieldValue, hostOf } from "./contact-match.rules.js";
 import { sameLegalName } from "./legal-name.rules.js";
 import { createPersonFromQueue, decideQueueCandidate, KIND_COLUMN, QueueDecideError } from "./research-ledger.service.js";
+import { loadOurIdentity, NO_IDENTITY, ourOwnRefusal, type OurIdentity } from "./our-identity.service.js";
+import { loadPageProof, ownPageRefusal, type PageOwner } from "./own-page-gate.service.js";
 import { matchTitle, TITLE_BUCKET, type RosterPerson, type TitleMatch } from "./person-title-match.js";
 import { splitTitle } from "./research-reconcile.service.js";
 import { nameKey } from "./contact-match.rules.js";
@@ -77,9 +79,11 @@ export type DrainCompany = { id: string; archived: boolean; merged: boolean; nam
   /** ROUND 179.6: live people at the company (undefined = not measured: no person is created). */
   people?: number;
   /** ROUND 179.9: those people (undefined = not loaded: a title keeps the plain reason). */
-  roster?: RosterPerson[] };
+  roster?: RosterPerson[];
+  /** ROUND 180.3b: what proves a page is the company's (undefined = not loaded: the write path asks the database itself). */
+  proof?: Pick<PageOwner, "emails" | "page_names"> };
 export type Verdict =
-  | { decision: "rejected"; why: "gone" | "same" | "duplicate" | "stoplist"; reason: string }
+  | { decision: "rejected"; why: "gone" | "same" | "duplicate" | "stoplist" | "ours"; reason: string }
   | { decision: "apply"; reason: string }
   | { decision: "create"; reason: string; title_id: string | null }
   | { decision: "with_person"; reason: string; name_id: string }
@@ -134,6 +138,7 @@ export function applyBlocker(c: DrainCand, co: DrainCompany, person?: DrainPerso
   return ownEvidenceBlocker(c, co);
 }
 
+export const NOT_OUR_PAGE = "the page is not proven to be this company's (owner decides)";
 /** Own evidence: an own source and an evidence_url on the company's own registrable domain. Never relaxed (ROUND 179.1). */
 export function ownEvidenceBlocker(c: DrainCand, co: DrainCompany): string | null {
   if (!OWN_SOURCES.has(c.source_type ?? "")) return `source ${c.source_type ?? "none"}: not own site / own social / registry / linkedin`;
@@ -142,6 +147,8 @@ export function ownEvidenceBlocker(c: DrainCand, co: DrainCompany): string | nul
   const own = [registrable(co.website), registrable(co.domain)].filter((x): x is string => !!x);
   if (!own.length) return "company has no own website or domain to match the evidence against";
   if (!ev || !own.includes(ev)) return "evidence_url is not on the company's own domain";
+  // ROUND 180.3b: "own domain" above is the website field, which can be wrong. The page itself must be proven to be the company's.
+  if (co.proof && ownPageRefusal({ source_type: c.source_type, source_url: c.source_url }, { name: co.name, legal_name: co.legal_name, ...co.proof })) return NOT_OUR_PAGE;
   return null;
 }
 
@@ -166,7 +173,7 @@ const before = (a: [number, number, string, string], b: [number, number, string,
 export const PLAN_QUESTION = "which country code is right for a number on file (owner decides)";
 
 /** Judge every queued candidate at once (pure: no database). */
-export function judge(cands: DrainCand[], companies: Map<string, DrainCompany>, people: Map<string, DrainPerson> = new Map()): Map<string, Verdict> {
+export function judge(cands: DrainCand[], companies: Map<string, DrainCompany>, people: Map<string, DrainPerson> = new Map(), ours: OurIdentity = NO_IDENTITY): Map<string, Verdict> {
   const out = new Map<string, Verdict>();
   const live: DrainCand[] = [];
   for (const c of cands) {
@@ -174,6 +181,7 @@ export function judge(cands: DrainCand[], companies: Map<string, DrainCompany>, 
     if (!co) out.set(c.id, { decision: "rejected", why: "gone", reason: REASON.gone_missing });
     else if (co.merged) out.set(c.id, { decision: "rejected", why: "gone", reason: REASON.gone_merged });
     else if (co.archived) out.set(c.id, { decision: "rejected", why: "gone", reason: REASON.gone_archived });
+    else if (ourOwnRefusal(c.kind, c.value, ours)) out.set(c.id, { decision: "rejected", why: "ours", reason: ourOwnRefusal(c.kind, c.value, ours)! });
     else if (c.source_type === "numbering_plan") out.set(c.id, { decision: "queued", why: PLAN_QUESTION });
     else if (sameAsOnFile(c, co, personOf(c, people))) out.set(c.id, { decision: "rejected", why: "same", reason: REASON.same });
     else {
@@ -265,6 +273,8 @@ function createPeople(kept: DrainCand[], companies: Map<string, DrainCompany>, p
 export type DrainResult = { dry_run: boolean; queued_before: number; queued_after: number;
   applied: number; applied_by_kind: Record<string, number>;
   rejected: number; rejected_same: number; rejected_duplicate: number; rejected_gone: number; rejected_stoplist: number;
+  /** ROUND 180.3c: our own phone / e-mail / domain found for a counterparty. */
+  rejected_ours: number;
   people_created: number; titles_with_person: number; google_place_applied: number; companies_two_names: number;
   still_queued: number; still_queued_by_reason: Record<string, number>; apply_refused: Record<string, number>;
   /** ROUND 179.9: every queued title without a person, with the person it names or the ambiguity. titles_reworded = ledger reasons written. */
@@ -288,6 +298,7 @@ export async function drainQueue(c: pg.PoolClient, uid: string, opts: z.infer<ty
         website: (r.website as string | null) ?? null, domain: (r.domain as string | null) ?? null, fields });
     }
   }
+  for (const [id, proof] of await loadPageProof(c, ids)) { const co = companies.get(id); if (co) co.proof = proof; }
   // ROUND 179.6: how many live people each company has (a person is created only where it is 0).
   if (ids.length) {
     for (const co of companies.values()) { co.people = 0; co.roster = []; }
@@ -302,9 +313,9 @@ export async function drainQueue(c: pg.PoolClient, uid: string, opts: z.infer<ty
       `SELECT id::text, company_id::text, name, title FROM perfume.contact_people WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`, [personIds])).rows) people.set(p.id, p);
   }
   const before0 = await contactsCompleteness(c, {});
-  const verdicts = judge(cands, companies, people);
+  const verdicts = judge(cands, companies, people, await loadOurIdentity(c));
   const res: DrainResult = { dry_run: opts.dry_run, queued_before: cands.length, queued_after: 0, applied: 0, applied_by_kind: {}, rejected: 0,
-    rejected_same: 0, rejected_duplicate: 0, rejected_gone: 0, rejected_stoplist: 0,
+    rejected_same: 0, rejected_duplicate: 0, rejected_gone: 0, rejected_stoplist: 0, rejected_ours: 0,
     people_created: 0, titles_with_person: 0, google_place_applied: 0,
     companies_two_names: new Set(cands.filter((x) => { const v = verdicts.get(x.id); return v?.decision === "queued" && v.why === REASON.compete; }).map((x) => x.company_id)).size,
     still_queued: 0, still_queued_by_reason: {}, apply_refused: {}, title_matches: [], titles_reworded: 0,
@@ -353,7 +364,7 @@ export async function drainQueue(c: pg.PoolClient, uid: string, opts: z.infer<ty
     if (v.decision === "rejected") {
       res.rejected++;
       if (v.why === "same") res.rejected_same++; else if (v.why === "duplicate") res.rejected_duplicate++;
-      else if (v.why === "stoplist") res.rejected_stoplist++; else res.rejected_gone++;
+      else if (v.why === "stoplist") res.rejected_stoplist++; else if (v.why === "ours") res.rejected_ours++; else res.rejected_gone++;
       if (!opts.dry_run) await decideQueueCandidate(c, uid, cand.id, { decision: "rejected", reason: v.reason });
       continue;
     }

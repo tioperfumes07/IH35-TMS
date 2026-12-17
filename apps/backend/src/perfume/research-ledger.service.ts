@@ -13,6 +13,8 @@
 import { logEvent } from "./leads.events.js";
 import { addPerson, updatePerson } from "./company-people.service.js";
 import { GOOGLE_FIELD_SHAPE } from "./google-field-shape.js";
+import { ownPageRefusalFor } from "./own-page-gate.service.js";
+import { ourOwnRefusalFor } from "./our-identity.service.js";
 import { promoteEmailNamedCompany } from "./email-named-company.js";
 import { legalNameSourceOf, sameCompanyName } from "./company-display-name.js";
 import { SAME_NAME_REASON, sameLegalName } from "./legal-name.rules.js";
@@ -239,13 +241,15 @@ export const queueDecideBody = z.object({
   decision: z.enum(["applied", "rejected", "queued"]),
   reason: z.string().trim().max(1500).nullish(),
   overwrite: z.boolean().optional(),
+  // ROUND 180.3b: the owner looked and says the page IS this company's. Only the owner's card sends it, never the drain.
+  page_confirmed: z.boolean().optional(),
   // ROUND 145.2: ledger_only = change the decision and reason of the ledger row and nothing else. With "applied" it is a confirmation
   // (the value, or an equal one, is already on the profile) and no profile field is written; with "queued" it re-words a queued question.
   ledger_only: z.boolean().optional(),
 }).strict().refine((b) => !b.ledger_only || !!b.reason?.trim(), { message: "ledger_only needs a reason" })
   .refine((b) => !(b.ledger_only && b.overwrite), { message: "ledger_only never writes: overwrite cannot be sent with it" });
 export class QueueDecideError extends Error {
-  constructor(public readonly code: "not_found" | "field_not_blank" | "not_applicable" | "bad_state" | "value_not_accepted", message: string, public readonly on_file: string | null = null) { super(message); }
+  constructor(public readonly code: "not_found" | "field_not_blank" | "not_applicable" | "bad_state" | "value_not_accepted" | "site_not_proven" | "our_own_value", message: string, public readonly on_file: string | null = null) { super(message); }
 }
 
 const isBlank = (v: unknown): boolean => v == null || String(v).trim() === "";
@@ -269,9 +273,9 @@ export function mayWriteField(onFile: unknown, overwrite: boolean | undefined): 
  */
 export async function createPersonFromQueue(c: pg.PoolClient, uid: string, nameId: string, titleId: string | null, reason: string):
   Promise<{ person_id: string; title: string | null }> {
-  type Row = { id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_url: string | null };
+  type Row = { id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_url: string | null; source_type: string | null };
   const rows = (await c.query<Row>(
-    `SELECT id::text, company_id::text, person_id::text, kind, value, decision, source_url FROM perfume.research_candidates
+    `SELECT id::text, company_id::text, person_id::text, kind, value, decision, source_url, source_type FROM perfume.research_candidates
       WHERE id = ANY($1::uuid[]) FOR UPDATE`, [[nameId, ...(titleId ? [titleId] : [])]])).rows;
   const name = rows.find((r) => r.id === nameId), title = titleId ? rows.find((r) => r.id === titleId) : undefined;
   if (!name || name.kind !== "person_name" || name.person_id || !name.company_id) throw new QueueDecideError("not_applicable", "Not a company-level person name.");
@@ -281,6 +285,10 @@ export async function createPersonFromQueue(c: pg.PoolClient, uid: string, nameI
   const found = title ? splitTitle(title.value) : null;
   if (found?.title && nameKey(found.name) !== nameKey(name.value)) throw new QueueDecideError("not_applicable", "The title names another person.");
   if (name.decision !== "queued" || (title && title.decision !== "queued")) throw new QueueDecideError("bad_state", "Already decided.");
+  for (const r of [name, ...(title ? [title] : [])]) {
+    const refused = await ownPageRefusalFor(c, r);
+    if (refused) throw new QueueDecideError("site_not_proven", refused);
+  }
   const co = (await c.query(`SELECT 1 FROM perfume.contact_companies WHERE id = $1::uuid AND archived_at IS NULL FOR UPDATE`, [name.company_id])).rows[0];
   if (!co) throw new QueueDecideError("not_found", "The company of this value is not on file.");
   const n = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM perfume.contact_people WHERE company_id = $1::uuid AND archived_at IS NULL`,
@@ -298,11 +306,20 @@ export async function createPersonFromQueue(c: pg.PoolClient, uid: string, nameI
 
 export async function decideQueueCandidate(c: pg.PoolClient, uid: string, id: string, body: z.infer<typeof queueDecideBody>):
   Promise<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }> {
-  const cand = (await c.query<{ id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_type: string | null }>(
-    `SELECT id::text, company_id::text, person_id::text, kind, value, decision, source_type FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
+  const cand = (await c.query<{ id: string; company_id: string | null; person_id: string | null; kind: string; value: string; decision: string; source_type: string | null; source_url: string | null }>(
+    `SELECT id::text, company_id::text, person_id::text, kind, value, decision, source_type, source_url FROM perfume.research_candidates WHERE id = $1::uuid FOR UPDATE`, [id])).rows[0];
   if (!cand) throw new QueueDecideError("not_found", "That research value is not on file.");
   let reason = body.reason?.trim() || null;
   let wrote = false; let replaced: string | null = null;
+  // ROUND 180.3b: a value read on a page not proven to be this company's is a question; only the owner's own yes applies it.
+  if (body.decision === "applied" && !body.ledger_only && cand.decision !== "applied") {
+    // ROUND 180.3c: our own phone / e-mail / domain is never a counterparty's — not even with the owner's yes or overwrite.
+    const ours = await ourOwnRefusalFor(c, cand.kind, cand.value);
+    if (ours) throw new QueueDecideError("our_own_value", ours);
+    const refused = await ownPageRefusalFor(c, cand);
+    if (refused && !body.page_confirmed) throw new QueueDecideError("site_not_proven", refused);
+    if (refused) reason = `${reason ? `${reason} · ` : ""}the owner confirmed the page is this company's`.slice(0, 2000);
+  }
   if (body.ledger_only) {
     // No profile field is read or written: the ledger row alone changes. A row that was already applied is never re-decided here.
     if (cand.decision === "applied" || cand.decision === "superseded") throw new QueueDecideError("bad_state", "This value was already applied.");

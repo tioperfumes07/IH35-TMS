@@ -1815,7 +1815,7 @@ export const getPerfumeResearchCards = (q: { decision?: "queued" | "rejected"; q
   if (q.offset != null) p.set("offset", String(q.offset));
   return apiRequest<{ cards_total: number; values_total: number; same_as_on_file_hidden: number; cards: PerfumeResearchCard[] }>(`/api/v1/perfume/research/candidates/cards?${p.toString()}`);
 };
-export const decidePerfumeResearchCandidate = (id: string, body: { decision: "applied" | "rejected" | "queued"; reason?: string; overwrite?: boolean }) =>
+export const decidePerfumeResearchCandidate = (id: string, body: { decision: "applied" | "rejected" | "queued"; reason?: string; overwrite?: boolean; page_confirmed?: boolean }) =>
   apiRequest<{ id: string; decision: string; reason: string | null; wrote: boolean; replaced: string | null }>(`/api/v1/perfume/research/candidates/${id}/decide`, { method: "POST", body });
 export type PerfumeResearchSummary = { by_decision: Record<string, number>; companies: { found: number; not_public: number; not_finished: number } };
 /** ROUND 143.3: research status per company — the same rule as the Contacts "Research" filter and the three company numbers. */

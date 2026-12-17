@@ -1,3 +1,4 @@
+import { ownPageProofAnswer } from "./own-page-proof.fake.js";
 import { describe, expect, it } from "vitest";
 import { AUTO_KINDS, AUTO_SOURCES, applyBlocker, judge, personNameRefusal, type DrainCand, type DrainCompany, type DrainPerson } from "./drain-queue.service.js";
 import { decideQueueCandidate, QueueDecideError } from "./research-ledger.service.js";
@@ -85,8 +86,9 @@ describe("decideQueueCandidate person branch (the write path the drain uses)", (
   const fake = (person: { name: string | null; title: string | null; company_id: string } | null) => {
     const writes: string[] = [];
     const query = async (s: string) => {
+      const proof = ownPageProofAnswer(s, "acme.com"); if (proof) return proof;
       if (/FROM perfume\.research_candidates WHERE id = \$1::uuid FOR UPDATE/.test(s))
-        return { rows: [{ id: "k1", company_id: "c1", person_id: "p1", kind: "person_name", value: "Maria Lopez", decision: "queued", source_type: "own_site" }] };
+        return { rows: [{ id: "k1", company_id: "c1", person_id: "p1", kind: "person_name", value: "Maria Lopez", decision: "queued", source_type: "own_site", source_url: "https://acme.com/team" }] };
       if (/FROM perfume\.contact_people WHERE id = \$1::uuid AND archived_at IS NULL FOR UPDATE/.test(s)) return { rows: person ? [person] : [] };
       writes.push(s.slice(0, 60));
       throw new Error("stop: write attempted");
