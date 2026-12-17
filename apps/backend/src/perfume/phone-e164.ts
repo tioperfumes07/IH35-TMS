@@ -1,144 +1,178 @@
 /**
- * PERFUME — phone number E.164 normalizer.
+ * PERFUME: the one phone module. Which country a number belongs to, and its E.164 form (ROUND 180.1, amendments a and b).
  *
- * L.95.2 (2026-12-10): contacts imported before this module existed have phones stored as raw
- * strings ("(888) 748-6389", "( 664) 104 1751"). The import path and the repair tool both use
- * this module to normalize before storing.
+ * The numbering plans come from libphonenumber (max metadata). There is no area-code table here: the one this file used to carry turned
+ * New York 646 into Ensenada on any company marked Mexico, and stamped every number without a code +1.
  *
- * L.103.1 (2026-12-11): country hint now accepts the full company.country string
- * ("Mexico" / "MX" / "México" / "Méx"); a +1 number on a Mexico company whose 10-digit body
- * starts with a MX area code is reclassified to +52 (the first repair stored some Mexico City
- * numbers as +1 because the hint was "Mexico", not the strict "MX" the old code required).
+ * resolvePhoneRegion: a stored +52 or +1 is the default of the handset the contact was saved on, so those two codes are never evidence.
+ * The national digits are tested against MX, US and CA, and only a number valid in more than one looks at where the contact is. Every other
+ * stored code is trusted: the number is that country's or it is malformed, never re-read as MX or US.
  *
- * Rules:
- *  - Strip all non-digits.
- *  - 11 digits, first = 1 AND hint is NOT Mexico → US landline/mobile: +1XXXXXXXXXX
- *  - 11 digits, first = 1 AND hint is Mexico AND body area code is MX → +52XXXXXXXXXX
- *  - 12 digits, first two = 52 → MX: +52XXXXXXXXXX
- *  - 13 digits, first three = 521 → MX mobile (pre-2019 format): +52XXXXXXXXXX (drop the extra 1)
- *  - 10 digits, starts with known MX area code AND hint is Mexico → +52XXXXXXXXXX
- *  - 10 digits, all others → US: +1XXXXXXXXXX
- *  - 7 digits (local US) with areaCode hint → +1{areaCode}XXXXXXX (rare; skip unless code given)
- *  - Anything else → null (unparseable; kept as-is in the DB for the owner to review)
+ * normalizePhoneE164: what a writer stores. It never changes a code that is valid as stored; undecided is null, never a guess.
  *
- * Pure functions only — no DB, no I/O.
+ * The national digits are never changed. Pure functions only: no DB, no I/O.
  */
+import { PhoneNumber, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/core";
+import metadata from "libphonenumber-js/max/metadata";
 
-/** Country hint for the normalizer. Accepts the full company.country string values used in prod. */
-export type PhoneCountry = string | null;
+export type PlaceHints = { country?: string | null; state?: string | null; city?: string | null; website?: string | null };
+type HomeRegion = "MX" | "US" | "CA";
+export type PhoneVerdict = {
+  e164: string | null;
+  /** MX, US or CA from the plans; any other country only when its own code was stored. */
+  region: CountryCode | null;
+  decision: "certain" | "ambiguous" | "malformed";
+  basis: string;
+};
 
-/** True when the hint identifies Mexico (any spelling used in contact_companies.country). */
-function isMexicoHint(hint: PhoneCountry | undefined): boolean {
-  if (!hint) return false;
-  const h = hint.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  return h === "mx" || h === "mexico" || h === "mex" || h.startsWith("mex");
+const REGIONS: readonly HomeRegion[] = ["MX", "US", "CA"];
+const CALLING_CODE: Readonly<Record<HomeRegion, string>> = { MX: "52", US: "1", CA: "1" };
+
+const US_POSTAL = new Set(
+  ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT " +
+    "VT VA WA WV WI WY DC PR").split(" "),
+);
+
+/** The 32 states, with the short forms in common use. A short form that is also a US postal code (CO, MI...) is read as the US one. */
+const MX_STATES = new Set([
+  "aguascalientes", "ags", "baja california", "bc", "baja california sur", "bcs", "campeche", "camp", "chiapas", "chis", "chihuahua", "chih",
+  "ciudad de mexico", "cdmx", "distrito federal", "df", "coahuila", "coahuila de zaragoza", "coah", "colima", "col", "durango", "dgo",
+  "estado de mexico", "edomex", "edo mex", "mexico", "guanajuato", "gto", "guerrero", "gro", "hidalgo", "hgo", "jalisco", "jal",
+  "michoacan", "michoacan de ocampo", "mich", "morelos", "mor", "nayarit", "nay", "nuevo leon", "nl", "oaxaca", "oax", "puebla", "pue",
+  "queretaro", "qro", "quintana roo", "qroo", "q roo", "san luis potosi", "slp", "sinaloa", "sin", "sonora", "son", "tabasco", "tab",
+  "tamaulipas", "tamps", "tlaxcala", "tlax", "veracruz", "veracruz de ignacio de la llave", "ver", "yucatan", "yuc", "zacatecas", "zac",
+]);
+
+/** Lower case, no accents; dots closed up ("N.L." is "nl"), every other mark a space. */
+function plain(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+type National = { nsn: string; code: "52" | "1" | null } | { verdict: PhoneVerdict };
+
+const malformed = (basis: string): National => ({ verdict: { e164: null, region: null, decision: "malformed", basis } });
+
+/** Rule 1: the ten national digits, with a stored 52 or 1 (and the old Mexican 01 / 044 / 045 / 1 dialling prefix) taken off. */
+function national(raw: string): National {
+  const text = raw.trim().replace(/\s*(?:ext\.?|x|#)\s*\d{1,6}\s*$/i, "");
+  let digits = text.replace(/\D/g, "");
+  let coded = text.replace(/^[^+\d]+/, "").startsWith("+");
+  if (coded || digits.startsWith("00")) {
+    digits = digits.replace(/^0+/, "");
+    coded = true;
+  }
+  if (!coded && digits.length === 10) return { nsn: digits, code: null };
+
+  // Two codes in a row ("+1 52 867..."): the inner one is the number's.
+  const own = /^(52|1)(?:(52)1?|01|044|045|1)?(\d{10})$/.exec(digits);
+  if (own) return { nsn: own[3]!, code: (own[2] ?? own[1]) as "52" | "1" };
+  const trunk = coded ? null : /^(?:01|044|045)(\d{10})$/.exec(digits);
+  if (trunk) return { nsn: trunk[1]!, code: null };
+  if (!coded || /^(?:52|1)/.test(digits)) return malformed("not ten national digits");
+
+  // Any other stored code is trusted. A calling code shared by several countries can be valid with no single country to name.
+  const stored = parsePhoneNumberFromString(`+${digits}`, metadata);
+  if (!stored?.isValid()) return malformed("stored country code, number not valid there");
+  return {
+    verdict: {
+      e164: stored.number,
+      region: stored.country ?? null,
+      decision: "certain",
+      basis: "stored country code, not a handset default",
+    },
+  };
+}
+
+/** libphonenumber's isValidNumberForRegion. The max build does not export it, so the number is tested under each region's own metadata. */
+function validRegions(nsn: string): HomeRegion[] {
+  return REGIONS.filter((region) => {
+    const number = new PhoneNumber(`+${CALLING_CODE[region]}${nsn}`, metadata);
+    number.country = region;
+    return number.isValid();
+  });
+}
+
+function websiteHost(website: string | null | undefined): string {
+  const text = (website ?? "").trim();
+  if (!text) return "";
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return "";
+  }
 }
 
 /**
- * Mexican area codes (NXX, 3 digits) that may appear in a 10-digit number and are unambiguously MX.
- * Border area codes (956=Laredo TX, 210=San Antonio TX, 915=El Paso TX) are US despite being adjacent.
- * Owner's mention of "867" = Nuevo Laredo MX; "664" = Tijuana MX; "686" = Mexicali MX.
- * "55" / "56" = Mexico City (2-digit NPA); "81" = Monterrey; "33" = Guadalajara.
+ * Rule 4: country, state, .mx website; first hit wins. The city is not read (180.1a): the library has no Mexican city data.
+ * A hint that points to a plan the number is not valid in does not fire.
  */
-const MX_AREA_CODES = new Set([
-  // Baja California
-  "664", // Tijuana
-  "686", // Mexicali
-  "646", // Ensenada
-  "665", // Tecate
-  "663", // Rosarito
-  // Sonora
-  "631", // Nogales
-  "638", // Caborca
-  "662", // Hermosillo
-  "644", // Obregon
-  "642", // Navojoa
-  // Chihuahua
-  "614", // Chihuahua city
-  "626", // Parral
-  "636", // Delicias
-  "656", // Ciudad Juárez
-  // Tamaulipas / Nuevo León border
-  "867", // Nuevo Laredo
-  "868", // Matamoros
-  "899", // Reynosa
-  "834", // Ciudad Victoria
-  "836", // Nuevo Laredo area
-  // Coahuila
-  "844", // Saltillo
-  "862", // Monclova
-  "861", // Piedras Negras
-  // Mexico City & large centers (2-digit NPA)
-  "55",  // Mexico City
-  "56",  // Mexico City (second NPA)
-  "81",  // Monterrey
-  "33",  // Guadalajara
-  "222", // Puebla
-  "449", // Aguascalientes
-]);
+function fromPlace(nsn: string, valid: HomeRegion[], place: PlaceHints): { region: HomeRegion; rule: string } | null {
+  const country = plain(place.country);
+  const state = plain(place.state);
+  const hits: Array<{ region: HomeRegion; rule: string } | null> = [
+    ["mexico", "mx", "mex"].includes(country)
+      ? { region: "MX", rule: `country ${place.country!.trim()}` }
+      : ["usa", "us", "united states", "united states of america"].includes(country)
+        ? { region: "US", rule: `country ${place.country!.trim()}` }
+        : null,
+    US_POSTAL.has(state.toUpperCase())
+      ? { region: "US", rule: `state ${place.state!.trim()}` }
+      : MX_STATES.has(state)
+        ? { region: "MX", rule: `state ${place.state!.trim()}` }
+        : null,
+    websiteHost(place.website).endsWith(".mx") ? { region: "MX", rule: `website ${websiteHost(place.website)}` } : null,
+  ];
+  return hits.find((hit) => hit !== null && valid.includes(hit.region)) ?? null;
+}
+
+const certain = (nsn: string, region: HomeRegion, basis: string): PhoneVerdict => ({
+  e164: `+${CALLING_CODE[region]}${nsn}`,
+  region,
+  decision: "certain",
+  basis,
+});
+
+export function resolvePhoneRegion(raw: string, place: PlaceHints): PhoneVerdict {
+  const read = national(raw);
+  if ("verdict" in read) return read.verdict;
+  const { nsn } = read;
+
+  const valid = validRegions(nsn);
+  if (valid.length === 0) return { e164: null, region: null, decision: "malformed", basis: "valid in no plan (MX, US, CA)" };
+  if (valid.length === 1) return certain(nsn, valid[0]!, "numbering plan");
+
+  const plans = valid.length === 2 ? "both plans" : "all three plans";
+  const hit = fromPlace(nsn, valid, place);
+  if (hit) return certain(nsn, hit.region, `${plans}; ${hit.rule}`);
+  return { e164: null, region: null, decision: "ambiguous", basis: `${plans} (${valid.join(", ")}); no place hint decides` };
+}
+
+/** Country hint for the normalizer: the company.country text ("Mexico", "MX", "US"...). */
+export type PhoneCountry = string | null;
 
 /**
- * Normalize a raw phone string to E.164 format.
- * @param raw   The raw phone string as stored (e.g. "(888) 748-6389" or "( 664) 104 1751").
- * @param hint  Country hint from the person's company.country or phone card's country.
- *              Accepts "MX", "Mexico", "México", "Méx", or "US". Default → US.
- * @returns     E.164 string ("+1..." or "+52...") or null if unparseable.
+ * Normalize a raw phone string to E.164, or null when it cannot be decided (the caller keeps what is stored).
+ *
+ * A stored code the number is valid under stays. A +1 or +52 the number is NOT valid under is corrected only when exactly one other plan
+ * fits. The hint is the last resort: it is read only for a number with no code at all that is valid in more than one plan.
  */
 export function normalizePhoneE164(raw: string, hint?: PhoneCountry): string | null {
-  const digits = raw.replace(/\D/g, "");
-  if (!digits) return null;
-
-  const mxHint = isMexicoHint(hint);
-
-  // International numbers with spaces or +0 dialing prefix: "+971 4 226 2022" → "+97142262022",
-  // "+0033681238928" → "+33681238928", "+0097142262022" → "+97142262022".
-  // Skip if any letter present (extensions like "ext 123" must not be absorbed).
-  if (raw.trimStart().startsWith("+") && !/[a-zA-Z]/.test(raw)) {
-    const stripped = `+${digits}`;
-    if (isE164(stripped)) {
-      // L.103.1: a stored +1 number on a Mexico company whose body area code is MX → reclassify to +52.
-      if (stripped.startsWith("+1") && digits.length === 11 && mxHint) {
-        const tail10 = digits.slice(1);
-        if (MX_AREA_CODES.has(tail10.slice(0, 3)) || MX_AREA_CODES.has(tail10.slice(0, 2))) return `+52${tail10}`;
-      }
-      return stripped;
-    }
-    // Strip leading zeros (old international dialing prefix, e.g. +00971... or +0033...)
-    const noLeadingZeros = `+${digits.replace(/^0+/, "")}`;
-    if (noLeadingZeros !== stripped && isE164(noLeadingZeros)) return noLeadingZeros;
+  // An extension is part of what is stored, so a number carrying one is left alone.
+  if (/(?:ext\.?|x|#)\s*\d+\s*$/i.test(raw) || (raw.trimStart().startsWith("+") && /[a-z]/i.test(raw))) return null;
+  const read = national(raw);
+  if ("verdict" in read) return read.verdict.e164;
+  if (read.code) {
+    const stored = `+${read.code}${read.nsn}`;
+    if (parsePhoneNumberFromString(stored, metadata)?.isValid()) return stored;
+    return resolvePhoneRegion(raw, {}).e164;
   }
-
-  // 12-digit with leading 0 (old domestic long-distance format: "01 812 150 3565"):
-  // strip the leading 0 and apply existing country-code rules.
-  if (digits.length === 12 && digits[0] === "0") {
-    const stripped12 = digits.slice(1); // → 11 digits
-    if (stripped12[0] === "1") return `+1${stripped12.slice(1)}`; // US
-    if (stripped12.slice(0, 2) === "52") return `+52${stripped12.slice(2)}`; // MX
-  }
-
-  // Already-long numbers with explicit country code
-  if (digits.length === 11 && digits[0] === "1") {
-    // L.103.1: on a Mexico company a +1 with a MX area code body is actually +52.
-    if (mxHint) {
-      const tail10 = digits.slice(1);
-      if (MX_AREA_CODES.has(tail10.slice(0, 3)) || MX_AREA_CODES.has(tail10.slice(0, 2))) return `+52${tail10}`;
-    }
-    return `+1${digits.slice(1)}`;
-  }
-  if (digits.length === 12 && digits.slice(0, 2) === "52") return `+52${digits.slice(2)}`;
-  // Pre-2019 MX mobile: +521NNNXXXXXXX → normalize to +52NNNXXXXXXX (drop the mobile prefix 1)
-  if (digits.length === 13 && digits.slice(0, 3) === "521") return `+52${digits.slice(3)}`;
-
-  if (digits.length === 10) {
-    const area3 = digits.slice(0, 3);
-    const area2 = digits.slice(0, 2);
-    const isMxArea = MX_AREA_CODES.has(area3) || MX_AREA_CODES.has(area2);
-    if (isMxArea && mxHint) return `+52${digits}`;
-    return `+1${digits}`;
-  }
-
-  // 7-digit local (no area code) — unparseable without more context
-  return null;
+  return resolvePhoneRegion(raw, { country: hint }).e164;
 }
 
 /**
@@ -149,14 +183,7 @@ export function isE164(phone: string): boolean {
   return /^\+[1-9]\d{7,14}$/.test(phone);
 }
 
-/**
- * Normalize all phones in an array; keep entries that are already E.164 or that
- * normalizePhoneE164 produces a result for. Entries that cannot be normalized are kept
- * as-is so no data is silently dropped.
- */
+/** Normalize all phones in an array. An entry that cannot be decided is kept as it is, so no data is dropped. */
 export function normalizePhones(phones: string[], hint?: PhoneCountry): string[] {
-  return phones.map((p) => {
-    if (isE164(p)) return normalizePhoneE164(p, hint) ?? p; // L.103.1: re-check even E.164 for MX reclassification
-    return normalizePhoneE164(p, hint) ?? p;
-  });
+  return phones.map((p) => normalizePhoneE164(p, hint) ?? p);
 }

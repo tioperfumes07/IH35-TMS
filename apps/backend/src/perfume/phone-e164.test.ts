@@ -16,8 +16,9 @@ describe("isE164", () => {
 });
 
 describe("normalizePhoneE164 — US numbers", () => {
-  it("US 10-digit with parens and dashes", () => {
-    expect(normalizePhoneE164("(888) 748-6389")).toBe("+18887486389");
+  it("10 digits valid in more than one plan: the country decides, and without one it is null", () => {
+    expect(normalizePhoneE164("(888) 748-6389", "US")).toBe("+18887486389");
+    expect(normalizePhoneE164("(888) 748-6389")).toBeNull();
   });
   it("US 10-digit plain", () => {
     expect(normalizePhoneE164("2106730817")).toBe("+12106730817");
@@ -29,12 +30,12 @@ describe("normalizePhoneE164 — US numbers", () => {
     expect(normalizePhoneE164("2106730817", "US")).toBe("+12106730817");
   });
   it("US toll-free", () => {
-    expect(normalizePhoneE164("(800) 123-4567")).toBe("+18001234567");
+    expect(normalizePhoneE164("(800) 555-1212", "US")).toBe("+18005551212");
   });
   // E3: 956 = Laredo TX — US even though adjacent to Mexico
   it("956 Laredo TX is US", () => {
-    expect(normalizePhoneE164("(956) 123-4567")).toBe("+19561234567");
-    expect(normalizePhoneE164("(956) 123-4567", "US")).toBe("+19561234567");
+    expect(normalizePhoneE164("(956) 725-5557")).toBe("+19567255557");
+    expect(normalizePhoneE164("(956) 725-5557", "US")).toBe("+19567255557");
   });
   it("210 San Antonio TX is US", () => {
     expect(normalizePhoneE164("(210) 673-0817")).toBe("+12106730817");
@@ -53,8 +54,8 @@ describe("normalizePhoneE164 — MX numbers", () => {
   it("MX 10-digit 664 Tijuana with MX hint", () => {
     expect(normalizePhoneE164("( 664) 104 1751", "MX")).toBe("+526641041751");
   });
-  it("MX 10-digit 664 no hint → US (safe default)", () => {
-    expect(normalizePhoneE164("6641041751")).toBe("+16641041751");
+  it("MX 10-digit 664 no hint → MX, the only plan it is valid in", () => {
+    expect(normalizePhoneE164("6641041751")).toBe("+526641041751");
   });
   it("MX 10-digit 686 Mexicali with MX hint", () => {
     expect(normalizePhoneE164("6861234567", "MX")).toBe("+526861234567");
@@ -73,7 +74,8 @@ describe("normalizePhoneE164 — MX numbers", () => {
   });
   it("L.103.1 — Mexico City 56 area code with Mexico hint", () => {
     expect(normalizePhoneE164("5612345678", "Mexico")).toBe("+525612345678");
-    expect(normalizePhoneE164("+15612345678", "Mexico")).toBe("+525612345678");
+    // 561 is also Palm Beach: a +1 that is valid as stored is not flipped (180.1b).
+    expect(normalizePhoneE164("+15612345678", "Mexico")).toBe("+15612345678");
   });
   it("L.103.1 — Ciudad Juárez 656 with México hint", () => {
     expect(normalizePhoneE164("6561234567", "México")).toBe("+526561234567");
@@ -86,8 +88,8 @@ describe("normalizePhoneE164 — MX numbers", () => {
     expect(normalizePhoneE164("6641041751", "México")).toBe(normalizePhoneE164("6641041751", "MX"));
     expect(normalizePhoneE164("6641041751", "Méx")).toBe(normalizePhoneE164("6641041751", "MX"));
   });
-  it("L.103.1 — 55 CDMX 10-digit no hint stays US (safe default)", () => {
-    expect(normalizePhoneE164("5525885196")).toBe("+15525885196");
+  it("L.103.1 — 55 CDMX 10-digit no hint is MX, the only plan it is valid in", () => {
+    expect(normalizePhoneE164("5525885196")).toBe("+525525885196");
   });
 });
 
@@ -141,14 +143,14 @@ describe("normalizePhoneE164 — +0 and +00 leading-zero dialing prefix", () => 
 });
 
 describe("normalizePhoneE164 — 12-digit 0-prefix domestic long-distance", () => {
-  it("01 US: 018121503565 → +18121503565", () => {
-    expect(normalizePhoneE164("01 8121503565")).toBe("+18121503565");
+  it("01 is the Mexican long-distance prefix: 01 81 2150 3565 is Monterrey, and not a valid US number", () => {
+    expect(normalizePhoneE164("01 8121503565")).toBe("+528121503565");
   });
 });
 
 describe("normalizePhones", () => {
   it("normalizes mixed array", () => {
-    const result = normalizePhones(["(888) 748-6389", "+12106730817", "( 664) 104 1751"], "MX");
+    const result = normalizePhones(["+1 (888) 748-6389", "+12106730817", "( 664) 104 1751"], "MX");
     expect(result).toEqual(["+18887486389", "+12106730817", "+526641041751"]);
   });
   it("keeps unparseable as-is (no data loss)", () => {
