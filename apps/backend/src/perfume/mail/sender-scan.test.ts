@@ -53,3 +53,22 @@ describe("L.167b the scan runs one page per request and walks every step", () =>
     expect(stepAfter("google", { ...s, step: "subjects" })).toBeNull();
   });
 });
+
+describe("L.167c the Gmail scan reads file names, never message bodies", () => {
+  it("asks Gmail for the part tree only (no body data) and still finds nested attachment names", async () => {
+    const { Gmail, GMAIL_FILE_NAMES_FIELDS, attachmentsOf } = await import("./gmail.js");
+    const urls: string[] = [];
+    const msg = { id: "m1", internalDate: "1734450000000", payload: { headers: [{ name: "From", value: "A <a@b.com>" }],
+      parts: [{ filename: "", parts: [{ filename: "", parts: [{ filename: "PRICE LIST 12-17.xlsx", body: { attachmentId: "x", size: 9 } }] }] }] } };
+    const g = new Gmail("t", (async (u: string) => { urls.push(u); return new Response(JSON.stringify(msg), { status: 200 }); }) as never);
+    const m = await g.fileNames("m1");
+    expect(urls[0]).toContain("fields=");
+    expect(decodeURIComponent(urls[0]!)).not.toMatch(/\bdata\b/);
+    expect(GMAIL_FILE_NAMES_FIELDS).not.toMatch(/\bdata\b/);
+    expect(attachmentsOf(m).map((a) => a.fileName)).toEqual(["PRICE LIST 12-17.xlsx"]);
+  });
+  it("reads many messages at once per page", async () => {
+    const { GMAIL_SCAN_CONCURRENCY } = await import("./sender-scan.js");
+    expect(GMAIL_SCAN_CONCURRENCY).toBeGreaterThanOrEqual(16);
+  });
+});

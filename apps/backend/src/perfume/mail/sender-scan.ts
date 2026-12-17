@@ -22,6 +22,8 @@ import { openOutlook, senderFits } from "./source.js";
  */
 export const GMAIL_PRICE_FILE_Q = "has:attachment {filename:xlsx filename:xls filename:csv filename:pdf filename:xlsm} -in:sent -in:drafts";
 export const GMAIL_LIST_SUBJECT_Q = 'subject:("price list" OR pricelist OR "stock list" OR stocklist OR "lista de precios" OR "new arrivals" OR offer OR "stock offer") -in:sent -in:drafts';
+/** L.167c: messages read at once per scan page (Gmail allows ~50 reads/s per user; the reader backs off on 429). */
+export const GMAIL_SCAN_CONCURRENCY = 16;
 export const OUTLOOK_SUBJECT_WORDS = ["price list", "pricelist", "stock list", "stocklist", "lista de precios", "new arrivals", "offer"];
 
 /** "Name <addr@x.com>" → { name, from }. */
@@ -197,8 +199,8 @@ export async function scanPage(ownerUid: string, s: ScanStep, years: number, fet
   const files = s.step === "files";
   const page = await g.listPage(`${files ? GMAIL_PRICE_FILE_Q : GMAIL_LIST_SUBJECT_Q} ${after}`, s.cursor);
   const rows: ScanRow[] = [];
-  await pool(page.ids, 8, async (id) => {
-    const m = await (files ? g.message(id) : g.metadata(id)).catch(() => null); if (!m) return;
+  await pool(page.ids, GMAIL_SCAN_CONCURRENCY, async (id) => {
+    const m = await (files ? g.fileNames(id) : g.metadata(id)).catch(() => null); if (!m) return;
     const f = parseFrom(header(m, "From"));
     rows.push({ mailbox: a.email, ...f, subject: header(m, "Subject"), received: new Date(Number(m.internalDate)).toISOString(),
       files: files ? attachmentsOf(m).map((x) => x.fileName) : [] });

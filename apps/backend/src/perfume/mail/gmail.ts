@@ -63,6 +63,9 @@ export function isGmailRateLimit(status: number, body: string): boolean {
 /** Waits before retry n (0-based): 2 s, 4 s, 8 s, 16 s, 32 s — 62 s in all, past Google's one-minute quota window. */
 export const GMAIL_RATE_LIMIT_WAITS_MS = [2_000, 4_000, 8_000, 16_000, 32_000] as const;
 
+/** L.167c: Gmail partial-response mask — headers, part names and attachment ids, six part levels deep; never body data. */
+export const GMAIL_FILE_NAMES_FIELDS = "id,internalDate,payload(headers,filename,mimeType,body(attachmentId,size),parts(filename,mimeType,body(attachmentId,size),parts(filename,mimeType,body(attachmentId,size),parts(filename,mimeType,body(attachmentId,size),parts(filename,mimeType,body(attachmentId,size),parts(filename,mimeType,body(attachmentId,size)))))))";
+
 export class Gmail {
   constructor(private readonly token: string, private readonly doFetch: FetchLike = fetch as unknown as FetchLike,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))) {}
@@ -104,6 +107,12 @@ export class Gmail {
   /** L.167: headers only (From, Subject) + date — for the all-time sender scan; never the body. */
   metadata(id: string): Promise<GmailMessage> {
     return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
+  }
+
+  /** L.167c: file names + From/Subject/date only — the part tree without any body bytes (the all-time sender scan was moving
+   *  every message body and ran ~1.7 messages/s; the scan needs names, never content). */
+  fileNames(id: string): Promise<GmailMessage> {
+    return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=full&fields=${encodeURIComponent(GMAIL_FILE_NAMES_FIELDS)}`);
   }
 
   message(id: string): Promise<GmailMessage> {
