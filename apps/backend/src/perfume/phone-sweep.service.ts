@@ -19,19 +19,25 @@ import metadata from "libphonenumber-js/max/metadata";
 import { z } from "zod";
 import { updateCompanyDetails } from "./company-details.service.js";
 import { updatePerson } from "./company-people.service.js";
-import { loadPhoneLists, storedCode, type PhoneList } from "./double-country-code.service.js";
+import { storedCode, type PhoneList } from "./double-country-code.service.js";
+import { NOT_A_SOURCE_HOWS } from "./how-started.js";
+import { SOURCE_OF } from "./leaked-emails.service.js";
 import { placeHintsFor, type PlaceHints } from "./phone-place-hints.service.js";
 import { resolvePhoneRegion, type PhoneVerdict } from "./phone-e164.js";
 import { BULK_MAX, insertCandidates, type CandidateInput } from "./research-ledger.service.js";
 
-export const phoneSweepBody = z.object({ dry_run: z.boolean().default(true) }).strict();
+/** full: every row instead of 20 examples (the owner's workbook). */
+export const phoneSweepBody = z.object({ dry_run: z.boolean().default(true), full: z.boolean().default(false) }).strict();
+export const phoneSweepQuery = z.object({ full: z.enum(["1", "true", "0", "false"]).optional() }).transform((q) => ({ full: q.full === "1" || q.full === "true" }));
 
 export const REASON_AMBIGUOUS = "valid in both plans; no geography on the record";
 export const REASON_MALFORMED = "valid in no plan";
 export type SweepAction = "already_right" | "applied" | "queued_review" | "queued_ambiguous" | "queued_malformed";
 /** What an applied row changes: one country code for another, a code where there was none, or only how the same number is written. */
 export type SweepChange = "country_code_changed" | "country_code_added" | "format_only";
-export type SweepRow = Pick<PhoneList, "record_type" | "record_id" | "name" | "company_id" | "company"> & {
+/** A record and where its numbers came from: the company's source_kind for a company, the person's sources for a person. */
+export type SweepRecord = PhoneList & { contact_code: number | null; sources: string[] };
+export type SweepRow = Pick<SweepRecord, "record_type" | "record_id" | "name" | "company_id" | "company" | "contact_code"> & { source: string;
   stored: string; e164: string | null; region: string | null; basis: string; action: SweepAction; change: SweepChange | null; reason: string };
 
 const HOME_CODE: Readonly<Record<string, string>> = { MX: "52", US: "1", CA: "1" };
@@ -60,8 +66,9 @@ export function otherNanpCountry(v: PhoneVerdict): string | null {
 }
 
 /** Pure: one record's numbers -> one row each. */
-export function judgePhones(rec: PhoneList, place: PlaceHints): SweepRow[] {
-  const { phones, ...who } = rec;
+export function judgePhones(rec: SweepRecord, place: PlaceHints): SweepRow[] {
+  const { phones, sources, ...rest } = rec;
+  const who = { ...rest, source: sourceOf(sources) };
   const verdicts = phones.map((p) => resolvePhoneRegion(p, place));
   return phones.map((stored, i) => {
     const v = verdicts[i]!;
@@ -111,6 +118,34 @@ export function summarise(rows: ReadonlyArray<SweepRow>) {
     stored_prefix, by_basis, examples };
 }
 
+/**
+ * Where a number came from, in the owner's words: his cel phone contacts, the Master Database import, research; any other origin keeps the
+ * contacts view's own label (Leaked, TIO email, Excel, LinkedIn). An enrichment step is not an origin. None -> "unknown", never a guess.
+ */
+const labelSql = (o: string) => `CASE WHEN coalesce(${o}.how, '') IN (${NOT_A_SOURCE_HOWS.map((h) => `'${h}'`).join(", ")}) THEN NULL
+       WHEN ${o}.source_kind = 'Phone contact' THEN 'cel phone contacts'
+       WHEN ${o}.source_kind = 'Email & phone (Master Database)' THEN 'Master Database import'
+       ELSE ${SOURCE_OF.replace(/\bo\./g, `${o}.`)} END`;
+export function sourceOf(sources: ReadonlyArray<string | null>): string {
+  const s = [...new Set(sources.filter((x): x is string => !!x && !!x.trim()).map((x) => (x === "Research" ? "research" : x)))].sort();
+  return s.length ? s.join("; ") : "unknown";
+}
+
+/** Every live company's and person's phones, with the company's contact code and where the record came from. */
+export async function loadSweepRecords(c: Pick<pg.PoolClient, "query">): Promise<SweepRecord[]> {
+  return (await c.query<SweepRecord>(
+    `SELECT 'company' AS record_type, co.id::text AS record_id, co.name, co.id::text AS company_id, co.name AS company, co.contact_code,
+            array_remove(ARRAY[co.phone] || co.other_phones, NULL) AS phones,
+            array_remove(ARRAY[(SELECT ${labelSql("k")} FROM (SELECT co.source_kind, NULL::text AS how) k)], NULL) AS sources
+       FROM perfume.contact_companies co WHERE co.archived_at IS NULL
+     UNION ALL
+     SELECT 'person', p.id::text, p.name, co.id::text, co.name, co.contact_code, p.phones,
+            coalesce((SELECT array_agg(DISTINCT x.s) FROM (SELECT ${labelSql("o")} AS s FROM perfume.contact_origins o
+                       WHERE o.company_id = co.id AND (o.person_id IS NULL OR o.person_id = p.id)) x WHERE x.s IS NOT NULL), '{}')
+       FROM perfume.contact_people p JOIN perfume.contact_companies co ON co.id = p.company_id AND co.archived_at IS NULL
+      WHERE p.archived_at IS NULL AND cardinality(p.phones) > 0`)).rows;
+}
+
 /** One record's applied rows: ledger first, then the profile through its own editor. Any refusal leaves the record as it was. */
 async function applyRecord(c: pg.PoolClient, uid: string, rows: SweepRow[]): Promise<boolean> {
   const { record_type, record_id } = rows[0]!;
@@ -137,20 +172,28 @@ async function applyRecord(c: pg.PoolClient, uid: string, rows: SweepRow[]): Pro
   }
 }
 
+/** One row of the owner's workbook. */
+export const fullRow = (r: SweepRow) => ({ record_type: r.record_type, record_id: r.record_id, contact_code: r.contact_code, company: r.company,
+  person: r.record_type === "person" ? r.name : null, stored: r.stored, e164: r.e164, region: r.region, basis: r.basis, change: r.change,
+  action: r.action, reason: r.reason, source: r.source });
+
 /** A live run stops taking new records after this long and says how many are left; running it again carries on from there. */
 const LIVE_BUDGET_MS = 60_000;
 
 export async function sweepPhoneRegions(c: pg.PoolClient, uid: string, opts: z.infer<typeof phoneSweepBody>) {
   const places = new Map<string, PlaceHints>();
   const records: SweepRow[][] = [];
-  for (const rec of await loadPhoneLists(c)) {
+  for (const rec of await loadSweepRecords(c)) {
     if (!rec.phones.some((p) => p.trim())) continue;
     // A person's place IS the place of the company it is linked to, so one read per company answers for all its people.
     let place = places.get(rec.company_id);
     if (!place) places.set(rec.company_id, place = await placeHintsFor(null, rec.company_id, c));
     records.push(judgePhones({ ...rec, phones: rec.phones.filter((p) => p.trim()) }, place));
   }
-  const out = { dry_run: opts.dry_run, ...summarise(records.flat()) };
+  const all = records.flat();
+  const sum = summarise(all);
+  // full: every row, one per number on a record, in place of the 20 examples (about 1.5 MB for the whole book).
+  const out = { dry_run: opts.dry_run, ...sum, ...(opts.full ? { examples: undefined, rows: all.map(fullRow) } : {}) };
   if (opts.dry_run) return { ...out, written: null };
 
   const until = Date.now() + LIVE_BUDGET_MS;

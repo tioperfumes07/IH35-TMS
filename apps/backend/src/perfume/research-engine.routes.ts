@@ -5,7 +5,7 @@
  * the storing of the engine's password hash. No route in this file uses a bypass or a service secret.
  */
 import { queueDoubleCountryCodes } from "./double-country-code.service.js";
-import { sweepPhoneRegions } from "./phone-sweep.service.js";
+import { phoneSweepQuery, sweepPhoneRegions } from "./phone-sweep.service.js";
 import { drainQueue } from "./drain-queue.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -90,7 +90,9 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
   // ROUND 180.2: the phone sweep measured read-only (always a dry run). Only the owner's route can write.
   app.get("/api/v1/perfume/research/engine/phone-regions", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;
-    return withCurrentUser(uid, (c) => sweepPhoneRegions(c, uid, { dry_run: true }));
+    const q = phoneSweepQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => sweepPhoneRegions(c, uid, { dry_run: true, full: q.data.full }));
   });
   app.get("/api/v1/perfume/research/engine/queued", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;
