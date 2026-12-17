@@ -14,7 +14,7 @@
 import type pg from "pg";
 import { z } from "zod";
 import { placeHintsFor, type PlaceHints } from "./phone-place-hints.service.js";
-import { resolvePhoneRegion } from "./phone-region.service.js";
+import { resolvePhoneRegion } from "./phone-e164.js";
 import { insertCandidates, type CandidateInput } from "./research-ledger.service.js";
 
 type Db = Pick<pg.PoolClient, "query">;
