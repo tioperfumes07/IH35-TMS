@@ -19,7 +19,7 @@ import { listIntegritySnapshots } from "./integrity-snapshot.service.js";
 import { runIntegrityChecks, summarize, repairK5, repairK7LinkVendor } from "./company-integrity.service.js";
 import { deskListRows,
   buildGrid, bulkReview, consolidateVendorLists, auditMatches, withUpcColumns, mySavedLists, useSavedList, importMyList, useMyList, SavedListError, filterMine, confirmRow, rematchReview, exportWorkbook, filterFacets, filterView, getOrBuildView, gridFacets, getRules, ImportCheckFailed, importList, invalidateGridCache, listLists, listVendors, previewImport, putRules,
-  canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
+  canonicalizeItemBrands, exportColumnsWithInputs, exportListWorkbook, rekeyItems, REVIEW_SUGGEST_BUCKETS, reviewQueue, searchCompetitorLines, searchItems, searchRows, setInternalCode, setMyPrice, confirmPricesIntoList, MyPriceError, listLocations, saveLocation, LocationError, splitPicks, setListCurrent, sortRows, upsertVendor, VendorNameTaken, voidList, listVoidedLists, restoreList, ListRestoreError, type GridView,
 } from "./desk.service.js";
 
 type RematchJob = { state: "idle" | "running" | "done" | "failed"; started_at: string | null; finished_at: string | null; result: unknown; error: string | null };
@@ -232,7 +232,9 @@ export async function registerPerfumeDeskRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/vendors", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const p = vendorSchema.safeParse(req.body); if (!p.success) return bad(reply, p.error);
-    const result = await withCurrentUser(uid, (c) => upsertVendor(c, uid, p.data));
+    let result;
+    try { result = await withCurrentUser(uid, (c) => upsertVendor(c, uid, p.data)); }
+    catch (e) { if (e instanceof VendorNameTaken) return reply.code(409).send({ error: "vendor_name_exists", message: e.message }); throw e; }
     dataChanged();
     return result;
   });
