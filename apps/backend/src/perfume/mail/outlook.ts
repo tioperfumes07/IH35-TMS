@@ -149,6 +149,15 @@ export class Outlook {
     return { rows, next: r["@odata.nextLink"] };
   }
 
+  /** L.167: messages whose SUBJECT offers a list (Graph $search, all folders, all time) — headers only. */
+  async subjectSearchPage(words: string, next?: string): Promise<{ rows: Array<{ from: string; name: string; subject: string; received: string; files: string[] }>; next?: string }> {
+    const url = next ?? `/messages?$search=${encodeURIComponent(`"subject:${words}"`)}&$select=subject,from,receivedDateTime&$top=50`;
+    const r: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await this.get(url);
+    const rows = (r.value ?? []).map((m) => ({ from: (m.from?.emailAddress?.address ?? "").toLowerCase(), name: m.from?.emailAddress?.name ?? "",
+      subject: m.subject ?? "", received: m.receivedDateTime ?? "", files: [] as string[] }));
+    return { rows, next: r["@odata.nextLink"] };
+  }
+
   async message(id: string): Promise<GmailMessage> {
     const m = await this.get<GraphMessage>(`/messages/${encodeURIComponent(id)}?$select=id,subject,from,receivedDateTime,hasAttachments,body`);
     const atts = m.hasAttachments
