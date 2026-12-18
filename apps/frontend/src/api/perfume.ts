@@ -1283,6 +1283,19 @@ export type PerfumeSendRow = { item_id: string; description: string; brand: stri
   qty: number; my_price: number | null; level_price: number | null };
 export type PerfumeSendPreview = { rows: PerfumeSendRow[]; total: number; level: string | null; our_items: number; brands: string[];
   left_out: { restricted: number; brand: number; no_stock: number; category: number } };
+/** Who a list goes to (ROUND 182.1): the side, then that side's business types. Brands we never offer to are left out and counted. */
+export const PERFUME_BUSINESS_TYPES = ["brand", "distributor", "trader", "duty_free", "comercializadora", "retailer_department_store", "wholesale"] as const;
+export type PerfumeBusinessType = (typeof PERFUME_BUSINESS_TYPES)[number];
+export type PerfumeListSide = "vendor" | "customer" | "both";
+export type PerfumeForList = { side: PerfumeListSide; types: PerfumeBusinessType[]; country: string | null; count: number; companies: number; with_email: number;
+  never_offer_excluded: number; not_mailable_excluded: number; types_on_side: Array<{ business_type: PerfumeBusinessType; contacts: number }>; no_type: number;
+  contacts: Array<{ company_id: string; contact_code: number | null; company: string; person_id: string; person: string | null; email: string | null;
+    business_type: PerfumeBusinessType | null; type_source: "owner" | "app" | "inferred" | null; country: string | null }> };
+export const getPerfumeContactsForList = (side: PerfumeListSide, types: PerfumeBusinessType[]) => {
+  const p = new URLSearchParams({ side });
+  if (types.length) p.set("types", types.join(","));
+  return apiRequest<PerfumeForList>(`/api/v1/perfume/contacts/for-list?${p.toString()}`);
+};
 export const getPerfumeRestricted = () => apiRequest<{ brands: string[]; items: Array<{ id: string; display_name: string }> }>("/api/v1/perfume/send-list/restricted");
 export const setPerfumeRestricted = (b: { brands: string[]; item_ids: string[] }) =>
   apiRequest<{ brands: string[]; items: Array<{ id: string; display_name: string }> }>("/api/v1/perfume/send-list/restricted", { method: "PUT", body: b });

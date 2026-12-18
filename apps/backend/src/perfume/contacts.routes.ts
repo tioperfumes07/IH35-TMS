@@ -37,6 +37,7 @@ import { unassignedSuggest, unassignedSuggestQuery } from "./unassigned-suggest.
 import { listPersonDuplicates, mergePhoneCardGroup, mergePeoplePair } from "./person-duplicates.service.js";
 import { strictAssignPhoneCards, mergeDuplicatePhoneContacts } from "./phone-contacts.service.js";
 import { namePeople } from "./name-people.service.js";
+import { contactsForList, forListQuery } from "./company-business-type.service.js";
 import { phoneSweepBody, sweepPhoneRegions } from "./phone-sweep.service.js";
 import { autoAssignOwnDomain, ownDomainBody } from "./own-domain-assign.service.js";
 import { decideMany, decideManyBody, listProposals, decideRelation, decideRelationBody, linkCandidatesAsSisters, linkCompanies, listRelations, mergesOfDay, mergesQuery, relationBody, RELATION_ERROR_STATUS,
@@ -123,6 +124,13 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
       withCurrentUser(uid, (c) => contactFacets(c, query)), withCurrentUser(uid, (c) => listContacts(c, query)),
     ]);
     return { counts, in_view, facets, ...list };
+  });
+  // ROUND 182.1 — who a list goes to: the side, then the business types of that side. Read only; nothing is sent from here.
+  app.get("/api/v1/perfume/contacts/for-list", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = forListQuery.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "invalid_query", details: q.error.flatten() });
+    return withCurrentUser(uid, (c) => contactsForList(c, q.data));
   });
 
   // ROUND L.31 M18 E3 — salespeople, a customer's salesperson (with history), sales / commission by salesperson (read only).

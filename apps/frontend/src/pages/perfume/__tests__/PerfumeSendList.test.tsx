@@ -5,13 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as clientApi from "../../../api/client";
 import { ToastProvider } from "../../../components/Toast";
 import { PerfumeSendListPanel } from "../PerfumeSendListPanel";
+import { changeOrPick } from "./pickOption";
 
 vi.mock("../../../api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api/client")>()), apiRequest: vi.fn() }));
 
 // Owner 2026-11-26 23:23 CT: pick what the list shows; restricted brands out of every list.
 const calls: Array<[string, unknown]> = [];
+const forList: string[] = [];
 beforeEach(() => {
   calls.length = 0;
+  forList.length = 0;
   vi.mocked(clientApi.apiRequest).mockImplementation(async (path: string, opts?: { method?: string; body?: unknown }) => {
     if (opts?.method) calls.push([path, opts.body]);
     if (path === "/api/v1/perfume/send-list/restricted") return { brands: ["CHANEL"], items: [] };
@@ -20,6 +23,11 @@ beforeEach(() => {
     if (path === "/api/v1/perfume/campaigns") return { campaigns: [] };
     if (path === "/api/v1/perfume/send-list/preview") return { rows: [{ item_id: "i1", description: "DIOR SAUVAGE EDT 100ML (M)", brand: "DIOR", category: "Men", size: 100, conc: "EDT", upc: "3348901250146", tio_code: "", qty: 12, my_price: 7800, level_price: null }],
       total: 1, level: null, our_items: 3876, brands: ["CHANEL", "DIOR"], left_out: { restricted: 40, brand: 0, no_stock: 1200, category: 0 } };
+    if (path.startsWith("/api/v1/perfume/contacts/for-list?")) {
+      forList.push(path);
+      return { side: "customer", types: [], country: null, count: 12, companies: 9, with_email: 11, never_offer_excluded: 3, not_mailable_excluded: 1, no_type: 2, contacts: [],
+        types_on_side: [{ business_type: "distributor", contacts: 7 }, { business_type: "wholesale", contacts: 5 }] };
+    }
     throw new Error(`unexpected ${path}`);
   });
 });
@@ -36,5 +44,19 @@ describe("send list", () => {
     fireEvent.change(screen.getByTestId("perfume-send-restricted-input"), { target: { value: "VERSACE" } });
     fireEvent.click(screen.getByTestId("perfume-send-restricted-add"));
     await waitFor(() => expect(calls).toContainEqual(["/api/v1/perfume/send-list/restricted", { brands: ["CHANEL", "VERSACE"], item_ids: [] }]));
+  });
+
+  // ROUND 182.1: the side first, then only the types that side has; the contacts left out are counted on the screen.
+  it("picks a side, then that side's types, and shows how many are left out", async () => {
+    mount();
+    const side = await screen.findByTestId("perfume-send-side");
+    expect(forList).toEqual([]);
+    changeOrPick(side, { target: { value: "customer" } });
+    await waitFor(() => expect(forList).toEqual(["/api/v1/perfume/contacts/for-list?side=customer"]));
+    expect((await screen.findByTestId("perfume-send-to-count")).textContent).toContain("12 contacts (11 with an email) at 9 companies · left out: 3 never offer, 1 cannot be emailed");
+    fireEvent.click(within(screen.getByTestId("perfume-sendlist-to")).getByRole("button", { name: /type/i }));
+    expect(screen.queryByText(/^Brand \(/)).toBeNull();
+    fireEvent.click(await screen.findByText("Distributor (7)"));
+    await waitFor(() => expect(forList.at(-1)).toBe("/api/v1/perfume/contacts/for-list?side=customer&types=distributor"));
   });
 });
