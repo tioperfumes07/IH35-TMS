@@ -6,6 +6,7 @@
  * Owner 2026-11-25 22:09 CT — "Yes ask for it and I want is possible all the data": Google business search, full fields.
  * Research session ROUND P1.4 #5 — the first batch is one city (Nuevo Laredo); the full matrix only after a finished one.
  */
+import { reversalBody, reverseSweepWrites } from "./phone-sweep-reversal.service.js";
 import { applySort, sortApplySchema, sortQueue } from "./sort-contacts.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -261,6 +262,13 @@ export async function registerPerfumeContactsRoutes(app: FastifyInstance) {
     const b = phoneSweepBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => sweepPhoneRegions(c, uid, b.data));
+  });
+  // ROUND 180.7D: undo single phone-sweep writes back to the value on file before them. dry_run (default) writes nothing.
+  app.post("/api/v1/perfume/contacts/phones/resolve-regions/reverse", { config: { rateLimit: { max: 4, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = reversalBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => reverseSweepWrites(c, uid, b.data));
   });
   app.post("/api/v1/perfume/contacts/sort/apply", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
