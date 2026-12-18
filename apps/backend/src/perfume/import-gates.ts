@@ -70,7 +70,7 @@ const TLDS = new Set([...getCountries().map((c) => c.toLowerCase()), "uk", "com"
 /** The first label of every free-mail domain: gmail, bluewin, singnet, tutanota ... */
 const MAIL_HOSTS = new Set([...FREE_MAIL].map((d) => d.split(".")[0]!));
 /** Platforms that send mail for a business, so their name reaches a "company" column from a From: line. */
-const PLATFORM_HOSTS = new Set(["shopify", "myshopify", "netsuite", "mailchimp", "sendgrid", "hubspot", "zendesk", "salesforce", "squarespace", "wix",
+export const PLATFORM_HOSTS: ReadonlySet<string> = new Set(["shopify", "myshopify", "netsuite", "mailchimp", "sendgrid", "hubspot", "zendesk", "salesforce", "squarespace", "wix",
   "godaddy", "secureserver", "amazonses", "constantcontact", "mailgun", "klaviyo", "googlegroups", "onmicrosoft", "office365"]);
 /** Words that name nothing on their own. */
 const GENERIC = new Set(["a", "an", "the", "and", "or", "of", "on", "in", "at", "to", "by", "for", "go", "my", "our", "your", "new", "all",

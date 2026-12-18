@@ -6,6 +6,7 @@
  */
 import { queueDoubleCountryCodes } from "./double-country-code.service.js";
 import { phoneSweepQuery, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { auditCsv, runEmailCompanyAudit } from "./email-company-audit.service.js";
 import { drainQueue } from "./drain-queue.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { requireAuth } from "../auth/session-middleware.js";
@@ -93,6 +94,15 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
     const q = phoneSweepQuery.safeParse(req.query ?? {});
     if (!q.success) return reply.code(400).send({ error: "validation_error", message: q.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => sweepPhoneRegions(c, uid, { dry_run: true, full: q.data.full }));
+  });
+  // ROUND 180.7A: the e-mail to company assignment audit, read only. ?full=1 lists proven rows too; ?format=csv returns the list as a file.
+  app.get("/api/v1/perfume/research/engine/email-company-audit", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const full = q.full === "1" || q.full === "true";
+    const out = await withCurrentUser(uid, (c) => runEmailCompanyAudit(c, { full }));
+    if (q.format === "csv") return reply.header("content-type", "text/csv; charset=utf-8").send(auditCsv(out.rows));
+    return out;
   });
   app.get("/api/v1/perfume/research/engine/queued", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;
