@@ -26,6 +26,9 @@ export const GMAIL_LIST_SUBJECT_Q = 'subject:("price list" OR pricelist OR "stoc
 export const GMAIL_SCAN_CONCURRENCY = 16;
 /** L.171: the Gmail customer read — every conversation mail, sent included; Promotions / Social / Forums / Updates / spam / trash left out. */
 export const GMAIL_PEOPLE_Q = "in:anywhere -in:spam -in:trash -in:drafts -category:promotions -category:social -category:forums -category:updates";
+/** L.171b: the same read narrowed by Gmail's own full-text search to perfume business mail (jpm@ holds ~18,000 conversation mails a
+ *  year — the plain walk measured 100 messages a minute). Words in Spanish and English; Gmail searches subject, body and file names. */
+export const GMAIL_PEOPLE_PERFUME_Q = `${GMAIL_PEOPLE_Q} {perfume perfumes perfumeria fragrance fragrances fragancia fragancias pedido pedidos order orders listado lista "price list" precios cotizacion factura facturas invoice mayoreo wholesale tester testers}`;
 /** L.171: To / Cc headers → addresses with names ("Ana <ana@x.com>, b@y.com"). */
 export function parseAddressList(v: string): Array<{ address: string; name: string }> {
   const out: Array<{ address: string; name: string }> = [];
@@ -187,7 +190,7 @@ export function stepAfter(provider: "microsoft" | "google", s: ScanStep): ScanSt
   return n && s.before ? { ...n, before: s.before } : n;
 }
 function stepAfterBare(provider: "microsoft" | "google", s: ScanStep): ScanStep | null {
-  if (s.step === "people") return null; // L.169: the all-mail people walk is asked for on its own
+  if (s.step === "people" || s.step === "people-perfume") return null; // L.169/L.171b: the people walks are asked for on their own
   if (provider === "microsoft") {
     if (s.step === "files") return { mailbox: s.mailbox, step: "subject:0", cursor: null };
     const i = Number(s.step.split(":")[1] ?? -1) + 1;
@@ -221,10 +224,10 @@ export async function scanPage(ownerUid: string, s: ScanStep, years: number, fet
   const g = new Gmail(await accessTokenFor(decrypt(a.refresh_token_enc ?? null) ?? "", fetchImpl), fetchImpl);
   const after = `after:${since.getUTCFullYear()}/${since.getUTCMonth() + 1}/${since.getUTCDate()}`
     + (s.before ? ` before:${s.before.replace(/-/g, "/")}` : "");
-  if (s.step === "people") {
-    const pg = await g.listPage(`${GMAIL_PEOPLE_Q} ${after}`, s.cursor);
+  if (s.step === "people" || s.step === "people-perfume") {
+    const pg = await g.listPage(`${s.step === "people" ? GMAIL_PEOPLE_Q : GMAIL_PEOPLE_PERFUME_Q} ${after}`, s.cursor);
     const pr: ScanRow[] = [];
-    await pool(pg.ids, 8, async (id) => {
+    await pool(pg.ids, GMAIL_SCAN_CONCURRENCY, async (id) => {
       const m = await g.people(id).catch(() => null); if (!m) return;
       pr.push({ mailbox: a.email, ...parseFrom(header(m, "From")), subject: header(m, "Subject"), received: new Date(Number(m.internalDate)).toISOString(),
         files: [], to: [...parseAddressList(header(m, "To")), ...parseAddressList(header(m, "Cc"))], has_files: false });

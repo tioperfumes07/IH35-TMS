@@ -118,3 +118,12 @@ describe("L.171 the Gmail customer read", () => {
     expect(urls[0]).toContain("metadataHeaders=Cc");
   });
 });
+
+describe("L.171b the narrowed Gmail customer read", () => {
+  it("searches perfume business words and stops on its own", async () => {
+    const { GMAIL_PEOPLE_PERFUME_Q, stepAfter } = await import("./sender-scan.js");
+    expect(GMAIL_PEOPLE_PERFUME_Q).toContain("pedido");
+    expect(GMAIL_PEOPLE_PERFUME_Q).toContain("-category:promotions");
+    expect(stepAfter("google", { mailbox: "jpm@tioperfumes.com", step: "people-perfume", cursor: null })).toBeNull();
+  });
+});
