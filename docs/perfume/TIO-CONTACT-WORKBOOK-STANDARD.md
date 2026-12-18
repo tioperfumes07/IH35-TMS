@@ -52,7 +52,7 @@ shown only as a **suggestion**, labeled as such in "Company name from".
 | Seven Star | Vendor |
 | Price Shoes | Customer (all of them) — retail chain |
 | Intcomm / Intcomme | Customer — Comercializadora |
-| Coppel | Customer — Retail-distributor |
+| Coppel | Customer — **Retailer-Department Store** (corrected 12-18 1:15 PM CT; was Retail-distributor) |
 | MB Fragrances | Vendor |
 | Grupo Andrea | Customer only |
 | Carnes Viba | Meat — removed |
@@ -71,3 +71,74 @@ shown only as a **suggestion**, labeled as such in "Company name from".
 - Start from the owner's own edited copy of a file (he renames it, e.g. `-JPM.xlsx`); his deletions are final.
 - Prod writes only through the live app API; never delete — archive, merge, move.
 - Save deliverables to Desktop and Downloads; keep the final version only.
+
+## 9. Type definitions and trade direction (owner 12-18-2026 1:15 PM CT) — these words are law
+
+**Brand-house and brand are the same thing. One type: BRAND.** Never create both.
+
+| Type | The owner's own definition | Companies he named |
+|---|---|---|
+| **Brand** | Holds the brand licence | Franslux, Versailles, IBW, Antera (Mexico) · Essence, Tairo, Actium (Miami) · Luxe Brands (Ariana Grande) · Perfumes Plus (Armaf) |
+| **Distributor** | Distributes; does **not** hold a licence | Marcas de Lujo (Chacour — distributor only, no licence) · Mufel (duty free, Mexico) · Universo de Fragancias (Mexico; also a customer) |
+| **Comercializadora** | A Mexican import company that imports **for other companies and assumes all the risk** | Intcomm |
+| **Trader** | Buys and sells quickly, **entire packages**; does **not** sell to hundreds of customers | — |
+| **Vendor** | A supplier that is none of the above | Seven Star · RS · Liberty · Puny · MB Fragrances |
+| **Wholesale** (customer side) | The person-name email addresses | Veronica Rojo · Cesar Cervera · Sonia Pichardo and the like |
+| **Retailer-Department Store** | | Coppel · Liverpool México · Grupo Andrea · Price Shoes (all) · Mavi |
+
+A comercializadora is **not** a trader. The comercializadora imports and carries the risk; the trader
+flips whole packages. Do not merge the two types or use one word for both.
+
+### Trade direction — NEVER OFFER
+- **We buy direct from brands. We never offer them merchandise.** Buy-only, one direction.
+- **One exception, owner-named: Perfumes Plus (Armaf) — selling to him is allowed.**
+- This is a **hard flag on the company record** that keeps brands out of every outreach and campaign
+  list. It is not a note in a spreadsheet; a spreadsheet rule gets broken the first time anyone
+  builds a list.
+
+### Every type write carries its source
+`type_source` on every write: `owner` (the owner said it) · `app` (already in the app) ·
+`inferred` (set from evidence). **Never overwrite a type that is already set — blanks only**; where
+a type exists and the evidence disagrees, write the finding, not the value. A reversal route must be
+able to roll back every inferred write by `type_source = 'inferred'` alone, dry run first with the
+count.
+
+Why: on 12-15 a phone rule inferred a country for numbers that already carried a valid one and wrote
+**7 wrong rows to production** — Coty's Mexico City number became New Jersey, BP MC's Monterrey
+number became Indiana, Puig México's Miami number became +52. The owner caught it, not a test. The
+reversal (PR #30980) only worked because the touched rows could still be identified. An inferred
+type sitting beside an owner-set type is indistinguishable a week later.
+
+### Columns
+**Country and City are columns on every row of every tab.** Never sections.
+
+### One file
+One workbook holds **everything pending**, so the owner verifies in one place: which are customers,
+which are vendors, whether the profiles are right, and whether each contact is linked to the right
+company or person. No seat ships a second overlapping workbook.
+
+## 10. Owner rulings (12-18-2026 1:32 PM CT)
+| Company / person | Ruling |
+|---|---|
+| **PYD — Perfumes y Diseños** | **Brand house.** |
+| **IPB** | **Is PYD now** — same company, renamed. One record, not two. |
+| **Quality King / Parlux Fragrances** | **Brand house.** **Kumar works for them** — he is not "type not known yet". |
+| Al Haramain | **Brand** (the name says it). |
+| Premier Fragrance | **Distributor and customer.** |
+| Vanity Trading | **Trader, customer side.** |
+| Sameer | **Is Avi** — the same person under two names. One record. |
+| Universal Perfumes | Two company records for one company — merge. |
+| Perfumes Masti | The company name is **Perfumes Mast**. |
+| Zahid | **Contact person**; his company is **BS Fragrances**. |
+
+### Company vs person — the column rule
+A person's name goes in the **Person** column and the company in the **Company** column, on every
+row, with no exceptions. A row whose Company holds a person's name is wrong and must be fixed, not
+typed. **The person-name email addresses are WHOLESALE** (owner 12-18: Veronica Rojo, Cesar Cervera,
+Sonia Pichardo and the like) — never Retail-department store, never Brand direct.
+
+### Several contacts at one company is CORRECT, not a duplicate
+One company with many named people, each with their own address, is what the owner asked for
+(Perfume Center of America, 14 people; Victory International, 13). Never merge those rows.
+A **duplicate** is something else: the same company written two ways, the same person under two
+names, or extra rows carrying no person and an unverified name.
