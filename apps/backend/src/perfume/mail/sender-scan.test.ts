@@ -72,3 +72,12 @@ describe("L.167c the Gmail scan reads file names, never message bodies", () => {
     expect(GMAIL_SCAN_CONCURRENCY).toBeGreaterThanOrEqual(16);
   });
 });
+
+describe("L.167d an interrupted scan resumes from a date", () => {
+  it("carries `before` through every step so the whole walk stays bounded", async () => {
+    const { firstStep, stepAfter } = await import("./sender-scan.js");
+    const s = { ...firstStep("jpm@tioperfumes.com"), before: "2022-06-01" };
+    expect(stepAfter("google", s)).toEqual({ mailbox: "jpm@tioperfumes.com", step: "subjects", cursor: null, before: "2022-06-01" });
+    expect(stepAfter("google", firstStep("jpm@tioperfumes.com"))).toEqual({ mailbox: "jpm@tioperfumes.com", step: "subjects", cursor: null });
+  });
+});

@@ -161,13 +161,19 @@ export function startSenderScan(ownerUid: string, mailboxes: string[], years: nu
  * one page, retried. Steps per mailbox: Hotmail "files" (attachment messages), then "subject:0..n" (list subjects); Gmail "files"
  * (price-file attachments, names read) then "subjects" (list subjects, headers only). Read-only, as the whole scan.
  */
-export type ScanStep = { mailbox: string; step: string; cursor: string | null };
+/** L.167d: `before` (YYYY-MM-DD, optional) bounds a Gmail scan to mail older than that day, so an interrupted all-years walk resumes
+ *  from where its saved rows stop instead of from today. Carried from step to step. */
+export type ScanStep = { mailbox: string; step: string; cursor: string | null; before?: string | null };
 export type ScanPage = { rows: ScanRow[]; next: ScanStep | null };
 
 export function firstStep(mailbox: string): ScanStep { return { mailbox, step: "files", cursor: null }; }
 
 /** The step after a finished one (cursor exhausted). */
 export function stepAfter(provider: "microsoft" | "google", s: ScanStep): ScanStep | null {
+  const n = stepAfterBare(provider, s);
+  return n && s.before ? { ...n, before: s.before } : n;
+}
+function stepAfterBare(provider: "microsoft" | "google", s: ScanStep): ScanStep | null {
   if (provider === "microsoft") {
     if (s.step === "files") return { mailbox: s.mailbox, step: "subject:0", cursor: null };
     const i = Number(s.step.split(":")[1] ?? -1) + 1;
@@ -195,7 +201,8 @@ export async function scanPage(ownerUid: string, s: ScanStep, years: number, fet
     return done(p.rows.filter((r) => !r.received || r.received >= since.toISOString()).map((r) => ({ mailbox: a.email, ...r })), p.next);
   }
   const g = new Gmail(await accessTokenFor(decrypt(a.refresh_token_enc ?? null) ?? "", fetchImpl), fetchImpl);
-  const after = `after:${since.getUTCFullYear()}/${since.getUTCMonth() + 1}/${since.getUTCDate()}`;
+  const after = `after:${since.getUTCFullYear()}/${since.getUTCMonth() + 1}/${since.getUTCDate()}`
+    + (s.before ? ` before:${s.before.replace(/-/g, "/")}` : "");
   const files = s.step === "files";
   const page = await g.listPage(`${files ? GMAIL_PRICE_FILE_Q : GMAIL_LIST_SUBJECT_Q} ${after}`, s.cursor);
   const rows: ScanRow[] = [];
