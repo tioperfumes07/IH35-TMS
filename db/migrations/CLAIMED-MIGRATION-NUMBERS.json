@@ -2006,5 +2006,10 @@
     "claimed_at": "2026-12-18",
     "claimed_by": "cc-1",
     "purpose": "ROUND 181.1 perfume: contact_companies.vendor_type_source / customer_type_source (owner | app | inferred, nullable); rows that already have a type are marked app; no type value changed; CC-1 band HH=00"
+  },
+  "202617950900": {
+    "claimed_at": "2026-12-18",
+    "claimed_by": "cc-3",
+    "purpose": "ROUND 182.1 perfume: contact_companies.business_type (one closed-set type per company) and never_offer, backfilled from vendor_type / customer_type; the two old columns unchanged; CC-3 band HH=09"
   }
 }
