@@ -289,9 +289,11 @@ export async function registerPerfumeMailRoutes(app: FastifyInstance) {
   app.post("/api/v1/perfume/mail/sender-scan/page", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
     const b = z.object({ mailbox: z.string().email().optional(), years: z.number().int().min(1).max(25).default(25),
-      step: z.object({ mailbox: z.string().email(), step: z.string().max(40), cursor: z.string().max(4000).nullable() }).optional() }).safeParse(req.body ?? {});
+      before: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      step: z.object({ mailbox: z.string().email(), step: z.string().max(40), cursor: z.string().max(4000).nullable(),
+        before: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }).optional() }).safeParse(req.body ?? {});
     if (!b.success || (!b.data.mailbox && !b.data.step)) return reply.code(400).send({ error: "validation_error" });
-    const step = b.data.step ?? firstStep(b.data.mailbox!.toLowerCase());
+    const step = b.data.step ?? { ...firstStep(b.data.mailbox!.toLowerCase()), ...(b.data.before ? { before: b.data.before } : {}) };
     if (!PERFUME_MAILBOXES.includes(step.mailbox.toLowerCase())) return reply.code(400).send({ error: "not_a_tio_mailbox" });
     try { return await scanPage(uid, step, b.data.years); }
     catch (e) { if (e instanceof MailReconnectError) return reply.code(409).send({ error: "mailbox_reconnect", message: e.message }); throw e; }
