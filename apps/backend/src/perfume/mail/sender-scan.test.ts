@@ -99,3 +99,22 @@ describe("L.169 the people walk reads every message's sender and recipients", ()
     expect(stepAfter("microsoft", { mailbox: "tio-perfumes@hotmail.com", step: "people", cursor: null })).toBeNull();
   });
 });
+
+describe("L.171 the Gmail customer read", () => {
+  it("reads To and Cc into addresses with names", async () => {
+    const { parseAddressList, GMAIL_PEOPLE_Q } = await import("./sender-scan.js");
+    expect(parseAddressList('"Perez, Ana" <Ana@X.com>, b@y.com, Luis <luis@z.mx>')).toEqual([
+      { address: "ana@x.com", name: "Perez, Ana" }, { address: "b@y.com", name: "" }, { address: "luis@z.mx", name: "Luis" }]);
+    expect(GMAIL_PEOPLE_Q).toContain("-category:promotions");
+    expect(GMAIL_PEOPLE_Q).not.toContain("-in:sent");
+  });
+  it("asks Gmail for the To and Cc headers, never the body", async () => {
+    const { Gmail } = await import("./gmail.js");
+    const urls: string[] = [];
+    const g = new Gmail("t", (async (u: string) => { urls.push(u); return new Response(JSON.stringify({ id: "1", internalDate: "1" }), { status: 200 }); }) as never);
+    await g.people("1");
+    expect(urls[0]).toContain("format=metadata");
+    expect(urls[0]).toContain("metadataHeaders=To");
+    expect(urls[0]).toContain("metadataHeaders=Cc");
+  });
+});

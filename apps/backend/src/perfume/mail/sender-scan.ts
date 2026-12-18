@@ -24,6 +24,18 @@ export const GMAIL_PRICE_FILE_Q = "has:attachment {filename:xlsx filename:xls fi
 export const GMAIL_LIST_SUBJECT_Q = 'subject:("price list" OR pricelist OR "stock list" OR stocklist OR "lista de precios" OR "new arrivals" OR offer OR "stock offer") -in:sent -in:drafts';
 /** L.167c: messages read at once per scan page (Gmail allows ~50 reads/s per user; the reader backs off on 429). */
 export const GMAIL_SCAN_CONCURRENCY = 16;
+/** L.171: the Gmail customer read — every conversation mail, sent included; Promotions / Social / Forums / Updates / spam / trash left out. */
+export const GMAIL_PEOPLE_Q = "in:anywhere -in:spam -in:trash -in:drafts -category:promotions -category:social -category:forums -category:updates";
+/** L.171: To / Cc headers → addresses with names ("Ana <ana@x.com>, b@y.com"). */
+export function parseAddressList(v: string): Array<{ address: string; name: string }> {
+  const out: Array<{ address: string; name: string }> = [];
+  for (const part of v.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)) {
+    const m = part.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+    const address = (m ? m[2] : part).trim().toLowerCase();
+    if (address.includes("@")) out.push({ address, name: m ? m[1].trim() : "" });
+  }
+  return out;
+}
 export const OUTLOOK_SUBJECT_WORDS = ["price list", "pricelist", "stock list", "stocklist", "lista de precios", "new arrivals", "offer"];
 
 /** "Name <addr@x.com>" → { name, from }. */
@@ -209,6 +221,16 @@ export async function scanPage(ownerUid: string, s: ScanStep, years: number, fet
   const g = new Gmail(await accessTokenFor(decrypt(a.refresh_token_enc ?? null) ?? "", fetchImpl), fetchImpl);
   const after = `after:${since.getUTCFullYear()}/${since.getUTCMonth() + 1}/${since.getUTCDate()}`
     + (s.before ? ` before:${s.before.replace(/-/g, "/")}` : "");
+  if (s.step === "people") {
+    const pg = await g.listPage(`${GMAIL_PEOPLE_Q} ${after}`, s.cursor);
+    const pr: ScanRow[] = [];
+    await pool(pg.ids, 8, async (id) => {
+      const m = await g.people(id).catch(() => null); if (!m) return;
+      pr.push({ mailbox: a.email, ...parseFrom(header(m, "From")), subject: header(m, "Subject"), received: new Date(Number(m.internalDate)).toISOString(),
+        files: [], to: [...parseAddressList(header(m, "To")), ...parseAddressList(header(m, "Cc"))], has_files: false });
+    });
+    return done(pr, pg.next);
+  }
   const files = s.step === "files";
   const page = await g.listPage(`${files ? GMAIL_PRICE_FILE_Q : GMAIL_LIST_SUBJECT_Q} ${after}`, s.cursor);
   const rows: ScanRow[] = [];

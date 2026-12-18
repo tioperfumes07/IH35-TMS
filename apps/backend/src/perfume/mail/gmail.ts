@@ -115,6 +115,11 @@ export class Gmail {
     return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=full&fields=${encodeURIComponent(GMAIL_FILE_NAMES_FIELDS)}`);
   }
 
+  /** L.171: From, To, Cc, Subject and date only — the customer read of a Gmail box; never the body. */
+  people(id: string): Promise<GmailMessage> {
+    return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject`);
+  }
+
   message(id: string): Promise<GmailMessage> {
     return this.get<GmailMessage>(`/messages/${encodeURIComponent(id)}?format=full`);
   }
