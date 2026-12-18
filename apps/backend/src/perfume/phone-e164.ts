@@ -4,9 +4,9 @@
  * The numbering plans come from libphonenumber (max metadata). There is no area-code table here: the one this file used to carry turned
  * New York 646 into Ensenada on any company marked Mexico, and stamped every number without a code +1.
  *
- * resolvePhoneRegion: a stored +52 or +1 is the default of the handset the contact was saved on, so those two codes are never evidence.
- * The national digits are tested against MX, US and CA, and only a number valid in more than one looks at where the contact is. Every other
- * stored code is trusted: the number is that country's or it is malformed, never re-read as MX or US.
+ * resolvePhoneRegion (ROUND 180.1e): a stored code the number is valid under wins. A stored +52 or +1 the number is NOT valid under is set
+ * aside (a handset default), and the national digits are tested against MX, US and CA; only a number valid in more than one looks at where
+ * the contact is. Every other stored code is trusted: the number is that country's or it is malformed, never re-read as MX or US.
  *
  * normalizePhoneE164: what a writer stores. It never changes a code that is valid as stored; undecided is null, never a guess.
  *
@@ -202,10 +202,30 @@ const certain = (nsn: string, region: HomeRegion, basis: string): PhoneVerdict =
   basis,
 });
 
+/**
+ * ROUND 180.1e, order of authority: (1) a stored +1 / +52 the number is valid under, on an area code that exists in that plan, WINS over
+ * everything the record says; (2) the numbering plan when the digits are valid in only one; (3) the record's country or state only when the
+ * digits are valid in several and no valid stored code exists; (4) otherwise queued. A company's country never overrides a stored code that
+ * works (Puig Mexico's Miami +1 786 line stays +1; Coty's Mexico City +52 55 stays +52).
+ * Under +1 the stored code names the region libphonenumber gives (US, CA, or a territory on the owner's book). A +1 on an area code of any
+ * other territory is not taken: 664 is Tijuana, always (owner ruling 2026-12-17), so that number falls to the plan as before.
+ */
+function storedCodeWins(code: "52" | "1", nsn: string): PhoneVerdict | null {
+  const n = parsePhoneNumberFromString(`+${code}${nsn}`, metadata);
+  if (!n?.isValid() || !n.country) return null;
+  const region = n.country;
+  if (code === "52" && region !== "MX") return null;
+  if (code === "1" && region !== "US" && region !== "CA" && !Object.values(NANP_TERRITORY).includes(region)) return null;
+  const basis = `stored +${code}, valid in that plan (${region}); the record's country does not override it`;
+  // A territory keeps its own label first, so the 180.2 sweep still queues it for the owner.
+  const territory = code === "1" && region !== "US" && region !== "CA" ? `NANP territory ${region}; ` : "";
+  return { e164: `+${code}${nsn}`, region, decision: "certain", basis: territory + basis };
+}
+
 export function resolvePhoneRegion(raw: string, place: PlaceHints): PhoneVerdict {
   const read = national(raw);
   if ("verdict" in read) return read.verdict;
-  const v = decide(read.nsn, place);
+  const v = (read.code && storedCodeWins(read.code, read.nsn)) || decide(read.nsn, place);
   return read.notes.length ? { ...v, basis: [...read.notes, v.basis].join("; ") } : v;
 }
 
