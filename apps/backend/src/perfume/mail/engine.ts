@@ -25,7 +25,10 @@ import { ImportCheckFailed, importList, invalidateGridCache, type ImportCheck } 
 import { attachmentsOf, header, MailReconnectError, senderAddress, type Attachment, type FetchLike, type GmailMessage } from "./gmail.js";
 import { gmailFromQuery, gmailSearchQuery, openSource, type MailProvider, type MailSource } from "./source.js";
 import { chooseReading, isOleXls, isSpecialList, PRICE_FILE_EXT, readPriceFile, type ReadFile, savedColumnsOf, UnreadableFileError, type Choice } from "./readers.js";
-import { downloadLink, downloadLinksOf, extensionOf, htmlOf, LINK_PREFIX, linkFileName, type DownloadImpl } from "./links.js";
+import { downloadLink, downloadLinksOf, extensionOf, htmlOf, LINK_PREFIX, linkFileName, linkLabelsOf, type DownloadImpl } from "./links.js";
+
+/** L.170: the file name a vendor mail with no list link is held under. */
+export const NO_LINK_NAME = "no list link in this mail";
 
 export const PERFUME_MAIL_JOB = "perfume.mail_price_lists_cron";
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -303,10 +306,23 @@ export async function runMailImport(opts: { trigger: "schedule" | "manual"; star
           try { msg = await gmail.message(id); } catch (e) { if (e instanceof MailReconnectError) throw e; sum.failed++; sum.errors.push(String((e as Error)?.message ?? e).slice(0, 200)); continue; }
           if (attachmentsOf(msg).some((a) => PRICE_FILE_EXT.test(a.fileName))) continue;
           const links = downloadLinksOf(htmlOf(msg));
-          if (!links.length) continue;
           const sender = senderAddress(header(msg, "From"));
           const seenNames = await withCurrentUser(ownerUid, async (c) => (await c.query<{ file_name: string }>(
             `SELECT file_name FROM perfume.mail_files WHERE account_email = $1 AND external_gmail_message_id = $2`, [acct.email, id])).rows.map((r) => r.file_name));
+          if (!links.length) {
+            // L.170 (Paris Fragrance, Inc. 12-17: five "Updated Complete Product List" mails, nothing on the desk): a vendor's mail with no
+            // list link was skipped in silence. It is now held on the Mail lists page with the words of its links.
+            const rule = ruleFor(rules, sender, header(msg, "Subject"));
+            const name = linkFileName(NO_LINK_NAME, "");
+            if (rule && rule.vendor_id && !rule.ignore && !seenNames.includes(name)) {
+              const f: FileMeta = { messageId: id, fileName: name, sender, subject: header(msg, "Subject"), receivedAt: new Date(Number(msg.internalDate ?? Date.now())) };
+              const labels = linkLabelsOf(htmlOf(msg));
+              await withCurrentUser(ownerUid, (c) => recordFile(c, ctx, f, { status: "held",
+                reason: `No link to a list file found in this vendor mail. Its links: ${labels.length ? labels.join(" | ") : "none"}`, ruleId: rule.id, vendorId: rule.vendor_id }));
+              sum.held++;
+            }
+            continue;
+          }
           for (const link of links) {
             if (seenNames.some((n) => n.startsWith(linkFileName(link.label, "")))) continue;
             // A link has no file name of its own: the subject carries which list it is (Elegance "Arabic Perfumes Price List").

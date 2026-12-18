@@ -57,6 +57,20 @@ export function safeUrl(href: string): URL | null {
 }
 
 /** The price-list download buttons of an email, Excel / CSV first; a PDF only when no spreadsheet link is offered. */
+/** L.170: a link whose words say it IS the list (no file type named). */
+export const LIST_LINK_LABEL = /\b(?:complete|full|updated|current|new|wholesale)?\s*(?:product|price|stock|inventory)\s*list\b|\bpricelist\b|\bdownload\b.*\blist\b|\bview\b.*\blist\b/i;
+
+/** L.170: every link's words in a mail (for a vendor mail where no list link was found — shown to the owner, so it is never silent). */
+export function linkLabelsOf(html: string, max = 8): string[] {
+  const out: string[] = [];
+  for (const [, , inner] of html.matchAll(/<a\b[^>]*\bhref\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const label = decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 60);
+    if (label && !out.includes(label)) out.push(label);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 export function downloadLinksOf(html: string): DownloadLink[] {
   const found: DownloadLink[] = [];
   const seen = new Set<string>();
@@ -64,7 +78,10 @@ export function downloadLinksOf(html: string): DownloadLink[] {
     const label = decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 120);
     if (!label) continue;
     const kind: DownloadLink["kind"] | null = /excel|\bxlsx?\b|\.xlsx?\b/i.test(label) ? "excel" : /\bcsv\b/i.test(label) ? "csv"
-      : /\bpdf\b/i.test(label) && /price|list|stock|inventory|catalog/i.test(label) ? "pdf" : null;
+      : /\bpdf\b/i.test(label) && /price|list|stock|inventory|catalog/i.test(label) ? "pdf"
+      // L.170: a list link that names no file type (Paris Fragrance "Updated Complete Product List"): the bytes decide —
+      // downloadLink holds it as a web page when it is not a spreadsheet or PDF.
+      : LIST_LINK_LABEL.test(label) ? "excel" : null;
     if (!kind) continue;
     const url = unwrapLink(decodeEntities(href));
     if (!safeUrl(url) || seen.has(label.toLowerCase())) continue;
