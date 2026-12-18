@@ -2001,5 +2001,10 @@
     "claimed_at": "2026-12-17",
     "claimed_by": "cc-3",
     "purpose": "ROUND 180.3c perfume: perfume.settings rules gain our_identity (our own phones), only when absent; tenant config the research write paths read so our own number is never written onto a counterparty; CC-3 band HH=09"
+  },
+  "202617950000": {
+    "claimed_at": "2026-12-18",
+    "claimed_by": "cc-1",
+    "purpose": "ROUND 181.1 perfume: contact_companies.vendor_type_source / customer_type_source (owner | app | inferred, nullable); rows that already have a type are marked app; no type value changed; CC-1 band HH=00"
   }
 }
