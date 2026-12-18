@@ -81,3 +81,21 @@ describe("L.167d an interrupted scan resumes from a date", () => {
     expect(stepAfter("google", firstStep("jpm@tioperfumes.com"))).toEqual({ mailbox: "jpm@tioperfumes.com", step: "subjects", cursor: null });
   });
 });
+
+describe("L.169 the people walk reads every message's sender and recipients", () => {
+  it("returns From, To and Cc for each message and stops on its own", async () => {
+    const { Outlook } = await import("./outlook.js");
+    const { stepAfter } = await import("./sender-scan.js");
+    const urls: string[] = [];
+    const body = { value: [{ id: "1", subject: "Lista de precios", receivedDateTime: "2008-03-01T10:00:00Z", hasAttachments: true,
+      from: { emailAddress: { address: "Tio-Perfumes@hotmail.com", name: "Jorge" } },
+      toRecipients: [{ emailAddress: { address: "Cliente@Ejemplo.com", name: "Cliente" } }], ccRecipients: [{ emailAddress: { address: "otro@x.com", name: "" } }] }] };
+    const o = new Outlook("t", "tio-perfumes@hotmail.com", (async (u: string) => { urls.push(u); return new Response(JSON.stringify(body), { status: 200 }); }) as never);
+    const p = await o.peoplePage();
+    expect(urls[0]).toContain("toRecipients");
+    expect(urls[0]).not.toContain("receivedDateTime ge");
+    expect(p.rows[0]).toMatchObject({ from: "tio-perfumes@hotmail.com", has_files: true,
+      to: [{ address: "cliente@ejemplo.com", name: "Cliente" }, { address: "otro@x.com", name: "" }] });
+    expect(stepAfter("microsoft", { mailbox: "tio-perfumes@hotmail.com", step: "people", cursor: null })).toBeNull();
+  });
+});
