@@ -1698,5 +1698,14 @@
     "added": "2026-12-18",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/phone-sweep-reversal.service.ts"
+  },
+  {
+    "id": "L172-TIO-CONTACT-WORKBOOK-STANDARD",
+    "title": "TIO contact workbooks have 4 tabs only — Vendors (sections Brands → Distributors → Traders → Exporters), Customers (sections by customer type, Status Customer/Lead), Review, Removed; transport/credit/insurance/government/legal/car/tech/marketing removed from every tab; owner rulings applied; blank app types written fill-blank only; the standard doc keeps every owner rule",
+    "guard": "apps/backend/src/perfume/contact-workbook-standard.guard.test.ts",
+    "owner": "CC-3",
+    "added": "2026-12-18",
+    "type": "enforced",
+    "source_file": "docs/perfume/TIO-CONTACT-WORKBOOK-STANDARD.md"
   }
 ]
