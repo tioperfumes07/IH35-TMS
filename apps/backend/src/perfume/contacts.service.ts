@@ -357,10 +357,10 @@ export async function saveProspect(c: pg.PoolClient, r: ProspectRow, kw: Prospec
     return "matched";
   }
   const ins = await c.query<{ id: string }>(
-    `INSERT INTO perfume.contact_companies (name, role, customer_type, main_category, categories, address, city, state, zip, country,
+    `INSERT INTO perfume.contact_companies (name, role, customer_type, customer_type_source, main_category, categories, address, city, state, zip, country,
         website, phone, phone_intl, maps_uri, google_place_id, google_business_status, google_primary_type, google_types, google_rating,
         google_rating_count, google_hours, google_fetched_at, status, source, created_by)
-     VALUES ($1, 'customer', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now(), 'prospect', 'Google', $21)
+     VALUES ($1, 'customer', $2, CASE WHEN $2::text IS NOT NULL THEN 'app' END, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now(), 'prospect', 'Google', $21)
      ON CONFLICT (google_place_id) WHERE google_place_id IS NOT NULL DO NOTHING
      RETURNING id`,
     [r.name, kw?.customerType ?? null, null, kw ? [kw.category] : [], r.address, r.city, r.state, r.zip, r.country,

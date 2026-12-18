@@ -67,6 +67,9 @@ const COMPANY_COLS: Array<keyof ImportRecord["company"]> = ["name", "domain", "r
   "phone", "phone_intl", "maps_uri", "google_place_id", "linkedin", "facebook", "instagram", "tiktok", "x_handle", "whatsapp", "youtube", "owner_name", "status", "source", "first_contact_on", "last_email_on", "notes",
   "external_source", "external_directory_id", "external_ref", "segment", "scian_code"];
 
+/** ROUND 181.1: a type an import writes carries its source ('app'); a type already on file keeps the source it has. */
+const TYPE_COLS = ["vendor_type", "customer_type"] as const;
+
 /** Which company this record is, by the matcher's in-memory keys (one read per batch — see contacts.matcher.ts). */
 export function findCompany(m: ContactMatcher, rec: ImportRecord, nameKey: string | null): [string | null, string | null] {
   const co = rec.company;
@@ -163,6 +166,7 @@ async function load(c: pg.PoolClient, m: ContactMatcher, recIn: ImportRecord, na
     const sets = COMPANY_COLS.filter((k) => !["name", "source", "role", "status", "first_contact_on", "last_email_on", "external_source", "external_directory_id"].includes(k));
     await c.query(
       `UPDATE perfume.contact_companies SET ${sets.map((k, i) => `${k} = coalesce(${k}, $${i + 2})`).join(", ")},
+          ${TYPE_COLS.map((k) => `${k}_source = CASE WHEN ${k} IS NULL AND $${sets.indexOf(k) + 2}::text IS NOT NULL THEN 'app' ELSE ${k}_source END`).join(", ")},
           role = $${sets.length + 2}, categories = (SELECT array(SELECT DISTINCT unnest(categories || $${sets.length + 3}::text[]))),
           brands = (SELECT array(SELECT DISTINCT unnest(brands || $${sets.length + 4}::text[]))),
           first_contact_on = LEAST(first_contact_on, $${sets.length + 5}::date), last_email_on = GREATEST(last_email_on, $${sets.length + 6}::date),
@@ -170,8 +174,11 @@ async function load(c: pg.PoolClient, m: ContactMatcher, recIn: ImportRecord, na
         WHERE id = $1`,
       [id, ...sets.map((k) => (k === "external_ref" && co[k] != null ? JSON.stringify(co[k]) : co[k] ?? null)), ROLE_MERGE(cur.role, (co.role as string | null) ?? null), co.categories ?? [], co.brands ?? [],
         co.first_contact_on ?? null, co.last_email_on ?? null, co.external_source ?? null, co.external_directory_id ?? null]);
-    // L.70.2: brand domain match always forces vendor + Brand direct, regardless of current type.
-    if (brandHit) await c.query(`UPDATE perfume.contact_companies SET role = 'vendor', vendor_type = 'Brand direct', updated_at = now() WHERE id = $1`, [id]);
+    // L.70.2: brand domain match always forces vendor + Brand direct, regardless of current type — except a type the owner ruled
+    // (ROUND 181.1: only correct-type replaces it; an import never undoes the owner's correction).
+    if (brandHit) await c.query(`UPDATE perfume.contact_companies SET role = 'vendor', vendor_type = 'Brand direct',
+        vendor_type_source = CASE WHEN vendor_type = 'Brand direct' THEN vendor_type_source ELSE 'app' END, updated_at = now()
+      WHERE id = $1 AND vendor_type_source IS DISTINCT FROM 'owner'`, [id]);
   } else {
     // ROUND 178.1: never mint a company from a freemail address (it is a person; its company is unknown).
     if (freemailNamed(co.name as string | null, co.domain as string | null, free)) { t.skipped_freemail = (t.skipped_freemail ?? 0) + 1; return; }
@@ -183,9 +190,11 @@ async function load(c: pg.PoolClient, m: ContactMatcher, recIn: ImportRecord, na
       co.role = "customer";
     }
     const cols = COMPANY_COLS.filter((k) => co[k] != null);
+    const typed = TYPE_COLS.filter((k) => co[k] != null);
+    const all = [...cols, "categories", "brands", "created_by"];
     const r = await c.query<{ id: string }>(
-      `INSERT INTO perfume.contact_companies (${[...cols, "categories", "brands", "created_by"].join(", ")})
-       VALUES (${[...cols, "categories", "brands", "created_by"].map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+      `INSERT INTO perfume.contact_companies (${[...all, ...typed.map((k) => `${k}_source`)].join(", ")})
+       VALUES (${[...all.map((_, i) => `$${i + 1}`), ...typed.map(() => "'app'")].join(", ")}) RETURNING id`,
       [...cols.map((k) => (k === "external_ref" && co[k] != null ? JSON.stringify(co[k]) : co[k])), co.categories ?? [], co.brands ?? [], owner]);
     id = r.rows[0]!.id; t.inserted += 1;
   }

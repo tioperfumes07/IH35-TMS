@@ -16,6 +16,7 @@ import {
 import {
   addPaymentMethod, archivePaymentMethod, listPaymentMethodsCatalog, PaymentMethodError, reorderPaymentMethods, updatePaymentMethod,
 } from "./doc-catalogs.service.js";
+import { bulkSetTypeSchema, CompanyTypeError, correctCompanyType, correctTypeSchema, typesBySource, typesBySourceSchema } from "./company-type-source.service.js";
 import { companyHistory, historyOf } from "./leads.events.js";
 
 async function ownerOnly(req: FastifyRequest, reply: FastifyReply): Promise<string | null> {
@@ -133,9 +134,23 @@ export async function registerPerfumeLeadsRoutes(app: FastifyInstance) {
 
   app.post("/api/v1/perfume/companies/bulk-set-type", RL_WRITE, async (req, reply) => {
     const uid = await ownerOnly(req, reply); if (!uid) return;
-    const b = z.object({ kind: z.enum(["vendor_type", "customer_type"]), value: z.string().min(1).max(200), company_ids: z.array(z.string().uuid()).optional() }).safeParse(req.body ?? {});
+    const b = bulkSetTypeSchema.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error" });
-    return withCurrentUser(uid, (c) => bulkSetCompanyType(c, uid, b.data.kind, b.data.value, b.data.company_ids));
+    return withCurrentUser(uid, (c) => bulkSetCompanyType(c, uid, b.data.kind, b.data.value, b.data.source, b.data.company_ids));
+  });
+  // ROUND 181.1: the owner's ruling replaces a type on file; history keeps the previous value.
+  app.post("/api/v1/perfume/companies/correct-type", RL_WRITE, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const b = correctTypeSchema.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", details: b.error.flatten() });
+    try { return await withCurrentUser(uid, (c) => correctCompanyType(c, uid, b.data)); }
+    catch (e) { if (e instanceof CompanyTypeError) return reply.code(e.code === "not_found" ? 404 : 409).send({ error: e.code, message: e.message }); throw e; }
+  });
+  app.get("/api/v1/perfume/companies/types-by-source", RL_READ, async (req, reply) => {
+    const uid = await ownerOnly(req, reply); if (!uid) return;
+    const q = typesBySourceSchema.safeParse(req.query ?? {});
+    if (!q.success) return reply.code(400).send({ error: "validation_error" });
+    return withCurrentUser(uid, (c) => typesBySource(c, q.data.source));
   });
 
   app.get("/api/v1/perfume/companies/untyped-count", RL_READ, async (req, reply) => {

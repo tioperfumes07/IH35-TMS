@@ -585,8 +585,8 @@ export const setPerfumeCatalogTaxExempt = (id: string, exempt: boolean) =>
 export const archivePerfumeCatalogValue = (id: string, note?: string) => apiRequest<{ ok: true }>(`/api/v1/perfume/catalogs/${encodeURIComponent(id)}/archive`, { method: "POST", body: note ? { note } : {} });
 export const reorderPerfumeCatalogValues = (items: Array<{ id: string; sort: number }>) =>
   apiRequest<{ updated: number }>(`/api/v1/perfume/catalogs/reorder`, { method: "PATCH", body: { items } });
-export const bulkSetPerfumeCompanyType = (kind: "vendor_type" | "customer_type", value: string, company_ids?: string[]) =>
-  apiRequest<{ updated: number }>(`/api/v1/perfume/companies/bulk-set-type`, { method: "POST", body: { kind, value, ...(company_ids ? { company_ids } : {}) } });
+export const bulkSetPerfumeCompanyType = (kind: "vendor_type" | "customer_type", value: string, source: "owner" | "app" | "inferred", company_ids?: string[]) =>
+  apiRequest<{ updated: number }>(`/api/v1/perfume/companies/bulk-set-type`, { method: "POST", body: { kind, value, source, ...(company_ids ? { company_ids } : {}) } });
 export const getPerfumeUntypedCount = (kind: "vendor_type" | "customer_type") =>
   apiRequest<{ count: number }>(`/api/v1/perfume/companies/untyped-count?kind=${kind}`);
 
