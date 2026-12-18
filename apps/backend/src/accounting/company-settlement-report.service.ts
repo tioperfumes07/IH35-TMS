@@ -253,6 +253,191 @@ export const NET_REVENUE_DEDUCTION_LINE_TYPES = [
 ] as const;
 
 /**
+ * A driver deduction the settlement engine credits to an Income account is company income, not a
+ * company cost. The admin fee is that case: Dr driver payable / Cr 7200 Driver Admin Fee &
+ * Chargeback Income (settlement-creator.service.ts). Subtracting it understates company net the
+ * same way subtracting escrow did. Other deduction lines (a fine, a permit) stay in the cost.
+ * `sl` is the settlement_lines alias. The in-memory rollup uses companyNetOmitsIncomeDeduction.
+ */
+export const COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL =
+  "NOT (sl.line_type = 'deduction' AND EXISTS (SELECT 1 FROM catalogs.accounts inc WHERE inc.id = sl.posting_account_id AND inc.account_type = 'Income'))";
+
+export function companyNetOmitsIncomeDeduction(line: { line_type: string; account_type?: string | null }): boolean {
+  return line.line_type === "deduction" && line.account_type === "Income";
+}
+
+/**
+ * The load-file driver reimbursed expense, posted as one accounting.expenses row per load
+ * (memo from post-awt-company-settlement-load-shortfall). Those cents already include the
+ * driver-settlement reimbursement lines for that load. Company net subtracts expenses, so
+ * subtracting the same reimbursement lines again counts the cost twice.
+ *
+ * Only this lump contains those cents. A larger unrelated expense on the load (a different
+ * receipt, a card-discount row) does not. Reimbursement cents above the lump, and every
+ * reimbursement on a load with no lump, still reduce company net. Quick Pay is not involved.
+ */
+export const DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK = "driver reimbursed expense shortfall";
+
+export function expenseMemoIsDriverReimbursedShortfall(memo: string | null | undefined): boolean {
+  return String(memo ?? "").toLowerCase().includes(DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK);
+}
+
+/** Cents of positive reimbursement lines whose load's shortfall lump already holds them. */
+export function reimbursementCentsAlreadyInLoadExpenses(
+  lines: ReadonlyArray<{ load_id: string | null; line_type: string; amount_cents: number }>,
+  expenses: ReadonlyArray<{ load_id: string | null; description: string | null; amount_cents: number }>,
+): number {
+  const reimbByLoad = new Map<string, number>();
+  for (const line of lines) {
+    if (line.line_type !== "reimbursement" || !line.load_id || line.amount_cents <= 0) continue;
+    reimbByLoad.set(line.load_id, (reimbByLoad.get(line.load_id) ?? 0) + line.amount_cents);
+  }
+  const lumpByLoad = new Map<string, number>();
+  for (const expense of expenses) {
+    if (!expense.load_id || expense.amount_cents <= 0) continue;
+    if (!expenseMemoIsDriverReimbursedShortfall(expense.description)) continue;
+    lumpByLoad.set(expense.load_id, (lumpByLoad.get(expense.load_id) ?? 0) + expense.amount_cents);
+  }
+  let contained = 0;
+  for (const [loadId, reimb] of reimbByLoad) {
+    const lump = lumpByLoad.get(loadId) ?? 0;
+    if (lump > 0) contained += Math.min(reimb, lump);
+  }
+  return contained;
+}
+
+/**
+ * Set-based twin of reimbursementCentsAlreadyInLoadExpenses. `links` must expose cs_id and ds_id.
+ * Company id is $1. Adds back only the reimbursement cents the load's shortfall lump already holds.
+ */
+export function reimbursementContainedInLoadExpensesCte(): string {
+  const memoLike = `'%${DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK}%'`;
+  return `reimb_contained AS (
+        SELECT rb.cs_id,
+               COALESCE(SUM(LEAST(rb.reimb_cents, COALESCE(lb.lump_cents, 0))), 0)::bigint AS contained_cents
+        FROM (
+          SELECT lk.cs_id, sl.load_id,
+                 SUM(ROUND(sl.amount * 100)::bigint) AS reimb_cents
+          FROM links lk
+          JOIN driver_finance.settlement_lines sl ON sl.settlement_id = lk.ds_id
+          WHERE sl.is_active = true
+            AND sl.line_type = 'reimbursement'
+            AND sl.load_id IS NOT NULL
+            AND ROUND(sl.amount * 100) > 0
+          GROUP BY lk.cs_id, sl.load_id
+        ) rb
+        LEFT JOIN (
+          SELECT e.load_id, SUM(ROUND(e.total_amount_cents)::bigint) AS lump_cents
+          FROM accounting.expenses e
+          WHERE e.operating_company_id = $1::uuid
+            AND e.voided_at IS NULL
+            AND e.memo ILIKE ${memoLike}
+            AND ${expenseIsNotCountedFuelSql("e", "$1::uuid", "ARRAY(SELECT DISTINCT slx.load_id FROM links lkx JOIN driver_finance.settlement_lines slx ON slx.settlement_id = lkx.ds_id WHERE slx.is_active = true AND slx.line_type = 'reimbursement' AND slx.load_id IS NOT NULL)")}
+          GROUP BY e.load_id
+        ) lb ON lb.load_id = rb.load_id
+        GROUP BY rb.cs_id
+      )`;
+}
+
+/**
+ * Settlement-line expense documents (vendor ref AWT-SL-). These name a line the
+ * load-file lump already holds. The lump itself is AWT-LOAD-FILE-*-EXP or
+ * AWT-LINE-* and carries the shortfall mark. AWT-REIMB-* is the remainder the
+ * lump did not hold, so it is not this prefix.
+ */
+export const NAMED_SETTLEMENT_LINE_DOCUMENT_PREFIX = "AWT-SL-";
+
+export function expenseIsNamedSettlementLineDocument(expense: {
+  description?: string | null;
+  vendor_document_number?: string | null;
+}): boolean {
+  if (expenseMemoIsDriverReimbursedShortfall(expense.description)) return false;
+  const ref = String(expense.vendor_document_number ?? "");
+  const memo = String(expense.description ?? "");
+  return ref.startsWith(NAMED_SETTLEMENT_LINE_DOCUMENT_PREFIX) || memo.includes(NAMED_SETTLEMENT_LINE_DOCUMENT_PREFIX);
+}
+
+/**
+ * Cents of named settlement-line documents the load-file lump on that load
+ * already holds. Per load that is min(named AWT-SL- cents, shortfall-lump
+ * cents), and only when the lump is positive. A named document on a load with
+ * no lump still counts. A partial overlap keeps the cents the lump does not
+ * hold. AWT-REIMB-* remainders, the lump rows themselves, and any other AWT-*
+ * document are not subtracted.
+ */
+export function namedLineDocumentCentsAlreadyInLoadLump(
+  expenses: ReadonlyArray<{
+    load_id: string | null;
+    description: string | null;
+    amount_cents: number;
+    vendor_document_number?: string | null;
+  }>,
+): number {
+  const lumpByLoad = new Map<string, number>();
+  const namedByLoad = new Map<string, number>();
+  for (const expense of expenses) {
+    if (!expense.load_id || expense.amount_cents <= 0) continue;
+    if (expenseMemoIsDriverReimbursedShortfall(expense.description)) {
+      lumpByLoad.set(expense.load_id, (lumpByLoad.get(expense.load_id) ?? 0) + expense.amount_cents);
+      continue;
+    }
+    if (!expenseIsNamedSettlementLineDocument(expense)) continue;
+    namedByLoad.set(expense.load_id, (namedByLoad.get(expense.load_id) ?? 0) + expense.amount_cents);
+  }
+  let contained = 0;
+  for (const [loadId, named] of namedByLoad) {
+    const lump = lumpByLoad.get(loadId) ?? 0;
+    if (lump <= 0) continue;
+    contained += Math.min(named, lump);
+  }
+  return contained;
+}
+
+/** Same containment as namedLineDocumentCentsAlreadyInLoadLump, one row per company settlement. */
+export function namedLineDocumentsContainedInLoadLumpCte(): string {
+  const mark = DRIVER_REIMBURSED_EXPENSE_SHORTFALL_MARK.replace(/'/g, "''");
+  const prefix = NAMED_SETTLEMENT_LINE_DOCUMENT_PREFIX.replace(/'/g, "''");
+  const notFuel = expenseIsNotCountedFuelSql(
+    "e",
+    "$1::uuid",
+    "ARRAY(SELECT DISTINCT cl2.load_id FROM cs_loads cl2)",
+  );
+  return `named_line_contained AS (
+        SELECT n.cs_id,
+               COALESCE(SUM(LEAST(n.named_cents, lb.lump_cents)), 0)::bigint AS contained_cents
+          FROM (
+            SELECT cl.cs_id, e.load_id,
+                   SUM(ROUND(e.total_amount_cents)::bigint) AS named_cents
+              FROM cs_loads cl
+              JOIN accounting.expenses e
+                ON e.load_id = cl.load_id
+               AND e.operating_company_id = $1::uuid
+               AND e.voided_at IS NULL
+             WHERE ${notFuel}
+               AND e.memo NOT ILIKE '%${mark}%'
+               AND (
+                 e.vendor_document_number LIKE '${prefix}%'
+                 OR e.memo LIKE '%${prefix}%'
+               )
+             GROUP BY cl.cs_id, e.load_id
+          ) n
+          JOIN (
+            SELECT e.load_id,
+                   SUM(ROUND(e.total_amount_cents)::bigint) AS lump_cents
+              FROM accounting.expenses e
+             WHERE e.operating_company_id = $1::uuid
+               AND e.voided_at IS NULL
+               AND e.load_id IN (SELECT load_id FROM cs_loads)
+               AND ${notFuel}
+               AND e.memo ILIKE '%${mark}%'
+               AND ROUND(e.total_amount_cents)::bigint > 0
+             GROUP BY e.load_id
+          ) lb ON lb.load_id = n.load_id AND lb.lump_cents > 0
+         GROUP BY n.cs_id
+      )`;
+}
+
+/**
  * LEAD 443.320 (row 103) — net revenue (section 6 of buildCompanySettlementReport) for MANY company
  * settlements in ONE set-based query. The list route used to build the whole 10-section report per row
  * (14 queries each; 81 USMCA rows ~ 121 s measured 10-24) to read this one number.
@@ -261,8 +446,10 @@ export const NET_REVENUE_DEDUCTION_LINE_TYPES = [
  *   loads    = DISTINCT active settlement_lines.load_id of the linked driver settlements
  *   revenue  = Σ ROUND(dispatch.load_charge_lines.amount_cents) on those loads (this company, load exists)
  *   lines    = Σ ROUND(settlement_lines.amount × 100) for NET_REVENUE_SALARY + NET_REVENUE_DEDUCTION types
+ *              minus reimbursement cents already inside that load's driver-reimbursed-expense shortfall
  *   fuel     = Σ ROUND(fuel.fuel_transactions.total_cost × 100) on those loads (this company)
  *   expenses = Σ ROUND(accounting.expenses.total_amount_cents) on those loads (this company, not voided)
+ *              minus named AWT-SL- cents that load's shortfall lump already holds
  *   net      = revenue − lines − fuel − expenses
  * Parity with the report is proven to the cent on every live USMCA company settlement (commit evidence).
  */
@@ -312,8 +499,11 @@ export async function computeCompanySettlementNetRevenueCents(
         JOIN driver_finance.settlement_lines sl ON sl.settlement_id = lk.ds_id
         JOIN driver_finance.driver_settlements ds ON ds.id = sl.settlement_id AND ds.operating_company_id = $1::uuid
         WHERE sl.is_active = true AND sl.line_type = ANY($3::text[])
+          AND ${COMPANY_NET_OMITS_INCOME_DEDUCTION_SQL}
         GROUP BY lk.cs_id
       ),
+      ${reimbursementContainedInLoadExpensesCte()},
+      ${namedLineDocumentsContainedInLoadLumpCte()},
       fuel AS (
         SELECT cl.cs_id, SUM(ROUND(ft.total_cost * 100)::bigint) AS cents
         FROM cs_loads cl
@@ -328,12 +518,14 @@ export async function computeCompanySettlementNetRevenueCents(
         GROUP BY cl.cs_id
       )
       SELECT cs.id::text AS company_settlement_id,
-             (COALESCE(r.cents, 0) - COALESCE(lc.cents, 0) - COALESCE(f.cents, 0) - COALESCE(x.cents, 0))::text AS net_revenue_cents
+             (COALESCE(r.cents, 0) - (COALESCE(lc.cents, 0) - COALESCE(rc.contained_cents, 0)) - COALESCE(f.cents, 0) - (COALESCE(x.cents, 0) - COALESCE(nc.contained_cents, 0)))::text AS net_revenue_cents
       FROM cs
       LEFT JOIN revenue r ON r.cs_id = cs.id
       LEFT JOIN line_cost lc ON lc.cs_id = cs.id
+      LEFT JOIN reimb_contained rc ON rc.cs_id = cs.id
       LEFT JOIN fuel f ON f.cs_id = cs.id
       LEFT JOIN expense x ON x.cs_id = cs.id
+      LEFT JOIN named_line_contained nc ON nc.cs_id = cs.id
     `,
     [
       input.operatingCompanyId,
@@ -487,15 +679,18 @@ export async function buildCompanySettlementReport(
     line_type: string;
     description: string | null;
     amount_dollars: string;
+    account_type: string | null;
   }>(
     `
       SELECT sl.load_id::text AS load_id, l.load_number, ds.driver_id::text AS driver_id,
              NULLIF(TRIM(COALESCE(dr.first_name, '') || ' ' || COALESCE(dr.last_name, '')), '') AS driver_name,
-             sl.line_type, sl.description, sl.amount::text AS amount_dollars
+             sl.line_type, sl.description, sl.amount::text AS amount_dollars,
+             acc.account_type
       FROM driver_finance.settlement_lines sl
       JOIN driver_finance.driver_settlements ds ON ds.id = sl.settlement_id
       LEFT JOIN mdata.loads l ON l.id = sl.load_id
       LEFT JOIN mdata.drivers dr ON dr.id = ds.driver_id AND dr.operating_company_id = ds.operating_company_id
+      LEFT JOIN catalogs.accounts acc ON acc.id = sl.posting_account_id
       WHERE sl.settlement_id = ANY($1::uuid[])
         AND sl.is_active = true
       ORDER BY l.load_number NULLS LAST, sl.line_type
@@ -510,6 +705,7 @@ export async function buildCompanySettlementReport(
     line_type: r.line_type,
     description: r.description,
     amount_cents: Math.round(Number(r.amount_dollars) * 100),
+    account_type: r.account_type,
   }));
   const driverPaymentLineTypes = new Set(["earnings", "extra_pay", "team_split_primary", "team_split_secondary", "deadhead_pay", "detention_pay"]);
   const driverPaymentRows: CompanySettlementDriverPaymentRow[] = allLines
@@ -613,7 +809,10 @@ export async function buildCompanySettlementReport(
     description: r.description,
     amount_cents: Number(r.amount_cents_num),
   }));
-  const expensesTotal = expenseRows.reduce((sum, r) => sum + r.amount_cents, 0);
+  // Named AWT-SL- documents stay in the row list. Their cents leave the total
+  // when this load's shortfall lump already holds them. AWT-REIMB-* stays.
+  const namedLineAlreadyInLumpCents = namedLineDocumentCentsAlreadyInLoadLump(expenseRows);
+  const expensesTotal = expenseRows.reduce((sum, r) => sum + r.amount_cents, 0) - namedLineAlreadyInLumpCents;
 
   // 5) REVENUE = Invoiced = Customer Charges total.
   const revenueCents = customerChargesTotal;
@@ -628,15 +827,25 @@ export async function buildCompanySettlementReport(
   // understating netRevenueCents by the escrowed amount (live example: CS-2026-0013 displayed
   // $2,639.85 vs the correct $2,664.85, a $25 escrow-driven distortion). This does NOT touch any
   // journal entry or posted GL amount -- reporting classification only.
+  // An admin-fee deduction is the same class of mistake from the other side: the settlement
+  // engine credits it to 7200 income, so it is not a company cost. Lines whose posting account
+  // is Income are omitted. A deduction that posts anywhere else stays a cost.
+  // A reimbursement line is omitted only for the cents already inside that load's
+  // driver-reimbursed-expense shortfall (one expense row). The rest still reduces net.
+  // A named AWT-SL- expense document is omitted from the expense total for the
+  // cents that same lump already holds. AWT-REIMB-* and the lump row stay.
   const deductionLineTypes = new Set<string>(NET_REVENUE_DEDUCTION_LINE_TYPES);
   const salaryLineTypes = new Set<string>(NET_REVENUE_SALARY_LINE_TYPES);
   const driverSalaryCents = allLines
     .filter((l) => salaryLineTypes.has(l.line_type))
     .reduce((sum, l) => sum + l.amount_cents, 0);
   const otherDeductionsCents = allLines
-    .filter((l) => deductionLineTypes.has(l.line_type))
+    .filter((l) => deductionLineTypes.has(l.line_type) && !companyNetOmitsIncomeDeduction(l))
     .reduce((sum, l) => sum + l.amount_cents, 0);
-  const netRevenueCents = revenueCents - driverSalaryCents - otherDeductionsCents - fuelTotal - expensesTotal;
+  // A reimbursement line whose cents are already in the load's driver-reimbursed-expense
+  // shortfall is not a second cost. Cents the lump does not hold stay in the deduction.
+  const reimbursementAlreadyExpensedCents = reimbursementCentsAlreadyInLoadExpenses(allLines, expenseRows);
+  const netRevenueCents = revenueCents - driverSalaryCents - (otherDeductionsCents - reimbursementAlreadyExpensedCents) - fuelTotal - expensesTotal;
 
   // 7) MILES + MPG
   //

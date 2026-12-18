@@ -41,6 +41,15 @@ export const SETTLEMENT_PDF_ITEM_MAP: Readonly<Record<string, readonly Settlemen
     { pdfCategory: "Road Service-Truck Repair", itemId: "3648d94a-aa3a-45dc-8446-e7128ba1f11a", appItemName: "Road Service-Truck Repair Expense", accountNumber: "5400" },
     { pdfCategory: "GAS", itemId: "e93a0c79-337f-4563-b0fc-d09c9b36e499", appItemName: "Driver Reimbursement-Company Vehicle Fuel", accountNumber: "5000" },
     { pdfCategory: "COMIDAS", itemId: "c4adde9e-6901-436b-b917-736f1943fb5d", appItemName: "Driver Meals Expense", accountNumber: "5100" },
+    // Printed parent:child. The child is the catalog item OTR-Parking Expense (5300). Same shape as Scale Expense:OTR-Scale Expense.
+    { pdfCategory: "Bridge & Toll Expenses:OTR-Parking Expense", itemId: "9016ddcf-e6c2-452c-a939-93f01f0efcd2", appItemName: "OTR-Parking Expense", accountNumber: "5300" },
+    // Love's product-code reimbursements. Live settlement lines of this shape (LOVES 2ASC 19'PREMIUM, LOVES 1LETTERS BLK)
+    // already post to this item. Not a new account.
+    { pdfCategory: "LOVES 1ASC 9005 HALOGEN BU", itemId: "ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6", appItemName: "Driver Reimbursement-OTR-Maintenance, Oils, Additives", accountNumber: "5400" },
+    { pdfCategory: "LOVES 1ASC 25F BOOSTER", itemId: "ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6", appItemName: "Driver Reimbursement-OTR-Maintenance, Oils, Additives", accountNumber: "5400" },
+    { pdfCategory: "LOVES 1LOVES 10W30 HM MOTO", itemId: "ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6", appItemName: "Driver Reimbursement-OTR-Maintenance, Oils, Additives", accountNumber: "5400" },
+    { pdfCategory: "LOVES 3ASC COIL RACK", itemId: "ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6", appItemName: "Driver Reimbursement-OTR-Maintenance, Oils, Additives", accountNumber: "5400" },
+    { pdfCategory: "1ASC COIL RACK", itemId: "ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6", appItemName: "Driver Reimbursement-OTR-Maintenance, Oils, Additives", accountNumber: "5400" },
   ],
 };
 

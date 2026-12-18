@@ -8,6 +8,7 @@ import { appendCrudAudit } from "../audit/crud-audit.js";
 import { flushFuelGlPostsAfterCommit } from "../accounting/fuel-posting/maybe-post-from-fuel-transaction.service.js";
 import { canVoidCancel } from "../lib/authz/void-cancel-authz.js";
 import { enteredFuelRowHash, findLiveFuelByProviderTransactionId } from "./fuel-provider-reference.js";
+import { insertOfficeFuelPurchaseInClientTx } from "./office-fuel-purchase.service.js";
 
 import { queryBoolean } from "../lib/query-boolean.js";
 // A10 — GET list read-model for the frontend FuelTransactionsTable
@@ -455,72 +456,31 @@ export async function registerFuelTransactionsRoutes(app: FastifyInstance) {
       });
       if (sameProviderTxn) return { error: "fuel_provider_transaction_already_recorded" as const, existing: sameProviderTxn };
 
-      const insertRes = (await client.query(
-        `
-          INSERT INTO fuel.fuel_transactions (
-            operating_company_id,
-            transaction_at,
-            purchased_at,
-            load_id,
-            driver_id,
-            unit_id,
-            trailer_id,
-            vendor_id,
-            fuel_card_id,
-            fuel_type,
-            gallons,
-            price_per_gallon,
-            total_cost,
-            location_city,
-            location_state,
-            transaction_reference,
-            source,
-            notes,
-            load_required,
-            load_exemption_reason,
-            created_by_user_id,
-            source_doc_id,
-            source_row_hash,
-            location_id
-          )
-          VALUES (
-            $1::uuid, $2::timestamptz, $2::timestamptz, $3, $4, $5, $6, $7, $8, $9,
-            $10, $11, $12, $13, $14, $15, 'manual', $16, $18, $17, $19::uuid, $20::uuid, $21, $22::uuid
-          )
-          RETURNING id::text AS id
-        `,
-        [
-          b.operating_company_id,
-          b.transaction_at,
-          b.load_id ?? null,
-          b.driver_id ?? null,
-          b.unit_id ?? null,
-          b.trailer_id ?? null,
-          b.vendor_id ?? null,
-          b.fuel_card_id ?? null,
-          b.fuel_type,
-          b.gallons ?? null,
-          b.price_per_gallon ?? null,
-          b.total_cost,
-          b.location_city ?? null,
-          b.location_state ?? null,
-          b.transaction_reference ?? null,
-          b.notes ?? null,
-          b.load_id ? null : b.load_exemption_reason,
-          // load_required tracks "still owes a load" — false only when the row is legitimately
-          // exempt (no load_id, exemption reason given per the G18 refine above); previously this
-          // was hardcoded `true` for every manual row, so an exempt entry (e.g. yard fuel, no
-          // active trip) still claimed it needed a load it will never get (CLS-LINKAGE-ONEWAY /
-          // verify-disp-wire-06-load-expense-link).
-          Boolean(b.load_id),
-          authUser.uuid,
-          b.source_doc_id ?? null,
-          // NOT NULL since 202614220000; this INSERT never set it, so every manual fuel entry failed with 23502.
-          enteredFuelRowHash(b.operating_company_id, b.vendor_id ?? null, b.transaction_reference, b.fuel_type),
-          b.location_id ?? null,
-        ]
-      )) as { rows: Array<{ id: string }> };
-      const fuelTransactionId = insertRes.rows[0]?.id;
+      // NOT NULL since 202614220000; this INSERT never set it, so every manual fuel entry failed with 23502.
+      // load_required tracks "still owes a load" — false only when the row is legitimately exempt.
+      const fuelTransactionId = await insertOfficeFuelPurchaseInClientTx(client, {
+        operatingCompanyId: b.operating_company_id,
+        transactionAt: b.transaction_at,
+        loadId: b.load_id ?? null,
+        driverId: b.driver_id ?? null,
+        unitId: b.unit_id ?? null,
+        trailerId: b.trailer_id ?? null,
+        vendorId: b.vendor_id ?? null,
+        fuelCardId: b.fuel_card_id ?? null,
+        fuelType: b.fuel_type,
+        gallons: b.gallons ?? null,
+        pricePerGallon: b.price_per_gallon ?? null,
+        totalCost: b.total_cost,
+        locationCity: b.location_city ?? null,
+        locationState: b.location_state ?? null,
+        transactionReference: b.transaction_reference ?? null,
+        notes: b.notes ?? null,
+        loadExemptionReason: b.load_id ? null : b.load_exemption_reason ?? null,
+        createdByUserId: authUser.uuid,
+        sourceDocId: b.source_doc_id ?? null,
+        sourceRowHash: enteredFuelRowHash(b.operating_company_id, b.vendor_id ?? null, b.transaction_reference, b.fuel_type),
+        locationId: b.location_id ?? null,
+      });
       if (!fuelTransactionId) return { error: "fuel_transaction_create_failed" as const };
 
       await appendCrudAudit(

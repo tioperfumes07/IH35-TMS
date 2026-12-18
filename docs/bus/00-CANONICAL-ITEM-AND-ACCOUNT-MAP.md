@@ -30,6 +30,12 @@ Items before 148 -> after **149**. This was the ONLY genuinely missing item.
 | Road Service-Truck Repair | `3648d94a-aa3a-45dc-8446-e7128ba1f11a` | Road Service-Truck Repair Expense | 5400 |
 | GAS (Comp. Exp. = Y, blank vendor) | `e93a0c79-337f-4563-b0fc-d09c9b36e499` | Driver Reimbursement-Company Vehicle Fuel | 5000 |
 | COMIDAS (Comp. Exp. = Y, blank vendor) | `c4adde9e-6901-436b-b917-736f1943fb5d` | Driver Meals Expense | 5100 |
+| Bridge & Toll Expenses:OTR-Parking Expense | `9016ddcf-e6c2-452c-a939-93f01f0efcd2` | OTR-Parking Expense | 5300 |
+| LOVES 1ASC 9005 HALOGEN BU | `ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6` | Driver Reimbursement-OTR-Maintenance, Oils, Additives | 5400 |
+| LOVES 1ASC 25F BOOSTER | `ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6` | Driver Reimbursement-OTR-Maintenance, Oils, Additives | 5400 |
+| LOVES 1LOVES 10W30 HM MOTO | `ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6` | Driver Reimbursement-OTR-Maintenance, Oils, Additives | 5400 |
+| LOVES 3ASC COIL RACK | `ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6` | Driver Reimbursement-OTR-Maintenance, Oils, Additives | 5400 |
+| 1ASC COIL RACK | `ce24169b-6ce0-42be-a1e1-ecfbdcc9ebe6` | Driver Reimbursement-OTR-Maintenance, Oils, Additives | 5400 |
 
 ## QUICK PAY — THE ACCOUNT ALREADY EXISTS, THE ITEM DOES NOT
 `4970 Short-Pay — Agreed Concession / Quick-Pay Discount`, type **Income**,

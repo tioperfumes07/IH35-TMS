@@ -72,6 +72,21 @@ describe("ACCT-F11108 Faro purchase report seed", () => {
     runPurchaseFeedGate.mockReset().mockImplementation(async (_c: unknown, _o: string, ids: string[]) => ids.map((id) => ({ invoice_id: id, passed: true, reds: [] })));
   });
 
+  it("holds the purchase when the feed gate is red for purchase.invoice_billing_docs and does not post", async () => {
+    runPurchaseFeedGate.mockImplementation(async (_c: unknown, _o: string, ids: string[]) =>
+      ids.map((id) => ({ invoice_id: id, passed: false, error: "feed_gate_blocked", reds: [{ check_key: "purchase.invoice_billing_docs" }] })),
+    );
+    const out = await run(true);
+    expect(out.posted.purchases).toBe(0);
+    expect(out.held.count).toBe(3);
+    expect(createPurchaseDraft).not.toHaveBeenCalled();
+    expect(postPurchase).not.toHaveBeenCalled();
+    expect(out.dates.every((d) => d.outcome === "held")).toBe(true);
+    expect(out.dates.map((d) => d.reason).join(" ")).toContain("purchase.invoice_billing_docs");
+    const gateArgs = runPurchaseFeedGate.mock.calls[0]!;
+    expect(gateArgs[4]).toBeNull();
+  });
+
   it("posts one purchase per Faro date through the engine, Faro's own figures per line, tied to Net Adv", async () => {
     const out = await run(true);
     expect(out.posted).toEqual({ count: 3, gross_cents: 1070000, purchases: 2 });

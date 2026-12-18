@@ -609,6 +609,8 @@ import { initializePerfumeIntegritySnapshotWorker } from "./jobs/perfume-integri
 import { initializeReconCron } from "./cron/recon.cron.js";
 import { initializeAuditChainVerifyCron } from "./cron/audit-chain-verify.cron.js";
 import { initializeRelayFuelIngestCron } from "./integrations/relay-payments/relay-fuel-ingest.cron.js";
+import { initializeFaroAwtDailyPullCron } from "./integrations/daily-faro-awt/cron.js";
+import { registerFaroAwtDailyPullRoutes } from "./integrations/daily-faro-awt/routes.js";
 import { initializePlaidDailySyncCron } from "./cron/plaid-daily-sync.js";
 import { initializePlaidDailyRefreshCron } from "./integrations/plaid/daily-refresh.cron.js";
 import { initializeDriverSettlementAutoPayCron } from "./driver-finance/auto-pay.cron.js";
@@ -1073,6 +1075,7 @@ async function main() {
   await registerAttachmentsRoutes(app);
   await registerDispatchLoadRoutes(app);
   await registerAlwaysTrackLoadHistoryImportRoutes(app);
+  await registerFaroAwtDailyPullRoutes(app);
   await registerLoadSettlementSummaryRoutes(app);
   // Orphan-route mounts (batch 1, non-financial) — see import block above.
   await registerLoadProfitabilityRoutes(app);
@@ -1732,6 +1735,13 @@ async function main() {
       app.log.info("[STARTUP] relay-fuel-ingest-cron initialized");
     } catch (error) {
       app.log.error({ err: error }, "[STARTUP] relay-fuel-ingest-cron failed");
+    }
+
+    try {
+      initializeFaroAwtDailyPullCron(app);
+      app.log.info("[STARTUP] faro-awt-daily-pull cron initialized");
+    } catch (error) {
+      app.log.error({ err: error }, "[STARTUP] faro-awt-daily-pull cron failed");
     }
 
     try {
