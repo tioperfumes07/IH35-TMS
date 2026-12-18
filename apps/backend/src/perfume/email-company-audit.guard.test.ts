@@ -13,6 +13,7 @@ const COMPANIES = [
   co("d", 30004, "Gmail"),
   co("e", 30005, "Bluewin"),
   co("f", 30006, "Delta Duty Free", "https://shop.acme.com"),
+  co("g", 30007, "Arcap", "https://ccsend.com"),
 ];
 const PEOPLE = [
   pe("1", "a", "Ana@Acme.com"),                                   // proven
@@ -26,10 +27,12 @@ const PEOPLE = [
   pe("9", "c", null, ["shared@beta.com.mx"]),                     // other_emails count, other company's domain
   pe("10", "b", "shared@beta.com.mx"),                            // proven; same address on two companies
   pe("11", "c", "q@atah.forthnet.gr"),                            // ISP sub-domain is free mail
+  pe("12", "a", "x@acme.ccsend.com"),                             // Constant Contact sender, even though a company lists ccsend.com
+  pe("13", "a", "news@m-sender-sib.com"),                         // a sender in the free-mail table is still a sender
 ];
 
 describe("EMAIL-AUDIT-180.7A", () => {
-  const rows = auditEmailCompanies(COMPANIES, PEOPLE, (d) => /(^|\.)(gmail\.com|forthnet\.gr|bluewin\.ch)$/.test(String(d ?? "")));
+  const rows = auditEmailCompanies(COMPANIES, PEOPLE, (d) => /(^|\.)(gmail\.com|forthnet\.gr|bluewin\.ch|m-sender-sib\.com)$/.test(String(d ?? "")));
   const v = (email: string) => rows.find((r) => r.section === "email" && r.email === email);
 
   it("an address on the company's own registrable domain is proven (case and sub-domains ignored)", () => {
@@ -49,6 +52,8 @@ describe("EMAIL-AUDIT-180.7A", () => {
   it("sender services and placeholders are their own verdict, never proof", () => {
     expect(v("orders@shopify.com")?.verdict).toBe("sender_or_placeholder");
     expect(v("info@yourcompany.com")?.verdict).toBe("sender_or_placeholder");
+    expect(v("x@acme.ccsend.com")).toMatchObject({ verdict: "sender_or_placeholder", other_company_codes: "" });
+    expect(v("news@m-sender-sib.com")?.verdict).toBe("sender_or_placeholder");
   });
   it("a business domain nobody owns: mismatch when the company has one, unconfirmed when it has none", () => {
     expect(v("z@zeta.net")?.verdict).toBe("domain_mismatch");
@@ -67,11 +72,15 @@ describe("EMAIL-AUDIT-180.7A", () => {
   });
   it("counts each person once under the worst verdict", () => {
     const n = countAudit(rows, COMPANIES.length, PEOPLE);
-    expect(n.addresses).toBe(11);
-    expect(n.people_with_email).toBe(11);
+    expect(n.addresses).toBe(13);
+    expect(n.people_with_email).toBe(13);
     expect(n.people_by_verdict.other_company_domain).toBe(2);
     expect(n.people_by_verdict.proven_own_domain).toBe(2);
     expect(n.junk_company_names).toBe(2);
+  });
+  it("a company whose website is a sender or free-mail domain is listed, and that domain proves nothing", () => {
+    expect(rows.filter((r) => r.section === "website_not_own").map((r) => [r.company_code, r.detail])).toEqual([
+      [30007, "the company's website ccsend.com is a mail platform / sender service, not its own"]]);
   });
   it("csv quotes commas and quotes", () => {
     const csv = auditCsv([{ ...rows[0]!, company: 'A, "B"' }]);

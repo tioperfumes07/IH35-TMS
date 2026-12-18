@@ -25,13 +25,13 @@ export type AuditPerson = { id: string; company_id: string; name: string | null;
 
 export type EmailVerdict = "proven_own_domain" | "free_mail" | "other_company_domain" | "sender_or_placeholder" | "domain_mismatch"
   | "domain_unconfirmed" | "not_an_email";
-export type AuditSection = "email" | "junk_company_name" | "same_email_two_companies" | "shared_website" | "shared_phone";
+export type AuditSection = "email" | "junk_company_name" | "website_not_own" | "same_email_two_companies" | "shared_website" | "shared_phone";
 export type AuditRow = { section: AuditSection; verdict: string; company_code: number | null; company: string | null; person: string | null;
   email: string | null; email_domain: string | null; company_domains: string; other_company_codes: string; other_companies: string;
   evidence: string; detail: string; company_id: string; person_id: string | null };
 
 /** Services that send mail for a business, and placeholder domains: an address there says nothing about whose it is. */
-const SENDERS = new Set([...PLATFORM_HOSTS, "sendinblue", "brevo", "m-sender-sib", "sib", "mcsv", "mcdlv", "rsgsv", "exacttarget", "sparkpostmail",
+const SENDERS = new Set([...PLATFORM_HOSTS, "ccsend", "sendinblue", "brevo", "m-sender-sib", "sib", "mcsv", "mcdlv", "rsgsv", "exacttarget", "sparkpostmail",
   "mandrillapp", "list-manage", "amazonaws", "schedulista", "calendly", "squareup", "paypal", "wixsite", "mailjet", "mailerlite", "intuit",
   "quickbooks", "docusign", "noreply", "no-reply", "bounce", "ebay", "amazon", "etsy", "faire", "alibaba", "aliexpress"]);
 const PLACEHOLDERS = new Set(["yourcompany", "yourdomain", "example", "domain", "company", "test", "sample", "email", "mydomain", "website"]);
@@ -53,11 +53,15 @@ export function auditEmailCompanies(companies: AuditCompany[], people: AuditPers
   // The domains each company owns (its website and its domain field), never a free mailbox or a sender service.
   const own = new Map<string, Set<string>>();
   const owners = new Map<string, Set<string>>();
+  const badSite = new Map<string, { c: AuditCompany; why: string }>();
   for (const c of companies) {
     const set = new Set<string>();
     for (const v of [c.website, c.domain]) {
       const r = registrable(v);
-      if (r && !isFree(r, r) && !isSenderOrPlaceholder(r)) set.add(r);
+      if (!r) continue;
+      const bad = isSenderOrPlaceholder(r) ?? (isFree(r, r) ? "a free-mail domain" : null);
+      if (!bad) { set.add(r); continue; }
+      if (!badSite.has(`${c.id} ${r}`)) badSite.set(`${c.id} ${r}`, { c, why: `the company's ${v === c.website ? "website" : "domain"} ${r} is ${bad}, not its own` });
     }
     own.set(c.id, set);
     for (const r of set) owners.set(r, (owners.get(r) ?? new Set()).add(c.id));
@@ -83,8 +87,8 @@ export function auditEmailCompanies(companies: AuditCompany[], people: AuditPers
         verdict = "proven_own_domain";
         other = others(reg, c.id);
         detail = other.length ? `the same domain is also the own domain of ${other.length} other compan${other.length === 1 ? "y" : "ies"}` : "";
-      } else if (isFree(host, reg)) { verdict = "free_mail"; detail = mine.size ? "the company has an own domain, the person uses a free mailbox" : "the company records no own domain"; }
-      else if (isSenderOrPlaceholder(reg)) { verdict = "sender_or_placeholder"; detail = `${reg} is ${isSenderOrPlaceholder(reg)}`; }
+      } else if (isSenderOrPlaceholder(reg)) { verdict = "sender_or_placeholder"; detail = `${reg} is ${isSenderOrPlaceholder(reg)}`; }
+      else if (isFree(host, reg)) { verdict = "free_mail"; detail = mine.size ? "the company has an own domain, the person uses a free mailbox" : "the company records no own domain"; }
       else if ((other = others(reg, c.id)).length) { verdict = "other_company_domain"; detail = `${reg} is the own domain of another company in the book`; }
       else if (mine.size) { verdict = "domain_mismatch"; detail = `${reg} is not ${[...mine].join(" / ")} and no company owns it`; }
       else { verdict = "domain_unconfirmed"; detail = `${reg}: the company records no website or domain; no company owns it`; }
@@ -99,6 +103,10 @@ export function auditEmailCompanies(companies: AuditCompany[], people: AuditPers
     if (why) rows.push({ section: "junk_company_name", verdict: "not_a_company_name", ...base(c), person: null, email: null, email_domain: null,
       other_company_codes: "", other_companies: "", evidence: "", detail: why, person_id: null });
   }
+
+  for (const { c, why } of badSite.values()) rows.push({ section: "website_not_own", verdict: "website_not_own", company_code: c.code, company: c.name,
+    company_domains: [...(own.get(c.id) ?? [])].join("; "), company_id: c.id, person: null, email: null, email_domain: null, other_company_codes: "",
+    other_companies: "", evidence: "", detail: why, person_id: null });
 
   const pairs = (section: AuditSection, verdict: string, key: string, ids: Set<string>, what: string) => {
     if (ids.size < 2) return;
@@ -120,7 +128,7 @@ export function auditEmailCompanies(companies: AuditCompany[], people: AuditPers
 
 export type AuditCounts = { live_companies: number; live_people: number; people_with_email: number; addresses: number;
   by_verdict: Record<string, number>; people_by_verdict: Record<string, number>; free_mail_by_evidence: Record<string, number>;
-  other_company_pairs: number; junk_company_names: number; same_email_two_companies: number; shared_website_domains: number;
+  other_company_pairs: number; junk_company_names: number; website_not_own: number; same_email_two_companies: number; shared_website_domains: number;
   shared_phone_numbers: number };
 
 export function countAudit(rows: AuditRow[], companies: number, people: AuditPerson[]): AuditCounts {
@@ -137,6 +145,7 @@ export function countAudit(rows: AuditRow[], companies: number, people: AuditPer
     free_mail_by_evidence: tally(email.filter((r) => r.verdict === "free_mail").map((r) => r.evidence)),
     other_company_pairs: email.filter((r) => r.verdict === "other_company_domain").length,
     junk_company_names: rows.filter((r) => r.section === "junk_company_name").length,
+    website_not_own: new Set(rows.filter((r) => r.section === "website_not_own").map((r) => r.company_id)).size,
     same_email_two_companies: distinct("same_email_two_companies"), shared_website_domains: distinct("shared_website"),
     shared_phone_numbers: distinct("shared_phone"),
   };
@@ -160,7 +169,7 @@ export async function runEmailCompanyAudit(c: Pick<pg.PoolClient, "query">, opts
       WHERE p.archived_at IS NULL AND co.archived_at IS NULL AND co.merged_into_id IS NULL ORDER BY co.contact_code NULLS LAST, p.id`)).rows;
   const rows = auditEmailCompanies(companies, people, await loadFreeMail(c));
   const counts = countAudit(rows, companies.length, people);
-  const order: AuditSection[] = ["email", "junk_company_name", "same_email_two_companies", "shared_website", "shared_phone"];
+  const order: AuditSection[] = ["email", "junk_company_name", "website_not_own", "same_email_two_companies", "shared_website", "shared_phone"];
   const listed = rows.filter((r) => r.section !== "email" || r.verdict !== "proven_own_domain")
     .sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || a.verdict.localeCompare(b.verdict) || (a.company_code ?? 0) - (b.company_code ?? 0));
   return { counts, rows: opts.full ? rows.sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || a.verdict.localeCompare(b.verdict) || (a.company_code ?? 0) - (b.company_code ?? 0)) : listed };
