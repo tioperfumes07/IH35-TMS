@@ -58,7 +58,9 @@ export function safeUrl(href: string): URL | null {
 
 /** The price-list download buttons of an email, Excel / CSV first; a PDF only when no spreadsheet link is offered. */
 /** L.170: a link whose words say it IS the list (no file type named). */
-export const LIST_LINK_LABEL = /\b(?:complete|full|updated|current|new|wholesale)?\s*(?:product|price|stock|inventory)\s*list\b|\bpricelist\b|\bdownload\b.*\blist\b|\bview\b.*\blist\b/i;
+export const LIST_LINK_LABEL = /\b(?:complete|full|updated|current|new|wholesale)?\s*(?:product|price|stock|inventory)\s*list\b|\bpricelist\b|\bdownload\b.*\blist\b|\bview\b.*\blist\b|\bclick\b.*\bdownload\b|\bdownload\b.*\b(?:offer|stock)\b|\bdescarga/i;
+/** L.170b: a short link that is just a list's name (Premier "PREMIER LIST", "PREMIER SETS" stays out — "list" must be a word in it). */
+export const SHORT_LIST_LABEL = /^(?:\S+\s){0,3}list$/i;
 
 /** L.170: every link's words in a mail (for a vendor mail where no list link was found — shown to the owner, so it is never silent). */
 export function linkLabelsOf(html: string, max = 8): string[] {
@@ -81,7 +83,7 @@ export function downloadLinksOf(html: string): DownloadLink[] {
       : /\bpdf\b/i.test(label) && /price|list|stock|inventory|catalog/i.test(label) ? "pdf"
       // L.170: a list link that names no file type (Paris Fragrance "Updated Complete Product List"): the bytes decide —
       // downloadLink holds it as a web page when it is not a spreadsheet or PDF.
-      : LIST_LINK_LABEL.test(label) ? "excel" : null;
+      : LIST_LINK_LABEL.test(label) || SHORT_LIST_LABEL.test(label) ? "excel" : null;
     if (!kind) continue;
     const url = unwrapLink(decodeEntities(href));
     if (!safeUrl(url) || seen.has(label.toLowerCase())) continue;

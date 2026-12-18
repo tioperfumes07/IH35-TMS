@@ -18,3 +18,11 @@ describe("L.170 a list link that names no file type is still tried", () => {
     expect(downloadLinksOf(`<a href="https://x.com/a">Shop now</a><a href="https://x.com/b">Our products</a>`)).toEqual([]);
   });
 });
+
+describe("L.170b download links that name the offer, not a file", () => {
+  it("tries Universal's, Gift Express's and Premier's list links", () => {
+    const html = `<a href="https://a.es/x">Online Version</a><a href="https://a.es/o">PULSE para descargar oferta / CLICK download offer</a>
+      <a href="https://g.com/d">CLICK TO DOWNLOAD</a><a href="https://p.com/l">PREMIER LIST</a><a href="https://p.com/u">Unsubscribe</a>`;
+    expect(downloadLinksOf(html).map((l) => l.label)).toEqual(["PULSE para descargar oferta / CLICK download offer", "CLICK TO DOWNLOAD", "PREMIER LIST"]);
+  });
+});

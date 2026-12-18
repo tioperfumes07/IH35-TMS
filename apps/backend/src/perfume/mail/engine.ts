@@ -311,10 +311,11 @@ export async function runMailImport(opts: { trigger: "schedule" | "manual"; star
             `SELECT file_name FROM perfume.mail_files WHERE account_email = $1 AND external_gmail_message_id = $2`, [acct.email, id])).rows.map((r) => r.file_name));
           if (!links.length) {
             // L.170 (Paris Fragrance, Inc. 12-17: five "Updated Complete Product List" mails, nothing on the desk): a vendor's mail with no
-            // list link was skipped in silence. It is now held on the Mail lists page with the words of its links.
+            // list link was skipped in silence. It is now held on the Mail lists page with the words of its links — only when the
+            // subject offers a list (L.170b: a vendor's promo mail with no list is not a hold).
             const rule = ruleFor(rules, sender, header(msg, "Subject"));
             const name = linkFileName(NO_LINK_NAME, "");
-            if (rule && rule.vendor_id && !rule.ignore && !seenNames.includes(name)) {
+            if (rule && rule.vendor_id && !rule.ignore && !seenNames.includes(name) && PRICE_LIST_WORDS.test(header(msg, "Subject"))) {
               const f: FileMeta = { messageId: id, fileName: name, sender, subject: header(msg, "Subject"), receivedAt: new Date(Number(msg.internalDate ?? Date.now())) };
               const labels = linkLabelsOf(htmlOf(msg));
               await withCurrentUser(ownerUid, (c) => recordFile(c, ctx, f, { status: "held",
