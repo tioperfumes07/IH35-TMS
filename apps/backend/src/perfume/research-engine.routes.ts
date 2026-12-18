@@ -4,6 +4,7 @@
  * switch on; the tables' policies ask the same again (migration 202617840900). The owner's routes here are the off switch and
  * the storing of the engine's password hash. No route in this file uses a bypass or a service secret.
  */
+import { businessTypeSummary } from "./company-business-type.service.js";
 import { queueDoubleCountryCodes } from "./double-country-code.service.js";
 import { phoneSweepQuery, sweepPhoneRegions } from "./phone-sweep.service.js";
 import { reversalBody, reverseSweepWrites } from "./phone-sweep-reversal.service.js";
@@ -95,6 +96,11 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
     const b = reversalBody.safeParse(req.body ?? {});
     if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
     return withCurrentUser(uid, (c) => reverseSweepWrites(c, uid, { ...b.data, dry_run: true }));
+  });
+  // ROUND 182.1: how many live companies carry each business type, and from which old labels. Counts only, read only.
+  app.get("/api/v1/perfume/research/engine/business-types", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    return withCurrentUser(uid, (c) => businessTypeSummary(c));
   });
   // ROUND 180.2: the phone sweep measured read-only (always a dry run). Only the owner's route can write.
   app.get("/api/v1/perfume/research/engine/phone-regions", RL_READ, async (req, reply) => {

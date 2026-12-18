@@ -376,7 +376,7 @@ function CatalogBox({ cat, onChanged }: { cat: PerfumeCatalogs["kinds"][number];
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" className="h-[34px] px-3 text-xs" onClick={() => setMassAssignVal(null)}>{tr("perfume.cat.cancel", "Cancel")}</Button>
               <Button type="button" className="h-[34px] px-3 text-xs" data-testid="perfume-catalog-mass-assign-confirm"
-                onClick={() => void run(async () => { const r = await bulkSetPerfumeCompanyType(cat.kind as "vendor_type" | "customer_type", massAssignVal.value); setMassAssignVal(null); return r; }, `${massAssignVal.value} set on untyped companies`)}>
+                onClick={() => void run(async () => { const r = await bulkSetPerfumeCompanyType(cat.kind as "vendor_type" | "customer_type", massAssignVal.value, "owner"); setMassAssignVal(null); return r; }, `${massAssignVal.value} set on untyped companies`)}>
                 {tr("perfume.cat.set_all_confirm", "Set on all untyped")}</Button>
             </div>
           </div>

@@ -1707,5 +1707,14 @@
     "added": "2026-12-18",
     "type": "enforced",
     "source_file": "docs/perfume/TIO-CONTACT-WORKBOOK-STANDARD.md"
+  },
+  {
+    "id": "R182-1-ONE-BUSINESS-TYPE-NEVER-OFFER-A-BRAND",
+    "title": "One business type per company from a closed set of seven (vendor side wins a disagreement, an unruled label stays blank); every brand except Perfumes Plus is never_offer, and GET /contacts/for-list never returns a never_offer company when the list goes to someone who buys from us, and counts those left out",
+    "guard": "apps/backend/src/perfume/company-business-type.guard.test.ts",
+    "owner": "CC-3",
+    "added": "2026-12-18",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/company-business-type.service.ts"
   }
 ]

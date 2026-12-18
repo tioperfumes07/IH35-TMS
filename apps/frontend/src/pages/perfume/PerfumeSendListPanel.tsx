@@ -13,15 +13,18 @@ import { useToast } from "../../components/Toast";
 import { ListErrorState } from "../../components/ListErrorState";
 import { userFacingApiError } from "../../lib/api-error-message";
 import {
-  attachPerfumeSendList, downloadPerfumeSendList, getPerfumeRestricted, listPerfumeCampaigns, listPerfumePriceLevels, listPerfumeSites, previewPerfumeSendList,
-  setPerfumeRestricted, PERFUME_SEND_COLUMNS, type PerfumeSendColumn, type PerfumeSendListInput, type PerfumeSendRow,
+  attachPerfumeSendList, downloadPerfumeSendList, getPerfumeContactsForList, getPerfumeRestricted, listPerfumeCampaigns, listPerfumePriceLevels, listPerfumeSites, previewPerfumeSendList,
+  setPerfumeRestricted, PERFUME_SEND_COLUMNS, type PerfumeBusinessType, type PerfumeListSide, type PerfumeSendColumn, type PerfumeSendListInput, type PerfumeSendRow,
 } from "../../api/perfume";
 import { tr } from "./perfumeI18n";
 import { ctl, DASH, money } from "./perfumeDocParts";
 import { SelectCombobox } from "../../components/Combobox";
+import { MultiSelectDropdown } from "../../components/forms/MultiSelectDropdown";
 
 const COL_TEXT: Record<PerfumeSendColumn, string> = { description: "Description", brand: "Brand", category: "Type", size: "Size ml", conc: "Concentration", upc: "UPC",
   tio_code: "TIO code", qty: "Qty", my_price: "My list price", level_price: "Price level's price" };
+const TYPE_TEXT: Record<PerfumeBusinessType, string> = { brand: "Brand", distributor: "Distributor", trader: "Trader", duty_free: "Duty free",
+  comercializadora: "Comercializadora", retailer_department_store: "Retailer / department store", wholesale: "Wholesale" };
 const CATEGORIES = ["Men", "Women", "Unisex", "Tester Men", "Tester Women", "Tester Unisex", "Set Men", "Set Women", "Set Unisex", "Cosmetics"];
 const fail = (push: (m: string, k: "error") => void, what = "Not saved") => (e: unknown) => push(userFacingApiError(e, what), "error");
 
@@ -41,6 +44,10 @@ export function PerfumeSendListPanel() {
   const [title, setTitle] = useState("TIO Perfumes price list");
   const [newBrand, setNewBrand] = useState("");
   const [campaignId, setCampaignId] = useState("");
+  const [side, setSide] = useState<PerfumeListSide | "">("");
+  const [types, setTypes] = useState<PerfumeBusinessType[]>([]);
+  const sendTo = useQuery({ queryKey: ["perfume", "send-list", "for-list", side, types], queryFn: () => getPerfumeContactsForList(side as PerfumeListSide, types), enabled: side !== "",
+    placeholderData: (prev) => (prev?.side === side ? prev : undefined) });
   const input: PerfumeSendListInput = useMemo(() => ({ columns, level_id: levelId || null, sites: pickedSites, in_stock_only: inStock, exclude_restricted: exRestricted,
     exclude_brands: exBrands, categories: cats, title }), [columns, levelId, pickedSites, inStock, exRestricted, exBrands, cats, title]);
   const preview = useQuery({ queryKey: ["perfume", "send-list", "preview", input], queryFn: () => previewPerfumeSendList(input), enabled: columns.length > 0 });
@@ -64,6 +71,24 @@ export function PerfumeSendListPanel() {
         <KpiCard label={tr("perfume.send.kpi_stock", "Left out — no stock")} number={(p?.left_out.no_stock ?? 0).toLocaleString("en-US")} onClick={() => setInStock(!inStock)} />
       </div>
       <section className="space-y-3 rounded-[3px] border border-[#D8E0E8] bg-white p-3 text-left text-xs" aria-label={tr("perfume.send.title", "Send list")}>
+        <div className="space-y-1" data-testid="perfume-sendlist-to">
+          <div className="text-card-title">{tr("perfume.send.to", "Who it goes to")}</div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label>{tr("perfume.send.side", "Side")}
+              <SelectCombobox className={`${ctl} block`} value={side} onChange={(e) => { setSide(e.target.value as PerfumeListSide | ""); setTypes([]); }} data-testid="perfume-send-side">
+                <option value="">{tr("perfume.send.pick_side", "Pick a side")}</option>
+                <option value="vendor">{tr("perfume.send.side_vendor", "Vendors")}</option>
+                <option value="customer">{tr("perfume.send.side_customer", "Customers")}</option>
+                <option value="both">{tr("perfume.send.side_both", "Vendor + customer")}</option>
+              </SelectCombobox>
+            </label>
+            <MultiSelectDropdown label={tr("perfume.send.btype", "Type")} allLabel={tr("perfume.send.all_btypes", "All types")} disabled={!side} data-testid="perfume-send-btype"
+              options={(sendTo.data?.types_on_side ?? []).map((t) => ({ value: t.business_type, label: `${TYPE_TEXT[t.business_type]} (${t.contacts.toLocaleString("en-US")})` }))}
+              selected={types} onChange={(v) => setTypes(v as PerfumeBusinessType[])} />
+            {sendTo.isError ? <span className="text-[#9B2C2C]" role="alert">{tr("perfume.send.to_error", "Couldn't load the contacts")}</span>
+              : sendTo.data ? <span data-testid="perfume-send-to-count">{`${sendTo.data.count.toLocaleString("en-US")} contacts (${sendTo.data.with_email.toLocaleString("en-US")} with an email) at ${sendTo.data.companies.toLocaleString("en-US")} companies · left out: ${sendTo.data.never_offer_excluded.toLocaleString("en-US")} never offer, ${sendTo.data.not_mailable_excluded.toLocaleString("en-US")} cannot be emailed`}</span> : null}
+          </div>
+        </div>
         <div className="space-y-1" data-testid="perfume-sendlist-columns">
           <div className="text-card-title">{tr("perfume.send.show", "What the list shows (in this order)")}</div>
           <div className="flex flex-wrap gap-3">
