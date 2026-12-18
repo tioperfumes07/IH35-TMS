@@ -42,7 +42,8 @@ export const PRICE_FILE = /\.(xlsx|xlsm|xls|csv|pdf)$/i;
 /** Subject or file words that mark a price / stock list. */
 export const LIST_WORDS = /(price|pricelist|precio|lista|stock|offer|oferta|inventory|inventario|list\b|new arrival|specials?)/i;
 
-export type ScanRow = { mailbox: string; from: string; name: string; subject: string; received: string; files: string[] };
+export type ScanRow = { mailbox: string; from: string; name: string; subject: string; received: string; files: string[];
+  /** L.169 "people" step only */ to?: Array<{ address: string; name: string }>; has_files?: boolean };
 export type SenderSummary = {
   from: string; domain: string; display_names: string[]; mailboxes: string[];
   messages: number; with_price_files: number; list_like: number;
@@ -174,6 +175,7 @@ export function stepAfter(provider: "microsoft" | "google", s: ScanStep): ScanSt
   return n && s.before ? { ...n, before: s.before } : n;
 }
 function stepAfterBare(provider: "microsoft" | "google", s: ScanStep): ScanStep | null {
+  if (s.step === "people") return null; // L.169: the all-mail people walk is asked for on its own
   if (provider === "microsoft") {
     if (s.step === "files") return { mailbox: s.mailbox, step: "subject:0", cursor: null };
     const i = Number(s.step.split(":")[1] ?? -1) + 1;
@@ -192,6 +194,10 @@ export async function scanPage(ownerUid: string, s: ScanStep, years: number, fet
     ({ rows, next: cursor ? { ...s, cursor } : stepAfter(provider, s) });
   if (provider === "microsoft") {
     const o = await openOutlook(ownerUid, a, fetchImpl);
+    if (s.step === "people") {
+      const p = await o.peoplePage(s.cursor ?? undefined);
+      return done(p.rows.map((r) => ({ mailbox: a.email, ...r })), p.next);
+    }
     if (s.step === "files") {
       const p = await o.attachmentPage(since.toISOString(), s.cursor ?? undefined);
       return done(p.rows.map((r) => ({ mailbox: a.email, ...r })), p.next);

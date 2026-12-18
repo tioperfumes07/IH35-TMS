@@ -79,6 +79,7 @@ export const refreshMicrosoft = (refreshToken: string, doFetch: FetchLike = fetc
   tokenCall({ grant_type: "refresh_token", refresh_token: refreshToken, scope: MS_SCOPES.join(" ") }, doFetch);
 
 type GraphAddress = { emailAddress?: { address?: string; name?: string } };
+type GraphRecipient = { emailAddress?: { address?: string; name?: string } };
 type GraphMessage = { id: string; subject?: string; from?: GraphAddress; receivedDateTime?: string; hasAttachments?: boolean;
   body?: { contentType?: string; content?: string } };
 type GraphAttachment = { id: string; name?: string; size?: number; contentType?: string; "@odata.type"?: string; contentBytes?: string };
@@ -145,6 +146,22 @@ export class Outlook {
     const rows = (r.value ?? []).map((m) => ({
       from: (m.from?.emailAddress?.address ?? "").toLowerCase(), name: m.from?.emailAddress?.name ?? "", subject: m.subject ?? "",
       received: m.receivedDateTime ?? "", files: (m.attachments ?? []).map((a) => a.name ?? "").filter(Boolean),
+    }));
+    return { rows, next: r["@odata.nextLink"] };
+  }
+
+  /** L.169 (owner 12-17-2026 8:24 PM CT: every customer and possible customer since the account was created): EVERY message in
+   *  every folder, all time, 1,000 a page — who wrote, who it went to (To + Cc), subject, date, whether it had files. Headers only. */
+  async peoplePage(next?: string): Promise<{ rows: Array<{ from: string; name: string; subject: string; received: string; files: string[];
+    to: Array<{ address: string; name: string }>; has_files: boolean }>; next?: string }> {
+    const url = next ?? `/messages?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,hasAttachments&$top=1000`;
+    const r: { value?: Array<GraphMessage & { toRecipients?: GraphRecipient[]; ccRecipients?: GraphRecipient[]; sentDateTime?: string;
+      hasAttachments?: boolean }>; "@odata.nextLink"?: string } = await this.get(url);
+    const who = (x: GraphRecipient) => ({ address: (x.emailAddress?.address ?? "").toLowerCase(), name: x.emailAddress?.name ?? "" });
+    const rows = (r.value ?? []).map((m) => ({
+      from: (m.from?.emailAddress?.address ?? "").toLowerCase(), name: m.from?.emailAddress?.name ?? "", subject: m.subject ?? "",
+      received: m.receivedDateTime ?? m.sentDateTime ?? "", files: [] as string[],
+      to: [...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(who).filter((x) => x.address), has_files: !!m.hasAttachments,
     }));
     return { rows, next: r["@odata.nextLink"] };
   }
