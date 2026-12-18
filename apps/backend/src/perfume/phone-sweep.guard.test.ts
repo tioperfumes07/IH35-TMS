@@ -44,7 +44,7 @@ async function build(role: string | null): Promise<FastifyInstance> {
 
 describe("PHONE-SWEEP-180.2", () => {
   let app: FastifyInstance | undefined;
-  beforeEach(() => { h.sent.length = 0; h.ledger.length = 0; h.known = false; h.place = MEX; h.person.mockReset(); h.company.mockReset(); onFile("+1 55 1988 6253", "+1 234"); });
+  beforeEach(() => { h.sent.length = 0; h.ledger.length = 0; h.known = false; h.place = MEX; h.person.mockReset(); h.company.mockReset(); onFile("+1 55 5455 4796", "+1 234"); });
   afterEach(async () => { await app?.close(); app = undefined; });
 
   it("a dry run writes zero ledger rows and zero profile updates, and it is what an empty body gets", async () => {
@@ -79,10 +79,11 @@ describe("PHONE-SWEEP-180.2", () => {
     expect(h.person).not.toHaveBeenCalled();
   });
   it("one number stored under two codes on one record is queued: applying it would drop one of them", () => {
-    expect(judgePhones(person("+1 55 1988 6253", "+52 55 1988 6253"), MEX).map((r) => r.action)).toEqual(["queued_review", "queued_review"]);
+    expect(judgePhones(person("+1 55 5455 4796", "+52 55 5455 4796"), MEX).map((r) => r.action)).toEqual(["queued_review", "queued_review"]);
   });
   it("an ambiguous or malformed number is queued with its reason and never reaches a profile", async () => {
-    const both = "+52 954 791 6050";
+    // 180.1e: a stored +52 or +1 that works now wins, so the both-plans case is the bare digits.
+    const both = "954 791 6050";
     expect(resolvePhoneRegion(both, NONE).decision).toBe("ambiguous");
     h.place = NONE; onFile(both, "+1 234");
     await run(false);
@@ -90,23 +91,25 @@ describe("PHONE-SWEEP-180.2", () => {
       [both, "queued", `ROUND 180.2: on file "${both}"; valid in both plans; no geography on the record`],
       ["+1 234", "queued", 'ROUND 180.2: on file "+1 234"; valid in no plan']]);
     expect(h.person).not.toHaveBeenCalled();
-    expect(judgePhones(person(both), { ...NONE, state: "FL" })[0]).toMatchObject({ action: "applied", e164: "+19547916050", change: "country_code_changed" });
+    expect(judgePhones(person(both), { ...NONE, state: "FL" })[0]).toMatchObject({ action: "applied", e164: "+19547916050", change: "country_code_added" });
   });
   it("applied: the ledger row names the plan, the other numbers stay as they are, only the code changes", async () => {
     await run(false);
-    expect(h.ledger.find((r) => r.decision === "applied")).toMatchObject({ kind: "phone", value: "+525519886253", person_id: B, source_url: "libphonenumber:MX:both plans; country Mexico" });
-    expect(h.person.mock.calls.map((x) => x.slice(2))).toEqual([[B, { phones: ["+525519886253", "+1 234"] }]]);
+    expect(h.ledger.find((r) => r.decision === "applied")).toMatchObject({ kind: "phone", value: "+525554554796", person_id: B, source_url: "libphonenumber:MX:numbering plan" });
+    expect(h.person.mock.calls.map((x) => x.slice(2))).toEqual([[B, { phones: ["+525554554796", "+1 234"] }]]);
     expect(writes().filter((s) => /UPDATE perfume|DELETE/i.test(s))).toEqual([]);
   });
   it("a fact already in the ledger, or a number changed meanwhile, is not written", async () => {
     h.known = true;
     expect((await run(false)).written).toMatchObject({ phones_applied: 0, records_refused: 1 });
-    h.known = false; h.file = { phone: null, list: ["+1 55 1988 6254"] };
+    h.known = false; h.file = { phone: null, list: ["+1 55 5455 4797"] };
     expect((await run(false)).written).toMatchObject({ phones_applied: 0, records_refused: 1 });
     expect(h.person).not.toHaveBeenCalled();
   });
   it("a number whose area code is a +1 territory (345 Cayman, 721 Sint Maarten) never reaches applied", async () => {
-    const territory = ["+1 345 949 1234", "+1 (721) 542 1234", "3459491234", "+52 721 542 1234"];
+    const territory = ["+1 345 949 1234", "+1 (721) 542 1234", "3459491234", "721 542 1234"];
+    // 180.1e: a stored +52 the number is valid under is a Mexican number and keeps its code.
+    expect(resolvePhoneRegion("+52 721 542 1234", NONE)).toMatchObject({ decision: "certain", region: "MX", e164: "+527215421234" });
     for (const stored of territory) {
       expect(parsePhoneNumberFromString(`+1${stored.replace(/\D/g, "").slice(-10)}`, metadata)?.country, stored).toMatch(/^(KY|SX)$/);
       for (const place of [NONE, MEX, { ...NONE, country: "USA" }, { ...NONE, country: "Cayman Islands" }, { ...NONE, country: "Sint Maarten" }]) {
@@ -115,7 +118,9 @@ describe("PHONE-SWEEP-180.2", () => {
       }
     }
     // The resolver (180.1c) is the one place a territory is decided; the sweep never second-guesses it.
-    expect(resolvePhoneRegion("+1 345 949 1234", NONE).decision).not.toBe("certain");
+    // 180.1e: a stored +1 that is valid for Cayman decides Cayman (certain, the territory, never Mexico); the sweep still queues it.
+    expect(resolvePhoneRegion("+1 345 949 1234", NONE)).toMatchObject({ decision: "certain", region: "KY" });
+    expect(resolvePhoneRegion("345 949 1234", NONE).decision).not.toBe("certain");
     // Owner ruling 180.1c: 664 is Tijuana, never Montserrat.
     expect(judgePhones(person("+1 664 491 2345"), NONE)[0]).toMatchObject({ action: "applied", e164: "+526644912345", region: "MX" });
     h.place = NONE; onFile(...territory);
@@ -125,7 +130,7 @@ describe("PHONE-SWEEP-180.2", () => {
   });
   it("full: every row, with its source, in place of the 20 examples; a value with no origin says unknown", async () => {
     const many = Array.from({ length: 30 }, (_, i) => `+1 305 555 ${String(100 + i).padStart(4, "0")}`);
-    h.lists = [person(...many), { ...person("+1 55 1988 6253"), record_id: A, sources: [] }];
+    h.lists = [person(...many), { ...person("+1 55 5455 4796"), record_id: A, sources: [] }];
     const out = await run(true, true) as unknown as { rows: Array<Record<string, unknown>>; examples?: unknown; scanned: number; written: unknown };
     expect(out.rows).toHaveLength(31); expect(out.scanned).toBe(31); expect(out.examples).toBeUndefined(); expect(out.written).toBeNull();
     expect(Object.keys(out.rows[0]!).sort()).toEqual(["action", "basis", "change", "company", "contact_code", "e164", "person", "reason", "record_id", "record_type", "region", "source", "stored"]);

@@ -4,18 +4,19 @@ import { normalizePhoneE164, resolvePhoneRegion, type PhoneVerdict, type PlaceHi
 type Vector = [input: string, place: PlaceHints, decision: PhoneVerdict["decision"], region: PhoneVerdict["region"], basis?: RegExp];
 
 describe("PHONE-REGION-180.1", () => {
-  // The table of the round brief as amended by 180.1a: no country, state or .mx hit is ambiguous and goes to the owner's queue.
+  // The table of the round brief as amended by 180.1a, with the stored code taken off (bare digits): no country, state or .mx hit is
+  // ambiguous and goes to the owner's queue. 180.1e: the same numbers WITH their stored code keep it (STORED_WINS below).
   const brief: Vector[] = [
-    ["+52 55 1988 6253", {}, "ambiguous", null],
+    ["55 1988 6253", {}, "ambiguous", null],
     ["+52 33 2037 6024", {}, "certain", "MX"],
-    ["+52 81 2568 1559", {}, "ambiguous", null],
-    ["+1 866 850 9400", {}, "ambiguous", null],
-    ["+1 877 374 5477", {}, "ambiguous", null],
-    ["+52 954 791 6050", { state: "FL" }, "certain", "US", /state FL/],
-    ["+52 917 892 3078", {}, "ambiguous", null],
+    ["81 2568 1559", {}, "ambiguous", null],
+    ["866 850 9400", {}, "ambiguous", null],
+    ["877 374 5477", {}, "ambiguous", null],
+    ["954 791 6050", { state: "FL" }, "certain", "US", /state FL/],
+    ["917 892 3078", {}, "ambiguous", null],
     ["(956) 725-5557", { state: "TX" }, "certain", "US"],
-    ["+52 867 712 3456", {}, "ambiguous", null],
-    ["+1 867 712 3456", { city: "Nuevo Laredo" }, "ambiguous", null],
+    ["867 712 3456", {}, "ambiguous", null],
+    ["867 712 3456", { city: "Nuevo Laredo" }, "ambiguous", null],
     ["+1 234", {}, "malformed", null],
     ["+91 98765 43210", {}, "certain", "IN", /^stored country code, not a handset default$/],
     ["+44 20 7946 0958", {}, "certain", "GB", /^stored country code, not a handset default$/],
@@ -28,7 +29,7 @@ describe("PHONE-REGION-180.1", () => {
   });
 
   it("valid in two plans with no hint is ambiguous, never a guess", () => {
-    expect(resolvePhoneRegion("+52 954 791 6050", {})).toMatchObject({ decision: "ambiguous", region: null, e164: null });
+    expect(resolvePhoneRegion("954 791 6050", {})).toMatchObject({ decision: "ambiguous", region: null, e164: null });
   });
 
   it.each<Vector>([
@@ -48,16 +49,17 @@ describe("PHONE-REGION-180.1", () => {
     if (basis) expect(verdict.basis).toMatch(basis);
   });
 
-  it("the stored country code never matters, and the national digits never change", () => {
-    const forms = ["8125681559", "+52 81 2568 1559", "+52 1 81 2568 1559", "+1 812 568 1559", "00528125681559", "044 81 2568 1559"];
+  it("forms with no stored code give one answer, and a stored code that works wins over the place (180.1e)", () => {
+    const bare = ["8125681559", "044 81 2568 1559", "01 81 2568 1559"];
+    const answer = ({ e164, region, decision }: PhoneVerdict) => ({ e164, region, decision });
     for (const place of [{}, { state: "NL" }, { state: "IN" }]) {
-      const verdicts = forms.map((form) => resolvePhoneRegion(form, place));
-      // The basis may name a stripped dialling prefix (180.1d); the answer itself is the same.
-      const answer = ({ e164, region, decision }: PhoneVerdict) => ({ e164, region, decision });
+      const verdicts = bare.map((form) => resolvePhoneRegion(form, place));
       for (const verdict of verdicts) expect(answer(verdict)).toEqual(answer(verdicts[0]!));
+      for (const form of ["+52 81 2568 1559", "+52 1 81 2568 1559", "00528125681559"]) expect(resolvePhoneRegion(form, place).e164).toBe("+528125681559");
+      expect(resolvePhoneRegion("+1 812 568 1559", place).e164).toBe("+18125681559");
     }
-    expect(resolvePhoneRegion(forms[3]!, { state: "NL" }).e164).toBe("+528125681559");
-    expect(resolvePhoneRegion(forms[1]!, { state: "IN" }).e164).toBe("+18125681559");
+    expect(resolvePhoneRegion("8125681559", { state: "NL" }).e164).toBe("+528125681559");
+    expect(resolvePhoneRegion("8125681559", { state: "IN" }).e164).toBe("+18125681559");
   });
 
   it("a stored code other than 1 or 52 is trusted, and never re-read as MX or US", () => {
@@ -92,24 +94,34 @@ describe("PHONE-REGION-180.1", () => {
 
   // 180.1c: +1 is the whole NANP. Live 180.2 dry run proposed Kirkfreeport (Cayman) and Sintmaarten as Mexican.
   it.each<Vector>([
-    ["+1 345 815-7466", {}, "ambiguous", null, /NANP territory KY and a Mexican LADA/],
-    ["+1 (721) 523-3373", {}, "ambiguous", null, /NANP territory SX/],
-    ["+1 345 815-7466", { country: "Cayman Islands" }, "certain", "KY", /country Cayman Islands/],
+    // 180.1e: the stored +1 is valid for Cayman / Sint Maarten, so it decides (the territory, never Mexico). Without it: queued.
+    ["+1 345 815-7466", {}, "certain", "KY", /^NANP territory KY; stored \+1, valid in that plan \(KY\)/],
+    ["+1 (721) 523-3373", {}, "certain", "SX", /^NANP territory SX; stored \+1, valid in that plan \(SX\)/],
+    ["345 815-7466", {}, "ambiguous", null, /NANP territory KY and a Mexican LADA/],
+    ["(721) 523-3373", {}, "ambiguous", null, /NANP territory SX/],
+    ["345 815-7466", { country: "Cayman Islands" }, "certain", "KY", /country Cayman Islands/],
+    ["+1 345 815-7466", { country: "Cayman Islands" }, "certain", "KY"],
     ["+1 (721) 523-3373", { country: "SX" }, "certain", "SX"],
-    ["+52 664 123 4567", { country: "MX", city: "Tijuana" }, "certain", "MX", /^numbering plan$/],
+    ["+52 664 123 4567", { country: "MX", city: "Tijuana" }, "certain", "MX", /^stored \+52, valid in that plan \(MX\)/],
+    ["664 123 4567", { country: "MX", city: "Tijuana" }, "certain", "MX", /^numbering plan$/],
     // Owner ruling 16:56 CT: 664 is Tijuana, always.
     ["664 123 4567", {}, "certain", "MX", /^numbering plan$/],
     ["+1 664 123 4567", {}, "certain", "MX", /^numbering plan$/],
     ["664 123 4567", { country: "Montserrat" }, "certain", "MX"],
-    ["+1 787 234 5678", { country: "US", city: "Bayamon" }, "certain", "PR", /NANP territory PR/],
+    ["+1 787 234 5678", { country: "US", city: "Bayamon" }, "certain", "PR"],
+    ["787 234 5678", { country: "US", city: "Bayamon" }, "certain", "PR", /NANP territory PR/],
     ["787 234 5678", { country: "Puerto Rico" }, "certain", "PR"],
-    ["+1 809 555 1234", { country: "Dominican Republic" }, "certain", "DO", /country Dominican Republic/],
-    ["+1 809 555 1234", {}, "certain", "DO", /not a Mexican number/],
+    ["+1 809 555 1234", { country: "Dominican Republic" }, "certain", "DO"],
+    ["809 555 1234", { country: "Dominican Republic" }, "certain", "DO", /country Dominican Republic/],
+    ["+1 809 555 1234", {}, "certain", "DO"],
+    ["809 555 1234", {}, "certain", "DO", /not a Mexican number/],
     ["+52 809 555 1234", { country: "República Dominicana" }, "certain", "DO"],
     ["+1 868 622 1234", { country: "TT" }, "certain", "TT"],
     ["+1 868 622 1234", { country: "Trinidad and Tobago" }, "certain", "TT"],
-    ["+1 868 622 1234", {}, "ambiguous", null],
-    ["+1 345 815-7466", { country: "USA" }, "ambiguous", null],
+    ["+1 868 622 1234", {}, "certain", "TT", /stored \+1/],
+    ["868 622 1234", {}, "ambiguous", null],
+    ["+1 345 815-7466", { country: "USA" }, "certain", "KY", /stored \+1/],
+    ["345 815-7466", { country: "USA" }, "ambiguous", null],
     ["+1 876 555 1234", { country: "Jamaica" }, "certain", "JM"],
     ["+1 829 555 1234", { country: "Republica Dominicana" }, "certain", "DO"],
   ])("NANP territory: %s %j is %s %s", (input, place, decision, region, basis) => {
@@ -121,7 +133,7 @@ describe("PHONE-REGION-180.1", () => {
   });
 
   it("a territory number is never proposed as Mexican without the record saying Mexico", () => {
-    for (const n of ["+1 345 815-7466", "+1 (721) 523-3373", "+1 868 622 1234", "+52 345 815 7466"]) {
+    for (const n of ["+1 345 815-7466", "+1 (721) 523-3373", "+1 868 622 1234", "345 815 7466", "721 523 3373", "868 622 1234"]) {
       expect(resolvePhoneRegion(n, {}).region).not.toBe("MX");
       if (n.startsWith("+1")) expect(normalizePhoneE164(n, "Mexico") ?? "").not.toMatch(/^\+52/); // a stored +52 valid as stored is kept, never flipped
     }
@@ -129,11 +141,11 @@ describe("PHONE-REGION-180.1", () => {
 
   // 180.1d: dialling forms found in the owner's own Mac contacts. They come off before the plan decides, and the basis names each one.
   it.each<[string, PhoneVerdict["decision"], string | null, RegExp, string | null]>([
-    ["+5215552173661", "certain", "+525552173661", /^dropped the legacy \+52 1 mobile digit; numbering plan$/, "+525552173661"],
+    ["+5215552173661", "certain", "+525552173661", /^dropped the legacy \+52 1 mobile digit; stored \+52, valid in that plan \(MX\)/, "+525552173661"],
     ["5215552173661", "certain", "+525552173661", /legacy \+52 1 mobile digit/, "+525552173661"],
-    ["0115218671301318", "certain", "+528671301318", /^dropped the 011 international dialling prefix; dropped the legacy \+52 1 mobile digit; numbering plan$/, "+528671301318"],
-    // 867 735 is both Nuevo Laredo and the Northwest Territories, and the 52 behind 011 is set aside like any stored +52.
-    ["011528677350256", "ambiguous", null, /^dropped the 011 international dialling prefix; both plans \(MX, CA\)/, "+528677350256"],
+    ["0115218671301318", "certain", "+528671301318", /^dropped the 011 international dialling prefix; dropped the legacy \+52 1 mobile digit; stored \+52/, "+528671301318"],
+    // 867 735 is both Nuevo Laredo and the Northwest Territories; 180.1e: the 52 dialled behind 011 is a stored code that works, so it wins.
+    ["011528677350256", "certain", "+528677350256", /^dropped the 011 international dialling prefix; stored \+52, valid in that plan \(MX\)/, "+528677350256"],
     ["011 52 1 (81) 1639 3828", "certain", "+528116393828", /011 international dialling prefix; dropped the legacy \+52 1 mobile digit/, "+528116393828"],
     // Twelve digits are left after the prefixes: 52 and eight. Too short, and said so.
     ["+10115281837821", "malformed", null, /^dropped a \+1 typed in front of 011; dropped the 011 international dialling prefix; not ten national digits$/, null],
@@ -160,5 +172,23 @@ describe("PHONE-REGION-180.1", () => {
     for (const bad of ["", "n/a", "+52 867 712 34", "+52 55 1988 6253 99"]) {
       expect(resolvePhoneRegion(bad, { country: "Mexico" })).toMatchObject({ decision: "malformed", e164: null });
     }
+  });
+  // ROUND 180.1e (found by CC-3's 180.7C audit): a stored +1 / +52 the number is valid under WINS over the company's country. Each value
+  // is the BEFORE of a wrong 180.2 write, on its own record's country; it must come back exactly as stored.
+  it.each<[label: string, before: string, country: string, region: string]>([
+    ["BP MC 30470 BPMC Back Porch (81 is Monterrey)", "+528129403793", "US", "MX"],
+    ["Perfume Gallery 30206 (623 is Phoenix)", "+16232472276", "Mexico", "US"],
+    ["Casamaestri 30056 Alice Alvaro (713 Houston)", "+17137053051", "MX", "US"],
+    ["Casamaestri 30056 Alice Alvaro (832 Houston)", "+18326560446", "MX", "US"],
+    ["Casamaestri 30056 Samantha Cavazos (832 Houston)", "+1 832 419 7976", "MX", "US"],
+    ["Puig Mexico 30185 Enriquez Ibarra Eduardo (786 Miami)", "+17866413075", "MX", "US"],
+    ["Coty Inc 30191 Diego Artola-Villanueva (55 Mexico City)", "+525517063963", "US", "MX"],
+    ["Vallejo Corp 30671 (442 Queretaro, stored +52)", "+52 442 338 6620", "US", "MX"],
+  ])("180.1e stored code wins: %s keeps %s", (_label, before, country, region) => {
+    const stored = `+${before.replace(/\D/g, "")}`;
+    const verdict = resolvePhoneRegion(before, { country });
+    expect(verdict).toMatchObject({ decision: "certain", region, e164: stored });
+    expect(verdict.basis).toMatch(/^stored \+(1|52), valid in that plan .*the record's country does not override it$/);
+    expect(normalizePhoneE164(before, country)).toBe(stored);
   });
 });
