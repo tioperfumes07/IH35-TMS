@@ -6,6 +6,7 @@
  */
 import { queueDoubleCountryCodes } from "./double-country-code.service.js";
 import { phoneSweepQuery, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { reversalBody, reverseSweepWrites } from "./phone-sweep-reversal.service.js";
 import { auditCsv, runEmailCompanyAudit } from "./email-company-audit.service.js";
 import { drainQueue } from "./drain-queue.service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -87,6 +88,13 @@ export async function registerPerfumeResearchEngineRoutes(app: FastifyInstance):
   app.get("/api/v1/perfume/research/engine/double-country-codes", RL_READ, async (req, reply) => {
     const uid = await engineOnly(req, reply); if (!uid) return;
     return withCurrentUser(uid, (c) => queueDoubleCountryCodes(c, uid, "engine", { dry_run: true }));
+  });
+  // ROUND 180.7D: the reversal measured read-only — always a dry run, whatever the body says; the history is not readable by the engine.
+  app.post("/api/v1/perfume/research/engine/phone-regions/reverse-preview", RL_READ, async (req, reply) => {
+    const uid = await engineOnly(req, reply); if (!uid) return;
+    const b = reversalBody.safeParse(req.body ?? {});
+    if (!b.success) return reply.code(400).send({ error: "validation_error", message: b.error.issues[0]?.message ?? "Invalid." });
+    return withCurrentUser(uid, (c) => reverseSweepWrites(c, uid, { ...b.data, dry_run: true }));
   });
   // ROUND 180.2: the phone sweep measured read-only (always a dry run). Only the owner's route can write.
   app.get("/api/v1/perfume/research/engine/phone-regions", RL_READ, async (req, reply) => {

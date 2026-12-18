@@ -1689,5 +1689,14 @@
     "added": "2026-12-17",
     "type": "enforced",
     "source_file": "apps/backend/src/perfume/our-identity.service.ts"
+  },
+  {
+    "id": "R180-7D-PHONE-SWEEP-REVERSAL-FROM-RECORDED-BEFORE",
+    "title": "A phone-sweep write is undone only to the value the sweep itself recorded as on file (its applied ledger row's reason), and a live run writes only where the record's history event agrees, the record still holds the sweep's value and the before value is not already on file; in place through the record's own editor; the ledger row is rejected with the reason (never deleted), so a later sweep cannot write it again; dry run by default; the engine's route is a fixed dry run",
+    "guard": "apps/backend/src/perfume/phone-sweep-reversal.test.ts",
+    "owner": "CC-3",
+    "added": "2026-12-18",
+    "type": "enforced",
+    "source_file": "apps/backend/src/perfume/phone-sweep-reversal.service.ts"
   }
 ]
