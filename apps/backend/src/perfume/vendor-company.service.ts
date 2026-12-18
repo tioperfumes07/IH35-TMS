@@ -186,7 +186,10 @@ export async function setCompanyRole(c: pg.PoolClient, uid: string, companyId: s
     customer_type: x.customer_type !== undefined ? (x.customer_type || null) : co.customer_type,
   };
   if (next.role === co.role && next.vendor_type === co.vendor_type && next.customer_type === co.customer_type) return { changed: false, ...next };
-  await c.query(`UPDATE perfume.contact_companies SET role = $2, vendor_type = $3, customer_type = $4, updated_at = now() WHERE id = $1`,
+  await c.query(`UPDATE perfume.contact_companies SET role = $2, vendor_type = $3, customer_type = $4,
+        vendor_type_source = CASE WHEN vendor_type IS NOT DISTINCT FROM $3::text THEN vendor_type_source WHEN $3::text IS NULL THEN NULL ELSE 'owner' END,
+        customer_type_source = CASE WHEN customer_type IS NOT DISTINCT FROM $4::text THEN customer_type_source WHEN $4::text IS NULL THEN NULL ELSE 'owner' END,
+        updated_at = now() WHERE id = $1`,
     [companyId, next.role, next.vendor_type, next.customer_type]);
   await c.query(`INSERT INTO perfume.lead_events (entity, entity_id, company_id, action, detail, created_by) VALUES ('company', $1, $1, 'role_type_set', $2::jsonb, $3)`,
     [companyId, JSON.stringify({ before: co, after: next }), uid]);

@@ -42,7 +42,8 @@ shown only as a **suggestion**, labeled as such in "Company name from".
 - The type comes from the app first. When the app is blank, the type is set from evidence (website, signature, name, what they sold or asked
   for) and marked "Claude: reason". A vendor that sends wholesale price lists and is not a brand, exporter or trader is a **Distributor**.
 - Owner rule 12-18: when a type is set in the workbook and the app is blank, **write it into the app** (fill-blank only:
-  `POST /api/v1/perfume/companies/bulk-set-type`), ≤1 write/second, then re-read and prove it.
+  `POST /api/v1/perfume/companies/bulk-set-type`, `source` required: `owner` when he ruled it, `inferred` when worked out), ≤1 write/second,
+  then re-read and prove it. Only his ruling replaces a type on file: `POST /api/v1/perfume/companies/correct-type`.
 - Customer types added 12-18 at the owner's words: **Retail-department store, Retail-distributor, Comercializadora**.
 
 ## 6. Owner rulings (12-18-2026 12:03 PM CT) — apply every time

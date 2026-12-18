@@ -14,6 +14,7 @@
  *  - Apply (owner's click): one transaction — field changes, removals archived (never deleted), new leads imported with their
  *    origin (a leaked row keeps the address the leak came from and the list number), unknown types added to the catalogs.
  */
+import type { CompanyTypeKind, TypeSource } from "./company-type-source.service.js";
 import { loadFreeMail, type FreeMailTest } from "./free-mail.js";
 import { companyDisplayName } from "./company-display-name.js";
 import type pg from "pg";
@@ -210,21 +211,18 @@ export async function reorderCatalogValues(c: pg.PoolClient, uid: string, items:
   return { updated };
 }
 
-/** Set vendor_type or customer_type on companies that have none (or on explicit ids).
- *  kind must be vendor_type or customer_type; value must exist in catalog_values. */
-export async function bulkSetCompanyType(c: pg.PoolClient, uid: string, kind: "vendor_type" | "customer_type", value: string, company_ids?: string[]) {
+/** Set vendor_type or customer_type on companies that have none (or on explicit ids). Fills blanks only, never replaces a type
+ *  (correctCompanyType does that); `source` says who decided it and is written beside the type. One history row per company. */
+export async function bulkSetCompanyType(c: pg.PoolClient, uid: string, kind: CompanyTypeKind, value: string, source: TypeSource, company_ids?: string[]) {
   const col = kind === "vendor_type" ? "vendor_type" : "customer_type";
+  const srcCol = kind === "vendor_type" ? "vendor_type_source" : "customer_type_source";
   const roleFilter = kind === "vendor_type" ? `role IN ('vendor','both')` : `role IN ('customer','both')`;
-  let updated = 0;
-  if (company_ids?.length) {
-    const r = await c.query(`UPDATE perfume.contact_companies SET ${col} = $1, updated_at = now() WHERE id = ANY($2::uuid[]) AND archived_at IS NULL AND ${col} IS NULL`, [value, company_ids]);
-    updated = r.rowCount ?? 0;
-  } else {
-    const r = await c.query(`UPDATE perfume.contact_companies SET ${col} = $1, updated_at = now() WHERE archived_at IS NULL AND ${col} IS NULL AND ${roleFilter}`, [value]);
-    updated = r.rowCount ?? 0;
-  }
-  if (updated > 0) await logEvent(c, uid, { entity: "company", entity_id: uid, action: "bulk_set_type", detail: { kind, value, count: updated } });
-  return { updated };
+  const set = `UPDATE perfume.contact_companies SET ${col} = $1, ${srcCol} = $2, updated_at = now() WHERE archived_at IS NULL AND ${col} IS NULL`;
+  const r = company_ids?.length
+    ? await c.query<{ id: string }>(`${set} AND id = ANY($3::uuid[]) RETURNING id::text`, [value, source, company_ids])
+    : await c.query<{ id: string }>(`${set} AND ${roleFilter} RETURNING id::text`, [value, source]);
+  await logEvents(c, uid, r.rows.map((co) => ({ entity: "company" as const, entity_id: co.id, company_id: co.id, action: "bulk_set_type", detail: { kind, value, source, previous: null } })));
+  return { updated: r.rows.length };
 }
 
 /** Count companies with no vendor_type or customer_type, filtered by role. */
@@ -907,6 +905,8 @@ export async function applyPlan(c: pg.PoolClient, uid: string, plan: Plan, opt: 
       if (k === "other_categories") { args.push(v); sets.push(`categories = array_remove(ARRAY(SELECT DISTINCT unnest($${args.length}::text[])), NULL)`); continue; }
       const col = COMPANY_SET_SQL[k]; if (!col) continue;
       args.push(v); sets.push(`${col} = $${args.length}`);
+      // ROUND 181.1: an uploaded type is the app's (the file does not say who decided it); a cleared type has no source.
+      if (col === "vendor_type" || col === "customer_type") sets.push(`${col}_source = ${v ? "'app'" : "NULL"}`);
     }
     if (!sets.length) continue;
     await c.query("SAVEPOINT u");
