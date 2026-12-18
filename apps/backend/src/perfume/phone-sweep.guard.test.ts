@@ -22,14 +22,16 @@ vi.mock("./company-details.service.js", async (o) => ({ ...(await o<typeof impor
 
 import { registerPerfumeContactsRoutes } from "./contacts.routes.js";
 import { registerPerfumeResearchEngineRoutes } from "./research-engine.routes.js";
-import { changeOf, judgePhones, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { changeOf, judgePhones, sourceOf, sweepPhoneRegions } from "./phone-sweep.service.js";
+import { parsePhoneNumberFromString } from "libphonenumber-js/core";
+import metadata from "libphonenumber-js/max/metadata";
 import { resolvePhoneRegion } from "./phone-e164.js";
 
 const URL = "/api/v1/perfume/contacts/phones/resolve-regions";
 const NONE = { country: null, state: null, city: null, website: null };
 const MEX = { ...NONE, country: "Mexico" };
-const person = (...phones: string[]) => ({ record_type: "person" as const, record_id: B, name: "Jane Roe", company_id: A, company: "Acme", phones });
-const run = (dry_run: boolean) => sweepPhoneRegions(client as unknown as Parameters<typeof sweepPhoneRegions>[0], OWNER, { dry_run });
+const person = (...phones: string[]) => ({ record_type: "person" as const, record_id: B, name: "Jane Roe", company_id: A, company: "Acme", contact_code: 30001, sources: ["cel phone contacts"] as string[], phones });
+const run = (dry_run: boolean, full = false) => sweepPhoneRegions(client as unknown as Parameters<typeof sweepPhoneRegions>[0], OWNER, { dry_run, full });
 const onFile = (...phones: string[]) => { h.lists = [person(...phones)]; h.file = { phone: null, list: phones }; };
 const writes = () => h.sent.filter((s) => !/^SELECT\b/i.test(s));
 async function build(role: string | null): Promise<FastifyInstance> {
@@ -103,6 +105,54 @@ describe("PHONE-SWEEP-180.2", () => {
     expect((await run(false)).written).toMatchObject({ phones_applied: 0, records_refused: 1 });
     expect(h.person).not.toHaveBeenCalled();
   });
+  it("a number whose area code is a +1 territory (345 Cayman, 721 Sint Maarten) never reaches applied", async () => {
+    const territory = ["+1 345 949 1234", "+1 (721) 542 1234", "3459491234", "+52 721 542 1234"];
+    for (const stored of territory) {
+      expect(parsePhoneNumberFromString(`+1${stored.replace(/\D/g, "").slice(-10)}`, metadata)?.country, stored).toMatch(/^(KY|SX)$/);
+      for (const place of [NONE, MEX, { ...NONE, country: "USA" }, { ...NONE, country: "Cayman Islands" }, { ...NONE, country: "Sint Maarten" }]) {
+        const [row] = judgePhones(person(stored), place);
+        expect([stored, row!.action], JSON.stringify(place)).not.toEqual([stored, "applied"]);
+      }
+    }
+    // The resolver (180.1c) is the one place a territory is decided; the sweep never second-guesses it.
+    expect(resolvePhoneRegion("+1 345 949 1234", NONE).decision).not.toBe("certain");
+    // Owner ruling 180.1c: 664 is Tijuana, never Montserrat.
+    expect(judgePhones(person("+1 664 491 2345"), NONE)[0]).toMatchObject({ action: "applied", e164: "+526644912345", region: "MX" });
+    h.place = NONE; onFile(...territory);
+    expect((await run(false)).written).toMatchObject({ phones_applied: 0 });
+    expect(h.person).not.toHaveBeenCalled();
+    expect(h.ledger.every((r) => r.decision === "queued")).toBe(true);
+  });
+  it("full: every row, with its source, in place of the 20 examples; a value with no origin says unknown", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `+1 305 555 ${String(100 + i).padStart(4, "0")}`);
+    h.lists = [person(...many), { ...person("+1 55 1988 6253"), record_id: A, sources: [] }];
+    const out = await run(true, true) as unknown as { rows: Array<Record<string, unknown>>; examples?: unknown; scanned: number; written: unknown };
+    expect(out.rows).toHaveLength(31); expect(out.scanned).toBe(31); expect(out.examples).toBeUndefined(); expect(out.written).toBeNull();
+    expect(Object.keys(out.rows[0]!).sort()).toEqual(["action", "basis", "change", "company", "contact_code", "e164", "person", "reason", "record_id", "record_type", "region", "source", "stored"]);
+    expect(out.rows[0]).toMatchObject({ contact_code: 30001, company: "Acme", person: "Jane Roe", source: "cel phone contacts" });
+    expect(out.rows[30]).toMatchObject({ source: "unknown" });
+    expect(writes()).toEqual([]);
+    expect(sourceOf([])).toBe("unknown"); expect(sourceOf([null, " "])).toBe("unknown");
+    expect(sourceOf(["Research", "Master Database import", "Research"])).toBe("Master Database import; research");
+    app = await build("Owner");
+    const res = await app.inject({ method: "POST", url: URL, payload: { full: true } });
+    expect(res.json()).toMatchObject({ dry_run: true }); expect(res.json().rows).toHaveLength(31);
+    await app.close(); app = await build("ResearchEngine");
+    const eng = await app.inject({ method: "GET", url: "/api/v1/perfume/research/engine/phone-regions?full=1" });
+    expect(eng.json().rows).toHaveLength(31); expect(eng.json().dry_run).toBe(true);
+    expect(writes()).toEqual([]);
+  });
+
+  it("the source comes from the company's source_kind and the person's origins, with the owner's three labels", async () => {
+    const { loadSweepRecords } = await import("./phone-sweep.service.js");
+    h.sent.length = 0; await loadSweepRecords(client);
+    const q = h.sent.at(-1)!;
+    expect(q).toMatch(/co\.source_kind/); expect(q).toMatch(/perfume\.contact_origins o/);
+    expect(q).toContain("'Phone contact' THEN 'cel phone contacts'");
+    expect(q).toContain("'Email & phone (Master Database)' THEN 'Master Database import'");
+    expect(q).toContain("THEN 'Research'");
+  });
+
   it("already right -> nothing; scanned is the sum of the actions", async () => {
     h.place = NONE; onFile("+13055550102", "(305) 555-0100", "+1 305 555 0101");
     const r = await run(true);
