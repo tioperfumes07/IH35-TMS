@@ -116,3 +116,29 @@ type sitting beside an owner-set type is indistinguishable a week later.
 One workbook holds **everything pending**, so the owner verifies in one place: which are customers,
 which are vendors, whether the profiles are right, and whether each contact is linked to the right
 company or person. No seat ships a second overlapping workbook.
+
+## 10. Owner rulings (12-18-2026 1:32 PM CT)
+| Company / person | Ruling |
+|---|---|
+| **PYD — Perfumes y Diseños** | **Brand house.** |
+| **IPB** | **Is PYD now** — same company, renamed. One record, not two. |
+| **Quality King / Parlux Fragrances** | **Brand house.** **Kumar works for them** — he is not "type not known yet". |
+| Al Haramain | **Brand** (the name says it). |
+| Premier Fragrance | **Distributor and customer.** |
+| Vanity Trading | **Trader, customer side.** |
+| Sameer | **Is Avi** — the same person under two names. One record. |
+| Universal Perfumes | Two company records for one company — merge. |
+| Perfumes Masti | The company name is **Perfumes Mast**. |
+| Zahid | **Contact person**; his company is **BS Fragrances**. |
+
+### Company vs person — the column rule
+A person's name goes in the **Person** column and the company in the **Company** column, on every
+row, with no exceptions. A row whose Company holds a person's name is wrong and must be fixed, not
+typed. **The person-name email addresses are WHOLESALE** (owner 12-18: Veronica Rojo, Cesar Cervera,
+Sonia Pichardo and the like) — never Retail-department store, never Brand direct.
+
+### Several contacts at one company is CORRECT, not a duplicate
+One company with many named people, each with their own address, is what the owner asked for
+(Perfume Center of America, 14 people; Victory International, 13). Never merge those rows.
+A **duplicate** is something else: the same company written two ways, the same person under two
+names, or extra rows carrying no person and an unverified name.
