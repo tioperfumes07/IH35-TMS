@@ -1177,7 +1177,7 @@
     "@types/web-push": "^3.6.4",
     "arctic": "^3.7.0",
     "bullmq": "^5.81.5",
-    "cron-parser": "^5.10.4",
+    "cron-parser": "^5.10.5",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "eta": "^4.6.0",
